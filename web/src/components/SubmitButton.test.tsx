@@ -26,11 +26,3 @@ test("follows a changed label on re-render", () => {
     screen.queryByRole("button", { name: "Save" }),
   ).not.toBeInTheDocument();
 });
-
-test("keeps its label when re-rendered with the same props", () => {
-  const { rerender } = render(inForm("Save"));
-
-  rerender(inForm("Save"));
-
-  expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
-});

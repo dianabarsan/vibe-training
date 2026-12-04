@@ -22,7 +22,7 @@ export function LoginForm({ onLoggedIn }: LoginFormProps) {
       let result;
       try {
         // The only field is a text input, so the entry is always a string.
-        result = await login(String(form.get("password")));
+        result = await login(form.get("password") as string);
       } catch {
         // login rejects only when fetch does: the server was not reached.
         return "network";
