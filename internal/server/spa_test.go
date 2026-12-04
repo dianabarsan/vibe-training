@@ -33,7 +33,7 @@ func loggedInCookie(t *testing.T, h http.Handler) *http.Cookie {
 }
 
 func TestServesIndex(t *testing.T) {
-	h := server.New(testConfig(t), testFiles())
+	h := server.New(testConfig(t), testFiles(), &fakeData{})
 
 	rec := do(h, httptest.NewRequest(http.MethodGet, "/", nil))
 
@@ -49,7 +49,7 @@ func TestServesIndex(t *testing.T) {
 }
 
 func TestServesAsset(t *testing.T) {
-	h := server.New(testConfig(t), testFiles())
+	h := server.New(testConfig(t), testFiles(), &fakeData{})
 
 	rec := do(h, httptest.NewRequest(http.MethodGet, "/assets/app.js", nil))
 
@@ -75,7 +75,7 @@ func TestDeepLinkFallback(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			h := server.New(testConfig(t), testFiles())
+			h := server.New(testConfig(t), testFiles(), &fakeData{})
 
 			rec := do(h, httptest.NewRequest(http.MethodGet, tt.path, nil))
 
@@ -93,7 +93,7 @@ func TestDeepLinkFallback(t *testing.T) {
 }
 
 func TestPagesRejectOtherMethods(t *testing.T) {
-	h := server.New(testConfig(t), testFiles())
+	h := server.New(testConfig(t), testFiles(), &fakeData{})
 
 	rec := do(h, httptest.NewRequest(http.MethodPut, "/settings", nil))
 
@@ -116,7 +116,7 @@ func TestUnknownAPIIs404JSON(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			h := server.New(testConfig(t), testFiles())
+			h := server.New(testConfig(t), testFiles(), &fakeData{})
 			req := httptest.NewRequest(tt.method, tt.path, nil)
 			req.AddCookie(loggedInCookie(t, h))
 
@@ -136,7 +136,7 @@ func TestUnknownAPIIs404JSON(t *testing.T) {
 }
 
 func TestUnknownAPINeedsLogin(t *testing.T) {
-	h := server.New(testConfig(t), testFiles())
+	h := server.New(testConfig(t), testFiles(), &fakeData{})
 
 	rec := do(h, httptest.NewRequest(http.MethodGet, "/api/nope", nil))
 
@@ -149,7 +149,7 @@ func TestUnknownAPINeedsLogin(t *testing.T) {
 // Answering with HTML would make the browser run HTML as a script and show a
 // blank page, so a missing asset must be a plain 404.
 func TestMissingAssetIs404(t *testing.T) {
-	h := server.New(testConfig(t), testFiles())
+	h := server.New(testConfig(t), testFiles(), &fakeData{})
 
 	rec := do(h, httptest.NewRequest(http.MethodGet, "/assets/old-123.js", nil))
 

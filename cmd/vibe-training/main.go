@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 	// Embeds the zone database so TZ works in the distroless image.
@@ -16,7 +17,9 @@ import (
 
 	"github.com/dianabarsan/vibe-training/internal/auth"
 	"github.com/dianabarsan/vibe-training/internal/config"
+	"github.com/dianabarsan/vibe-training/internal/garminsync"
 	"github.com/dianabarsan/vibe-training/internal/server"
+	"github.com/dianabarsan/vibe-training/internal/store"
 	"github.com/dianabarsan/vibe-training/web"
 )
 
@@ -49,17 +52,35 @@ func run(args []string) error {
 	}
 	logger := newLogger(cfg)
 
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	st, err := store.Open(ctx, cfg.DatabasePath)
+	if err != nil {
+		return fmt.Errorf("DATABASE_PATH: %w", err)
+	}
+	defer func() {
+		if err := st.Close(); err != nil {
+			logger.Error("close database", "err", err)
+		}
+	}()
+
+	// Deferred after the store, so the worker stops before the store closes.
+	workerCtx, stopWorker := context.WithCancel(ctx)
+	var workerDone sync.WaitGroup
+	defer workerDone.Wait()
+	defer stopWorker()
+	worker := newWorker(cfg, st, logger)
+	workerDone.Go(func() { worker.Run(workerCtx) })
+
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           server.New(cfg, web.Dist),
+		Handler:           server.New(cfg, web.Dist, server.NewDataSource(worker, st)),
 		ReadHeaderTimeout: readHeaderTimeout,
 		ReadTimeout:       readTimeout,
 		WriteTimeout:      writeTimeout,
 		IdleTimeout:       idleTimeout,
 	}
-
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
 
 	ln, err := net.Listen("tcp", srv.Addr)
 	if err != nil {
@@ -83,6 +104,17 @@ func run(args []string) error {
 		return fmt.Errorf("shutdown: %w", err)
 	}
 	return nil
+}
+
+// newWorker builds the sync worker. Without a Garmin key it gets no Garmin
+// client and reports "not connected".
+func newWorker(cfg config.Config, st *store.Store, logger *slog.Logger) *garminsync.Worker {
+	counter := &garminsync.RequestCounter{}
+	var g garminsync.Garmin
+	if cfg.GarminAPIKey != "" {
+		g = garminsync.NewGarmin(cfg.GarminAPIKey, counter)
+	}
+	return garminsync.New(st, g, counter, cfg.Location, logger, time.Now)
 }
 
 func newLogger(cfg config.Config) *slog.Logger {

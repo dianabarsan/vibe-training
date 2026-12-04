@@ -9,8 +9,9 @@ import (
 )
 
 // New returns the app's handler, protected against cross-site requests.
-// files holds the built web app, served for every path outside /api/.
-func New(cfg config.Config, files fs.FS) http.Handler {
+// files holds the built web app, served for every path outside /api/. data
+// backs the /api/data routes.
+func New(cfg config.Config, files fs.FS, data DataSource) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", healthz)
 
@@ -18,6 +19,17 @@ func New(cfg config.Config, files fs.FS) http.Handler {
 	mux.HandleFunc("POST /api/login", login.login)
 	mux.HandleFunc("POST /api/logout", login.logout)
 	mux.Handle("GET /api/me", login.requireLogin(http.HandlerFunc(login.me)))
+
+	d := &dataHandlers{data: data}
+	for pattern, h := range map[string]http.HandlerFunc{
+		"GET /api/data/status":                 d.status,
+		"GET /api/data/activities":             d.activities,
+		"GET /api/data/activities/{id}/splits": d.splits,
+		"POST /api/data/refresh":               d.refresh,
+		"POST /api/data/fetch-year":            d.fetchYear,
+	} {
+		mux.Handle(pattern, login.requireLogin(h))
+	}
 	// Behind requireLogin so logged-out visitors can't probe which API paths exist.
 	// A wrong method on a known API path also lands here (ServeMux answers 405
 	// only when no pattern matches), so it gets 401 or 404 instead of 405.
