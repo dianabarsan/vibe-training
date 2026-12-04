@@ -224,6 +224,67 @@ func TestLoginRemoteAddrWithoutPort(t *testing.T) {
 	}
 }
 
+// TestLoginLimitKey checks which client addresses share a rate-limit bucket:
+// after five wrong logins from first, a right login from second is refused
+// only when both fall in the same bucket.
+func TestLoginLimitKey(t *testing.T) {
+	tests := []struct {
+		name          string
+		first, second string
+		shared        bool
+	}{
+		{"IPv6 in the same /64", "[2001:db8:1:2::1]:1111", "[2001:db8:1:2:ffff:ffff:ffff:fffe]:2222", true},
+		{"IPv6 in different /64s", "[2001:db8:1:2::1]:1111", "[2001:db8:1:3::1]:1111", false},
+		{"IPv4 keyed on the full address", "1.2.3.4:1111", "1.2.3.5:1111", false},
+		{"IPv4-mapped IPv6 same as plain IPv4", "[::ffff:1.2.3.4]:1111", "1.2.3.4:2222", true},
+		{"IPv4-mapped IPv6 keyed on the full address", "[::ffff:1.2.3.4]:1111", "[::ffff:1.2.3.5]:1111", false},
+		{"IPv6 zone ignored", "[fe80::1%eth0]:1111", "[fe80::2%eth1]:1111", true},
+		{"unparsable address used as is", "not-an-ip", "not-an-ip", true},
+		{"different unparsable addresses", "not-an-ip", "also-not-an-ip", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := server.New(testConfig(t), testFiles())
+			for range loginAttempts {
+				do(h, loginRequest(passwordBody("nope"), tt.first))
+			}
+
+			rec := do(h, loginRequest(passwordBody(testPassword), tt.second))
+
+			want := http.StatusNoContent
+			if tt.shared {
+				want = http.StatusTooManyRequests
+			}
+			if rec.Code != want {
+				t.Errorf("status = %d, want %d", rec.Code, want)
+			}
+		})
+	}
+}
+
+func TestLoginFlyHeaderIPv6KeyedOnPrefix(t *testing.T) {
+	cfg := testConfig(t)
+	cfg.OnFly = true
+	h := server.New(cfg, testFiles())
+	for i := range loginAttempts {
+		failWithFlyHeader(h, clientA, fmt.Sprintf("2001:db8:1:2::%x", i+1))
+	}
+
+	limited := failWithFlyHeader(h, clientA, "2001:db8:1:2:abcd::1")
+	other := do(h, func() *http.Request {
+		req := loginRequest(passwordBody(testPassword), clientA)
+		req.Header.Set("Fly-Client-IP", "2001:db8:1:3::1")
+		return req
+	}())
+
+	if limited.Code != http.StatusTooManyRequests {
+		t.Errorf("same /64 status = %d, want 429", limited.Code)
+	}
+	if other.Code != http.StatusNoContent {
+		t.Errorf("other /64 status = %d, want 204", other.Code)
+	}
+}
+
 func TestCookieNotSecureLocally(t *testing.T) {
 	cfg := testConfig(t)
 	cfg.CookieSecure = false

@@ -1,9 +1,11 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"net"
 	"net/http"
+	"net/netip"
 	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/auth"
@@ -17,6 +19,11 @@ const (
 	loginWindow       = 15 * time.Minute
 	maxLoginBodyBytes = 1 << 10
 	flyClientIPHeader = "Fly-Client-IP"
+	// maxConcurrentChecks caps how many bcrypt checks run at once, so a flood
+	// of logins from many addresses cannot pin every CPU.
+	maxConcurrentChecks = 2
+	// ipv6LimitPrefixBits is the IPv6 prefix one client is assumed to own.
+	ipv6LimitPrefixBits = 64
 )
 
 // loginHandlers holds what the login routes and requireLogin share.
@@ -24,13 +31,19 @@ type loginHandlers struct {
 	cfg      config.Config
 	sessions *auth.Sessions
 	limiter  *auth.Limiter
+	// checks is a semaphore with maxConcurrentChecks slots.
+	checks chan struct{}
+	// checkPassword is auth.CheckPassword; tests swap it to watch concurrency.
+	checkPassword func(hash, plain string) bool
 }
 
 func newLoginHandlers(cfg config.Config) *loginHandlers {
 	return &loginHandlers{
-		cfg:      cfg,
-		sessions: auth.NewSessions(cfg.SessionSecret, sessionTTL, time.Now),
-		limiter:  auth.NewLimiter(maxLoginAttempts, loginWindow, time.Now),
+		cfg:           cfg,
+		sessions:      auth.NewSessions(cfg.SessionSecret, sessionTTL, time.Now),
+		limiter:       auth.NewLimiter(maxLoginAttempts, loginWindow, time.Now),
+		checks:        make(chan struct{}, maxConcurrentChecks),
+		checkPassword: auth.CheckPassword,
 	}
 }
 
@@ -53,7 +66,12 @@ func (l *loginHandlers) login(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad request")
 		return
 	}
-	if !auth.CheckPassword(l.cfg.PasswordHash, body.Password) {
+	ok, checked := l.boundedCheck(r.Context(), body.Password)
+	if !checked {
+		writeError(w, http.StatusServiceUnavailable, "server busy, try again")
+		return
+	}
+	if !ok {
 		writeError(w, http.StatusUnauthorized, "wrong password")
 		return
 	}
@@ -61,6 +79,18 @@ func (l *loginHandlers) login(w http.ResponseWriter, r *http.Request) {
 	token, expires := l.sessions.Issue()
 	http.SetCookie(w, l.sessionCookie(token, expires, int(sessionTTL/time.Second)))
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// boundedCheck checks the password once a semaphore slot is free. If ctx ends
+// first (the client gave up), it returns checked=false without checking.
+func (l *loginHandlers) boundedCheck(ctx context.Context, password string) (ok, checked bool) {
+	select {
+	case l.checks <- struct{}{}:
+	case <-ctx.Done():
+		return false, false
+	}
+	defer func() { <-l.checks }()
+	return l.checkPassword(l.cfg.PasswordHash, password), true
 }
 
 func (l *loginHandlers) logout(w http.ResponseWriter, _ *http.Request) {
@@ -103,14 +133,30 @@ func (l *loginHandlers) sessionCookie(value string, expires time.Time, maxAge in
 func (l *loginHandlers) clientKey(r *http.Request) string {
 	if l.cfg.OnFly {
 		if ip := r.Header.Get(flyClientIPHeader); ip != "" {
-			return ip
+			return limitKey(ip)
 		}
 	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
-		return r.RemoteAddr
+		host = r.RemoteAddr
 	}
-	return host
+	return limitKey(host)
+}
+
+// limitKey turns a client IP into its rate-limit bucket. An IPv6 client
+// usually owns a whole /64 and can pick a fresh address for every guess, so
+// IPv6 is keyed on its /64 prefix. IPv4 (also when written IPv4-mapped) is
+// keyed on the full address. Anything unparsable is used as is.
+func limitKey(ip string) string {
+	addr, err := netip.ParseAddr(ip)
+	if err != nil {
+		return ip
+	}
+	addr = addr.Unmap().WithZone("")
+	if addr.Is4() {
+		return addr.String()
+	}
+	return netip.PrefixFrom(addr, ipv6LimitPrefixBits).Masked().String()
 }
 
 func writeError(w http.ResponseWriter, status int, message string) {
