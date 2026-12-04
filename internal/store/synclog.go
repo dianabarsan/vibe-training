@@ -1,0 +1,117 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"time"
+)
+
+// MaxAttempts is how many failed attempts an item gets before it is skipped.
+const MaxAttempts = 3
+
+// RecordFailure counts one more failed attempt at item, keeping the latest
+// reason, and returns the attempts so far. At MaxAttempts the item is skipped.
+func (s *Store) RecordFailure(ctx context.Context, item, reason string) (attempts int, err error) {
+	err = s.inTx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO sync_failures (item, attempts, reason) VALUES (?, 1, ?)
+			ON CONFLICT (item) DO UPDATE SET
+				attempts = sync_failures.attempts + 1,
+				reason = excluded.reason`,
+			item, reason); err != nil {
+			return err
+		}
+		return tx.QueryRowContext(ctx,
+			`SELECT attempts FROM sync_failures WHERE item = ?`, item).Scan(&attempts)
+	})
+	if err != nil {
+		return 0, fmt.Errorf("record failure of %s: %w", item, err)
+	}
+	return attempts, nil
+}
+
+// ClearFailure forgets item's failures, after it succeeds.
+func (s *Store) ClearFailure(ctx context.Context, item string) error {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM sync_failures WHERE item = ?`, item); err != nil {
+		return fmt.Errorf("clear failure of %s: %w", item, err)
+	}
+	return nil
+}
+
+// SkippedItems returns how many items reached MaxAttempts.
+func (s *Store) SkippedItems(ctx context.Context) (int, error) {
+	var n int
+	if err := s.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM sync_failures WHERE attempts >= ?`, MaxAttempts).Scan(&n); err != nil {
+		return 0, fmt.Errorf("count skipped items: %w", err)
+	}
+	return n, nil
+}
+
+// ResetSkipped gives every skipped item one more attempt: one more failure
+// skips it again.
+func (s *Store) ResetSkipped(ctx context.Context) error {
+	if _, err := s.db.ExecContext(ctx,
+		`UPDATE sync_failures SET attempts = ? WHERE attempts >= ?`,
+		MaxAttempts-1, MaxAttempts); err != nil {
+		return fmt.Errorf("reset skipped items: %w", err)
+	}
+	return nil
+}
+
+// Event is one sync log row: a throttle or a failed attempt.
+type Event struct {
+	At time.Time
+	// Kind is "throttled" or "failed".
+	Kind          string
+	Phase         string
+	Item          string
+	Attempt       int
+	RequestsSoFar int
+	Reason        string
+}
+
+// LogEvent appends e to the sync log.
+func (s *Store) LogEvent(ctx context.Context, e Event) error {
+	_, err := s.db.ExecContext(ctx, `
+		INSERT INTO sync_log (at, kind, phase, item, attempt, requests_so_far, reason)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		formatTime(e.At), e.Kind, e.Phase, e.Item, e.Attempt, e.RequestsSoFar, e.Reason)
+	if err != nil {
+		return fmt.Errorf("log %s event: %w", e.Kind, err)
+	}
+	return nil
+}
+
+// Events returns up to limit sync log rows, newest first.
+func (s *Store) Events(ctx context.Context, limit int) ([]Event, error) {
+	events, err := s.events(ctx, limit)
+	if err != nil {
+		return nil, fmt.Errorf("sync log: %w", err)
+	}
+	return events, nil
+}
+
+func (s *Store) events(ctx context.Context, limit int) ([]Event, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT at, kind, phase, item, attempt, requests_so_far, reason
+		FROM sync_log ORDER BY at DESC, id DESC LIMIT ?`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close() // read-only; rows.Err reports any failure that matters
+	var events []Event
+	for rows.Next() {
+		var e Event
+		var at string
+		if err := rows.Scan(&at, &e.Kind, &e.Phase, &e.Item, &e.Attempt, &e.RequestsSoFar, &e.Reason); err != nil {
+			return nil, err
+		}
+		if e.At, err = parseTime(at); err != nil {
+			return nil, fmt.Errorf("event time: %w", err)
+		}
+		events = append(events, e)
+	}
+	return events, rows.Err()
+}

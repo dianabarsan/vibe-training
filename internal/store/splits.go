@@ -1,0 +1,163 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strconv"
+)
+
+// splitsItemPrefix starts the failure item key of a run's splits. The SQL in
+// RunsNeedingSplits builds the same key, so the two must match.
+const splitsItemPrefix = "splits:"
+
+// SplitsItem is the failure item key for fetching a run's splits, as passed
+// to RecordFailure and ClearFailure.
+func SplitsItem(activityID int64) string {
+	return splitsItemPrefix + strconv.FormatInt(activityID, 10)
+}
+
+// errUnknownActivity is returned when a split operation names no stored activity.
+var errUnknownActivity = errors.New("unknown activity")
+
+// Split is one computed split of a run. Partial marks the last, shorter one.
+type Split struct {
+	Index     int
+	DistanceM float64
+	DurationS float64
+	AvgHR     float64
+	Partial   bool
+}
+
+// ReplaceSplits stores splits as the activity's only splits and clears its
+// no-splits mark.
+func (s *Store) ReplaceSplits(ctx context.Context, activityID int64, splits []Split) error {
+	err := s.inTx(ctx, func(tx *sql.Tx) error {
+		if err := setNoSplits(ctx, tx, activityID, false); err != nil {
+			return err
+		}
+		for _, sp := range splits {
+			if _, err := tx.ExecContext(ctx, `
+				INSERT INTO splits (activity_id, idx, distance_m, duration_s, avg_hr, partial)
+				VALUES (?, ?, ?, ?, ?, ?)`,
+				activityID, sp.Index, sp.DistanceM, sp.DurationS, sp.AvgHR, sp.Partial); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("replace splits of activity %d: %w", activityID, err)
+	}
+	return nil
+}
+
+// MarkNoSplits records that a run has no splits to fetch (no distance), so
+// RunsNeedingSplits stops listing it.
+func (s *Store) MarkNoSplits(ctx context.Context, activityID int64) error {
+	err := s.inTx(ctx, func(tx *sql.Tx) error {
+		return setNoSplits(ctx, tx, activityID, true)
+	})
+	if err != nil {
+		return fmt.Errorf("mark activity %d as without splits: %w", activityID, err)
+	}
+	return nil
+}
+
+// setNoSplits deletes the activity's splits and sets its no-splits mark.
+func setNoSplits(ctx context.Context, tx *sql.Tx, activityID int64, noSplits bool) error {
+	res, err := tx.ExecContext(ctx, `UPDATE activities SET no_splits = ? WHERE id = ?`, noSplits, activityID)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return errUnknownActivity
+	}
+	_, err = tx.ExecContext(ctx, `DELETE FROM splits WHERE activity_id = ?`, activityID)
+	return err
+}
+
+// Splits returns the activity's splits in order.
+func (s *Store) Splits(ctx context.Context, activityID int64) ([]Split, error) {
+	splits, err := s.splits(ctx, activityID)
+	if err != nil {
+		return nil, fmt.Errorf("splits of activity %d: %w", activityID, err)
+	}
+	return splits, nil
+}
+
+func (s *Store) splits(ctx context.Context, activityID int64) ([]Split, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT idx, distance_m, duration_s, avg_hr, partial
+		FROM splits WHERE activity_id = ? ORDER BY idx`, activityID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close() // read-only; rows.Err reports any failure that matters
+	var splits []Split
+	for rows.Next() {
+		var sp Split
+		if err := rows.Scan(&sp.Index, &sp.DistanceM, &sp.DurationS, &sp.AvgHR, &sp.Partial); err != nil {
+			return nil, err
+		}
+		splits = append(splits, sp)
+	}
+	return splits, rows.Err()
+}
+
+// RunsNeedingSplits returns up to limit runs, newest first, that have no
+// splits, no no-splits mark and no skipped splits failure.
+func (s *Store) RunsNeedingSplits(ctx context.Context, limit int) ([]int64, error) {
+	ids, err := s.runsNeedingSplits(ctx, limit)
+	if err != nil {
+		return nil, fmt.Errorf("runs needing splits: %w", err)
+	}
+	return ids, nil
+}
+
+func (s *Store) runsNeedingSplits(ctx context.Context, limit int) ([]int64, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT a.id FROM activities a
+		WHERE `+runningFilter+`
+			AND NOT a.no_splits
+			AND NOT EXISTS (SELECT 1 FROM splits sp WHERE sp.activity_id = a.id)
+			AND NOT EXISTS (
+				SELECT 1 FROM sync_failures f
+				WHERE f.item = ? || a.id AND f.attempts >= ?)
+		ORDER BY a.day DESC, a.start_local DESC, a.id DESC
+		LIMIT ?`, splitsItemPrefix, MaxAttempts, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close() // read-only; rows.Err reports any failure that matters
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// SplitCounts returns how many runs have their splits settled (stored or
+// marked as having none) out of all stored runs.
+func (s *Store) SplitCounts(ctx context.Context) (done, total int, err error) {
+	err = s.db.QueryRowContext(ctx, `
+		SELECT
+			COALESCE(SUM(CASE WHEN a.no_splits
+				OR EXISTS (SELECT 1 FROM splits sp WHERE sp.activity_id = a.id)
+				THEN 1 ELSE 0 END), 0),
+			COUNT(*)
+		FROM activities a WHERE `+runningFilter).Scan(&done, &total)
+	if err != nil {
+		return 0, 0, fmt.Errorf("count splits: %w", err)
+	}
+	return done, total, nil
+}

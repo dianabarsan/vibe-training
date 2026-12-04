@@ -1,0 +1,132 @@
+package store_test
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/dianabarsan/vibe-training/internal/store"
+)
+
+func TestSplitsRoundTripAndRunsNeedingSplits(t *testing.T) {
+	s := openStore(t)
+	ctx := t.Context()
+	mustUpsert(t, s, run(1, "2026-12-01"))
+	mustUpsert(t, s, run(2, "2026-12-03"))
+	mustUpsert(t, s, run(3, "2026-12-02"))
+	strength := run(4, "2026-12-04")
+	strength.TypeKey = "strength_training"
+	mustUpsert(t, s, strength)
+
+	needing := func() []int64 {
+		t.Helper()
+		ids, err := s.RunsNeedingSplits(ctx, 10)
+		if err != nil {
+			t.Fatalf("RunsNeedingSplits: %v", err)
+		}
+		return ids
+	}
+	if got, want := needing(), []int64{2, 3, 1}; !slices.Equal(got, want) {
+		t.Errorf("RunsNeedingSplits = %v, want %v (newest first, no strength)", got, want)
+	}
+	if ids, err := s.RunsNeedingSplits(ctx, 1); err != nil || !slices.Equal(ids, []int64{2}) {
+		t.Errorf("RunsNeedingSplits(limit 1) = %v, %v; want [2]", ids, err)
+	}
+
+	splits := []store.Split{
+		{Index: 0, DistanceM: 1000, DurationS: 300, AvgHR: 140},
+		{Index: 1, DistanceM: 1000, DurationS: 295, AvgHR: 150},
+		{Index: 2, DistanceM: 400, DurationS: 130, AvgHR: 155, Partial: true},
+	}
+	if err := s.ReplaceSplits(ctx, 2, splits); err != nil {
+		t.Fatalf("ReplaceSplits: %v", err)
+	}
+	if err := s.MarkNoSplits(ctx, 3); err != nil {
+		t.Fatalf("MarkNoSplits: %v", err)
+	}
+	if got, want := needing(), []int64{1}; !slices.Equal(got, want) {
+		t.Errorf("after splits: RunsNeedingSplits = %v, want %v", got, want)
+	}
+
+	got, err := s.Splits(ctx, 2)
+	if err != nil {
+		t.Fatalf("Splits: %v", err)
+	}
+	if !slices.Equal(got, splits) {
+		t.Errorf("Splits = %+v, want %+v", got, splits)
+	}
+
+	replacement := []store.Split{{Index: 0, DistanceM: 800, DurationS: 240, Partial: true}}
+	if err := s.ReplaceSplits(ctx, 2, replacement); err != nil {
+		t.Fatalf("ReplaceSplits again: %v", err)
+	}
+	if got, err := s.Splits(ctx, 2); err != nil || !slices.Equal(got, replacement) {
+		t.Errorf("after replace: Splits = %+v, %v; want %+v", got, err, replacement)
+	}
+
+	done, total, err := s.SplitCounts(ctx)
+	if err != nil {
+		t.Fatalf("SplitCounts: %v", err)
+	}
+	if done != 2 || total != 3 {
+		t.Errorf("SplitCounts = %d/%d, want 2/3", done, total)
+	}
+}
+
+func TestReplaceSplitsClearsNoSplitsMark(t *testing.T) {
+	s := openStore(t)
+	ctx := t.Context()
+	mustUpsert(t, s, run(1, "2026-12-01"))
+	if err := s.MarkNoSplits(ctx, 1); err != nil {
+		t.Fatalf("MarkNoSplits: %v", err)
+	}
+	if err := s.ReplaceSplits(ctx, 1, []store.Split{{Index: 0, DistanceM: 1000}}); err != nil {
+		t.Fatalf("ReplaceSplits: %v", err)
+	}
+	if err := s.MarkNoSplits(ctx, 1); err != nil {
+		t.Fatalf("MarkNoSplits: %v", err)
+	}
+	if got, err := s.Splits(ctx, 1); err != nil || len(got) != 0 {
+		t.Errorf("after MarkNoSplits: Splits = %v, %v; want none", got, err)
+	}
+	if done, total, err := s.SplitCounts(ctx); err != nil || done != 1 || total != 1 {
+		t.Errorf("SplitCounts = %d/%d, %v; want 1/1", done, total, err)
+	}
+}
+
+func TestSplitsForUnknownActivity(t *testing.T) {
+	s := openStore(t)
+	ctx := t.Context()
+	if err := s.ReplaceSplits(ctx, 99, []store.Split{{Index: 0}}); err == nil {
+		t.Error("ReplaceSplits for unknown activity succeeded, want error")
+	}
+	if err := s.MarkNoSplits(ctx, 99); err == nil {
+		t.Error("MarkNoSplits for unknown activity succeeded, want error")
+	}
+}
+
+func TestRunsNeedingSplitsSkipsFailedRuns(t *testing.T) {
+	s := openStore(t)
+	ctx := t.Context()
+	mustUpsert(t, s, run(1, "2026-12-01"))
+	item := store.SplitsItem(1)
+	for range store.MaxAttempts - 1 {
+		if _, err := s.RecordFailure(ctx, item, "server error"); err != nil {
+			t.Fatalf("RecordFailure: %v", err)
+		}
+	}
+	if ids, err := s.RunsNeedingSplits(ctx, 10); err != nil || len(ids) != 1 {
+		t.Fatalf("before skip: RunsNeedingSplits = %v, %v; want [1]", ids, err)
+	}
+	if _, err := s.RecordFailure(ctx, item, "server error"); err != nil {
+		t.Fatalf("RecordFailure: %v", err)
+	}
+	if ids, err := s.RunsNeedingSplits(ctx, 10); err != nil || len(ids) != 0 {
+		t.Errorf("after skip: RunsNeedingSplits = %v, %v; want none", ids, err)
+	}
+	if err := s.ResetSkipped(ctx); err != nil {
+		t.Fatalf("ResetSkipped: %v", err)
+	}
+	if ids, err := s.RunsNeedingSplits(ctx, 10); err != nil || len(ids) != 1 {
+		t.Errorf("after reset: RunsNeedingSplits = %v, %v; want [1]", ids, err)
+	}
+}
