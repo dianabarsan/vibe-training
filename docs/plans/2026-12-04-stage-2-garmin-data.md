@@ -107,10 +107,10 @@ func TestEventsNewestFirst(t *testing.T)
   - `type RequestCounter` — an `http.RoundTripper` wrapper counting requests per sync run (`Reset()`, `Count() int`).
   - `New(st *store.Store, g Garmin, counter *RequestCounter, loc *time.Location, log *slog.Logger, now func() time.Time) *Worker`; `g == nil` means not connected.
   - `(*Worker) Run(ctx context.Context)` — blocks until ctx ends; does a sync at start, then waits for triggers.
-  - `(*Worker) Trigger()` — non-blocking; extra triggers while busy or waiting are dropped. `(*Worker) TriggerIfStale()` — triggers only if the last sync started ≥15 minutes ago.
+  - `(*Worker) Trigger()` — non-blocking; extra triggers while busy or waiting are dropped. `(*Worker) TriggerIfStale()` — triggers only if the last sync ended ≥15 minutes ago.
   - `(*Worker) FetchAnotherYear()` — moves `BackfillFrom` 12 months earlier and triggers.
   - `(*Worker) Status() Status` with `type Status struct { State string /*"not_connected"|"key_rejected"|"syncing"|"throttled"|"up_to_date"|"idle"*/; RetryAt time.Time; LastSyncAt time.Time; SkippedItems int; Unavailable []string }`.
-  - Constants: `throttleWait = 5 * time.Minute`, `staleAfter = 15 * time.Minute`, `maxAttempts = 3`, `minWindowDays = 2`, `backfillMonths = 12`, `chunkDays = 30`.
+  - Constants: `throttleWait = 5 * time.Minute`, `staleAfter = 15 * time.Minute`, `maxAttempts = 3`, `minWindowDays = 2`, `backfillMonths = 12`, `chunkDays = 29` (requests stay ≤31 days, the library's sleep range cap).
 
 **Behaviour (from the spec):**
 - Backfill order: activities from `BackfillFrom` to today in `chunkDays` chunks (save `ActivitiesDoneTo` after each chunk) → health kinds in chunks (save `HealthDoneTo`) → splits for `RunsNeedingSplits` one run at a time. Each window adds one extra day at each end. "Today" uses `loc`.
