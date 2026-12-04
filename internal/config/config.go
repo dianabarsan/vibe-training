@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
 const (
@@ -39,6 +41,9 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	if c.PasswordHash == "" {
 		errs = append(errs, errors.New("APP_PASSWORD_HASH is required"))
+	} else if _, err := bcrypt.Cost([]byte(c.PasswordHash)); err != nil {
+		// A broken hash would let the app start and then refuse every password.
+		errs = append(errs, fmt.Errorf("APP_PASSWORD_HASH is not a bcrypt hash (make one with hash-password): %w", err))
 	}
 	if len(c.SessionSecret) < minSessionSecretSize {
 		errs = append(errs, fmt.Errorf("SESSION_SECRET is required and must be at least %d bytes", minSessionSecretSize))

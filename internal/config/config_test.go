@@ -47,6 +47,14 @@ func TestLoadErrors(t *testing.T) {
 		want   []string
 	}{
 		{"missing password hash", func(m map[string]string) { delete(m, "APP_PASSWORD_HASH") }, []string{"APP_PASSWORD_HASH"}},
+		{"password hash that is not bcrypt", func(m map[string]string) { m["APP_PASSWORD_HASH"] = "not-a-hash" }, []string{"APP_PASSWORD_HASH", "bcrypt"}},
+		{"password hash wrapped in quotes", func(m map[string]string) {
+			m["APP_PASSWORD_HASH"] = "'" + m["APP_PASSWORD_HASH"] + "'"
+		}, []string{"APP_PASSWORD_HASH", "bcrypt"}},
+		{"bad password hash reported with other problems", func(m map[string]string) {
+			m["APP_PASSWORD_HASH"] = "not-a-hash"
+			m["COOKIE_SECURE"] = "nonsense"
+		}, []string{"APP_PASSWORD_HASH", "COOKIE_SECURE"}},
 		{"missing session secret", func(m map[string]string) { delete(m, "SESSION_SECRET") }, []string{"SESSION_SECRET"}},
 		{"session secret one byte short", func(m map[string]string) { m["SESSION_SECRET"] = strings.Repeat("s", 31) }, []string{"SESSION_SECRET", "32"}},
 		{"cookie secure not a bool", func(m map[string]string) { m["COOKIE_SECURE"] = "nonsense" }, []string{"COOKIE_SECURE"}},
