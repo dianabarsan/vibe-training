@@ -34,11 +34,14 @@ func newLoginHandlers(cfg config.Config) *loginHandlers {
 	}
 }
 
-// login checks the limiter before the password, so a blocked client learns
-// nothing about whether its guess was right.
+// login counts the attempt before reading the body, so a blocked client costs
+// nothing and parallel guesses cannot beat the limit. Every request that gets
+// past the limiter counts, even one with a malformed body: that keeps the rule
+// simple (5 tries per window) and stops cheap junk requests from being free.
+// A correct password clears the count.
 func (l *loginHandlers) login(w http.ResponseWriter, r *http.Request) {
 	key := l.clientKey(r)
-	if !l.limiter.Allowed(key) {
+	if !l.limiter.Try(key) {
 		writeError(w, http.StatusTooManyRequests, "too many attempts, try again later")
 		return
 	}
@@ -51,7 +54,6 @@ func (l *loginHandlers) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !auth.CheckPassword(l.cfg.PasswordHash, body.Password) {
-		l.limiter.Fail(key)
 		writeError(w, http.StatusUnauthorized, "wrong password")
 		return
 	}

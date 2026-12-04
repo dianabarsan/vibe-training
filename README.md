@@ -15,6 +15,11 @@ You need Go 1.27 and Node 22.
    echo -n 'your password' | go run ./cmd/vibe-training hash-password
    ```
 
+   That leaves the password in your shell history. To avoid it, start the line
+   with a space (works when `HISTCONTROL=ignorespace`), or run
+   `go run ./cmd/vibe-training hash-password`, type the password and press
+   Ctrl-D.
+
    Put the output in `APP_PASSWORD_HASH`. The password can be at most 72 bytes.
 3. Make a session secret and put it in `SESSION_SECRET`:
 
@@ -34,5 +39,5 @@ secrets. `.env.example` lists them all.
 | `PORT` | no | Port the server listens on. Default `8080`. |
 | `APP_PASSWORD_HASH` | yes | bcrypt hash of your password, from `hash-password` above. |
 | `SESSION_SECRET` | yes | Secret that signs login cookies. At least 32 bytes; generate it with `openssl rand -base64 48`. Keep it private. |
-| `COOKIE_SECURE` | no | Default `true`, so the login cookie is sent only over HTTPS. Set `false` only when you run on `http://localhost`, where browsers would otherwise drop the cookie. |
+| `COOKIE_SECURE` | no | Default `true`, so the login cookie is sent only over HTTPS. Set `false` only when you run on `http://localhost`, where browsers would otherwise drop the cookie. Never copy `false` into your Fly secrets. |
 | `FLY_APP_NAME` | no | Fly sets this automatically. When it is present, logs are JSON and the login limit uses the client address Fly reports. Do not set it yourself. |

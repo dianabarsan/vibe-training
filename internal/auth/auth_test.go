@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -210,24 +211,39 @@ func TestLimiter(t *testing.T) {
 	clock := newFakeClock()
 	l := NewLimiter(testMax, testWindow, clock.Now)
 
-	for range testMax - 1 {
-		l.Fail("ip1")
+	for range testMax {
+		if !l.Try("ip1") {
+			t.Fatal("ip1 refused before the limit")
+		}
 	}
-	if !l.Allowed("ip1") {
-		t.Fatal("ip1 blocked one failure before the limit")
+	if l.Try("ip1") {
+		t.Error("ip1 allowed one attempt past the limit")
 	}
-
-	l.Fail("ip1")
-	if l.Allowed("ip1") {
-		t.Error("ip1 allowed after reaching the limit")
-	}
-	if !l.Allowed("ip2") {
-		t.Error("ip2 blocked by failures of ip1")
+	if !l.Try("ip2") {
+		t.Error("ip2 blocked by attempts of ip1")
 	}
 
 	clock.Advance(testWindow)
-	if !l.Allowed("ip1") {
+	if !l.Try("ip1") {
 		t.Error("ip1 still blocked after the window passed")
+	}
+}
+
+func TestLimiterRefusedAttemptsAreNotCounted(t *testing.T) {
+	clock := newFakeClock()
+	l := NewLimiter(testMax, testWindow, clock.Now)
+	for range testMax {
+		l.Try("ip1")
+	}
+
+	clock.Advance(testWindow - time.Second)
+	for range testMax {
+		l.Try("ip1") // refused, must not push the block further out
+	}
+	clock.Advance(time.Second)
+
+	if !l.Try("ip1") {
+		t.Error("ip1 still blocked: refused attempts extended the window")
 	}
 }
 
@@ -235,19 +251,22 @@ func TestLimiterWindowSlides(t *testing.T) {
 	clock := newFakeClock()
 	l := NewLimiter(testMax, testWindow, clock.Now)
 
-	l.Fail("ip1")
+	l.Try("ip1")
 	clock.Advance(testWindow / 2)
 	for range testMax - 1 {
-		l.Fail("ip1")
+		l.Try("ip1")
 	}
-	if l.Allowed("ip1") {
+	if l.Try("ip1") {
 		t.Fatal("ip1 allowed at the limit")
 	}
 
-	// The first failure is now out of the window, the other four are not.
+	// The first attempt is now out of the window, the other four are not.
 	clock.Advance(testWindow / 2)
-	if !l.Allowed("ip1") {
-		t.Error("ip1 still blocked after the oldest failure left the window")
+	if !l.Try("ip1") {
+		t.Error("ip1 still blocked after the oldest attempt left the window")
+	}
+	if l.Try("ip1") {
+		t.Error("ip1 allowed more than the limit after the window slid")
 	}
 }
 
@@ -255,15 +274,15 @@ func TestLimiterForgetsIdleKeys(t *testing.T) {
 	clock := newFakeClock()
 	l := NewLimiter(testMax, testWindow, clock.Now)
 
-	l.Fail("a")
+	l.Try("a")
 	clock.Advance(testWindow)
-	l.Fail("b")
+	l.Try("b")
 
-	if _, ok := l.failures["a"]; ok {
-		t.Error("key a is still stored after its failures left the window")
+	if _, ok := l.attempts["a"]; ok {
+		t.Error("key a is still stored after its attempts left the window")
 	}
-	if len(l.failures) != 1 {
-		t.Errorf("stored keys = %d, want 1", len(l.failures))
+	if len(l.attempts) != 1 {
+		t.Errorf("stored keys = %d, want 1", len(l.attempts))
 	}
 }
 
@@ -272,31 +291,34 @@ func TestLimiterReset(t *testing.T) {
 	l := NewLimiter(testMax, testWindow, clock.Now)
 
 	for range testMax {
-		l.Fail("ip1")
+		l.Try("ip1")
 	}
 	l.Reset("ip1")
 
-	if !l.Allowed("ip1") {
+	if !l.Try("ip1") {
 		t.Error("ip1 still blocked after Reset")
 	}
 	l.Reset("never-seen")
 }
 
 func TestLimiterConcurrent(t *testing.T) {
+	const callers = 20
 	clock := newFakeClock()
 	l := NewLimiter(testMax, testWindow, clock.Now)
 
+	var allowed atomic.Int32
 	var wg sync.WaitGroup
-	for range 20 {
+	for range callers {
 		wg.Go(func() {
-			l.Fail("ip1")
-			l.Allowed("ip1")
+			if l.Try("ip1") {
+				allowed.Add(1)
+			}
 			l.Reset("ip2")
 		})
 	}
 	wg.Wait()
 
-	if l.Allowed("ip1") {
-		t.Error("ip1 allowed after 20 failures")
+	if got := allowed.Load(); got != testMax {
+		t.Errorf("allowed = %d of %d parallel attempts, want %d", got, callers, testMax)
 	}
 }

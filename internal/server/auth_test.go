@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync"
 	"testing"
 
-	"github.com/dianabarsan/vibe-training/internal/auth"
+	"golang.org/x/crypto/bcrypt"
+
 	"github.com/dianabarsan/vibe-training/internal/config"
 	"github.com/dianabarsan/vibe-training/internal/server"
 )
@@ -22,17 +22,15 @@ const (
 	clientB        = "5.6.7.8:2222"
 )
 
-// testHash is computed once: bcrypt is slow on purpose, and every test needs it.
-var testHash = sync.OnceValues(func() (string, error) { return auth.HashPassword(testPassword) })
-
 func testConfig(t *testing.T) config.Config {
 	t.Helper()
-	hash, err := testHash()
+	// MinCost keeps the tests fast; production uses auth.HashPassword.
+	hash, err := bcrypt.GenerateFromPassword([]byte(testPassword), bcrypt.MinCost)
 	if err != nil {
-		t.Fatalf("HashPassword: %v", err)
+		t.Fatalf("GenerateFromPassword: %v", err)
 	}
 	return config.Config{
-		PasswordHash:  hash,
+		PasswordHash:  string(hash),
 		SessionSecret: []byte(strings.Repeat("s", 32)),
 		CookieSecure:  true,
 	}

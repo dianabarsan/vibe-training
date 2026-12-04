@@ -5,58 +5,59 @@ import (
 	"time"
 )
 
-// Limiter blocks a key after too many failures inside a sliding window. It
+// Limiter blocks a key after too many attempts inside a sliding window. It
 // lives in memory, so a restart clears it; that is fine for one user.
 type Limiter struct {
 	mu       sync.Mutex
 	max      int
 	window   time.Duration
 	now      func() time.Time
-	failures map[string][]time.Time
+	attempts map[string][]time.Time
 }
 
-// NewLimiter allows maxFailures failures per key within window, measured by now.
-func NewLimiter(maxFailures int, window time.Duration, now func() time.Time) *Limiter {
-	return &Limiter{max: maxFailures, window: window, now: now, failures: make(map[string][]time.Time)}
+// NewLimiter allows maxAttempts attempts per key within window, measured by now.
+func NewLimiter(maxAttempts int, window time.Duration, now func() time.Time) *Limiter {
+	return &Limiter{max: maxAttempts, window: window, now: now, attempts: make(map[string][]time.Time)}
 }
 
-// Allowed reports whether key may try to log in.
-func (l *Limiter) Allowed(key string) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return len(l.recent(key)) < l.max
-}
-
-// Fail records a failed login for key.
-func (l *Limiter) Fail(key string) {
+// Try counts a login attempt for key and reports whether it may go ahead. The
+// check and the count happen under one lock, so parallel requests cannot all
+// slip past the limit before the first one is counted. A refused attempt is
+// not counted, so it does not extend the block.
+func (l *Limiter) Try(key string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.sweep()
-	l.failures[key] = append(l.recent(key), l.now())
+	recent := l.recent(key)
+	if len(recent) >= l.max {
+		return false
+	}
+	l.attempts[key] = append(recent, l.now())
+	return true
 }
 
-// Reset forgets the failures of key, for example after a successful login.
+// Reset forgets the attempts of key, for example after a successful login.
 func (l *Limiter) Reset(key string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	delete(l.failures, key)
+	delete(l.attempts, key)
 }
 
 // recent drops the failures of key that left the window and returns the rest.
 // The caller must hold l.mu. Keys with no failures left are deleted.
 func (l *Limiter) recent(key string) []time.Time {
 	cutoff := l.now().Add(-l.window)
-	kept := l.failures[key][:0]
-	for _, at := range l.failures[key] {
+	kept := l.attempts[key][:0]
+	for _, at := range l.attempts[key] {
 		if at.After(cutoff) {
 			kept = append(kept, at)
 		}
 	}
 	if len(kept) == 0 {
-		delete(l.failures, key)
+		delete(l.attempts, key)
 		return nil
 	}
-	l.failures[key] = kept
+	l.attempts[key] = kept
 	return kept
 }
 
@@ -65,7 +66,7 @@ func (l *Limiter) recent(key string) []time.Time {
 // Fail keeps the map bounded by the failures of the last window. The caller must
 // hold l.mu.
 func (l *Limiter) sweep() {
-	for key := range l.failures {
+	for key := range l.attempts {
 		l.recent(key)
 	}
 }
