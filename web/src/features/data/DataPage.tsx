@@ -97,7 +97,14 @@ export function DataPage({ onBack }: DataPageProps) {
             <p role="alert">Couldn't fetch another year. Try again.</p>
           )}
           <h2>Latest activities</h2>
-          <ActivityList lastSyncAt={status.data.lastSyncAt} />
+          <ActivityList
+            lastSyncAt={status.data.lastSyncAt}
+            stored={Object.values(status.data.counts).reduce(
+              (sum, n) => sum + n,
+              0,
+            )}
+            splitsDone={status.data.splits.done}
+          />
         </>
       )}
     </main>

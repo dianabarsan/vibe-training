@@ -5,12 +5,20 @@ import { activitiesKey } from "./queryKeys";
 
 type ActivityListProps = {
   lastSyncAt: string | null;
+  /** Activities stored so far, over all types. */
+  stored: number;
+  /** Runs split so far; an open run reloads its splits when it grows. */
+  splitsDone: number;
 };
 
 /** The latest activities, reloaded after each finished sync. */
-export function ActivityList({ lastSyncAt }: ActivityListProps) {
+export function ActivityList({
+  lastSyncAt,
+  stored,
+  splitsDone,
+}: ActivityListProps) {
   const activities = useQuery({
-    queryKey: activitiesKey(lastSyncAt),
+    queryKey: activitiesKey(lastSyncAt, stored),
     queryFn: getActivities,
     // Keeps the list on screen while the reload runs.
     placeholderData: keepPreviousData,
@@ -25,7 +33,11 @@ export function ActivityList({ lastSyncAt }: ActivityListProps) {
   return (
     <ul className="activity-list">
       {activities.data.map((activity) => (
-        <ActivityRow key={activity.id} activity={activity} />
+        <ActivityRow
+          key={activity.id}
+          activity={activity}
+          splitsDone={splitsDone}
+        />
       ))}
     </ul>
   );

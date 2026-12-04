@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import {
@@ -427,4 +427,53 @@ test("stops polling when the page is closed", async () => {
   await act(() => vi.advanceTimersByTimeAsync(pollIdleMs * 3));
 
   expect(getStatus).toHaveBeenCalledOnce();
+});
+
+test("reloads the activities when the stored count grows during the first backfill", async () => {
+  vi.useFakeTimers();
+  vi.mocked(getStatus)
+    .mockResolvedValueOnce(makeStatus({ state: "syncing", counts: {} }))
+    .mockResolvedValue(
+      makeStatus({ state: "syncing", counts: { running: 1, cycling: 2 } }),
+    );
+  vi.mocked(getActivities).mockResolvedValueOnce([]).mockResolvedValue([run]);
+  renderPage();
+  await flush();
+  expect(screen.getByText("No activities yet")).toBeVisible();
+
+  await act(() => vi.advanceTimersByTimeAsync(pollSyncingMs));
+
+  expect(getActivities).toHaveBeenCalledTimes(2);
+  expect(screen.getByRole("button", { name: /Morning run/ })).toBeVisible();
+});
+
+test("reloads an open run's splits when more splits are computed", async () => {
+  vi.useFakeTimers();
+  vi.mocked(getStatus)
+    .mockResolvedValueOnce(makeStatus({ state: "syncing" }))
+    .mockResolvedValueOnce(
+      makeStatus({ state: "syncing", splits: { done: 1, total: 3 } }),
+    )
+    .mockResolvedValue(
+      makeStatus({ state: "syncing", splits: { done: 1, total: 3 } }),
+    );
+  vi.mocked(getActivities).mockResolvedValue([run]);
+  vi.mocked(getSplits)
+    .mockResolvedValueOnce([])
+    .mockResolvedValue([
+      { index: 1, distanceM: 1000, durationS: 300, avgHR: 150, partial: false },
+    ]);
+  renderPage();
+  await flush();
+  fireEvent.click(screen.getByRole("button", { name: /Morning run/ }));
+  await flush();
+  expect(screen.getByText("No splits yet")).toBeVisible();
+
+  await act(() => vi.advanceTimersByTimeAsync(pollSyncingMs));
+
+  expect(getSplits).toHaveBeenCalledTimes(2);
+  expect(screen.getByRole("table", { name: "Computed splits" })).toBeVisible();
+
+  await act(() => vi.advanceTimersByTimeAsync(pollSyncingMs * 2));
+  expect(getSplits).toHaveBeenCalledTimes(2);
 });

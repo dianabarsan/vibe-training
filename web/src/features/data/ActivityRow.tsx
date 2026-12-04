@@ -5,6 +5,7 @@ import { SplitsTable } from "./SplitsTable";
 
 type ActivityRowProps = {
   activity: Activity;
+  splitsDone: number;
 };
 
 // Same rule as the server's store.IsRun: only runs have computed splits.
@@ -13,7 +14,7 @@ function isRun(activity: Activity): boolean {
 }
 
 /** One activity; a run expands to show its computed splits. */
-export function ActivityRow({ activity }: ActivityRowProps) {
+export function ActivityRow({ activity, splitsDone }: ActivityRowProps) {
   const [isOpen, setIsOpen] = useState(false);
   const summary = [
     activity.day,
@@ -36,7 +37,9 @@ export function ActivityRow({ activity }: ActivityRowProps) {
       >
         {summary}
       </button>
-      {isOpen && <SplitsTable activityId={activity.id} />}
+      {isOpen && (
+        <SplitsTable activityId={activity.id} splitsDone={splitsDone} />
+      )}
     </li>
   );
 }

@@ -1,17 +1,20 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { getSplits } from "../../api/data";
 import { formatDistance, formatDuration, formatPace, noValue } from "./format";
 import { splitsKey } from "./queryKeys";
 
 type SplitsTableProps = {
   activityId: number;
+  splitsDone: number;
 };
 
 /** The computed splits of one run; fetched when it first shows. */
-export function SplitsTable({ activityId }: SplitsTableProps) {
+export function SplitsTable({ activityId, splitsDone }: SplitsTableProps) {
   const splits = useQuery({
-    queryKey: splitsKey(activityId),
+    queryKey: splitsKey(activityId, splitsDone),
     queryFn: () => getSplits(activityId),
+    // Keeps the table on screen while the reload runs.
+    placeholderData: keepPreviousData,
   });
 
   if (splits.isError) {
