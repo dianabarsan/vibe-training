@@ -62,7 +62,7 @@ func findCookie(rec *httptest.ResponseRecorder, name string) *http.Cookie {
 }
 
 func TestLoginSuccess(t *testing.T) {
-	h := server.New(testConfig(t))
+	h := server.New(testConfig(t), testFiles())
 
 	rec := do(h, loginRequest(passwordBody(testPassword), clientA))
 
@@ -94,7 +94,7 @@ func TestLoginRejected(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			h := server.New(testConfig(t))
+			h := server.New(testConfig(t), testFiles())
 
 			rec := do(h, loginRequest(tt.body, clientA))
 
@@ -112,7 +112,7 @@ func TestLoginRejected(t *testing.T) {
 }
 
 func TestLoginRateLimited(t *testing.T) {
-	h := server.New(testConfig(t))
+	h := server.New(testConfig(t), testFiles())
 	for range loginAttempts {
 		do(h, loginRequest(passwordBody("nope"), clientA))
 	}
@@ -135,7 +135,7 @@ func TestLoginRateLimited(t *testing.T) {
 }
 
 func TestLoginSuccessResetsLimit(t *testing.T) {
-	h := server.New(testConfig(t))
+	h := server.New(testConfig(t), testFiles())
 	for range loginAttempts - 1 {
 		do(h, loginRequest(passwordBody("nope"), clientA))
 	}
@@ -160,7 +160,7 @@ func failWithFlyHeader(h http.Handler, addr, flyIP string) *httptest.ResponseRec
 }
 
 func TestLoginIgnoresFlyHeaderOffFly(t *testing.T) {
-	h := server.New(testConfig(t)) // OnFly is false
+	h := server.New(testConfig(t), testFiles()) // OnFly is false
 	for i := range loginAttempts {
 		failWithFlyHeader(h, clientA, fmt.Sprintf("9.0.0.%d", i))
 	}
@@ -175,7 +175,7 @@ func TestLoginIgnoresFlyHeaderOffFly(t *testing.T) {
 func TestLoginUsesFlyHeaderOnFly(t *testing.T) {
 	cfg := testConfig(t)
 	cfg.OnFly = true
-	h := server.New(cfg)
+	h := server.New(cfg, testFiles())
 	for i := range loginAttempts {
 		// Different addresses, same Fly-Client-IP: the header is the key.
 		failWithFlyHeader(h, fmt.Sprintf("10.0.0.%d:1", i), "9.9.9.9")
@@ -199,7 +199,7 @@ func TestLoginUsesFlyHeaderOnFly(t *testing.T) {
 func TestLoginOnFlyWithoutHeaderUsesRemoteAddr(t *testing.T) {
 	cfg := testConfig(t)
 	cfg.OnFly = true
-	h := server.New(cfg)
+	h := server.New(cfg, testFiles())
 	for range loginAttempts {
 		do(h, loginRequest(passwordBody("nope"), clientA))
 	}
@@ -212,7 +212,7 @@ func TestLoginOnFlyWithoutHeaderUsesRemoteAddr(t *testing.T) {
 }
 
 func TestLoginRemoteAddrWithoutPort(t *testing.T) {
-	h := server.New(testConfig(t))
+	h := server.New(testConfig(t), testFiles())
 	for range loginAttempts {
 		do(h, loginRequest(passwordBody("nope"), "1.2.3.4"))
 	}
@@ -227,7 +227,7 @@ func TestLoginRemoteAddrWithoutPort(t *testing.T) {
 func TestCookieNotSecureLocally(t *testing.T) {
 	cfg := testConfig(t)
 	cfg.CookieSecure = false
-	h := server.New(cfg)
+	h := server.New(cfg, testFiles())
 
 	rec := do(h, loginRequest(passwordBody(testPassword), clientA))
 
@@ -241,7 +241,7 @@ func TestCookieNotSecureLocally(t *testing.T) {
 }
 
 func TestMe(t *testing.T) {
-	h := server.New(testConfig(t))
+	h := server.New(testConfig(t), testFiles())
 	login := findCookie(do(h, loginRequest(passwordBody(testPassword), clientA)), sessionCookie)
 	if login == nil {
 		t.Fatal("no session cookie from login")
@@ -276,7 +276,7 @@ func TestMe(t *testing.T) {
 }
 
 func TestLogout(t *testing.T) {
-	h := server.New(testConfig(t))
+	h := server.New(testConfig(t), testFiles())
 
 	rec := do(h, httptest.NewRequest(http.MethodPost, "/api/logout", nil))
 
@@ -300,7 +300,7 @@ func TestCrossOriginPostRejected(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			h := server.New(testConfig(t))
+			h := server.New(testConfig(t), testFiles())
 			req := loginRequest(passwordBody(testPassword), clientA)
 			req.Header.Set("Sec-Fetch-Site", tt.site)
 
@@ -314,7 +314,7 @@ func TestCrossOriginPostRejected(t *testing.T) {
 }
 
 func TestLoginMalformedBodyUsesUpAnAttempt(t *testing.T) {
-	h := server.New(testConfig(t))
+	h := server.New(testConfig(t), testFiles())
 	do(h, loginRequest("not json", clientA))
 	for range loginAttempts - 1 {
 		do(h, loginRequest(passwordBody("nope"), clientA))

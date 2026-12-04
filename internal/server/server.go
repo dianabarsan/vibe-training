@@ -2,13 +2,15 @@
 package server
 
 import (
+	"io/fs"
 	"net/http"
 
 	"github.com/dianabarsan/vibe-training/internal/config"
 )
 
 // New returns the app's handler, protected against cross-site requests.
-func New(cfg config.Config) http.Handler {
+// files holds the built web app, served for every path outside /api/.
+func New(cfg config.Config, files fs.FS) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", healthz)
 
@@ -16,6 +18,13 @@ func New(cfg config.Config) http.Handler {
 	mux.HandleFunc("POST /api/login", login.login)
 	mux.HandleFunc("POST /api/logout", login.logout)
 	mux.Handle("GET /api/me", login.requireLogin(http.HandlerFunc(login.me)))
+	// Behind requireLogin so logged-out visitors can't probe which API paths exist.
+	// A wrong method on a known API path also lands here (ServeMux answers 405
+	// only when no pattern matches), so it gets 401 or 404 instead of 405.
+	mux.Handle("/api/", login.requireLogin(http.HandlerFunc(apiNotFound)))
+	// No method in the pattern: "GET /" would conflict with "/api/" in ServeMux,
+	// so spaHandler rejects other methods itself.
+	mux.Handle("/", spaHandler(files))
 	return http.NewCrossOriginProtection().Handler(mux)
 }
 

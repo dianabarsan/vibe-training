@@ -1,0 +1,24 @@
+/* Phone first: readable text, and tap targets of at least 44x44 px. */
+:root {
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+body {
+  margin: 0;
+  padding: 1rem;
+}
+
+form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-width: 24rem;
+}
+
+input,
+button {
+  min-height: 44px;
+  /* 16px or more stops iOS from zooming in when the field gets focus. */
+  font-size: 1rem;
+}

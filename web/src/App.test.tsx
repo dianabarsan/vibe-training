@@ -1,0 +1,92 @@
+import { act, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, expect, test, vi } from "vitest";
+import { login, logout, me } from "./api/client";
+import { App } from "./App";
+
+vi.mock("./api/client");
+
+afterEach(() => {
+  vi.resetAllMocks();
+  vi.restoreAllMocks();
+});
+
+// App suspends on the session check, which React only resolves inside an
+// awaited act(). Returning a promise selects act's async form.
+async function renderApp() {
+  await act(() => {
+    render(<App />);
+    return Promise.resolve();
+  });
+}
+
+async function logIn(password: string) {
+  const user = userEvent.setup();
+  await user.type(await screen.findByLabelText("Password"), password);
+  await user.click(screen.getByRole("button", { name: "Log in" }));
+}
+
+test("shows loading while checking the session", async () => {
+  vi.mocked(me).mockReturnValue(new Promise(() => {}));
+  await renderApp();
+
+  expect(screen.getByText("Loading…")).toBeInTheDocument();
+});
+
+test("shows login when logged out, then home after correct password", async () => {
+  vi.mocked(me).mockResolvedValue(false);
+  vi.mocked(login).mockResolvedValue("ok");
+  await renderApp();
+
+  expect(await screen.findByLabelText("Password")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Log in" })).toBeInTheDocument();
+
+  await logIn("pw");
+
+  expect(login).toHaveBeenCalledWith("pw");
+  expect(await screen.findByText("You're logged in")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Log out" })).toBeInTheDocument();
+});
+
+test("shows home straight away when already logged in", async () => {
+  vi.mocked(me).mockResolvedValue(true);
+  await renderApp();
+
+  expect(await screen.findByText("You're logged in")).toBeInTheDocument();
+  expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
+});
+
+test("log out returns to the login form", async () => {
+  vi.mocked(me).mockResolvedValue(true);
+  vi.mocked(logout).mockResolvedValue();
+  await renderApp();
+
+  await userEvent.click(await screen.findByRole("button", { name: "Log out" }));
+
+  expect(await screen.findByLabelText("Password")).toBeInTheDocument();
+  expect(logout).toHaveBeenCalledOnce();
+});
+
+test("stays home and says so when logging out fails", async () => {
+  vi.mocked(me).mockResolvedValue(true);
+  vi.mocked(logout).mockRejectedValue(new TypeError("Failed to fetch"));
+  await renderApp();
+
+  await userEvent.click(await screen.findByRole("button", { name: "Log out" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Couldn't log out",
+  );
+  expect(screen.getByText("You're logged in")).toBeInTheDocument();
+});
+
+test("shows a friendly error when the session check fails", async () => {
+  // React logs the caught error; keep the test output clean.
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.mocked(me).mockRejectedValue(new TypeError("Failed to fetch"));
+  await renderApp();
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Something went wrong",
+  );
+});

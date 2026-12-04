@@ -1,0 +1,34 @@
+import { useActionState } from "react";
+import { logout } from "../../api/client";
+import { SubmitButton } from "../../components/SubmitButton";
+
+type HomeProps = {
+  onLoggedOut: () => void;
+};
+
+/** Placeholder home screen until the real dashboard exists. */
+export function Home({ onLoggedOut }: HomeProps) {
+  const [failed, submit] = useActionState(async () => {
+    try {
+      await logout();
+    } catch {
+      return true;
+    }
+    onLoggedOut();
+    return false;
+  }, false);
+
+  return (
+    <main>
+      <h1>You're logged in</h1>
+      <form action={submit}>
+        <SubmitButton label="Log out" busyLabel="Logging out…" />
+        {failed && (
+          <p role="alert">
+            Couldn't log out. Check your connection and try again.
+          </p>
+        )}
+      </form>
+    </main>
+  );
+}

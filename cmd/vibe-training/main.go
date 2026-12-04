@@ -15,6 +15,7 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/auth"
 	"github.com/dianabarsan/vibe-training/internal/config"
 	"github.com/dianabarsan/vibe-training/internal/server"
+	"github.com/dianabarsan/vibe-training/web"
 )
 
 const hashPasswordCommand = "hash-password"
@@ -48,7 +49,7 @@ func run(args []string) error {
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           server.New(cfg),
+		Handler:           server.New(cfg, web.Dist),
 		ReadHeaderTimeout: readHeaderTimeout,
 		ReadTimeout:       readTimeout,
 		WriteTimeout:      writeTimeout,

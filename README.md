@@ -29,6 +29,15 @@ You need Go 1.27 and Node 22.
 
    Changing `SESSION_SECRET` later logs out every device.
 
+## Run locally
+
+After the setup above, `make run` builds the web app and starts the server on
+http://localhost:8080.
+
+For frontend work with live reload, run `make run` in one terminal and
+`cd web && npm run dev` in another, then open http://localhost:5173. The dev
+server sends `/api` and `/healthz` requests to the Go server.
+
 ## Settings
 
 Settings are environment variables. Locally they live in `.env`; on Fly they are

@@ -10,7 +10,7 @@ import (
 )
 
 func TestHealthz(t *testing.T) {
-	h := server.New(config.Config{})
+	h := server.New(config.Config{}, testFiles())
 	rec := httptest.NewRecorder()
 
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
@@ -24,7 +24,7 @@ func TestHealthz(t *testing.T) {
 }
 
 func TestHealthzRejectsOtherMethods(t *testing.T) {
-	h := server.New(config.Config{})
+	h := server.New(config.Config{}, testFiles())
 	rec := httptest.NewRecorder()
 
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/healthz", nil))
@@ -35,7 +35,7 @@ func TestHealthzRejectsOtherMethods(t *testing.T) {
 }
 
 func TestCrossOriginPostBlocked(t *testing.T) {
-	h := server.New(config.Config{})
+	h := server.New(config.Config{}, testFiles())
 	req := httptest.NewRequest(http.MethodPost, "/healthz", nil)
 	req.Header.Set("Origin", "https://evil.example")
 	rec := httptest.NewRecorder()
