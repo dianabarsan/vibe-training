@@ -3,6 +3,7 @@ package config_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/config"
 )
@@ -113,5 +114,72 @@ func TestLoadOnFly(t *testing.T) {
 	}
 	if c.Port != "9000" {
 		t.Errorf("Port = %q, want 9000", c.Port)
+	}
+}
+
+func TestLoadGarminKeyOptional(t *testing.T) {
+	c, err := config.Load(env(validEnv()))
+	if err != nil {
+		t.Fatalf("Load without key: %v", err)
+	}
+	if c.GarminAPIKey != "" {
+		t.Errorf("GarminAPIKey = %q, want empty", c.GarminAPIKey)
+	}
+
+	m := validEnv()
+	m["GARMIN_API_KEY"] = "fake-key"
+	c, err = config.Load(env(m))
+	if err != nil {
+		t.Fatalf("Load with key: %v", err)
+	}
+	if c.GarminAPIKey != "fake-key" {
+		t.Errorf("GarminAPIKey = %q, want fake-key", c.GarminAPIKey)
+	}
+}
+
+func TestLoadDatabasePathDefault(t *testing.T) {
+	c, err := config.Load(env(validEnv()))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if c.DatabasePath != "data/vibe-training.db" {
+		t.Errorf("DatabasePath = %q, want data/vibe-training.db", c.DatabasePath)
+	}
+
+	m := validEnv()
+	m["DATABASE_PATH"] = "/x/y.db"
+	c, err = config.Load(env(m))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if c.DatabasePath != "/x/y.db" {
+		t.Errorf("DatabasePath = %q, want /x/y.db", c.DatabasePath)
+	}
+}
+
+func TestLoadTimeZone(t *testing.T) {
+	c, err := config.Load(env(validEnv()))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if c.Location != time.Local {
+		t.Errorf("Location = %v, want time.Local", c.Location)
+	}
+
+	m := validEnv()
+	m["TZ"] = "Europe/Bucharest"
+	c, err = config.Load(env(m))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if c.Location.String() != "Europe/Bucharest" {
+		t.Errorf("Location = %v, want Europe/Bucharest", c.Location)
+	}
+
+	m["TZ"] = "Mars/Olympus"
+	m["COOKIE_SECURE"] = "nonsense"
+	_, err = config.Load(env(m))
+	if err == nil || !strings.Contains(err.Error(), "TZ") || !strings.Contains(err.Error(), "COOKIE_SECURE") {
+		t.Errorf("err = %v, want it to report TZ and COOKIE_SECURE", err)
 	}
 }

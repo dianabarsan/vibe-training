@@ -11,6 +11,8 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+	// Embeds the zone database so TZ works in the distroless image.
+	_ "time/tzdata"
 
 	"github.com/dianabarsan/vibe-training/internal/auth"
 	"github.com/dianabarsan/vibe-training/internal/config"

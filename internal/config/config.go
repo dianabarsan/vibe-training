@@ -5,12 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"time"
 
 	"golang.org/x/crypto/bcrypt"
 )
 
 const (
 	defaultPort          = "47813"
+	defaultDatabasePath  = "data/vibe-training.db"
 	minSessionSecretSize = 32
 )
 
@@ -22,6 +24,12 @@ type Config struct {
 	SessionSecret []byte
 	CookieSecure  bool
 	OnFly         bool
+	// GarminAPIKey is a secret. Empty means Garmin is not connected.
+	GarminAPIKey string
+	DatabasePath string
+	// Location is the zone used for calendar days; the server's local zone
+	// unless TZ names another one.
+	Location *time.Location
 }
 
 // Load reads the settings through getenv (os.Getenv in production). It reports
@@ -33,11 +41,25 @@ func Load(getenv func(string) string) (Config, error) {
 		SessionSecret: []byte(getenv("SESSION_SECRET")),
 		CookieSecure:  true,
 		OnFly:         getenv("FLY_APP_NAME") != "",
+		GarminAPIKey:  getenv("GARMIN_API_KEY"),
+		DatabasePath:  getenv("DATABASE_PATH"),
+		Location:      time.Local,
 	}
 	var errs []error
 
 	if c.Port == "" {
 		c.Port = defaultPort
+	}
+	if c.DatabasePath == "" {
+		c.DatabasePath = defaultDatabasePath
+	}
+	if name := getenv("TZ"); name != "" {
+		loc, err := time.LoadLocation(name)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("TZ must be an IANA time zone name such as Europe/Bucharest: %w", err))
+		} else {
+			c.Location = loc
+		}
 	}
 	if c.PasswordHash == "" {
 		errs = append(errs, errors.New("APP_PASSWORD_HASH is required"))
