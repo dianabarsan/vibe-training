@@ -16,7 +16,7 @@ Every later stage (dashboards, strength load, running performance, the LLM's con
 - **Resumable.** If the program stops mid-backfill (Ctrl-C, a crash, Fly stopping an idle machine later), the next start continues from the last saved item. Nothing is fetched twice unless it needs refreshing.
 - **Ongoing sync.** After the backfill, a sync fetches only what's new. It runs when the server starts, when the Data page opens, and when I press Refresh.
 - **Sync window.** Every sync re-fetches the last 2 days, or every day since the last sync if that gap is longer. That completes health data that fills in late (today's resting heart rate, last night's sleep) and catches recent edits and deletions in Garmin Connect.
-- **Fetch another year.** A button extends history 12 months further back and backfills that year the same way.
+- **Fetch another year.** A button extends history 12 months further back and backfills that year the same way. It is available once the first backfill has finished, and pressing it again while an extension is in progress does nothing.
 - **Stored permanently** in SQLite. Garmin's original data is kept next to the app's own columns, so later stages can work out new numbers without fetching again.
 - **A small Data page** (behind login):
 
@@ -42,7 +42,7 @@ Every later stage (dashboards, strength load, running performance, the LLM's con
   - Backfill progress while it runs (phase and count).
   - Counts per activity type and number of days with health data; the date history starts from.
   - The latest 20 activities; a run expands to show its computed splits (distance, time, pace, average heart rate).
-  - Refresh and "Fetch another year" buttons, disabled while a sync is running.
+  - Refresh and "Fetch another year" buttons, disabled while a sync is running; "Fetch another year" also stays disabled until the first backfill has finished.
 - **README** explains how to get a Garmin Personal API key and the new settings, for someone setting up their own copy.
 
 ## Non-goals
@@ -103,7 +103,7 @@ Every later stage (dashboards, strength load, running performance, the LLM's con
 - **Minimum gap between automatic syncs:** opening the Data page starts a sync only if the last one finished more than 15 minutes ago, so reloading the page can't cause throttling. Refresh always starts one (unless one is running).
 - **Key rejected** (`auth.ErrInvalidKey` from the token exchange): the worker stops and the page says the key was rejected; fixing the key and restarting resumes.
 - **One item keeps failing** (a 5xx on one run's series, `ErrResponseTooLarge`, a 403 on one data endpoint) — decided with me: the item is retried on the next 2 syncs; after 3 failed attempts it's marked failed with its reason and skipped, so it can't block the backfill forever. **Every failed attempt is logged** (server log and a sync log row: time, item, attempt number, reason). The page shows "N items couldn't be fetched", and Refresh retries them once more.
-- **Sync log:** one table recording throttles and failed attempts (time, kind, phase, item, attempt, requests so far, reason). It never contains the Garmin key or tokens. Rows are kept; it's small. A 403 from a data endpoint marks that data type as unavailable (shown on the page) instead of stopping everything; only a rejected key stops the worker. The unavailable list is kept in memory only: each restart tries each data type once more (at most 4 extra requests), so the app notices if Garmin later allows it.
+- **Sync log:** one table recording throttles and failed attempts (time, kind, phase, item, attempt, requests so far, reason). It never contains the Garmin key or tokens. Rows are kept; it's small. A 403 from a data endpoint marks that data type as unavailable (shown on the page) instead of stopping everything; only a rejected key stops the worker. A refused data type's missing history is saved in the database; after a restart or Refresh the app asks for that type again (one request), and once Garmin allows it, its whole missing history is fetched.
 - **Runs with no distance** (treadmill without a footpod, `ErrNoDistance`) are stored with no splits, not as failures.
 - **Multisport activities:** child activities are included (`IncludeChildren`), so the run part of a brick or triathlon counts and gets splits.
 - **What "matches Garmin Connect" means:** activity date, type, distance and duration (Garmin's "duration" field) match Garmin Connect's activity list exactly. Splits are worked out from the per-second data (the Personal API has no device laps), so they're close to, but not identical with, Garmin Connect's Splits tab, which shows device laps. The Data page labels them "computed splits".
