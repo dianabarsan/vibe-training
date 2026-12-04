@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
@@ -53,7 +54,7 @@ func Load(getenv func(string) string) (Config, error) {
 	if c.DatabasePath == "" {
 		c.DatabasePath = defaultDatabasePath
 	}
-	if name := getenv("TZ"); name != "" {
+	if name := strings.TrimPrefix(getenv("TZ"), ":"); name != "" {
 		loc, err := time.LoadLocation(name)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("TZ must be an IANA time zone name such as Europe/Bucharest: %w", err))

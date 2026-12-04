@@ -183,3 +183,15 @@ func TestLoadTimeZone(t *testing.T) {
 		t.Errorf("err = %v, want it to report TZ and COOKIE_SECURE", err)
 	}
 }
+
+func TestLoadTimeZoneLeadingColon(t *testing.T) {
+	m := validEnv()
+	m["TZ"] = ":Europe/Bucharest"
+	c, err := config.Load(env(m))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if c.Location.String() != "Europe/Bucharest" {
+		t.Errorf("Location = %v, want Europe/Bucharest", c.Location)
+	}
+}
