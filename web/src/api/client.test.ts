@@ -67,10 +67,13 @@ describe("login", () => {
     await expect(login("pw")).resolves.toBe("limited");
   });
 
-  test("throws on an unexpected status", async () => {
-    respond(500);
-    await expect(login("pw")).rejects.toThrow("500");
-  });
+  test.each([400, 403, 413, 500, 503])(
+    "is unexpected when the server answers %i",
+    async (status) => {
+      respond(status, '{"error":"something"}');
+      await expect(login("pw")).resolves.toBe("unexpected");
+    },
+  );
 
   test("throws on a network error", async () => {
     failNetwork();

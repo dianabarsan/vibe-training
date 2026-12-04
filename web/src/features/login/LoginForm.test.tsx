@@ -78,6 +78,19 @@ test("shows a connection error when the server can't be reached", async () => {
   );
 });
 
+test("shows a general error when the server answers unexpectedly", async () => {
+  vi.mocked(login).mockResolvedValue("unexpected");
+  const onLoggedIn = vi.fn();
+  render(<LoginForm onLoggedIn={onLoggedIn} />);
+
+  await submitPassword("pw");
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Something went wrong. Try again.",
+  );
+  expect(onLoggedIn).not.toHaveBeenCalled();
+});
+
 test("the button shows it's busy while logging in", async () => {
   const { promise, resolve } = Promise.withResolvers<"ok">();
   vi.mocked(login).mockReturnValue(promise);

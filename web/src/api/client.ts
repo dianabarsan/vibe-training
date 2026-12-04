@@ -1,6 +1,10 @@
 // Calls to the Go server's API. Components use these instead of fetch.
 
-export type LoginResult = "ok" | "wrong" | "limited";
+/**
+ * "unexpected" is any other HTTP answer (bad request, server error, ...).
+ * A network failure is not a result: login rejects instead.
+ */
+export type LoginResult = "ok" | "wrong" | "limited" | "unexpected";
 
 // Only same-origin requests carry the session cookie; the API never runs
 // on another origin.
@@ -34,7 +38,7 @@ export async function login(password: string): Promise<LoginResult> {
   if (response.ok) return "ok";
   if (response.status === statusUnauthorized) return "wrong";
   if (response.status === statusTooManyRequests) return "limited";
-  throw unexpected(path, response);
+  return "unexpected";
 }
 
 /** Ends the session. */

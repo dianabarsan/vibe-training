@@ -1,12 +1,13 @@
 import { useActionState } from "react";
-import { login } from "../../api/client";
+import { login, type LoginResult } from "../../api/client";
 import { SubmitButton } from "../../components/SubmitButton";
 
-type LoginError = "wrong" | "limited" | "network";
+type LoginError = Exclude<LoginResult, "ok"> | "network";
 
 const errorMessages: Record<LoginError, string> = {
   wrong: "Wrong password.",
   limited: "Too many attempts. Wait a while and try again.",
+  unexpected: "Something went wrong. Try again.",
   network: "Couldn't reach the server. Check your connection and try again.",
 };
 
@@ -23,6 +24,7 @@ export function LoginForm({ onLoggedIn }: LoginFormProps) {
       try {
         result = await login(typeof password === "string" ? password : "");
       } catch {
+        // login rejects only when fetch does: the server was not reached.
         return "network";
       }
       if (result !== "ok") return result;
