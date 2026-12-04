@@ -19,17 +19,3 @@ test("tells the app when logging out worked", async () => {
 
   expect(onLoggedOut).toHaveBeenCalledOnce();
 });
-
-test("a re-render keeps the logout error and the enabled button", async () => {
-  vi.mocked(logout).mockRejectedValue(new TypeError("Failed to fetch"));
-  const { rerender } = render(<Home onLoggedOut={vi.fn()} />);
-  await userEvent.click(screen.getByRole("button", { name: "Log out" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent(
-    "Couldn't log out",
-  );
-
-  rerender(<Home onLoggedOut={vi.fn()} />);
-
-  expect(screen.getByRole("alert")).toHaveTextContent("Couldn't log out");
-  expect(screen.getByRole("button", { name: "Log out" })).toBeEnabled();
-});

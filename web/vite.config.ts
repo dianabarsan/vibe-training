@@ -5,8 +5,14 @@ import { defineConfig } from "vitest/config";
 // The Go server, which serves the API during `npm run dev`.
 const goServer = "http://localhost:8080";
 
-export default defineConfig({
-  plugins: [react(), babel({ presets: [reactCompilerPreset()] })],
+export default defineConfig(({ mode }) => ({
+  plugins: [
+    react(),
+    // Tests run on plain source so coverage measures our code, not the
+    // compiler's cache branches. Build and dev still compile; ESLint's
+    // react-hooks rules still check compiler compatibility.
+    ...(mode === "test" ? [] : [babel({ presets: [reactCompilerPreset()] })]),
+  ],
   server: {
     proxy: {
       "/api": goServer,
@@ -22,4 +28,4 @@ export default defineConfig({
       thresholds: { lines: 95, statements: 95, functions: 95, branches: 95 },
     },
   },
-});
+}));
