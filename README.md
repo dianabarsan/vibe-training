@@ -83,7 +83,7 @@ For frontend work with live reload, run `make run` in one terminal and
 server sends `/api` and `/healthz` requests to the Go server.
 
 The database is a SQLite file, `data/vibe-training.db` by default (the `data/`
-folder is created for you and is not committed). Set `DATABASE_PATH` to put it
+folder is created by `make run` and is not committed). Set `DATABASE_PATH` to put it
 elsewhere.
 
 ## The Data page
@@ -155,11 +155,14 @@ To try the image on your computer first:
 
 ```sh
 docker build -t vibe-training .
-docker run --rm -p 47813:47813 -v "$PWD/data:/data" --env-file .env vibe-training
+mkdir -p data
+docker run --rm --user "$(id -u):$(id -g)" -p 47813:47813 -v "$PWD/data:/data" --env-file .env vibe-training
 ```
 
 The `-v` keeps the database in `./data` on your computer. Without it the
 database lives inside the container and is lost when the container is removed.
+`--user` makes the container run as you, so it can write to `./data`, the same
+folder `make run` uses.
 In Docker the server's time zone is usually UTC, so set `TZ` in `.env` (for
 example `TZ=Europe/Bucharest`) to get your calendar days right.
 
