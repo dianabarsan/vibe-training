@@ -11,6 +11,11 @@ import (
 func New(cfg config.Config) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", healthz)
+
+	login := newLoginHandlers(cfg)
+	mux.HandleFunc("POST /api/login", login.login)
+	mux.HandleFunc("POST /api/logout", login.logout)
+	mux.Handle("GET /api/me", login.requireLogin(http.HandlerFunc(login.me)))
 	return http.NewCrossOriginProtection().Handler(mux)
 }
 

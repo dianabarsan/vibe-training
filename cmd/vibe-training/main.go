@@ -12,9 +12,12 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/dianabarsan/vibe-training/internal/auth"
 	"github.com/dianabarsan/vibe-training/internal/config"
 	"github.com/dianabarsan/vibe-training/internal/server"
 )
+
+const hashPasswordCommand = "hash-password"
 
 const (
 	readHeaderTimeout = 5 * time.Second
@@ -33,7 +36,10 @@ func main() {
 
 // run is separate from main so subcommands can be dispatched before the
 // configuration is loaded.
-func run(_ []string) error {
+func run(args []string) error {
+	if len(args) > 0 && args[0] == hashPasswordCommand {
+		return auth.WriteHash(os.Stdin, os.Stdout)
+	}
 	cfg, err := config.Load(os.Getenv)
 	if err != nil {
 		return err
