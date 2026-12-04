@@ -23,7 +23,8 @@ lint: $(NPM_INSTALLED)
 # The awk step prints the go test output and fails if an internal/ package
 # reports coverage below GO_MIN_COVERAGE.
 test: web
-	go test -race -cover ./... | awk -v min=$(GO_MIN_COVERAGE) '\
+	@echo "go test -race -cover ./... (coverage >= $(GO_MIN_COVERAGE)% per internal/ package)"
+	@go test -race -cover ./... | awk -v min=$(GO_MIN_COVERAGE) '\
 		{ print } \
 		/\/internal\// && match($$0, /coverage: [0-9.]+%/) { \
 			pct = substr($$0, RSTART + 10, RLENGTH - 11); \
