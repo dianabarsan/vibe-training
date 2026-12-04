@@ -9,14 +9,10 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
-	"time"
+	"testing/synctest"
 
 	"github.com/dianabarsan/vibe-training/internal/config"
 )
-
-// noThirdCheckWait is how long the test waits to be sure no extra password
-// check starts while the semaphore is full.
-const noThirdCheckWait = 50 * time.Millisecond
 
 func internalLoginRequest(ctx context.Context, remoteAddr string) *http.Request {
 	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/login", strings.NewReader(`{"password":"pw"}`))
@@ -24,56 +20,57 @@ func internalLoginRequest(ctx context.Context, remoteAddr string) *http.Request 
 	return req
 }
 
+// TestLoginBoundsConcurrentPasswordChecks runs in a synctest bubble, so
+// synctest.Wait returns only once every login goroutine is durably blocked:
+// inside checkPassword waiting for release, or waiting for a semaphore slot.
 func TestLoginBoundsConcurrentPasswordChecks(t *testing.T) {
-	l := newLoginHandlers(config.Config{SessionSecret: []byte(strings.Repeat("s", 32))})
-	var running, peak atomic.Int32
-	entered := make(chan struct{}, 10)
-	release := make(chan struct{})
-	l.checkPassword = func(_, _ string) bool {
-		n := running.Add(1)
-		for {
-			p := peak.Load()
-			if n <= p || peak.CompareAndSwap(p, n) {
-				break
+	synctest.Test(t, func(t *testing.T) {
+		l := newLoginHandlers(config.Config{SessionSecret: []byte(strings.Repeat("s", 32))})
+		var running, peak atomic.Int32
+		const requests = maxConcurrentChecks + 3
+		entered := make(chan struct{}, requests)
+		release := make(chan struct{})
+		l.checkPassword = func(_, _ string) bool {
+			n := running.Add(1)
+			for {
+				p := peak.Load()
+				if n <= p || peak.CompareAndSwap(p, n) {
+					break
+				}
+			}
+			entered <- struct{}{}
+			<-release
+			running.Add(-1)
+			return false
+		}
+
+		codes := make(chan int, requests)
+		var wg sync.WaitGroup
+		for i := range requests {
+			wg.Go(func() {
+				rec := httptest.NewRecorder()
+				// A different client each time, so the rate limiter lets all through.
+				l.login(rec, internalLoginRequest(t.Context(), fmt.Sprintf("10.0.0.%d:1", i)))
+				codes <- rec.Code
+			})
+		}
+		synctest.Wait()
+		if got := len(entered); got != maxConcurrentChecks {
+			t.Errorf("password checks running at once = %d, want %d", got, maxConcurrentChecks)
+		}
+		close(release)
+		wg.Wait()
+		close(codes)
+
+		if got := peak.Load(); got != maxConcurrentChecks {
+			t.Errorf("peak concurrent checks = %d, want %d", got, maxConcurrentChecks)
+		}
+		for code := range codes {
+			if code != http.StatusUnauthorized {
+				t.Errorf("status = %d, want 401", code)
 			}
 		}
-		entered <- struct{}{}
-		<-release
-		running.Add(-1)
-		return false
-	}
-
-	const requests = maxConcurrentChecks + 3
-	codes := make(chan int, requests)
-	var wg sync.WaitGroup
-	for i := range requests {
-		wg.Go(func() {
-			rec := httptest.NewRecorder()
-			// A different client each time, so the rate limiter lets all through.
-			l.login(rec, internalLoginRequest(t.Context(), fmt.Sprintf("10.0.0.%d:1", i)))
-			codes <- rec.Code
-		})
-	}
-	for range maxConcurrentChecks {
-		<-entered
-	}
-	select {
-	case <-entered:
-		t.Errorf("more than %d password checks ran at once", maxConcurrentChecks)
-	case <-time.After(noThirdCheckWait):
-	}
-	close(release)
-	wg.Wait()
-	close(codes)
-
-	if got := peak.Load(); got != maxConcurrentChecks {
-		t.Errorf("peak concurrent checks = %d, want %d", got, maxConcurrentChecks)
-	}
-	for code := range codes {
-		if code != http.StatusUnauthorized {
-			t.Errorf("status = %d, want 401", code)
-		}
-	}
+	})
 }
 
 func TestLoginCancelledWhileWaitingSkipsCheck(t *testing.T) {
