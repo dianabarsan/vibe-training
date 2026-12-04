@@ -1,0 +1,23 @@
+# Pick your own app name and region (see README, "Deploy to Fly.io").
+# `fly launch --no-deploy --copy-config` asks for both and updates this file.
+app = "CHANGE-ME"
+primary_region = "CHANGE-ME"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Stop the machine when idle; Fly starts it again on the next request.
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/healthz"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "5s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

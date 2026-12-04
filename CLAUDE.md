@@ -51,4 +51,10 @@ After a design is approved, use `superpowers:writing-plans` to turn it into step
 
 ## Commands
 
-To be filled in once the project exists (install, run, test, lint).
+- `make test`: Go and web tests (also builds the web app).
+- `make lint`: Go and web linters, formatting and type checks.
+- `make run`: build the web app and run the server on http://localhost:8080 (reads `.env`).
+- `make build`: build the `vibe-training` binary.
+- `cd web && npm run dev`: Vite dev server with live reload on http://localhost:5173 (needs `make run` too).
+- `docker build -t vibe-training .`: build the production image.
+- `fly deploy`: deploy to Fly.io (changes real resources; only with the user's approval).
