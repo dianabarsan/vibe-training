@@ -68,7 +68,7 @@ type Status struct {
 	State string
 	// RetryAt is when a throttled worker tries again; zero otherwise.
 	RetryAt time.Time
-	// LastSyncAt is when the last complete sync finished; zero if never.
+	// LastSyncAt is when the last complete sync ended; zero if never.
 	LastSyncAt time.Time
 	// SkippedItems counts items that failed store.MaxAttempts times.
 	SkippedItems int
@@ -122,6 +122,7 @@ func (w *Worker) Run(ctx context.Context) {
 		<-ctx.Done()
 		return
 	}
+	w.loadRefused(ctx)
 	for w.sync(ctx) {
 		select {
 		case <-ctx.Done():
@@ -130,6 +131,24 @@ func (w *Worker) Run(ctx context.Context) {
 		}
 	}
 	<-ctx.Done()
+}
+
+// loadRefused shows the kinds Garmin refused before the restart as
+// unavailable, while the first sync asks for each of them once more.
+func (w *Worker) loadRefused(ctx context.Context) {
+	missing, err := w.st.RefusedKinds(ctx)
+	if err != nil {
+		w.log.Error("garmin sync: read refused kinds", "err", err)
+		return
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, kind := range healthKinds {
+		if _, ok := missing[kind]; ok {
+			w.unavailable = append(w.unavailable, kind)
+		}
+	}
+	w.retryRefused = true
 }
 
 // Trigger asks for a sync. During a sync it queues one more (further requests
@@ -215,8 +234,7 @@ func (w *Worker) FetchAnotherYear() {
 		w.log.Error("garmin sync: read progress", "err", err)
 		return
 	}
-	if p.ActivitiesResumeAt != "" || p.HealthResumeAt != "" ||
-		p.BackfillFrom != "" && (p.ActivitiesDoneTo == "" || p.HealthDoneTo == "") {
+	if p.LastSyncAt.IsZero() || p.ActivitiesResumeAt != "" || p.HealthResumeAt != "" {
 		return
 	}
 	if w.triggerLocked() {
@@ -259,9 +277,9 @@ func (w *Worker) sync(ctx context.Context) bool {
 		}
 	}
 	err := r.start(extend)
-	if extend {
+	if extend && err == nil {
 		w.mu.Lock()
-		w.extend = false // saved by start, or abandoned if start failed
+		w.extend = false // saved by start; if start failed, the next sync retries
 		w.mu.Unlock()
 	}
 	for err == nil {
@@ -438,7 +456,7 @@ func (r *syncRun) start(extend bool) error {
 			}
 		}
 	}
-	r.w.setLastSyncAt(r.p.LastSyncAt)
+	r.w.setLastSyncAt(r.p.LastSyncEnd)
 	return r.w.st.SetProgress(r.ctx, r.p)
 }
 
@@ -475,14 +493,15 @@ func (r *syncRun) pass() error {
 // complete reports whether every phase reached today.
 func (r *syncRun) complete() bool { return !r.activities.blocked && !r.health.blocked }
 
-// markSynced saves the start of a complete sync as the last sync time: the
-// phases fetched up to its day, however long the sync took.
+// markSynced saves a complete sync's start, the basis of the next window
+// (the phases fetched up to its day, however long the sync took), and its
+// end, shown on the Data page.
 func (r *syncRun) markSynced() error {
-	r.p.LastSyncAt = r.startedAt
+	r.p.LastSyncAt, r.p.LastSyncEnd = r.startedAt, r.w.now()
 	if err := r.w.st.SetProgress(r.ctx, r.p); err != nil {
 		return err
 	}
-	r.w.setLastSyncAt(r.p.LastSyncAt)
+	r.w.setLastSyncAt(r.p.LastSyncEnd)
 	return nil
 }
 
@@ -714,7 +733,9 @@ func (r *syncRun) activityChunk(item string, c span) error {
 // healthChunk stores kind for c, unless Garmin refuses to provide it.
 func (r *syncRun) healthChunk(kind, item string, c span) error {
 	if r.refused[kind] {
-		return nil
+		// Keep the skipped days in the history to fetch later, such as an
+		// added year fetched while the kind is refused.
+		return r.w.st.RefuseFrom(r.ctx, kind, formatDay(c.from))
 	}
 	from, to := c.request()
 	days, err := r.fetchHealth(kind, from, to)
@@ -748,9 +769,7 @@ func (r *syncRun) refuse(kind string, from time.Time) error {
 	if d := strings.TrimPrefix(failed, kind+":"); failed != "" && d < first {
 		first = d
 	}
-	// A history still missing from before has a failed chunk at its start
-	// (that is what stopped its catch-up), so first covers it too.
-	return r.w.st.SetRefusedFrom(r.ctx, kind, first)
+	return r.w.st.RefuseFrom(r.ctx, kind, first) // keeps an earlier missing day
 }
 
 // healthKinds are the health data types fetched, in order.

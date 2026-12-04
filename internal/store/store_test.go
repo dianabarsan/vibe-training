@@ -143,6 +143,7 @@ func TestOperationsFailAfterClose(t *testing.T) {
 		"RefusedKinds":      func() error { _, err := s.RefusedKinds(ctx); return err },
 		"SetRefusedFrom":    func() error { return s.SetRefusedFrom(ctx, store.KindHRV, "2026-01-01") },
 		"ClearRefused":      func() error { return s.ClearRefused(ctx, store.KindHRV) },
+		"RefuseFrom":        func() error { return s.RefuseFrom(ctx, store.KindHRV, "2026-01-01") },
 		"LogEvent":          func() error { return s.LogEvent(ctx, store.Event{}) },
 		"Events":            func() error { _, err := s.Events(ctx, 1); return err },
 	}

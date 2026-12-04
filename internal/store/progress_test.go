@@ -36,6 +36,7 @@ func TestProgressRoundTrip(t *testing.T) {
 			HealthExtendTo:     "2024-12-02",
 			HealthResumeAt:     "2026-12-04",
 			LastSyncAt:         time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC),
+			LastSyncEnd:        time.Date(2026, 12, 4, 10, 7, 0, 0, time.UTC),
 		},
 	}
 	for _, want := range steps {
@@ -49,7 +50,10 @@ func TestProgressRoundTrip(t *testing.T) {
 		if !got.LastSyncAt.Equal(want.LastSyncAt) || got.LastSyncAt.IsZero() != want.LastSyncAt.IsZero() {
 			t.Errorf("LastSyncAt = %v, want %v", got.LastSyncAt, want.LastSyncAt)
 		}
-		got.LastSyncAt = want.LastSyncAt
+		if !got.LastSyncEnd.Equal(want.LastSyncEnd) || got.LastSyncEnd.IsZero() != want.LastSyncEnd.IsZero() {
+			t.Errorf("LastSyncEnd = %v, want %v", got.LastSyncEnd, want.LastSyncEnd)
+		}
+		got.LastSyncAt, got.LastSyncEnd = want.LastSyncAt, want.LastSyncEnd
 		if got != want {
 			t.Errorf("GetProgress = %+v, want %+v", got, want)
 		}

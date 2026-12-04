@@ -88,3 +88,17 @@ func TestRefusedKinds(t *testing.T) {
 		t.Errorf("after ClearRefused: %v", got)
 	}
 }
+
+func TestRefuseFromKeepsTheEarlierDay(t *testing.T) {
+	s := openStore(t)
+	ctx := t.Context()
+	for _, day := range []string{"2026-05-01", "2026-03-01", "2026-04-01"} {
+		if err := s.RefuseFrom(ctx, store.KindHRV, day); err != nil {
+			t.Fatalf("RefuseFrom: %v", err)
+		}
+	}
+	got, err := s.RefusedKinds(ctx)
+	if err != nil || len(got) != 1 || got[store.KindHRV] != "2026-03-01" {
+		t.Errorf("RefusedKinds = %v, %v; want hrv from 2026-03-01", got, err)
+	}
+}

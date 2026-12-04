@@ -71,6 +71,18 @@ func (s *Store) SetRefusedFrom(ctx context.Context, kind, fromDay string) error 
 	return nil
 }
 
+// RefuseFrom records that kind's history from fromDay is still to fetch,
+// keeping the saved day if it is earlier.
+func (s *Store) RefuseFrom(ctx context.Context, kind, fromDay string) error {
+	if _, err := s.db.ExecContext(ctx, `
+		INSERT INTO refused_kinds (kind, from_day) VALUES (?, ?)
+		ON CONFLICT (kind) DO UPDATE SET from_day = excluded.from_day
+		WHERE excluded.from_day < refused_kinds.from_day`, kind, fromDay); err != nil {
+		return fmt.Errorf("refuse %s from %s: %w", kind, fromDay, err)
+	}
+	return nil
+}
+
 // ClearRefused forgets kind's missing history, once it is fetched.
 func (s *Store) ClearRefused(ctx context.Context, kind string) error {
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM refused_kinds WHERE kind = ?`, kind); err != nil {

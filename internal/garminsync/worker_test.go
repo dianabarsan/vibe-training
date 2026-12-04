@@ -1251,6 +1251,13 @@ func TestSyncWindowStartsFromLastSyncStart(t *testing.T) {
 		if got := h.progress().LastSyncAt; !got.Equal(base) {
 			t.Errorf("LastSyncAt = %v, want the sync's start %v", got, base)
 		}
+		end := base.Add(72 * time.Hour)
+		if got := h.progress().LastSyncEnd; !got.Equal(end) {
+			t.Errorf("LastSyncEnd = %v, want the sync's end %v", got, end)
+		}
+		if got := h.w.Status().LastSyncAt; !got.Equal(end) {
+			t.Errorf("Status().LastSyncAt = %v, want the sync's end %v", got, end)
+		}
 		h.g.resetCalls()
 
 		h.syncAgain()
@@ -1545,6 +1552,141 @@ func TestCorruptRefusedDayEndsSync(t *testing.T) {
 	}
 }
 
+func TestStatusShowsLastSyncEndAfterRestart(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		p := syncedProgress(2 * time.Hour)
+		p.LastSyncEnd = base.Add(-time.Hour)
+		h.setProgress(p)
+		h.g.setHook(func(ctx context.Context, _ call) error {
+			<-ctx.Done() // hold the first request, so Status is read mid-sync
+			return ctx.Err()
+		})
+
+		stop := h.run(h.w)
+
+		if got := h.w.Status().LastSyncAt; !got.Equal(p.LastSyncEnd) {
+			t.Errorf("Status().LastSyncAt = %v, want the saved end %v", got, p.LastSyncEnd)
+		}
+		stop()
+	})
+}
+
+func TestRefusedKindCoversAddedYear(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		h.g.addHealthDays(monthsAgo(18), day(-1))
+		refused := true
+		forbidHRV(h, &refused)
+		h.run(h.w)
+
+		// Still refused while the added year is fetched.
+		advance(time.Hour)
+		h.w.FetchAnotherYear()
+		synctest.Wait()
+		if got := h.healthCounts()[store.KindSleep]; got != 2 {
+			t.Fatalf("sleep days = %d, want 2", got)
+		}
+
+		refused = false
+		advance(time.Hour)
+		h.w.Refresh()
+		synctest.Wait()
+
+		if got := h.healthCounts()[store.KindHRV]; got != 2 {
+			t.Errorf("HRV days = %d, want 2 (the added year's too)", got)
+		}
+	})
+}
+
+func TestFetchAnotherYearIgnoredBeforeFirstCompleteSync(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		// Chunks done, but no complete sync yet (say a phase was blocked).
+		h.setProgress(store.Progress{BackfillFrom: monthsAgo(12), ActivitiesDoneTo: day(0), HealthDoneTo: day(0)})
+		h.w.FetchAnotherYear()
+
+		h.run(h.w)
+
+		if got := h.progress().BackfillFrom; got != monthsAgo(12) {
+			t.Errorf("BackfillFrom = %s, want %s", got, monthsAgo(12))
+		}
+	})
+}
+
+func TestRefusedKindsShownAfterRestart(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		h.setProgress(syncedProgress(time.Hour))
+		h.g.addHealthDays(day(-20))
+		if err := h.st.SetRefusedFrom(t.Context(), store.KindHRV, day(-30)); err != nil {
+			t.Fatal(err)
+		}
+		release := make(chan struct{})
+		h.g.setHook(func(_ context.Context, c call) error {
+			if c.Method == mHRV {
+				<-release
+				return garminconnect.ErrForbidden
+			}
+			return nil
+		})
+
+		h.run(h.w)
+		if got := h.w.Status().Unavailable; !slices.Equal(got, []string{store.KindHRV}) {
+			t.Errorf("Unavailable during the first sync = %v, want [hrv]", got)
+		}
+		close(release)
+		synctest.Wait()
+
+		// Asked once per restart: one request, then none until Refresh.
+		if n := len(h.g.callsTo(mHRV)); n != 1 {
+			t.Errorf("HRV requests in the first sync = %d, want 1", n)
+		}
+		h.syncAgain()
+		if n := len(h.g.callsTo(mHRV)); n != 1 {
+			t.Errorf("HRV requests after the next sync = %d, want still 1", n)
+		}
+		if got := h.w.Status().Unavailable; !slices.Equal(got, []string{store.KindHRV}) {
+			t.Errorf("Unavailable = %v, want [hrv]", got)
+		}
+	})
+}
+
+func TestRefusedKindsUnreadableAtStart(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		if err := h.st.Close(); err != nil {
+			t.Fatal(err)
+		}
+		h.run(h.w)
+		if !strings.Contains(h.logs.String(), "refused") {
+			t.Errorf("failure to read refused kinds not logged: %s", h.logs.String())
+		}
+	})
+}
+
+func TestFailedExtensionIsRetried(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		good := syncedProgress(time.Hour)
+		h.setProgress(good)
+		h.w.FetchAnotherYear() // accepted; applied when the sync starts
+		bad := good
+		bad.BackfillFrom = "bad"
+		h.setProgress(bad)
+
+		h.run(h.w)
+		h.wantState("idle")
+
+		h.setProgress(good)
+		h.syncAgain()
+
+		if got := h.progress().BackfillFrom; got != monthsAgo(24) {
+			t.Errorf("BackfillFrom = %s, want %s (the extension retried)", got, monthsAgo(24))
+		}
+	})
+}
+
 func TestNotConnected(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t)
@@ -1673,7 +1815,9 @@ func TestCorruptProgressEndsSync(t *testing.T) {
 		{"backfill start", store.Progress{BackfillFrom: "bad"}, false},
 		{"activities mark", store.Progress{BackfillFrom: monthsAgo(12), ActivitiesDoneTo: "bad"}, false},
 		{"health mark", store.Progress{BackfillFrom: monthsAgo(12), ActivitiesDoneTo: day(0), HealthDoneTo: "bad"}, false},
-		{"backfill start when extending", store.Progress{BackfillFrom: "bad", ActivitiesDoneTo: day(0), HealthDoneTo: day(0)}, true},
+		{"backfill start when extending", store.Progress{
+			BackfillFrom: "bad", ActivitiesDoneTo: day(0), HealthDoneTo: day(0), LastSyncAt: base.Add(-time.Hour),
+		}, true},
 		{"extension end", store.Progress{
 			BackfillFrom: monthsAgo(24), ActivitiesDoneTo: monthsAgo(20),
 			ActivitiesExtendTo: "bad", ActivitiesResumeAt: day(0),
