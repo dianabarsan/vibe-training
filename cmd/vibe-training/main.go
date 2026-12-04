@@ -51,6 +51,8 @@ func run(args []string) error {
 		return err
 	}
 	logger := newLogger(cfg)
+	// Handlers log through the package-level slog functions.
+	slog.SetDefault(logger)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
