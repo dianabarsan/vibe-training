@@ -50,3 +50,11 @@ secrets. `.env.example` lists them all.
 | `SESSION_SECRET` | yes | Secret that signs login cookies. At least 32 bytes; generate it with `openssl rand -base64 48`. Keep it private. |
 | `COOKIE_SECURE` | no | Default `true`, so the login cookie is sent only over HTTPS. Set `false` only when you run on `http://localhost`, where browsers would otherwise drop the cookie. Never copy `false` into your Fly secrets. |
 | `FLY_APP_NAME` | no | Fly sets this automatically. When it is present, logs are JSON and the login limit uses the client address Fly reports. Do not set it yourself. |
+
+## Developer notes
+
+- `web/package.json` has an npm `overrides` entry that lets
+  `eslint-plugin-jsx-a11y` use our ESLint 10. Its latest release (6.10.2)
+  still lists only ESLint 9 as a peer, which npm marks as unsupported, but the
+  plugin works with ESLint 10. Remove the override once a release of
+  `eslint-plugin-jsx-a11y` lists ESLint 10 as a peer.

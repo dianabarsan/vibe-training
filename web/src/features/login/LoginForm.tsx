@@ -16,7 +16,7 @@ type LoginFormProps = {
 
 /** Asks for the password and reports a successful login. */
 export function LoginForm({ onLoggedIn }: LoginFormProps) {
-  const [error, submit] = useActionState(
+  const [error, submit, isPending] = useActionState(
     async (_previous: LoginError | null, form: FormData) => {
       const password = form.get("password");
       let result;
@@ -45,7 +45,8 @@ export function LoginForm({ onLoggedIn }: LoginFormProps) {
           required
         />
         <SubmitButton label="Log in" busyLabel="Logging in…" />
-        {error && <p role="alert">{errorMessages[error]}</p>}
+        {/* Hidden while pending so a repeated error is announced again. */}
+        {error && !isPending && <p role="alert">{errorMessages[error]}</p>}
       </form>
     </main>
   );

@@ -91,3 +91,27 @@ test("the button shows it's busy while logging in", async () => {
   resolve("ok");
   expect(await screen.findByRole("button", { name: "Log in" })).toBeEnabled();
 });
+
+test("a repeated wrong password is announced again", async () => {
+  const first = Promise.withResolvers<"wrong">();
+  const second = Promise.withResolvers<"wrong">();
+  vi.mocked(login)
+    .mockReturnValueOnce(first.promise)
+    .mockReturnValueOnce(second.promise);
+  render(<LoginForm onLoggedIn={vi.fn()} />);
+  const user = userEvent.setup();
+
+  await user.type(screen.getByLabelText("Password"), "pw");
+  await user.click(screen.getByRole("button", { name: "Log in" }));
+  first.resolve("wrong");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Wrong password");
+
+  // React clears the form after each attempt, so the password is typed again.
+  await user.type(screen.getByLabelText("Password"), "pw");
+  await user.click(screen.getByRole("button", { name: "Log in" }));
+  // The old alert goes away while the new attempt runs, so the next one is a
+  // fresh announcement rather than unchanged text.
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  second.resolve("wrong");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Wrong password");
+});

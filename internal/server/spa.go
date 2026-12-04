@@ -19,7 +19,8 @@ const (
 )
 
 // spaHandler serves the built web app. Paths that are not files get
-// index.html, so the app's own routes (like /settings) survive a reload.
+// index.html, so the app's own routes (like /settings) survive a reload;
+// missing files under /assets/ get a 404 instead.
 func spaHandler(files fs.FS) http.Handler {
 	fileServer := http.FileServerFS(files)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -29,12 +30,20 @@ func spaHandler(files fs.FS) http.Handler {
 			return
 		}
 		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
-		if !isFile(files, name) {
+		isAsset := strings.HasPrefix(name, assetsPrefix)
+		found := isFile(files, name)
+		if !found && isAsset {
+			// An old cached index.html may name an asset a newer deploy removed.
+			// index.html in its place would run as a script and blank the page.
+			http.NotFound(w, r)
+			return
+		}
+		if !found {
 			w.Header().Set("Cache-Control", revalidateCache)
 			http.ServeFileFS(w, r, files, indexFile)
 			return
 		}
-		if strings.HasPrefix(name, assetsPrefix) {
+		if isAsset {
 			w.Header().Set("Cache-Control", immutableCache)
 		}
 		fileServer.ServeHTTP(w, r)

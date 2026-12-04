@@ -8,7 +8,7 @@ type HomeProps = {
 
 /** Placeholder home screen until the real dashboard exists. */
 export function Home({ onLoggedOut }: HomeProps) {
-  const [failed, submit] = useActionState(async () => {
+  const [failed, submit, isPending] = useActionState(async () => {
     try {
       await logout();
     } catch {
@@ -23,7 +23,8 @@ export function Home({ onLoggedOut }: HomeProps) {
       <h1>You're logged in</h1>
       <form action={submit}>
         <SubmitButton label="Log out" busyLabel="Logging out…" />
-        {failed && (
+        {/* Hidden while pending so a repeated failure is announced again. */}
+        {failed && !isPending && (
           <p role="alert">
             Couldn't log out. Check your connection and try again.
           </p>

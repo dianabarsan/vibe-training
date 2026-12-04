@@ -80,6 +80,30 @@ test("stays home and says so when logging out fails", async () => {
   expect(screen.getByText("You're logged in")).toBeInTheDocument();
 });
 
+test("a repeated logout failure is announced again", async () => {
+  vi.mocked(me).mockResolvedValue(true);
+  const first = Promise.withResolvers<void>();
+  const second = Promise.withResolvers<void>();
+  vi.mocked(logout)
+    .mockReturnValueOnce(first.promise)
+    .mockReturnValueOnce(second.promise);
+  await renderApp();
+  const user = userEvent.setup();
+
+  await user.click(await screen.findByRole("button", { name: "Log out" }));
+  first.reject(new TypeError("Failed to fetch"));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Couldn't log out",
+  );
+
+  await user.click(screen.getByRole("button", { name: "Log out" }));
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  second.reject(new TypeError("Failed to fetch"));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Couldn't log out",
+  );
+});
+
 test("shows a friendly error when the session check fails", async () => {
   // React logs the caught error; keep the test output clean.
   vi.spyOn(console, "error").mockImplementation(() => {});

@@ -144,3 +144,19 @@ func TestUnknownAPINeedsLogin(t *testing.T) {
 		t.Errorf("status = %d, want 401", rec.Code)
 	}
 }
+
+// An old cached index.html can name an asset that a newer deploy removed.
+// Answering with HTML would make the browser run HTML as a script and show a
+// blank page, so a missing asset must be a plain 404.
+func TestMissingAssetIs404(t *testing.T) {
+	h := server.New(testConfig(t), testFiles())
+
+	rec := do(h, httptest.NewRequest(http.MethodGet, "/assets/old-123.js", nil))
+
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("status = %d, want 404", rec.Code)
+	}
+	if strings.Contains(rec.Body.String(), indexBody) {
+		t.Errorf("body = %q, want no index.html", rec.Body.String())
+	}
+}
