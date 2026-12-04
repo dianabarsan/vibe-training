@@ -13,7 +13,6 @@ const (
 	payloadVersion = "v1"
 	partSeparator  = "."
 	tokenParts     = 2
-	payloadParts   = 2
 	unixBase       = 10
 )
 
@@ -32,23 +31,25 @@ func NewSessions(secret []byte, ttl time.Duration, now func() time.Time) *Sessio
 
 // Issue returns a new token and the time it expires.
 func (s *Sessions) Issue() (token string, expires time.Time) {
-	expires = s.now().Add(s.ttl)
+	// Truncated so the returned time equals what the token stores (whole seconds).
+	expires = s.now().Add(s.ttl).Truncate(time.Second)
 	payload := payloadVersion + partSeparator + strconv.FormatInt(expires.Unix(), unixBase)
 	return s.sign(payload), expires
 }
 
 // Valid reports whether token was signed with this secret and has not expired.
+// Decoding is strict, so each token has exactly one valid spelling.
 // A token is expired from the exact second it was issued to expire.
 func (s *Sessions) Valid(token string) bool {
 	parts := strings.Split(token, partSeparator)
 	if len(parts) != tokenParts {
 		return false
 	}
-	payload, err := base64.RawURLEncoding.DecodeString(parts[0])
+	payload, err := base64.RawURLEncoding.Strict().DecodeString(parts[0])
 	if err != nil {
 		return false
 	}
-	mac, err := base64.RawURLEncoding.DecodeString(parts[1])
+	mac, err := base64.RawURLEncoding.Strict().DecodeString(parts[1])
 	if err != nil {
 		return false
 	}
@@ -67,7 +68,7 @@ func (s *Sessions) sign(payload string) string {
 
 func (s *Sessions) mac(payload []byte) []byte {
 	h := hmac.New(sha256.New, s.secret)
-	h.Write(payload)
+	h.Write(payload) // hash.Hash.Write never returns an error.
 	return h.Sum(nil)
 }
 

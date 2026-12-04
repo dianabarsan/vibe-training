@@ -31,6 +31,7 @@ func (l *Limiter) Allowed(key string) bool {
 func (l *Limiter) Fail(key string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	l.sweep()
 	l.failures[key] = append(l.recent(key), l.now())
 }
 
@@ -42,8 +43,7 @@ func (l *Limiter) Reset(key string) {
 }
 
 // recent drops the failures of key that left the window and returns the rest.
-// The caller must hold l.mu. Keys with no failures left are deleted, so the map
-// does not grow with every address that ever failed once.
+// The caller must hold l.mu. Keys with no failures left are deleted.
 func (l *Limiter) recent(key string) []time.Time {
 	cutoff := l.now().Add(-l.window)
 	kept := l.failures[key][:0]
@@ -58,4 +58,14 @@ func (l *Limiter) recent(key string) []time.Time {
 	}
 	l.failures[key] = kept
 	return kept
+}
+
+// sweep deletes every key whose failures have all left the window, so addresses
+// that failed once and never came back do not stay in memory. Running it on each
+// Fail keeps the map bounded by the failures of the last window. The caller must
+// hold l.mu.
+func (l *Limiter) sweep() {
+	for key := range l.failures {
+		l.recent(key)
+	}
 }

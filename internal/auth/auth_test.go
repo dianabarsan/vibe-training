@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"encoding/base64"
 	"strings"
 	"sync"
 	"testing"
@@ -119,15 +120,21 @@ func TestSessionTampered(t *testing.T) {
 
 	flipped := []byte(token)
 	flipped[0] = otherChar(flipped[0])
-	flippedMAC := []byte(token)
-	flippedMAC[len(flippedMAC)-1] = otherChar(flippedMAC[len(flippedMAC)-1])
+	payload, mac, _ := strings.Cut(token, ".")
+	macBytes, err := base64.RawURLEncoding.DecodeString(mac)
+	if err != nil {
+		t.Fatalf("decode MAC: %v", err)
+	}
+	macBytes[0] ^= 1
+	flippedMAC := payload + "." + base64.RawURLEncoding.EncodeToString(macBytes)
 
 	tests := []struct {
 		name  string
 		token string
 	}{
 		{"changed payload is rejected", string(flipped)},
-		{"changed signature is rejected", string(flippedMAC)},
+		{"changed signature is rejected", flippedMAC},
+		{"altered padding bits are rejected", withAlteredPadding(t, token)},
 		{"empty token is rejected", ""},
 		{"garbage is rejected", "garbage"},
 		{"three parts are rejected", "a.b.c"},
@@ -164,6 +171,19 @@ func TestSessionBadPayload(t *testing.T) {
 			}
 		})
 	}
+}
+
+// withAlteredPadding changes the unused low bits of the token's last character,
+// which a non-strict base64 decoder would ignore.
+func withAlteredPadding(t *testing.T, token string) string {
+	t.Helper()
+	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+	last := token[len(token)-1]
+	i := strings.IndexByte(alphabet, last)
+	if i < 0 {
+		t.Fatalf("last character %q is not base64url", last)
+	}
+	return token[:len(token)-1] + string(alphabet[i^1])
 }
 
 // otherChar returns a different base64url character than c.
@@ -228,6 +248,22 @@ func TestLimiterWindowSlides(t *testing.T) {
 	clock.Advance(testWindow / 2)
 	if !l.Allowed("ip1") {
 		t.Error("ip1 still blocked after the oldest failure left the window")
+	}
+}
+
+func TestLimiterForgetsIdleKeys(t *testing.T) {
+	clock := newFakeClock()
+	l := NewLimiter(testMax, testWindow, clock.Now)
+
+	l.Fail("a")
+	clock.Advance(testWindow)
+	l.Fail("b")
+
+	if _, ok := l.failures["a"]; ok {
+		t.Error("key a is still stored after its failures left the window")
+	}
+	if len(l.failures) != 1 {
+		t.Errorf("stored keys = %d, want 1", len(l.failures))
 	}
 }
 
