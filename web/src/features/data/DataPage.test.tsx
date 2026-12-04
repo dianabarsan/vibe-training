@@ -292,7 +292,7 @@ test.each([
   ["Refresh", refresh],
   ["Fetch another year", fetchYear],
 ] as const)("%s calls the API and reloads the status", async (name, call) => {
-  givenData();
+  givenData({ lastSyncAt: "2026-12-04T10:00:00Z" });
   vi.mocked(call).mockResolvedValue();
   renderPage();
 
@@ -317,10 +317,23 @@ test.each(["syncing", "throttled"] as const)(
 );
 
 test("the buttons are enabled when up to date", async () => {
-  givenData();
+  givenData({ state: "up_to_date", lastSyncAt: "2026-12-04T10:00:00Z" });
   renderPage();
 
   expect(await screen.findByRole("button", { name: "Refresh" })).toBeEnabled();
+  expect(
+    screen.getByRole("button", { name: "Fetch another year" }),
+  ).toBeEnabled();
+});
+
+test("Fetch another year waits for the first backfill", async () => {
+  givenData({ state: "idle", lastSyncAt: null });
+  renderPage();
+
+  expect(await screen.findByRole("button", { name: "Refresh" })).toBeEnabled();
+  expect(
+    screen.getByRole("button", { name: "Fetch another year" }),
+  ).toBeDisabled();
 });
 
 test("the buttons are disabled while a request is pending", async () => {
@@ -345,7 +358,7 @@ test.each([
   ["Refresh", refresh, "Couldn't start the refresh"],
   ["Fetch another year", fetchYear, "Couldn't fetch another year"],
 ] as const)("an error from %s shows an alert", async (name, call, text) => {
-  givenData();
+  givenData({ lastSyncAt: "2026-12-04T10:00:00Z" });
   vi.mocked(call).mockRejectedValue(new Error("boom"));
   renderPage();
 

@@ -87,7 +87,9 @@ export function DataPage({ onBack }: DataPageProps) {
             <Action
               label="Fetch another year"
               mutation={fetchYearMutation}
-              isBlocked={isWorking || isAnyPending}
+              isBlocked={
+                isWorking || isAnyPending || status.data.lastSyncAt === null
+              }
             />
           </div>
           {refreshMutation.isError && (
