@@ -113,7 +113,7 @@ Every later stage (dashboards, strength load, running performance, the LLM's con
 - **Unwritable database folder:** if `DATABASE_PATH`'s folder can't be created or written, the app stops at startup with a clear message naming `DATABASE_PATH`.
 - **Local dates** come from Garmin's local start time, so a 23:30 run counts on that day.
 - **Units:** metres, seconds, beats per minute, as Garmin returns them; the page formats them for display.
-- **Polling:** the Data page asks for status every 2 seconds while a sync runs, and stops polling when idle.
+- **Polling:** the Data page asks for status every 2 seconds while a sync runs and every 5 seconds otherwise, so a sync that starts by itself (server start, the 5-minute retry after throttling) shows without a reload. Polling stops when the page is left.
 - **One worker only.** Pressing Refresh while a sync runs (or waits after throttling) does nothing extra.
 - **Shutdown:** the worker stops on the server's shutdown signal and never leaves a half-written item (each item is written in one transaction).
 
