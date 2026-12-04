@@ -23,8 +23,8 @@ func TestLoadDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if c.Port != "8080" {
-		t.Errorf("Port = %q, want 8080", c.Port)
+	if c.Port != "47813" {
+		t.Errorf("Port = %q, want 47813", c.Port)
 	}
 	if !c.CookieSecure {
 		t.Error("CookieSecure = false, want true by default")

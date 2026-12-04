@@ -18,6 +18,6 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /vibe-training ./cmd/vi
 # Stage 3: a minimal image with CA certificates and no shell, running as non-root.
 FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
 COPY --from=server /vibe-training /vibe-training
-EXPOSE 8080
+EXPOSE 47813
 USER nonroot
 ENTRYPOINT ["/vibe-training"]

@@ -67,10 +67,10 @@ The app stores nothing yet. Storage (SQLite on a Fly volume) arrives in stage 2.
 ## Run locally
 
 After the setup above, `make run` builds the web app and starts the server on
-http://localhost:8080.
+http://localhost:47813.
 
 For frontend work with live reload, run `make run` in one terminal and
-`cd web && npm run dev` in another, then open http://localhost:5173. The dev
+`cd web && npm run dev` in another, then open http://localhost:47814. The dev
 server sends `/api` and `/healthz` requests to the Go server.
 
 ## Deploy to Fly.io
@@ -119,7 +119,7 @@ To try the image on your computer first:
 
 ```sh
 docker build -t vibe-training .
-docker run --rm -p 8080:8080 --env-file .env vibe-training
+docker run --rm -p 47813:47813 --env-file .env vibe-training
 ```
 
 Keep `COOKIE_SECURE=false` in `.env` for this, since you open it over
@@ -133,7 +133,7 @@ secrets. `.env.example` lists them all.
 
 | Setting             | Required | What it does                                                                                                                                                                                                |
 | ------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PORT`              | no       | Port the server listens on. Default `8080`.                                                                                                                                                                 |
+| `PORT`              | no       | Port the server listens on. Default `47813`.                                                                                                                                                                 |
 | `APP_PASSWORD_HASH` | yes      | bcrypt hash of your password, from `hash-password` above.                                                                                                                                                   |
 | `SESSION_SECRET`    | yes      | Secret that signs login cookies. At least 32 bytes; generate it with `openssl rand -base64 48`. Keep it private.                                                                                            |
 | `COOKIE_SECURE`     | no       | Default `true`, so the login cookie is sent only over HTTPS. Set `false` only when you run on `http://localhost`, where browsers would otherwise drop the cookie. Never copy `false` into your Fly secrets. |

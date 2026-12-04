@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	defaultPort          = "8080"
+	defaultPort          = "47813"
 	minSessionSecretSize = 32
 )
 

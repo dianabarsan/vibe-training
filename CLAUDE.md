@@ -16,6 +16,7 @@ We go through these phases in order. Don't move to the next one until I agree th
 - **Point out risks and missing pieces** in my ideas, such as edge cases, scope that is too big, or features that depend on each other.
 - **Keep it simple.** Build only what the current stage needs. No features or setup "for later."
 - **Record decisions.** When we agree on something important, write it down in `docs/` so it survives between sessions.
+- **Never run the app on port 8080 (or other conventional ports) locally.** The app uses 47813, the Vite dev server 47814.
 
 ### Remind me to brainstorm
 
@@ -59,8 +60,8 @@ After a design is approved, use `superpowers:writing-plans` to turn it into step
 
 - `make test`: Go and web tests (also builds the web app).
 - `make lint`: Go and web linters, formatting and type checks.
-- `make run`: build the web app and run the server on http://localhost:8080 (reads `.env`).
+- `make run`: build the web app and run the server on http://localhost:47813 (reads `.env`).
 - `make build`: build the `vibe-training` binary.
-- `cd web && npm run dev`: Vite dev server with live reload on http://localhost:5173 (needs `make run` too).
+- `cd web && npm run dev`: Vite dev server with live reload on http://localhost:47814 (needs `make run` too).
 - `docker build -t vibe-training .`: build the production image.
 - `fly deploy --ha=false`: deploy to Fly.io on one machine (changes real resources; only with the user's approval).

@@ -9,7 +9,7 @@ kill_signal = "SIGINT"
 kill_timeout = "15s"
 
 [http_service]
-  internal_port = 8080
+  internal_port = 47813
   force_https = true
   # Stop the machine when idle; Fly starts it again on the next request.
   auto_stop_machines = "stop"

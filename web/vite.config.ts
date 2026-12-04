@@ -3,7 +3,7 @@ import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
 // The Go server, which serves the API during `npm run dev`.
-const goServer = "http://localhost:8080";
+const goServer = "http://localhost:47813";
 
 export default defineConfig(({ mode }) => ({
   plugins: [
@@ -14,6 +14,8 @@ export default defineConfig(({ mode }) => ({
     ...(mode === "test" ? [] : [babel({ presets: [reactCompilerPreset()] })]),
   ],
   server: {
+    port: 47814,
+    strictPort: true,
     proxy: {
       "/api": goServer,
       "/healthz": goServer,
