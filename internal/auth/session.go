@@ -1,0 +1,85 @@
+package auth
+
+import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const (
+	payloadVersion = "v1"
+	partSeparator  = "."
+	tokenParts     = 2
+	payloadParts   = 2
+	unixBase       = 10
+)
+
+// Sessions issues and checks stateless session tokens signed with HMAC-SHA256.
+// Nothing is stored on the server, so a restart keeps everyone logged in.
+type Sessions struct {
+	secret []byte
+	ttl    time.Duration
+	now    func() time.Time
+}
+
+// NewSessions returns a Sessions whose tokens live for ttl, measured by now.
+func NewSessions(secret []byte, ttl time.Duration, now func() time.Time) *Sessions {
+	return &Sessions{secret: secret, ttl: ttl, now: now}
+}
+
+// Issue returns a new token and the time it expires.
+func (s *Sessions) Issue() (token string, expires time.Time) {
+	expires = s.now().Add(s.ttl)
+	payload := payloadVersion + partSeparator + strconv.FormatInt(expires.Unix(), unixBase)
+	return s.sign(payload), expires
+}
+
+// Valid reports whether token was signed with this secret and has not expired.
+// A token is expired from the exact second it was issued to expire.
+func (s *Sessions) Valid(token string) bool {
+	parts := strings.Split(token, partSeparator)
+	if len(parts) != tokenParts {
+		return false
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(parts[0])
+	if err != nil {
+		return false
+	}
+	mac, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return false
+	}
+	if !hmac.Equal(mac, s.mac(payload)) {
+		return false
+	}
+	expires, ok := parseExpiry(string(payload))
+	return ok && s.now().Before(expires)
+}
+
+func (s *Sessions) sign(payload string) string {
+	return base64.RawURLEncoding.EncodeToString([]byte(payload)) +
+		partSeparator +
+		base64.RawURLEncoding.EncodeToString(s.mac([]byte(payload)))
+}
+
+func (s *Sessions) mac(payload []byte) []byte {
+	h := hmac.New(sha256.New, s.secret)
+	h.Write(payload)
+	return h.Sum(nil)
+}
+
+// parseExpiry reads the expiry out of a payload of the form "v1.<unix seconds>".
+func parseExpiry(payload string) (time.Time, bool) {
+	version, unix, found := strings.Cut(payload, partSeparator)
+	if !found || version != payloadVersion {
+		return time.Time{}, false
+	}
+	seconds, err := strconv.ParseInt(unix, unixBase, 64)
+	if err != nil {
+		return time.Time{}, false
+	}
+	return time.Unix(seconds, 0), true
+}
