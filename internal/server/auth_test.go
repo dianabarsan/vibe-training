@@ -312,3 +312,17 @@ func TestCrossOriginPostRejected(t *testing.T) {
 		})
 	}
 }
+
+func TestLoginMalformedBodyUsesUpAnAttempt(t *testing.T) {
+	h := server.New(testConfig(t))
+	do(h, loginRequest("not json", clientA))
+	for range loginAttempts - 1 {
+		do(h, loginRequest(passwordBody("nope"), clientA))
+	}
+
+	rec := do(h, loginRequest(passwordBody(testPassword), clientA))
+
+	if rec.Code != http.StatusTooManyRequests {
+		t.Errorf("status = %d, want 429 after 1 malformed and %d wrong attempts", rec.Code, loginAttempts-1)
+	}
+}

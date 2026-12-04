@@ -43,8 +43,8 @@ func (l *Limiter) Reset(key string) {
 	delete(l.attempts, key)
 }
 
-// recent drops the failures of key that left the window and returns the rest.
-// The caller must hold l.mu. Keys with no failures left are deleted.
+// recent drops the attempts of key that left the window and returns the rest.
+// The caller must hold l.mu. Keys with no attempts left are deleted.
 func (l *Limiter) recent(key string) []time.Time {
 	cutoff := l.now().Add(-l.window)
 	kept := l.attempts[key][:0]
@@ -61,9 +61,9 @@ func (l *Limiter) recent(key string) []time.Time {
 	return kept
 }
 
-// sweep deletes every key whose failures have all left the window, so addresses
-// that failed once and never came back do not stay in memory. Running it on each
-// Fail keeps the map bounded by the failures of the last window. The caller must
+// sweep deletes every key whose attempts have all left the window, so addresses
+// that tried once and never came back do not stay in memory. Running it on each
+// Try keeps the map bounded by the attempts of the last window. The caller must
 // hold l.mu.
 func (l *Limiter) sweep() {
 	for key := range l.attempts {

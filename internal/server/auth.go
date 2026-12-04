@@ -13,7 +13,7 @@ import (
 const (
 	sessionCookieName = "session"
 	sessionTTL        = 30 * 24 * time.Hour
-	maxLoginFailures  = 5
+	maxLoginAttempts  = 5
 	loginWindow       = 15 * time.Minute
 	maxLoginBodyBytes = 1 << 10
 	flyClientIPHeader = "Fly-Client-IP"
@@ -30,7 +30,7 @@ func newLoginHandlers(cfg config.Config) *loginHandlers {
 	return &loginHandlers{
 		cfg:      cfg,
 		sessions: auth.NewSessions(cfg.SessionSecret, sessionTTL, time.Now),
-		limiter:  auth.NewLimiter(maxLoginFailures, loginWindow, time.Now),
+		limiter:  auth.NewLimiter(maxLoginAttempts, loginWindow, time.Now),
 	}
 }
 
