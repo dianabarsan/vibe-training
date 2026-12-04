@@ -3,6 +3,11 @@
 app = "CHANGE-ME"
 primary_region = "CHANGE-ME"
 
+# The server finishes in-flight requests for up to 10s after SIGINT, so give it
+# 15s before Fly kills it (Fly's default is 5s).
+kill_signal = "SIGINT"
+kill_timeout = "15s"
+
 [http_service]
   internal_port = 8080
   force_https = true

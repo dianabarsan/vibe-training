@@ -28,6 +28,8 @@ Stage 1 of 8: login and an empty home screen. The stages:
 7. Suggest a workout (information only).
 8. Context improvements (ongoing).
 
+The app stores nothing yet. Storage (SQLite on a Fly volume) arrives in stage 2.
+
 ## What you need
 
 - Go 1.27 and Node 22 (to run locally).
@@ -49,6 +51,7 @@ Stage 1 of 8: login and an empty home screen. The stages:
    Ctrl-D.
 
    Put the output in `APP_PASSWORD_HASH`. The password can be at most 72 bytes.
+
 3. Make a session secret and put it in `SESSION_SECRET`:
 
    ```sh
@@ -89,6 +92,7 @@ and a session secret. Deploying creates a Fly app, which can cost money.
 
    Do not set `COOKIE_SECURE` on Fly (it defaults to `true`, which is right for
    HTTPS), and do not set `FLY_APP_NAME` (Fly does).
+
 4. Deploy: `fly deploy`.
 5. Open `https://<your-app>.fly.dev` and log in. `/healthz` returns `ok` without
    a login.
@@ -114,13 +118,13 @@ and exits with status 1.
 Settings are environment variables. Locally they live in `.env`; on Fly they are
 secrets. `.env.example` lists them all.
 
-| Setting | Required | What it does |
-| --- | --- | --- |
-| `PORT` | no | Port the server listens on. Default `8080`. |
-| `APP_PASSWORD_HASH` | yes | bcrypt hash of your password, from `hash-password` above. |
-| `SESSION_SECRET` | yes | Secret that signs login cookies. At least 32 bytes; generate it with `openssl rand -base64 48`. Keep it private. |
-| `COOKIE_SECURE` | no | Default `true`, so the login cookie is sent only over HTTPS. Set `false` only when you run on `http://localhost`, where browsers would otherwise drop the cookie. Never copy `false` into your Fly secrets. |
-| `FLY_APP_NAME` | no | Fly sets this automatically. When it is present, logs are JSON and the login limit uses the client address Fly reports. Do not set it yourself. |
+| Setting             | Required | What it does                                                                                                                                                                                                |
+| ------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PORT`              | no       | Port the server listens on. Default `8080`.                                                                                                                                                                 |
+| `APP_PASSWORD_HASH` | yes      | bcrypt hash of your password, from `hash-password` above.                                                                                                                                                   |
+| `SESSION_SECRET`    | yes      | Secret that signs login cookies. At least 32 bytes; generate it with `openssl rand -base64 48`. Keep it private.                                                                                            |
+| `COOKIE_SECURE`     | no       | Default `true`, so the login cookie is sent only over HTTPS. Set `false` only when you run on `http://localhost`, where browsers would otherwise drop the cookie. Never copy `false` into your Fly secrets. |
+| `FLY_APP_NAME`      | no       | Fly sets this automatically. When it is present, logs are JSON and the login limit uses the client address Fly reports. Do not set it yourself.                                                             |
 
 ## Running the tests
 
