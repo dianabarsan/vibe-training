@@ -55,18 +55,41 @@ func (s *Store) ResetSkipped(ctx context.Context) error {
 	return nil
 }
 
-// EarliestRetryableItem returns the smallest failed item starting with
-// prefix that has fewer than MaxAttempts attempts, or "" if there is none.
-// Item keys end in a YYYY-MM-DD day, so the smallest is the earliest day.
-// prefix must not contain the LIKE wildcards % and _.
-func (s *Store) EarliestRetryableItem(ctx context.Context, prefix string) (string, error) {
-	var item sql.NullString
-	if err := s.db.QueryRowContext(ctx,
-		`SELECT MIN(item) FROM sync_failures WHERE item LIKE ? AND attempts < ?`,
-		prefix+"%", MaxAttempts).Scan(&item); err != nil {
-		return "", fmt.Errorf("earliest retryable item: %w", err)
+// RetryableItems returns the failed items starting with prefix that have
+// fewer than MaxAttempts attempts, in order. Item keys end in a YYYY-MM-DD
+// day, so the order is by day. prefix must not contain the LIKE wildcards %
+// and _.
+func (s *Store) RetryableItems(ctx context.Context, prefix string) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT item FROM sync_failures WHERE item LIKE ? AND attempts < ? ORDER BY item`,
+		prefix+"%", MaxAttempts)
+	items, err := scanAll(rows, err, func(rows *sql.Rows) (item string, err error) {
+		return item, rows.Scan(&item)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("retryable items: %w", err)
 	}
-	return item.String, nil
+	return items, nil
+}
+
+// ClearFailures forgets every failed item starting with prefix, skipped or
+// not, and returns the earliest of them ("" if none). prefix must not
+// contain the LIKE wildcards % and _.
+func (s *Store) ClearFailures(ctx context.Context, prefix string) (earliest string, err error) {
+	err = s.inTx(ctx, func(tx *sql.Tx) error {
+		var item sql.NullString
+		if err := tx.QueryRowContext(ctx,
+			`SELECT MIN(item) FROM sync_failures WHERE item LIKE ?`, prefix+"%").Scan(&item); err != nil {
+			return err
+		}
+		earliest = item.String
+		_, err := tx.ExecContext(ctx, `DELETE FROM sync_failures WHERE item LIKE ?`, prefix+"%")
+		return err
+	})
+	if err != nil {
+		return "", fmt.Errorf("clear failures %q: %w", prefix, err)
+	}
+	return earliest, nil
 }
 
 // Event is one sync log row: a throttle or a failed attempt.

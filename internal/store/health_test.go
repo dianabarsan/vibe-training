@@ -53,3 +53,38 @@ func TestUpsertHealthDayRejectsUnknownKind(t *testing.T) {
 		t.Error("UpsertHealthDay with unknown kind succeeded, want error")
 	}
 }
+
+func TestRefusedKinds(t *testing.T) {
+	s := openStore(t)
+	ctx := t.Context()
+	refused := func() map[string]string {
+		t.Helper()
+		m, err := s.RefusedKinds(ctx)
+		if err != nil {
+			t.Fatalf("RefusedKinds: %v", err)
+		}
+		return m
+	}
+
+	if got := refused(); len(got) != 0 {
+		t.Errorf("empty store: %v, want none", got)
+	}
+	for _, step := range []struct{ kind, from string }{
+		{store.KindHRV, "2026-01-01"},
+		{store.KindSleep, "2026-03-01"},
+		{store.KindHRV, "2026-02-01"}, // replaces the earlier day
+	} {
+		if err := s.SetRefusedFrom(ctx, step.kind, step.from); err != nil {
+			t.Fatalf("SetRefusedFrom: %v", err)
+		}
+	}
+	if got := refused(); len(got) != 2 || got[store.KindHRV] != "2026-02-01" || got[store.KindSleep] != "2026-03-01" {
+		t.Errorf("RefusedKinds = %v", got)
+	}
+	if err := s.ClearRefused(ctx, store.KindHRV); err != nil {
+		t.Fatalf("ClearRefused: %v", err)
+	}
+	if got := refused(); len(got) != 1 || got[store.KindSleep] != "2026-03-01" {
+		t.Errorf("after ClearRefused: %v", got)
+	}
+}

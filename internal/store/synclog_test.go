@@ -1,6 +1,7 @@
 package store_test
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -108,16 +109,16 @@ func TestEventsEmpty(t *testing.T) {
 	}
 }
 
-func TestEarliestRetryableItem(t *testing.T) {
+func TestRetryableItems(t *testing.T) {
 	s := openStore(t)
 	ctx := t.Context()
-	earliest := func(prefix string) string {
+	retryable := func(prefix string) []string {
 		t.Helper()
-		item, err := s.EarliestRetryableItem(ctx, prefix)
+		items, err := s.RetryableItems(ctx, prefix)
 		if err != nil {
-			t.Fatalf("EarliestRetryableItem(%q): %v", prefix, err)
+			t.Fatalf("RetryableItems(%q): %v", prefix, err)
 		}
-		return item
+		return items
 	}
 	fail := func(item string, times int) {
 		t.Helper()
@@ -128,23 +129,46 @@ func TestEarliestRetryableItem(t *testing.T) {
 		}
 	}
 
-	if got := earliest("activities:"); got != "" {
+	if got := retryable("activities:"); len(got) != 0 {
 		t.Errorf("no failures: got %q, want none", got)
 	}
 	fail("activities:2026-03-01", store.MaxAttempts) // skipped
 	fail("activities:2026-05-01", 1)
 	fail("activities:2026-04-01", store.MaxAttempts-1)
 	fail("daily:2026-01-01", 1) // other prefix
-	if got := earliest("activities:"); got != "activities:2026-04-01" {
-		t.Errorf("got %q, want the earliest below MaxAttempts", got)
+	if got, want := retryable("activities:"), []string{"activities:2026-04-01", "activities:2026-05-01"}; !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q (below MaxAttempts, in order)", got, want)
 	}
 	if err := s.ResetSkipped(ctx); err != nil {
 		t.Fatalf("ResetSkipped: %v", err)
 	}
-	if got := earliest("activities:"); got != "activities:2026-03-01" {
-		t.Errorf("after ResetSkipped: got %q, want the reset item", got)
+	if got := retryable("activities:"); len(got) != 3 || got[0] != "activities:2026-03-01" {
+		t.Errorf("after ResetSkipped: got %q, want the reset item first of 3", got)
 	}
-	if got := earliest("sleep:"); got != "" {
+	if got := retryable("sleep:"); len(got) != 0 {
 		t.Errorf("other kind: got %q, want none", got)
+	}
+}
+
+func TestClearFailures(t *testing.T) {
+	s := openStore(t)
+	ctx := t.Context()
+	for _, item := range []string{"hrv:2026-05-01", "hrv:2026-02-01", "sleep:2026-01-01"} {
+		for range store.MaxAttempts {
+			if _, err := s.RecordFailure(ctx, item, "HTTP 500"); err != nil {
+				t.Fatalf("RecordFailure: %v", err)
+			}
+		}
+	}
+
+	earliest, err := s.ClearFailures(ctx, "hrv:")
+	if err != nil || earliest != "hrv:2026-02-01" {
+		t.Errorf("ClearFailures = %q, %v; want hrv:2026-02-01", earliest, err)
+	}
+	if n, err := s.SkippedItems(ctx); err != nil || n != 1 {
+		t.Errorf("SkippedItems = %d, %v; want 1 (the sleep item)", n, err)
+	}
+	if earliest, err := s.ClearFailures(ctx, "hrv:"); err != nil || earliest != "" {
+		t.Errorf("second ClearFailures = %q, %v; want none", earliest, err)
 	}
 }

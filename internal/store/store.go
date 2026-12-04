@@ -147,3 +147,21 @@ func countBy(ctx context.Context, db *sql.DB, query string) (map[string]int, err
 	}
 	return counts, rows.Err()
 }
+
+// scanAll reads every row of a query's result with scan. err is the query's
+// error, so callers can pass QueryContext's results straight in.
+func scanAll[T any](rows *sql.Rows, err error, scan func(*sql.Rows) (T, error)) ([]T, error) {
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close() // read-only; rows.Err reports any failure that matters
+	var out []T
+	for rows.Next() {
+		v, err := scan(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}

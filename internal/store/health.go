@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -40,4 +41,40 @@ func (s *Store) HealthDayCounts(ctx context.Context) (map[string]int, error) {
 		return nil, fmt.Errorf("count health days: %w", err)
 	}
 	return counts, nil
+}
+
+// RefusedKinds returns, per health kind Garmin refused, the first day whose
+// data is still to fetch once Garmin provides it.
+func (s *Store) RefusedKinds(ctx context.Context) (map[string]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT kind, from_day FROM refused_kinds`)
+	pairs, err := scanAll(rows, err, func(rows *sql.Rows) (p [2]string, err error) {
+		return p, rows.Scan(&p[0], &p[1])
+	})
+	if err != nil {
+		return nil, fmt.Errorf("refused kinds: %w", err)
+	}
+	out := make(map[string]string, len(pairs))
+	for _, p := range pairs {
+		out[p[0]] = p[1]
+	}
+	return out, nil
+}
+
+// SetRefusedFrom saves fromDay as the first day of kind still to fetch,
+// replacing any earlier value.
+func (s *Store) SetRefusedFrom(ctx context.Context, kind, fromDay string) error {
+	if _, err := s.db.ExecContext(ctx, `
+		INSERT INTO refused_kinds (kind, from_day) VALUES (?, ?)
+		ON CONFLICT (kind) DO UPDATE SET from_day = excluded.from_day`, kind, fromDay); err != nil {
+		return fmt.Errorf("set refused %s: %w", kind, err)
+	}
+	return nil
+}
+
+// ClearRefused forgets kind's missing history, once it is fetched.
+func (s *Store) ClearRefused(ctx context.Context, kind string) error {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM refused_kinds WHERE kind = ?`, kind); err != nil {
+		return fmt.Errorf("clear refused %s: %w", kind, err)
+	}
+	return nil
 }

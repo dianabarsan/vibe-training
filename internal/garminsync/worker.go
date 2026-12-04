@@ -94,7 +94,11 @@ type Worker struct {
 	lastRunEnd  time.Time // when the last sync ended, complete or not
 	skipped     int
 	unavailable []string
-	extend      bool // FetchAnotherYear asked for; applied when the next sync starts
+	// extend is set by FetchAnotherYear and cleared once a sync has saved the
+	// extension, so a second press in between is ignored.
+	extend bool
+	// retryRefused makes the next sync ask again for the kinds in unavailable.
+	retryRefused bool
 }
 
 // New returns a worker that syncs g into st, with "today" and the sync window
@@ -189,14 +193,32 @@ func (w *Worker) Refresh() {
 		return
 	}
 	w.updateSkipped(ctx)
+	w.mu.Lock()
+	w.retryRefused = true
+	w.mu.Unlock()
 	w.Trigger()
 }
 
 // FetchAnotherYear extends the history 12 months further back and asks for a
-// sync that fetches it.
+// sync that fetches it. It does nothing while an earlier extension, or the
+// first backfill, is unfinished, so repeated presses add only one year.
 func (w *Worker) FetchAnotherYear() {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if w.extend || !w.canSyncLocked() {
+		return
+	}
+	// Read under w.mu: a sync clears w.extend under it only after saving the
+	// extension, so this read sees either the flag or the saved extension.
+	p, err := w.st.GetProgress(context.Background())
+	if err != nil {
+		w.log.Error("garmin sync: read progress", "err", err)
+		return
+	}
+	if p.ActivitiesResumeAt != "" || p.HealthResumeAt != "" ||
+		p.BackfillFrom != "" && (p.ActivitiesDoneTo == "" || p.HealthDoneTo == "") {
+		return
+	}
 	if w.triggerLocked() {
 		w.extend = true
 	}
@@ -223,14 +245,25 @@ func (w *Worker) sync(ctx context.Context) bool {
 	case <-w.trigger: // this sync answers any request made before it started
 	default:
 	}
-	extend := w.extend
-	w.extend = false
+	extend, retryRefused := w.extend, w.retryRefused
+	w.retryRefused = false
+	refused := slices.Clone(w.unavailable)
 	w.state = StateSyncing
 	w.mu.Unlock()
 	w.counter.Reset()
 
 	r := newSyncRun(w, ctx)
+	if !retryRefused {
+		for _, kind := range refused {
+			r.refused[kind] = true
+		}
+	}
 	err := r.start(extend)
+	if extend {
+		w.mu.Lock()
+		w.extend = false // saved by start, or abandoned if start failed
+		w.mu.Unlock()
+	}
 	for err == nil {
 		err = r.pass()
 		if !errors.Is(err, errThrottled) {
@@ -314,10 +347,11 @@ func (w *Worker) markUnavailable(kind string) {
 	}
 }
 
-func (w *Worker) isUnavailable(kind string) bool {
+// markAvailable removes kind from the kinds Garmin refuses.
+func (w *Worker) markAvailable(kind string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return slices.Contains(w.unavailable, kind)
+	w.unavailable = slices.DeleteFunc(w.unavailable, func(k string) bool { return k == kind })
 }
 
 // syncRun is the state of one sync, kept across the passes that follow a
@@ -327,12 +361,18 @@ type syncRun struct {
 	ctx   context.Context
 	p     store.Progress
 	today time.Time
+	// startedAt is when the sync started; the phases fetch up to its day, so
+	// it is saved as the last sync time.
+	startedAt time.Time
 	// activities and health are the two chunked phases.
 	activities, health *phase
 	// attempted holds the chunk items this sync already fetched or failed.
 	attempted map[string]bool
 	// tried holds the runs whose splits this sync already attempted.
 	tried map[int64]bool
+	// refused holds the health kinds not to request in this sync: refused by
+	// Garmin in it, or in an earlier sync unless Refresh asked to retry them.
+	refused map[string]bool
 }
 
 // phase is one chunked phase: its saved progress and how to fetch its items.
@@ -355,7 +395,7 @@ type chunkItem struct {
 
 // newSyncRun returns the state of a new sync.
 func newSyncRun(w *Worker, ctx context.Context) *syncRun {
-	r := &syncRun{w: w, ctx: ctx, attempted: map[string]bool{}, tried: map[int64]bool{}}
+	r := &syncRun{w: w, ctx: ctx, attempted: map[string]bool{}, tried: map[int64]bool{}, refused: map[string]bool{}}
 	r.activities = &phase{
 		mark: &r.p.ActivitiesDoneTo, extendTo: &r.p.ActivitiesExtendTo, resumeAt: &r.p.ActivitiesResumeAt,
 		items: []chunkItem{{phaseActivities + ":", r.activityChunk}},
@@ -379,7 +419,8 @@ func (r *syncRun) start(extend bool) error {
 		return err
 	}
 	r.p = p
-	r.today = dayOf(r.w.now(), r.w.loc)
+	r.startedAt = r.w.now()
+	r.today = dayOf(r.startedAt, r.w.loc)
 	switch {
 	case r.p.BackfillFrom == "":
 		r.p.BackfillFrom = formatDay(r.today.AddDate(0, -backfillMonths, 0))
@@ -412,17 +453,9 @@ func (r *syncRun) extend() error {
 	r.p.BackfillFrom = formatDay(from.AddDate(0, -backfillMonths, 0))
 	gapEnd := formatDay(addDays(from, -1))
 	for _, ph := range []*phase{r.activities, r.health} {
-		switch {
-		case *ph.resumeAt != "":
-			// An earlier extension is still pending: restart its gap from the
-			// new start and keep its jump. Rare, as Fetch another year is
-			// disabled while a sync runs; at worst part of that gap is
-			// fetched again.
-			*ph.mark = ""
-		case *ph.mark != "":
-			*ph.resumeAt, *ph.extendTo, *ph.mark = *ph.mark, gapEnd, ""
-		}
-		// A phase that hasn't started just starts from the new start.
+		// FetchAnotherYear waits for the backfill and any earlier extension,
+		// so the mark is set and no other jump is pending.
+		*ph.resumeAt, *ph.extendTo, *ph.mark = *ph.mark, gapEnd, ""
 	}
 	return nil
 }
@@ -442,9 +475,10 @@ func (r *syncRun) pass() error {
 // complete reports whether every phase reached today.
 func (r *syncRun) complete() bool { return !r.activities.blocked && !r.health.blocked }
 
-// markSynced saves the end of a complete sync.
+// markSynced saves the start of a complete sync as the last sync time: the
+// phases fetched up to its day, however long the sync took.
 func (r *syncRun) markSynced() error {
-	r.p.LastSyncAt = r.w.now()
+	r.p.LastSyncAt = r.startedAt
 	if err := r.w.st.SetProgress(r.ctx, r.p); err != nil {
 		return err
 	}
@@ -458,6 +492,11 @@ func (r *syncRun) markSynced() error {
 func (r *syncRun) chunkPhase(ph *phase) error {
 	if ph.blocked {
 		return nil
+	}
+	if ph == r.health {
+		if err := r.catchUpRefused(); err != nil {
+			return err
+		}
 	}
 	if err := r.retryDone(ph); err != nil {
 		return err
@@ -537,14 +576,14 @@ func (r *syncRun) fetchItem(it chunkItem, item string, c span) error {
 // starts on its failed chunk's first day, so success clears the failure.
 func (r *syncRun) retryDone(ph *phase) error {
 	for _, it := range ph.items {
-		for {
-			item, err := r.w.st.EarliestRetryableItem(r.ctx, it.prefix)
-			if err != nil {
-				return err
-			}
+		items, err := r.w.st.RetryableItems(r.ctx, it.prefix)
+		if err != nil {
+			return err
+		}
+		for _, item := range items {
 			day := strings.TrimPrefix(item, it.prefix)
-			if item == "" || r.attempted[item] || !ph.done(day) {
-				break
+			if r.attempted[item] || !ph.done(day) {
+				continue
 			}
 			from, err := parseDay(day)
 			if err != nil {
@@ -564,6 +603,63 @@ func (r *syncRun) retryDone(ph *phase) error {
 		}
 	}
 	return nil
+}
+
+// catchUpRefused fetches the history of health kinds Garmin refused earlier
+// and provides again: from the first day missed to the last day the health
+// phase has done, saving the next day to fetch after each chunk.
+func (r *syncRun) catchUpRefused() error {
+	missing, err := r.w.st.RefusedKinds(r.ctx)
+	if err != nil {
+		return err
+	}
+	end := *r.health.mark
+	if *r.health.resumeAt != "" {
+		end = *r.health.resumeAt
+	}
+	for i, kind := range healthKinds {
+		from, ok := missing[kind]
+		if !ok || r.refused[kind] {
+			continue
+		}
+		if err := r.catchUp(r.health.items[i], kind, from, end); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// catchUp fetches kind's chunks from from to end, both YYYY-MM-DD, stopping
+// at a failure or a new refusal.
+func (r *syncRun) catchUp(it chunkItem, kind, from, end string) error {
+	if end == "" { // the health phase hasn't started; it fetches everything
+		return r.w.st.ClearRefused(r.ctx, kind)
+	}
+	last, err := parseDay(end)
+	if err != nil {
+		return fmt.Errorf("saved health progress: %w", err)
+	}
+	d, err := parseDay(from)
+	if err != nil {
+		return fmt.Errorf("refused %s from %q: %w", kind, from, err)
+	}
+	for !d.After(last) {
+		item := it.prefix + formatDay(d)
+		if r.attempted[item] { // failed earlier in this sync
+			return nil
+		}
+		c := nextChunk(d, last)
+		if err := r.fetchItem(it, item, c); errors.Is(err, errRetryLater) || err == nil && r.refused[kind] {
+			return nil
+		} else if err != nil {
+			return err
+		}
+		d = addDays(c.to, 1)
+		if err := r.w.st.SetRefusedFrom(r.ctx, kind, formatDay(d)); err != nil {
+			return err
+		}
+	}
+	return r.w.st.ClearRefused(r.ctx, kind)
 }
 
 // done reports whether day, YYYY-MM-DD, is in the days ph has fetched: up to
@@ -617,15 +713,14 @@ func (r *syncRun) activityChunk(item string, c span) error {
 
 // healthChunk stores kind for c, unless Garmin refuses to provide it.
 func (r *syncRun) healthChunk(kind, item string, c span) error {
-	if r.w.isUnavailable(kind) {
+	if r.refused[kind] {
 		return nil
 	}
 	from, to := c.request()
 	days, err := r.fetchHealth(kind, from, to)
 	if errors.Is(err, garminconnect.ErrForbidden) && r.ctx.Err() == nil {
 		r.w.log.Warn("garmin sync: Garmin refuses this data type; skipping it", "kind", kind, "err", err)
-		r.w.markUnavailable(kind)
-		return nil
+		return r.refuse(kind, c.from)
 	}
 	if err != nil {
 		return r.failed(phaseHealth, item, err)
@@ -635,7 +730,27 @@ func (r *syncRun) healthChunk(kind, item string, c span) error {
 			return err
 		}
 	}
+	r.w.markAvailable(kind)
 	return r.w.st.ClearFailure(r.ctx, item)
+}
+
+// refuse stops requesting kind for the rest of the sync and remembers the
+// first day of its history still to fetch: from, or an earlier failed chunk
+// of the kind, whose failures it forgets so they don't count as skipped.
+func (r *syncRun) refuse(kind string, from time.Time) error {
+	r.refused[kind] = true
+	r.w.markUnavailable(kind)
+	first := formatDay(from)
+	failed, err := r.w.st.ClearFailures(r.ctx, kind+":")
+	if err != nil {
+		return err
+	}
+	if d := strings.TrimPrefix(failed, kind+":"); failed != "" && d < first {
+		first = d
+	}
+	// A history still missing from before has a failed chunk at its start
+	// (that is what stopped its catch-up), so first covers it too.
+	return r.w.st.SetRefusedFrom(r.ctx, kind, first)
 }
 
 // healthKinds are the health data types fetched, in order.

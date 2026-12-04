@@ -91,6 +91,10 @@ func TestWriteFailuresAreReported(t *testing.T) {
 		{"old splits that can't be deleted", "DELETE", "splits", func(t *testing.T, s *Store) error {
 			return s.MarkNoSplits(t.Context(), 1)
 		}},
+		{"failures that can't be cleared", "DELETE", "sync_failures", func(t *testing.T, s *Store) error {
+			_, err := s.ClearFailures(t.Context(), "splits:")
+			return err
+		}},
 		{"failure that can't be recorded", "INSERT", "sync_failures", func(t *testing.T, s *Store) error {
 			_, err := s.RecordFailure(t.Context(), "x", "y")
 			return err
@@ -131,6 +135,11 @@ func TestCorruptRowsAreReported(t *testing.T) {
 		}},
 		{"bad last sync time", "INSERT INTO sync_progress (id, backfill_from, activities_done_to, health_done_to, last_sync_at) VALUES (1, '', '', '', 'soon')", func(t *testing.T, s *Store) error {
 			_, err := s.GetProgress(t.Context())
+			return err
+		}},
+		// SQLite lets a TEXT primary key be NULL, which no string can hold.
+		{"null refused kind", "INSERT INTO refused_kinds VALUES (NULL, '2026-01-01')", func(t *testing.T, s *Store) error {
+			_, err := s.RefusedKinds(t.Context())
 			return err
 		}},
 		{"bad event time", "INSERT INTO sync_log (at, kind, phase, item, attempt, requests_so_far, reason) VALUES ('then', '', '', '', 0, 0, '')",
