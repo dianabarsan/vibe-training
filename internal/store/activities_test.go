@@ -194,12 +194,21 @@ func TestDeleteActivitiesNotIn(t *testing.T) {
 		t.Fatalf("ReplaceSplits: %v", err)
 	}
 
+	for range store.MaxAttempts {
+		if _, err := s.RecordFailure(ctx, store.SplitsItem(3), "HTTP 500"); err != nil {
+			t.Fatalf("RecordFailure: %v", err)
+		}
+	}
+
 	deleted, err := s.DeleteActivitiesNotIn(ctx, "2026-12-01", "2026-12-03", []int64{1, 2})
 	if err != nil {
 		t.Fatalf("DeleteActivitiesNotIn: %v", err)
 	}
 	if deleted != 1 {
 		t.Errorf("deleted = %d, want 1", deleted)
+	}
+	if n, err := s.SkippedItems(ctx); err != nil || n != 0 {
+		t.Errorf("SkippedItems after delete = %d, %v; want 0 (failure cleared with the activity)", n, err)
 	}
 	if splits, err := s.Splits(ctx, 3); err != nil || len(splits) != 0 {
 		t.Errorf("splits of deleted activity = %v, %v; want none", splits, err)

@@ -30,11 +30,12 @@ type Split struct {
 	Partial   bool
 }
 
-// ReplaceSplits stores splits as the activity's only splits and clears its
-// no-splits mark.
+// ReplaceSplits stores splits as the activity's only splits. No splits at all
+// marks the activity as having none, as MarkNoSplits does, so it isn't
+// fetched again on every sync.
 func (s *Store) ReplaceSplits(ctx context.Context, activityID int64, splits []Split) error {
 	err := s.inTx(ctx, func(tx *sql.Tx) error {
-		if err := setNoSplits(ctx, tx, activityID, false); err != nil {
+		if err := setNoSplits(ctx, tx, activityID, len(splits) == 0); err != nil {
 			return err
 		}
 		for _, sp := range splits {
@@ -111,8 +112,12 @@ func (s *Store) splits(ctx context.Context, activityID int64) ([]Split, error) {
 }
 
 // RunsNeedingSplits returns up to limit runs, newest first, that have no
-// splits, no no-splits mark and no skipped splits failure.
+// splits, no no-splits mark and no skipped splits failure. limit must be
+// positive.
 func (s *Store) RunsNeedingSplits(ctx context.Context, limit int) ([]int64, error) {
+	if err := checkLimit(limit); err != nil {
+		return nil, fmt.Errorf("runs needing splits: %w", err)
+	}
 	ids, err := s.runsNeedingSplits(ctx, limit)
 	if err != nil {
 		return nil, fmt.Errorf("runs needing splits: %w", err)

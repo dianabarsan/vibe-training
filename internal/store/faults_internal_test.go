@@ -65,6 +65,22 @@ func TestWriteFailuresAreReported(t *testing.T) {
 			_, err := s.UpsertActivity(t.Context(), a)
 			return err
 		}},
+		{"changed activity whose no-splits mark can't be cleared", "UPDATE", "activities", func(t *testing.T, s *Store) error {
+			a := testRun(1)
+			a.DistanceM++
+			_, err := s.UpsertActivity(t.Context(), a)
+			return err
+		}},
+		{"changed activity whose splits failure can't be cleared", "DELETE", "sync_failures", func(t *testing.T, s *Store) error {
+			a := testRun(1)
+			a.DistanceM++
+			_, err := s.UpsertActivity(t.Context(), a)
+			return err
+		}},
+		{"deleted activity whose splits failure can't be cleared", "DELETE", "sync_failures", func(t *testing.T, s *Store) error {
+			_, err := s.DeleteActivitiesNotIn(t.Context(), "2026-12-01", "2026-12-01", nil)
+			return err
+		}},
 		{"activity that can't be deleted", "DELETE", "activities", func(t *testing.T, s *Store) error {
 			_, err := s.DeleteActivitiesNotIn(t.Context(), "2026-12-01", "2026-12-01", nil)
 			return err
@@ -86,6 +102,7 @@ func TestWriteFailuresAreReported(t *testing.T) {
 			mustUpsertRun(t, s, testRun(1))
 			// Delete triggers fire only on existing rows.
 			execSQL(t, s, "INSERT INTO splits VALUES (1, 0, 1000, 300, 0, FALSE)")
+			execSQL(t, s, "INSERT INTO sync_failures VALUES ('"+SplitsItem(1)+"', 1, 'HTTP 500')")
 			failOn(t, s, tt.event, tt.table)
 			if err := tt.act(t, s); err == nil {
 				t.Error("succeeded, want error")

@@ -40,8 +40,8 @@ type Activity struct {
 
 // UpsertActivity inserts or updates a. changed is true when a is new or its
 // distance, duration or type differ from the stored row. A changed activity
-// loses its splits and its no-splits mark, so a run shows up again in
-// RunsNeedingSplits and a former run keeps no splits.
+// loses its splits, its no-splits mark and any splits failure, so a run shows
+// up again in RunsNeedingSplits and a former run keeps no splits.
 func (s *Store) UpsertActivity(ctx context.Context, a Activity) (changed bool, err error) {
 	err = s.inTx(ctx, func(tx *sql.Tx) error {
 		changed, err = activityChanged(ctx, tx, a)
@@ -80,7 +80,15 @@ func resetSplits(ctx context.Context, tx *sql.Tx, id int64) error {
 	if _, err := tx.ExecContext(ctx, `DELETE FROM splits WHERE activity_id = ?`, id); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, `UPDATE activities SET no_splits = FALSE WHERE id = ?`, id)
+	if _, err := tx.ExecContext(ctx, `UPDATE activities SET no_splits = FALSE WHERE id = ?`, id); err != nil {
+		return err
+	}
+	return clearSplitsFailure(ctx, tx, id)
+}
+
+// clearSplitsFailure forgets the failed attempts at the activity's splits.
+func clearSplitsFailure(ctx context.Context, tx *sql.Tx, id int64) error {
+	_, err := tx.ExecContext(ctx, `DELETE FROM sync_failures WHERE item = ?`, SplitsItem(id))
 	return err
 }
 
@@ -103,7 +111,8 @@ func writeActivity(ctx context.Context, tx *sql.Tx, a Activity) error {
 }
 
 // DeleteActivitiesNotIn deletes the activities from fromDay to toDay
-// (inclusive) whose IDs are not in keep, with their splits.
+// (inclusive) whose IDs are not in keep, with their splits and any splits
+// failure.
 func (s *Store) DeleteActivitiesNotIn(ctx context.Context, fromDay, toDay string, keep []int64) (deleted int, err error) {
 	err = s.inTx(ctx, func(tx *sql.Tx) error {
 		ids, err := activityIDsBetween(ctx, tx, fromDay, toDay)
@@ -120,6 +129,9 @@ func (s *Store) DeleteActivitiesNotIn(ctx context.Context, fromDay, toDay string
 			}
 			// Splits go with the activity through ON DELETE CASCADE.
 			if _, err := tx.ExecContext(ctx, `DELETE FROM activities WHERE id = ?`, id); err != nil {
+				return err
+			}
+			if err := clearSplitsFailure(ctx, tx, id); err != nil {
 				return err
 			}
 			deleted++
@@ -150,7 +162,11 @@ func activityIDsBetween(ctx context.Context, tx *sql.Tx, fromDay, toDay string) 
 }
 
 // LatestActivities returns up to limit activities, newest first, without Raw.
+// limit must be positive.
 func (s *Store) LatestActivities(ctx context.Context, limit int) ([]Activity, error) {
+	if err := checkLimit(limit); err != nil {
+		return nil, fmt.Errorf("latest activities: %w", err)
+	}
 	acts, err := s.latestActivities(ctx, limit)
 	if err != nil {
 		return nil, fmt.Errorf("latest activities: %w", err)

@@ -104,6 +104,15 @@ func (s *Store) inTx(ctx context.Context, fn func(*sql.Tx) error) error {
 	return tx.Commit()
 }
 
+// checkLimit rejects a row limit below one: SQLite reads a negative LIMIT as
+// no limit at all, and zero rows is never what a caller wants.
+func checkLimit(limit int) error {
+	if limit < 1 {
+		return fmt.Errorf("limit %d must be positive", limit)
+	}
+	return nil
+}
+
 // formatTime stores an instant; the zero time is stored as "".
 func formatTime(t time.Time) string {
 	if t.IsZero() {

@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"time"
 )
@@ -13,18 +12,13 @@ const MaxAttempts = 3
 // RecordFailure counts one more failed attempt at item, keeping the latest
 // reason, and returns the attempts so far. At MaxAttempts the item is skipped.
 func (s *Store) RecordFailure(ctx context.Context, item, reason string) (attempts int, err error) {
-	err = s.inTx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO sync_failures (item, attempts, reason) VALUES (?, 1, ?)
-			ON CONFLICT (item) DO UPDATE SET
-				attempts = sync_failures.attempts + 1,
-				reason = excluded.reason`,
-			item, reason); err != nil {
-			return err
-		}
-		return tx.QueryRowContext(ctx,
-			`SELECT attempts FROM sync_failures WHERE item = ?`, item).Scan(&attempts)
-	})
+	err = s.db.QueryRowContext(ctx, `
+		INSERT INTO sync_failures (item, attempts, reason) VALUES (?, 1, ?)
+		ON CONFLICT (item) DO UPDATE SET
+			attempts = sync_failures.attempts + 1,
+			reason = excluded.reason
+		RETURNING attempts`,
+		item, reason).Scan(&attempts)
 	if err != nil {
 		return 0, fmt.Errorf("record failure of %s: %w", item, err)
 	}
@@ -84,8 +78,12 @@ func (s *Store) LogEvent(ctx context.Context, e Event) error {
 	return nil
 }
 
-// Events returns up to limit sync log rows, newest first.
+// Events returns up to limit sync log rows, newest first. limit must be
+// positive.
 func (s *Store) Events(ctx context.Context, limit int) ([]Event, error) {
+	if err := checkLimit(limit); err != nil {
+		return nil, fmt.Errorf("sync log: %w", err)
+	}
 	events, err := s.events(ctx, limit)
 	if err != nil {
 		return nil, fmt.Errorf("sync log: %w", err)

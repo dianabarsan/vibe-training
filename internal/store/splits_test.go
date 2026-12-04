@@ -130,3 +130,67 @@ func TestRunsNeedingSplitsSkipsFailedRuns(t *testing.T) {
 		t.Errorf("after reset: RunsNeedingSplits = %v, %v; want [1]", ids, err)
 	}
 }
+
+func TestChangedRunGetsSplitsRetried(t *testing.T) {
+	s := openStore(t)
+	ctx := t.Context()
+	a := run(1, "2026-12-01")
+	mustUpsert(t, s, a)
+	for range store.MaxAttempts {
+		if _, err := s.RecordFailure(ctx, store.SplitsItem(a.ID), "HTTP 500"); err != nil {
+			t.Fatalf("RecordFailure: %v", err)
+		}
+	}
+
+	a.DistanceM += 100
+	mustUpsert(t, s, a)
+
+	if ids, err := s.RunsNeedingSplits(ctx, 10); err != nil || !slices.Equal(ids, []int64{1}) {
+		t.Errorf("changed run: RunsNeedingSplits = %v, %v; want [1]", ids, err)
+	}
+	if n, err := s.SkippedItems(ctx); err != nil || n != 0 {
+		t.Errorf("changed run: SkippedItems = %d, %v; want 0", n, err)
+	}
+	if got, err := s.RecordFailure(ctx, store.SplitsItem(a.ID), "HTTP 500"); err != nil || got != 1 {
+		t.Errorf("changed run: attempts = %d, %v; want a fresh count of 1", got, err)
+	}
+}
+
+func TestReplaceSplitsWithNoneMarksNoSplits(t *testing.T) {
+	for name, splits := range map[string][]store.Split{"nil": nil, "empty": {}} {
+		t.Run(name, func(t *testing.T) {
+			s := openStore(t)
+			ctx := t.Context()
+			mustUpsert(t, s, run(1, "2026-12-01"))
+			if err := s.ReplaceSplits(ctx, 1, splits); err != nil {
+				t.Fatalf("ReplaceSplits: %v", err)
+			}
+			if ids, err := s.RunsNeedingSplits(ctx, 10); err != nil || len(ids) != 0 {
+				t.Errorf("RunsNeedingSplits = %v, %v; want none", ids, err)
+			}
+			if done, total, err := s.SplitCounts(ctx); err != nil || done != 1 || total != 1 {
+				t.Errorf("SplitCounts = %d/%d, %v; want 1/1", done, total, err)
+			}
+		})
+	}
+}
+
+func TestLimitMustBePositive(t *testing.T) {
+	s := openStore(t)
+	ctx := t.Context()
+	calls := map[string]func(limit int) error{
+		"LatestActivities":  func(n int) error { _, err := s.LatestActivities(ctx, n); return err },
+		"RunsNeedingSplits": func(n int) error { _, err := s.RunsNeedingSplits(ctx, n); return err },
+		"Events":            func(n int) error { _, err := s.Events(ctx, n); return err },
+	}
+	for name, call := range calls {
+		for _, limit := range []int{0, -1} {
+			if err := call(limit); err == nil {
+				t.Errorf("%s(limit %d) succeeded, want error", name, limit)
+			}
+		}
+		if err := call(1); err != nil {
+			t.Errorf("%s(limit 1): %v", name, err)
+		}
+	}
+}
