@@ -13,6 +13,7 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+	_ "time/tzdata" // Europe/Bucharest without system zone files
 
 	garminconnect "github.com/dianabarsan/garmin-training/garmin-connect"
 	"github.com/dianabarsan/garmin-training/garmin-connect/auth"
@@ -272,8 +273,8 @@ func TestBackfillResumesAfterStop(t *testing.T) {
 		}()
 		<-done
 		firstRun := h.g.callsTo(mActivities)
-		if got := h.progress().ActivitiesDoneTo; got != day(-306) {
-			t.Fatalf("ActivitiesDoneTo after stop = %s, want %s (end of chunk 2)", got, day(-306))
+		if got := h.progress().ActivitiesDoneTo; got != day(-308) {
+			t.Fatalf("ActivitiesDoneTo after stop = %s, want %s (end of chunk 2)", got, day(-308))
 		}
 		if len(h.events()) != 0 {
 			t.Errorf("a shutdown was logged as a failure: %+v", h.events())
@@ -285,7 +286,7 @@ func TestBackfillResumesAfterStop(t *testing.T) {
 		h.run(h.w)
 
 		resumed := h.g.callsTo(mActivities)
-		if got, want := resumed[0].From, day(-306); got != want {
+		if got, want := resumed[0].From, day(-308); got != want {
 			t.Errorf("resumed from %s, want %s (chunk 3 with its extra day)", got, want)
 		}
 		for _, c := range resumed {
@@ -768,16 +769,16 @@ func TestFailedChunkRetriedThenSkipped(t *testing.T) {
 		method string
 		item   string
 	}{
-		{"activities", mActivities, "activities:" + day(-335)},
-		{"health", mSleep, "sleep:" + day(-335)},
+		{"activities", mActivities, "activities:" + day(-336)},
+		{"health", mSleep, "sleep:" + day(-336)},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				h := newHarness(t)
 				h.g.addActivity(fakeActivity{ID: 1, TypeKey: "running", Day: day(-1), DistanceM: 1000})
-				// The second chunk starts at day(-335) and is fetched from a day earlier.
-				failChunk(h, tc.method, day(-336))
+				// The second chunk starts at day(-336) and is fetched from a day earlier.
+				failChunk(h, tc.method, day(-337))
 
 				h.run(h.w)
 				// The backfill stops at the failed chunk; the other phases go on.
@@ -855,11 +856,155 @@ func TestTriggerIfStale(t *testing.T) {
 	})
 }
 
+// rangeMethods are the fake's methods that take a day range.
+var rangeMethods = []string{mActivities, mDailies, mSleep, mHRV, mVO2Max}
+
+func TestRequestsSpanAtMostThirtyOneDays(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+
+		h.run(h.w)
+		h.w.FetchAnotherYear()
+		synctest.Wait()
+
+		// The library splits a sleep request longer than 31 days in two.
+		for _, m := range rangeMethods {
+			for _, c := range h.g.callsTo(m) {
+				from, _ := time.Parse(time.DateOnly, c.From)
+				to, _ := time.Parse(time.DateOnly, c.To)
+				if days := int(to.Sub(from).Hours()/24) + 1; days > 31 {
+					t.Errorf("%s request %s to %s covers %d days, want at most 31", m, c.From, c.To, days)
+				}
+			}
+		}
+	})
+}
+
+func TestSkippedChunkRetriedAfterRefresh(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		h.g.addActivity(fakeActivity{ID: 1, TypeKey: "strength_training", Day: day(-330)})
+		// The second chunk, day(-336) to day(-308), is fetched from a day earlier.
+		failChunk(h, mActivities, day(-337))
+		h.run(h.w)
+		h.syncAgain()
+		h.syncAgain()
+		if n := h.w.Status().SkippedItems; n != 1 {
+			t.Fatalf("SkippedItems = %d, want 1", n)
+		}
+		h.g.setHook(nil)
+		h.g.resetCalls()
+
+		advance(time.Hour)
+		h.w.Refresh()
+		synctest.Wait()
+
+		var retries []call
+		for _, c := range h.g.callsTo(mActivities) {
+			if c.From != day(-3) { // the sync window
+				retries = append(retries, c)
+			}
+		}
+		if len(retries) != 1 || retries[0].From != day(-337) {
+			t.Errorf("activity requests besides the window = %+v, want one for the skipped chunk", retries)
+		}
+		if got := h.activityIDs(); !slices.Equal(got, []int64{1}) {
+			t.Errorf("stored activities = %v, want [1]", got)
+		}
+		if n := h.w.Status().SkippedItems; n != 0 {
+			t.Errorf("SkippedItems = %d, want 0", n)
+		}
+		h.wantState("up_to_date")
+
+		// Retried once is enough: the next sync fetches only its window.
+		h.g.resetCalls()
+		h.syncAgain()
+		if calls := h.g.callsTo(mActivities); len(calls) != 1 {
+			t.Errorf("activity requests on the next sync = %+v, want only the window", calls)
+		}
+	})
+}
+
+func TestSkippedHealthChunkRetriedAfterRefresh(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		h.g.addHealthDays(day(-330))
+		failChunk(h, mSleep, day(-337))
+		h.run(h.w)
+		h.syncAgain()
+		h.syncAgain()
+		h.g.setHook(nil)
+		h.g.resetCalls()
+
+		advance(time.Hour)
+		h.w.Refresh()
+		synctest.Wait()
+
+		if calls := h.g.callsTo(mSleep); len(calls) != 2 || calls[0].From != day(-337) && calls[1].From != day(-337) {
+			t.Errorf("sleep requests = %+v, want the window and the skipped chunk", calls)
+		}
+		if calls := h.g.callsTo(mDailies); len(calls) != 1 {
+			t.Errorf("daily requests = %+v, want only the window (the other kinds weren't skipped)", calls)
+		}
+		if got := h.healthCounts()[store.KindSleep]; got != 1 {
+			t.Errorf("sleep days = %d, want 1", got)
+		}
+		if n := h.w.Status().SkippedItems; n != 0 {
+			t.Errorf("SkippedItems = %d, want 0", n)
+		}
+	})
+}
+
+func TestRetryOfSkippedChunkFailsAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		failChunk(h, mActivities, day(-337))
+		h.run(h.w)
+		h.syncAgain()
+		h.syncAgain()
+		h.g.resetCalls()
+
+		advance(time.Hour)
+		h.w.Refresh()
+		synctest.Wait()
+
+		if n := len(h.g.callsTo(mActivities)); n != 2 {
+			t.Errorf("activity requests = %d, want 2 (window and one retry)", n)
+		}
+		if n := h.w.Status().SkippedItems; n != 1 {
+			t.Errorf("SkippedItems = %d, want 1 (skipped again)", n)
+		}
+		h.wantState("up_to_date")
+	})
+}
+
+// wantOnlyNewYear checks that the range requests since the last resetCalls
+// asked only for the added year (base-730 to base-366) and the sync window.
+func wantOnlyNewYear(t *testing.T, g *fakeGarmin) {
+	t.Helper()
+	for _, m := range rangeMethods {
+		covered := map[string]bool{}
+		for _, c := range g.callsTo(m) {
+			switch {
+			case c.From == day(-3) && c.To == day(1): // the sync window
+			case c.From >= day(-731) && c.To <= day(-365):
+				covered[c.From] = true
+			default:
+				t.Errorf("%s request %s to %s is outside the added year", m, c.From, c.To)
+			}
+		}
+		if !covered[day(-731)] {
+			t.Errorf("%s: the added year's first chunk wasn't requested", m)
+		}
+	}
+}
+
 func TestFetchAnotherYear(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t)
 		h.g.addActivity(fakeActivity{ID: 1, TypeKey: "running", Day: monthsAgo(18), DistanceM: 1000})
 		h.g.addActivity(fakeActivity{ID: 2, TypeKey: "running", Day: day(-1), DistanceM: 1000})
+		h.g.addHealthDays(monthsAgo(18), day(-1))
 		h.run(h.w)
 		if got := h.activityIDs(); !slices.Equal(got, []int64{2}) {
 			t.Fatalf("stored before = %v, want [2]", got)
@@ -876,14 +1021,166 @@ func TestFetchAnotherYear(t *testing.T) {
 		if got := h.activityIDs(); !slices.Equal(got, []int64{1, 2}) {
 			t.Errorf("stored after = %v, want [1 2]", got)
 		}
-		// 24 months back is day(-730); one extra day is fetched before it.
-		if got := h.g.callsTo(mActivities)[0].From; got != day(-731) {
-			t.Errorf("first request from %s, want %s", got, day(-731))
+		if got := h.healthCounts()[store.KindDaily]; got != 2 {
+			t.Errorf("daily days = %d, want 2", got)
 		}
+		wantOnlyNewYear(t, h.g)
 		if calls := h.g.callsTo(mSeries); len(calls) != 1 || calls[0].ID != 1 {
 			t.Errorf("series requests = %+v, want only the older run", calls)
 		}
+		p := h.progress()
+		if p.ActivitiesExtendTo != "" || p.ActivitiesResumeAt != "" || p.HealthExtendTo != "" || p.HealthResumeAt != "" {
+			t.Errorf("extension still pending: %+v", p)
+		}
 		h.wantState("up_to_date")
+
+		// The next sync is back to its window.
+		h.g.resetCalls()
+		h.syncAgain()
+		if calls := h.g.callsTo(mActivities); len(calls) != 1 {
+			t.Errorf("activity requests after extending = %+v, want only the window", calls)
+		}
+	})
+}
+
+func TestFetchAnotherYearResumesAfterRestart(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		h.g.addActivity(fakeActivity{ID: 1, TypeKey: "strength_training", Day: monthsAgo(20)})
+		h.g.addActivity(fakeActivity{ID: 2, TypeKey: "strength_training", Day: monthsAgo(14)})
+		h.g.addHealthDays(monthsAgo(20), monthsAgo(14))
+		stop := h.run(h.w)
+		h.g.resetCalls()
+
+		// Stop as the third chunk of the added year's activities starts.
+		h.g.setHook(func(ctx context.Context, c call) error {
+			if c.Method == mActivities && c.From < day(-365) && len(h.g.callsTo(mActivities)) == 3 {
+				go stop()
+				<-ctx.Done()
+				return ctx.Err()
+			}
+			return nil
+		})
+		advance(time.Hour)
+		h.w.FetchAnotherYear()
+		synctest.Wait()
+		firstRun := h.g.callsTo(mActivities)
+		if len(firstRun) != 3 {
+			t.Fatalf("activity requests before the stop = %+v, want 3", firstRun)
+		}
+
+		h.g.setHook(nil)
+		h.w = h.newWorker()
+		h.run(h.w)
+
+		wantOnlyNewYear(t, h.g)
+		seen := map[string]int{}
+		for _, c := range h.g.callsTo(mActivities) {
+			seen[c.From]++
+		}
+		for from, n := range seen {
+			if n > 1 && from != firstRun[2].From {
+				t.Errorf("activities from %s requested %d times", from, n)
+			}
+		}
+		if got := h.activityIDs(); !slices.Equal(got, []int64{1, 2}) {
+			t.Errorf("stored = %v, want [1 2]", got)
+		}
+		if got := h.healthCounts()[store.KindSleep]; got != 2 {
+			t.Errorf("sleep days = %d, want 2", got)
+		}
+		h.wantState("up_to_date")
+	})
+}
+
+func TestFetchAnotherYearTwice(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		h.g.addActivity(fakeActivity{ID: 1, TypeKey: "strength_training", Day: monthsAgo(30)})
+		h.g.addActivity(fakeActivity{ID: 2, TypeKey: "strength_training", Day: monthsAgo(18)})
+		h.run(h.w)
+		// The first extension stops at a failing chunk of the added year.
+		failChunk(h, mActivities, day(-731))
+		advance(time.Hour)
+		h.w.FetchAnotherYear()
+		synctest.Wait()
+		h.g.setHook(nil)
+
+		advance(time.Hour)
+		h.w.FetchAnotherYear()
+		synctest.Wait()
+
+		if got := h.progress().BackfillFrom; got != monthsAgo(36) {
+			t.Errorf("BackfillFrom = %s, want %s", got, monthsAgo(36))
+		}
+		if got := h.activityIDs(); !slices.Equal(got, []int64{1, 2}) {
+			t.Errorf("stored = %v, want [1 2]", got)
+		}
+		h.wantState("up_to_date")
+	})
+}
+
+func TestFetchAnotherYearBeforeBackfillStarts(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		h.setProgress(store.Progress{BackfillFrom: monthsAgo(12)})
+		h.w.FetchAnotherYear() // queued before Run starts
+
+		h.run(h.w)
+
+		if got := h.g.callsTo(mActivities)[0].From; got != day(-731) {
+			t.Errorf("first request from %s, want %s", got, day(-731))
+		}
+		if p := h.progress(); p.ActivitiesResumeAt != "" || p.ActivitiesExtendTo != "" {
+			t.Errorf("an empty phase needs no jump: %+v", p)
+		}
+		h.wantState("up_to_date")
+	})
+}
+
+func TestThrottleMidHealthChunkSkipsDoneKinds(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		h.setProgress(syncedProgress(time.Hour))
+		h.g.addHealthDays(day(-1))
+		throttled := false
+		h.g.setHook(func(_ context.Context, c call) error {
+			if c.Method == mHRV && !throttled {
+				throttled = true
+				return garminconnect.ErrRateLimited
+			}
+			return nil
+		})
+
+		h.run(h.w)
+		advance(5 * time.Minute)
+
+		for m, want := range map[string]int{mDailies: 1, mSleep: 1, mHRV: 2, mVO2Max: 1} {
+			if n := len(h.g.callsTo(m)); n != want {
+				t.Errorf("%s requests = %d, want %d", m, n, want)
+			}
+		}
+		h.wantState("up_to_date")
+	})
+}
+
+func TestTodayInConfiguredZone(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		advance(13*time.Hour + 30*time.Minute) // 23:30 UTC, already 5 December in Bucharest
+		p := syncedProgress(0)
+		p.LastSyncAt = h.now().Add(-time.Hour) // 00:30 on 5 December in Bucharest
+		h.setProgress(p)
+		zone, err := time.LoadLocation("Europe/Bucharest")
+		if err != nil {
+			t.Fatal(err)
+		}
+		w := garminsync.New(h.st, h.g, h.counter, zone, slog.New(slog.DiscardHandler), h.now)
+
+		h.run(w)
+
+		// Today is 5 December: the window is 3 to 5 December, plus a day each end.
+		wantWindow(t, h.g, day(-2), day(2))
 	})
 }
 
@@ -1002,6 +1299,10 @@ func TestCorruptProgressEndsSync(t *testing.T) {
 		{"activities mark", store.Progress{BackfillFrom: monthsAgo(12), ActivitiesDoneTo: "bad"}, false},
 		{"health mark", store.Progress{BackfillFrom: monthsAgo(12), ActivitiesDoneTo: day(0), HealthDoneTo: "bad"}, false},
 		{"backfill start when extending", store.Progress{BackfillFrom: "bad"}, true},
+		{"extension end", store.Progress{
+			BackfillFrom: monthsAgo(24), ActivitiesDoneTo: monthsAgo(20),
+			ActivitiesExtendTo: "bad", ActivitiesResumeAt: day(0),
+		}, false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1021,6 +1322,62 @@ func TestCorruptProgressEndsSync(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestCorruptFailedItemEndsSync(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		h.setProgress(syncedProgress(time.Hour))
+		if _, err := h.st.RecordFailure(t.Context(), "activities:0000", "HTTP 500"); err != nil {
+			t.Fatal(err)
+		}
+
+		h.run(h.w)
+
+		h.wantState("idle")
+		if !strings.Contains(h.logs.String(), "level=ERROR") {
+			t.Errorf("corrupt failed item not logged as an error: %s", h.logs.String())
+		}
+	})
+}
+
+func TestThrottleDuringRetryOfSkippedChunk(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		failChunk(h, mActivities, day(-337))
+		h.run(h.w)
+		h.syncAgain()
+		h.syncAgain()
+		throttled := false
+		h.g.setHook(func(_ context.Context, c call) error {
+			if c.Method == mActivities && c.From == day(-337) && !throttled {
+				throttled = true
+				return garminconnect.ErrRateLimited
+			}
+			return nil
+		})
+		h.g.resetCalls()
+
+		advance(time.Hour)
+		h.w.Refresh()
+		synctest.Wait()
+		h.wantState("throttled")
+		advance(5 * time.Minute)
+
+		var retries int
+		for _, c := range h.g.callsTo(mActivities) {
+			if c.From == day(-337) {
+				retries++
+			}
+		}
+		if retries != 2 {
+			t.Errorf("requests for the skipped chunk = %d, want 2 (throttled, then fetched)", retries)
+		}
+		if n := h.w.Status().SkippedItems; n != 0 {
+			t.Errorf("SkippedItems = %d, want 0", n)
+		}
+		h.wantState("up_to_date")
+	})
 }
 
 func TestThrottleAfterFailedChunkDoesNotRetryIt(t *testing.T) {

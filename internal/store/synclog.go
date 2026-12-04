@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"time"
 )
@@ -52,6 +53,20 @@ func (s *Store) ResetSkipped(ctx context.Context) error {
 		return fmt.Errorf("reset skipped items: %w", err)
 	}
 	return nil
+}
+
+// EarliestRetryableItem returns the smallest failed item starting with
+// prefix that has fewer than MaxAttempts attempts, or "" if there is none.
+// Item keys end in a YYYY-MM-DD day, so the smallest is the earliest day.
+// prefix must not contain the LIKE wildcards % and _.
+func (s *Store) EarliestRetryableItem(ctx context.Context, prefix string) (string, error) {
+	var item sql.NullString
+	if err := s.db.QueryRowContext(ctx,
+		`SELECT MIN(item) FROM sync_failures WHERE item LIKE ? AND attempts < ?`,
+		prefix+"%", MaxAttempts).Scan(&item); err != nil {
+		return "", fmt.Errorf("earliest retryable item: %w", err)
+	}
+	return item.String, nil
 }
 
 // Event is one sync log row: a throttle or a failed attempt.

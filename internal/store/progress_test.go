@@ -27,6 +27,16 @@ func TestProgressRoundTrip(t *testing.T) {
 			HealthDoneTo:     "2026-12-05",
 			LastSyncAt:       time.Date(2026, 12, 4, 9, 30, 0, 123, time.FixedZone("EET", 2*60*60)),
 		},
+		{
+			BackfillFrom:       "2023-12-03",
+			ActivitiesDoneTo:   "2024-01-31",
+			HealthDoneTo:       "",
+			ActivitiesExtendTo: "2024-12-02",
+			ActivitiesResumeAt: "2026-12-05",
+			HealthExtendTo:     "2024-12-02",
+			HealthResumeAt:     "2026-12-04",
+			LastSyncAt:         time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC),
+		},
 	}
 	for _, want := range steps {
 		if err := s.SetProgress(ctx, want); err != nil {

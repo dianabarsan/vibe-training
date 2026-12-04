@@ -107,3 +107,44 @@ func TestEventsEmpty(t *testing.T) {
 		t.Errorf("Events = %v, %v; want none", got, err)
 	}
 }
+
+func TestEarliestRetryableItem(t *testing.T) {
+	s := openStore(t)
+	ctx := t.Context()
+	earliest := func(prefix string) string {
+		t.Helper()
+		item, err := s.EarliestRetryableItem(ctx, prefix)
+		if err != nil {
+			t.Fatalf("EarliestRetryableItem(%q): %v", prefix, err)
+		}
+		return item
+	}
+	fail := func(item string, times int) {
+		t.Helper()
+		for range times {
+			if _, err := s.RecordFailure(ctx, item, "HTTP 500"); err != nil {
+				t.Fatalf("RecordFailure: %v", err)
+			}
+		}
+	}
+
+	if got := earliest("activities:"); got != "" {
+		t.Errorf("no failures: got %q, want none", got)
+	}
+	fail("activities:2026-03-01", store.MaxAttempts) // skipped
+	fail("activities:2026-05-01", 1)
+	fail("activities:2026-04-01", store.MaxAttempts-1)
+	fail("daily:2026-01-01", 1) // other prefix
+	if got := earliest("activities:"); got != "activities:2026-04-01" {
+		t.Errorf("got %q, want the earliest below MaxAttempts", got)
+	}
+	if err := s.ResetSkipped(ctx); err != nil {
+		t.Fatalf("ResetSkipped: %v", err)
+	}
+	if got := earliest("activities:"); got != "activities:2026-03-01" {
+		t.Errorf("after ResetSkipped: got %q, want the reset item", got)
+	}
+	if got := earliest("sleep:"); got != "" {
+		t.Errorf("other kind: got %q, want none", got)
+	}
+}

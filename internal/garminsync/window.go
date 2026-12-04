@@ -10,7 +10,9 @@ const (
 	// "fetch another year" add.
 	backfillMonths = 12
 	// chunkDays is the most days fetched, and saved as progress, at once.
-	chunkDays = 30
+	// With the extra day at each end a request covers 31 days, the most the
+	// library fetches in one sleep request.
+	chunkDays = 29
 )
 
 // Dates are calendar days held as midnight UTC, so that day arithmetic is
