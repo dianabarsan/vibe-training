@@ -1,5 +1,7 @@
 // Calls to the Go server's Garmin data routes. Responses are checked at this
-// boundary, so components can trust the types.
+// boundary, so components can trust the types. A 401 throws UnauthorizedError.
+
+import { UnauthorizedError } from "./errors";
 
 export const syncStates = [
   "not_connected",
@@ -50,7 +52,11 @@ export type Split = {
 // Only same-origin requests carry the session cookie.
 const credentials = "same-origin";
 
+const statusUnauthorized = 401;
+
 function unexpectedStatus(path: string, response: Response): Error {
+  if (response.status === statusUnauthorized)
+    return new UnauthorizedError(path);
   return new Error(`${path}: unexpected status ${response.status}`);
 }
 

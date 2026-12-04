@@ -7,6 +7,7 @@ import {
   refresh,
   type Status,
 } from "./data";
+import { UnauthorizedError } from "./errors";
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -45,9 +46,9 @@ test("getStatus returns the status JSON", async () => {
 });
 
 test("getStatus rejects on an HTTP error", async () => {
-  fetchMock.mockResolvedValue(new Response("", { status: 401 }));
+  fetchMock.mockResolvedValue(new Response("", { status: 500 }));
 
-  await expect(getStatus()).rejects.toThrow("unexpected status 401");
+  await expect(getStatus()).rejects.toThrow("unexpected status 500");
 });
 
 test.each([
@@ -131,4 +132,16 @@ test("refresh rejects on an HTTP error", async () => {
   fetchMock.mockResolvedValue(new Response("", { status: 500 }));
 
   await expect(refresh()).rejects.toThrow("unexpected status 500");
+});
+
+test.each([
+  ["getStatus", () => getStatus()],
+  ["getActivities", () => getActivities()],
+  ["getSplits", () => getSplits(7)],
+  ["refresh", () => refresh()],
+  ["fetchYear", () => fetchYear()],
+])("%s throws UnauthorizedError on 401", async (_name, call) => {
+  fetchMock.mockResolvedValue(new Response("", { status: 401 }));
+
+  await expect(call()).rejects.toBeInstanceOf(UnauthorizedError);
 });

@@ -13,10 +13,12 @@ const errorMessages: Record<LoginError, string> = {
 
 type LoginFormProps = {
   onLoggedIn: () => void;
+  /** Shown above the form, e.g. after the session ended. */
+  notice?: string;
 };
 
 /** Asks for the password and reports a successful login. */
-export function LoginForm({ onLoggedIn }: LoginFormProps) {
+export function LoginForm({ onLoggedIn, notice }: LoginFormProps) {
   const [error, submit, isPending] = useActionState(
     async (_previous: LoginError | null, form: FormData) => {
       let result;
@@ -37,6 +39,7 @@ export function LoginForm({ onLoggedIn }: LoginFormProps) {
   return (
     <main>
       <h1>Vibe Training</h1>
+      {notice && <p role="alert">{notice}</p>}
       <form action={submit}>
         <label htmlFor="password">Password</label>
         <input
