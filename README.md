@@ -38,7 +38,10 @@ The app stores nothing yet. Storage (SQLite on a Fly volume) arrives in stage 2.
 
 ## Setup
 
-1. Copy the settings file: `cp .env.example .env`.
+1. Copy the settings file: `cp .env.example .env`. Write each value in `.env`
+   as is, without quotes (`APP_PASSWORD_HASH=$2a$10$...`): `make run` and
+   `docker run --env-file .env` both read the line literally, so quotes would
+   become part of the value.
 2. Make a password hash. The password is never stored, only its hash:
 
    ```sh
@@ -83,8 +86,8 @@ and a session secret. Deploying creates a Fly app, which can cost money.
    fly launch --no-deploy --copy-config
    ```
 
-3. Set the two required secrets. Use single quotes, because a bcrypt hash
-   contains `$`, which the shell would otherwise expand:
+3. Set the two required secrets. Here, unlike in `.env`, use single quotes,
+   because a bcrypt hash contains `$`, which the shell would otherwise expand:
 
    ```sh
    fly secrets set APP_PASSWORD_HASH='<your hash>' SESSION_SECRET='<your secret>'

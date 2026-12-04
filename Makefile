@@ -40,8 +40,15 @@ $(NPM_INSTALLED): web/package-lock.json
 web: $(NPM_INSTALLED)
 	cd web && npm run build
 
+# .env uses the docker --env-file format (KEY=value, no quotes), so it is read
+# line by line and exported as is: sourcing it would expand the $ in a bcrypt
+# hash. Empty lines and lines starting with # are skipped, as docker does.
 run: web
-	set -a; . ./.env; set +a; go run ./cmd/vibe-training
+	while IFS= read -r line || [ -n "$$line" ]; do \
+		case "$$line" in ''|'#'*) continue ;; esac; \
+		export "$$line"; \
+	done < .env; \
+	go run ./cmd/vibe-training
 
 build: web
 	CGO_ENABLED=0 go build -o vibe-training ./cmd/vibe-training
