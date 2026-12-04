@@ -1,0 +1,48 @@
+# vibe-training
+
+A self-hosted training app that suggests runs based on Garmin data (sleep, HRV, running and strength load). Open source (AGPL-3.0); each person runs their own single-user copy. Approved design: `docs/designs/2026-12-04-training-app-design.md`.
+
+## How we work
+
+We go through these phases in order. Don't move to the next one until I agree the current one is done.
+
+1. **Planning.** Define what the app is for, who uses it, the main features, and the rough stages.
+2. **Design.** Decide the architecture, data model, screens and how things fit together.
+3. **Coding.** Build one stage at a time, following the agreed plan.
+
+### Rules for every conversation
+
+- **Ask when something is missing.** If my request or plan has gaps, unclear parts or contradictions, ask me before you assume anything. Ask one question at a time, and give options when that helps.
+- **Point out risks and missing pieces** in my ideas, such as edge cases, scope that is too big, or features that depend on each other.
+- **Keep it simple.** Build only what the current stage needs. No features or setup "for later."
+- **Record decisions.** When we agree on something important, write it down in `docs/` so it survives between sessions.
+
+### Remind me to brainstorm
+
+Use the `superpowers:brainstorming` skill for planning and design work. If I start planning, describing features or asking for a design without having asked to brainstorm, remind me first:
+
+> Tip: say "brainstorm" (or "use the brainstorming skill") so we go through it step by step.
+
+Then go ahead with the brainstorming skill unless I say no.
+
+After a design is approved, use `superpowers:writing-plans` to turn it into steps. Use `superpowers:executing-plans` and `superpowers:test-driven-development` to build them.
+
+## Where things are kept
+
+- `docs/designs/` holds the approved design documents.
+- `docs/plans/` holds the step-by-step plans for building.
+- `CLAUDE.md` is this file. Keep it short, and update it when the technology, project layout or commands are decided.
+
+## Technology
+
+- Backend: Go, standard web server, one program that also serves the built React files.
+- Frontend: React with Vite.
+- Garmin: `github.com/dianabarsan/garmin-training/garmin-connect` (tagged releases); `garmin-mcp` for LLM tool calls.
+- LLM: OpenAI-compatible chat API with tool calling (OpenRouter first).
+- Database: SQLite on a Fly volume, standard SQL only, migrations with a tool that also supports Postgres.
+- Hosting: Fly.io, machines stop when idle. Local development runs the same build.
+- Docs: the README must let someone else set up their own copy. Update it in every stage.
+
+## Commands
+
+To be filled in once the project exists (install, run, test, lint).
