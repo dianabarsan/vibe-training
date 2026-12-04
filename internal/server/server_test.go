@@ -1,0 +1,48 @@
+package server_test
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/dianabarsan/vibe-training/internal/config"
+	"github.com/dianabarsan/vibe-training/internal/server"
+)
+
+func TestHealthz(t *testing.T) {
+	h := server.New(config.Config{})
+	rec := httptest.NewRecorder()
+
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+
+	if rec.Code != http.StatusOK {
+		t.Errorf("status = %d, want 200", rec.Code)
+	}
+	if got := rec.Body.String(); got != "ok" {
+		t.Errorf("body = %q, want ok", got)
+	}
+}
+
+func TestHealthzRejectsOtherMethods(t *testing.T) {
+	h := server.New(config.Config{})
+	rec := httptest.NewRecorder()
+
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/healthz", nil))
+
+	if rec.Code != http.StatusMethodNotAllowed {
+		t.Errorf("status = %d, want 405", rec.Code)
+	}
+}
+
+func TestCrossOriginPostBlocked(t *testing.T) {
+	h := server.New(config.Config{})
+	req := httptest.NewRequest(http.MethodPost, "/healthz", nil)
+	req.Header.Set("Origin", "https://evil.example")
+	rec := httptest.NewRecorder()
+
+	h.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusForbidden {
+		t.Errorf("status = %d, want 403", rec.Code)
+	}
+}
