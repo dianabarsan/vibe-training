@@ -25,13 +25,17 @@ export function StatusPanel({ status, fetchedAtMs }: StatusPanelProps) {
 
   return (
     <section aria-label="Sync status">
-      <p role="status">
-        {statusText(status)}
-        {status.lastSyncAt !== null &&
-          `, last sync ${formatAge(status.lastSyncAt, fetchedAtMs)}`}
-      </p>
+      <p role="status">{statusText(status)}</p>
+      {/* Outside the live region: it changes every minute and would be
+          announced each time. */}
+      {status.lastSyncAt !== null && (
+        <p>Last sync {formatAge(status.lastSyncAt, fetchedAtMs)}</p>
+      )}
       {status.skippedItems > 0 && (
-        <p>{status.skippedItems} items couldn't be fetched</p>
+        <p>
+          {status.skippedItems} {status.skippedItems === 1 ? "item" : "items"}{" "}
+          couldn't be fetched
+        </p>
       )}
       {status.unavailable.length > 0 && (
         <p>Not available from Garmin: {status.unavailable.join(", ")}</p>

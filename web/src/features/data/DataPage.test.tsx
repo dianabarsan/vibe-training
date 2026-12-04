@@ -21,7 +21,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const pollMs = 5000;
+const pollSyncingMs = 2000;
+const pollIdleMs = 5000;
 
 function makeStatus(overrides: Partial<Status> = {}): Status {
   return {
@@ -109,9 +110,9 @@ test("shows how long ago the last sync was", async () => {
   givenData({ lastSyncAt });
   renderPage();
 
-  expect(await screen.findByRole("status")).toHaveTextContent(
-    "last sync 7 min ago",
-  );
+  expect(await screen.findByText("Last sync 7 min ago")).toBeVisible();
+  // The age changes every minute, so it stays out of the live region.
+  expect(screen.getByRole("status")).not.toHaveTextContent("Last sync");
 });
 
 test("shows the skipped and unavailable lines only when relevant", async () => {
@@ -129,6 +130,13 @@ test("shows the skipped and unavailable lines only when relevant", async () => {
   expect(await screen.findByText("Up to date")).toBeVisible();
   expect(screen.queryByText(/couldn't be fetched/)).not.toBeInTheDocument();
   expect(screen.queryByText(/Not available/)).not.toBeInTheDocument();
+});
+
+test("uses the singular for one skipped item", async () => {
+  givenData({ skippedItems: 1 });
+  renderPage();
+
+  expect(await screen.findByText("1 item couldn't be fetched")).toBeVisible();
 });
 
 test("shows the backfill progress", async () => {
@@ -359,7 +367,7 @@ async function flush() {
   await act(() => vi.advanceTimersByTimeAsync(100));
 }
 
-test("polls the status every 5 seconds without user action", async () => {
+test("polls every 2 seconds while syncing, then every 5 seconds", async () => {
   vi.useFakeTimers();
   vi.mocked(getStatus)
     .mockResolvedValueOnce(makeStatus({ state: "syncing" }))
@@ -369,10 +377,15 @@ test("polls the status every 5 seconds without user action", async () => {
   await flush();
   expect(screen.getByRole("status")).toHaveTextContent("Syncing…");
 
-  await act(() => vi.advanceTimersByTimeAsync(pollMs));
+  await act(() => vi.advanceTimersByTimeAsync(pollSyncingMs));
 
   expect(screen.getByRole("status")).toHaveTextContent("Up to date");
   expect(getStatus).toHaveBeenCalledTimes(2);
+
+  await act(() => vi.advanceTimersByTimeAsync(pollIdleMs - 1000));
+  expect(getStatus).toHaveBeenCalledTimes(2);
+  await act(() => vi.advanceTimersByTimeAsync(1000));
+  expect(getStatus).toHaveBeenCalledTimes(3);
 });
 
 test("reloads the activities when the last sync time changes", async () => {
@@ -385,7 +398,7 @@ test("reloads the activities when the last sync time changes", async () => {
   await flush();
   expect(screen.getByText("No activities yet")).toBeVisible();
 
-  await act(() => vi.advanceTimersByTimeAsync(pollMs));
+  await act(() => vi.advanceTimersByTimeAsync(pollIdleMs));
 
   expect(getActivities).toHaveBeenCalledTimes(2);
   expect(screen.getByRole("button", { name: /Morning run/ })).toBeVisible();
@@ -397,7 +410,7 @@ test("doesn't reload the activities when the last sync time is the same", async 
   renderPage();
   await flush();
 
-  await act(() => vi.advanceTimersByTimeAsync(pollMs * 2));
+  await act(() => vi.advanceTimersByTimeAsync(pollIdleMs * 2));
 
   expect(getStatus).toHaveBeenCalledTimes(3);
   expect(getActivities).toHaveBeenCalledOnce();
@@ -411,7 +424,7 @@ test("stops polling when the page is closed", async () => {
   expect(getStatus).toHaveBeenCalledOnce();
 
   unmount();
-  await act(() => vi.advanceTimersByTimeAsync(pollMs * 3));
+  await act(() => vi.advanceTimersByTimeAsync(pollIdleMs * 3));
 
   expect(getStatus).toHaveBeenCalledOnce();
 });

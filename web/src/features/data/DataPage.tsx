@@ -13,27 +13,25 @@ type DataPageProps = {
   onBack: () => void;
 };
 
-const pollMs = 5000;
+// Faster while a sync runs so progress looks live.
+const pollSyncingMs = 2000;
+const pollIdleMs = 5000;
 
 type ActionProps = {
   label: string;
-  errorText: string;
   mutation: UseMutationResult<void, Error, void>;
   isBlocked: boolean;
 };
 
-function Action({ label, errorText, mutation, isBlocked }: ActionProps) {
+function Action({ label, mutation, isBlocked }: ActionProps) {
   return (
-    <>
-      <button
-        type="button"
-        disabled={isBlocked || mutation.isPending}
-        onClick={() => mutation.mutate()}
-      >
-        {label}
-      </button>
-      {mutation.isError && <p role="alert">{errorText}</p>}
-    </>
+    <button
+      type="button"
+      disabled={isBlocked || mutation.isPending}
+      onClick={() => mutation.mutate()}
+    >
+      {label}
+    </button>
   );
 }
 
@@ -44,7 +42,8 @@ export function DataPage({ onBack }: DataPageProps) {
   const status = useQuery({
     queryKey: statusKey,
     queryFn: getStatus,
-    refetchInterval: pollMs,
+    refetchInterval: (query) =>
+      query.state.data?.state === "syncing" ? pollSyncingMs : pollIdleMs,
   });
   const onSuccess = () =>
     queryClient.invalidateQueries({ queryKey: statusKey });
@@ -82,17 +81,21 @@ export function DataPage({ onBack }: DataPageProps) {
           <div className="actions">
             <Action
               label="Refresh"
-              errorText="Couldn't start the refresh. Try again."
               mutation={refreshMutation}
               isBlocked={isWorking || isAnyPending}
             />
             <Action
               label="Fetch another year"
-              errorText="Couldn't fetch another year. Try again."
               mutation={fetchYearMutation}
               isBlocked={isWorking || isAnyPending}
             />
           </div>
+          {refreshMutation.isError && (
+            <p role="alert">Couldn't start the refresh. Try again.</p>
+          )}
+          {fetchYearMutation.isError && (
+            <p role="alert">Couldn't fetch another year. Try again.</p>
+          )}
           <h2>Latest activities</h2>
           <ActivityList lastSyncAt={status.data.lastSyncAt} />
         </>
