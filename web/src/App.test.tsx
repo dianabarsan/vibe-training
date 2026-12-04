@@ -2,9 +2,11 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { login, logout, me } from "./api/client";
+import { getActivities, getStatus } from "./api/data";
 import { App } from "./App";
 
 vi.mock("./api/client");
+vi.mock("./api/data");
 
 afterEach(() => {
   vi.resetAllMocks();
@@ -126,4 +128,29 @@ test("a parent re-render keeps the screen and doesn't check the session again", 
 
   expect(screen.getByLabelText("Password")).toBeInTheDocument();
   expect(me).toHaveBeenCalledOnce();
+});
+
+test("switches between home and the Data page", async () => {
+  vi.mocked(me).mockResolvedValue(true);
+  vi.mocked(getStatus).mockResolvedValue({
+    state: "up_to_date",
+    retryAt: null,
+    lastSyncAt: null,
+    skippedItems: 0,
+    unavailable: [],
+    counts: {},
+    health: {},
+    splits: { done: 0, total: 0 },
+    historyFrom: "",
+  });
+  vi.mocked(getActivities).mockResolvedValue([]);
+  await renderApp();
+  const user = userEvent.setup();
+
+  await user.click(await screen.findByRole("button", { name: "Data" }));
+  expect(await screen.findByText("Up to date")).toBeInTheDocument();
+  expect(screen.queryByText("You're logged in")).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "Back" }));
+  expect(screen.getByText("You're logged in")).toBeInTheDocument();
 });

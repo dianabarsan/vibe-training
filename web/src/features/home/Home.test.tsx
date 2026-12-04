@@ -13,9 +13,18 @@ afterEach(() => {
 test("tells the app when logging out worked", async () => {
   vi.mocked(logout).mockResolvedValue();
   const onLoggedOut = vi.fn();
-  render(<Home onLoggedOut={onLoggedOut} />);
+  render(<Home onLoggedOut={onLoggedOut} onOpenData={vi.fn()} />);
 
   await userEvent.click(screen.getByRole("button", { name: "Log out" }));
 
   expect(onLoggedOut).toHaveBeenCalledOnce();
+});
+
+test("opens the Data page", async () => {
+  const onOpenData = vi.fn();
+  render(<Home onLoggedOut={vi.fn()} onOpenData={onOpenData} />);
+
+  await userEvent.click(screen.getByRole("button", { name: "Data" }));
+
+  expect(onOpenData).toHaveBeenCalledOnce();
 });
