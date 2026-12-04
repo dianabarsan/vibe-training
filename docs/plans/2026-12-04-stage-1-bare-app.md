@@ -1,12 +1,12 @@
 # Stage 1: Bare App Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development to implement this plan task-by-task, with the review loop in `docs/guidelines/review.md` after every task (a fresh `feature-dev:code-reviewer` each round, repeat until no findings, bring it to the user after 3 rounds; `/code-review high` on the whole stage at the end). Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A single Go program that serves a React page behind a single-user login. It runs locally and deploys to Fly.io with machines that stop when idle, and its README lets someone else run their own copy.
 
 **Architecture:** Go's standard `net/http` server (1.22+ routing patterns) serves a small JSON API under `/api/` and the Vite-built React files, which are packed into the program with `go:embed`. Login checks a password against a bcrypt hash from configuration and sets an HMAC-signed session cookie. Stage 1 keeps no server-side state, so no database is involved (SQLite arrives in stage 2).
 
-**Tech Stack:** Go 1.27, `golang.org/x/crypto/bcrypt`, React 19 + TypeScript + Vite, Vitest + Testing Library, Docker multi-stage build, Fly.io.
+**Tech Stack:** Go 1.27, `golang.org/x/crypto/bcrypt`, React 19.3 + React Compiler + TypeScript + Vite, Vitest + Testing Library, Docker multi-stage build, Fly.io.
 
 **Spec:** `docs/designs/2026-12-04-training-app-design.md` (stage 1 of "Stages"; sections "Single user and login", "Constraints", "Who it's for").
 
@@ -21,6 +21,8 @@
 - README must let someone else set up their own copy. Every task that adds a setting or a command updates it.
 - Fly: machines stop when idle (`auto_stop_machines = "stop"`, `auto_start_machines = true`, `min_machines_running = 0`).
 - Standard library first. The only new Go dependency allowed in this stage is `golang.org/x/crypto`.
+- Code follows `docs/guidelines/go.md` (server) and `docs/guidelines/react.md` (client). Every task passes `make lint` and `make test` before review.
+- Coverage: 80% or more for each `internal/` package and for `web/src/`.
 
 ## Review Focus
 
@@ -78,13 +80,16 @@ Expected: FAIL (packages don't compile yet).
 
 `Load` reads `PORT` (default `8080`), `APP_PASSWORD_HASH` (required), `SESSION_SECRET` (required, at least 32 bytes), `COOKIE_SECURE` (default `true`, parsed with `strconv.ParseBool`), and `FLY_APP_NAME` (non-empty means `OnFly`). It collects every problem into one error, so a new user sees all missing settings at once. `server.New` returns an `http.ServeMux` with `GET /healthz`.
 
-`cmd/vibe-training/main.go`: `config.Load(os.Getenv)`. On error it prints the error and exits 1. Otherwise it listens on `":"+cfg.Port`, logs the port (never the settings), and shuts down cleanly on SIGINT/SIGTERM (Fly sends SIGINT when stopping an idle machine) using `http.Server.Shutdown` with a 10-second timeout.
+`cmd/vibe-training/main.go`: `config.Load(os.Getenv)`. On error it prints the error and exits 1. Otherwise it listens on `":"+cfg.Port` with an `http.Server` that sets `ReadHeaderTimeout` 5s, `ReadTimeout` 15s, `WriteTimeout` 30s and `IdleTimeout` 120s, logs the port with `slog` (JSON handler when `FLY_APP_NAME` is set, text otherwise; never the settings), and shuts down cleanly on SIGINT/SIGTERM (Fly sends SIGINT when stopping an idle machine) via `signal.NotifyContext` and `http.Server.Shutdown` with a 10-second timeout. Routes use `ServeMux` method patterns (`"GET /healthz"`).
 
 Also create:
 - `.gitignore`: `.env`, `web/node_modules/`, `web/dist/*`, `!web/dist/.gitkeep`, `/vibe-training`
 - `.env.example`: every variable with a one-line comment. `COOKIE_SECURE=false` with the comment "only for http://localhost".
 - `LICENSE`: the AGPL-3.0 text. Copy `~/projects/garmin-training/LICENSE`, which is already AGPL-3.0.
-- `Makefile` with targets `web`, `test`, `run`, `build`. They're filled in by Task 4. For now `test: go test ./...`.
+- `Makefile` with targets `lint`, `test`, `web`, `run`, `build`. For now:
+  - `lint`: `gofmt -l .` and `go fix -diff ./...` must print nothing, then `go vet ./...`, `go tool staticcheck ./...` and `go tool govulncheck ./...`. Pin both tools first: `go get -tool honnef.co/go/tools/cmd/staticcheck@v0.8.2` and `go get -tool golang.org/x/vuln/cmd/govulncheck@latest` (record the resolved version).
+  - `test`: `go test -race -cover ./...`
+  - Task 4 adds the frontend parts and fills in the rest.
 
 - [ ] **Step 4: Run the tests to make sure they pass**
 
@@ -185,6 +190,7 @@ func TestLoginUsesFlyHeaderOnFly(t *testing.T)     // OnFly=true: limit keyed on
 func TestCookieNotSecureLocally(t *testing.T)      // CookieSecure=false → Set-Cookie has no Secure attribute
 func TestMe(t *testing.T)                     // no cookie → 401; cookie from login → 200 {"loggedIn":true}; cookie "session=tampered" → 401 (not 500)
 func TestLogout(t *testing.T)                 // → 204, Set-Cookie session with Max-Age<0
+func TestCrossOriginPostRejected(t *testing.T) // POST /api/login with "Sec-Fetch-Site: cross-site" → 403; with "same-origin" → handled normally
 ```
 
 - [ ] **Step 2: Run the tests to make sure they fail**
@@ -195,6 +201,7 @@ Expected: FAIL.
 - [ ] **Step 3: Implement**
 
 - **Handlers** live in `internal/server/auth.go`. Use a 1 KB `http.MaxBytesReader` on the login body.
+- **CSRF:** `server.New` wraps the whole mux in `http.NewCrossOriginProtection().Handler(...)`.
 - **Limiting:** use `auth.NewLimiter(5, 15*time.Minute, time.Now)` and check `Allowed` before checking the password. `Fail` on a wrong password, `Reset` on success.
 - **Session length:** `auth.NewSessions(cfg.SessionSecret, 30*24*time.Hour, time.Now)`.
 - **Client IP:** taken from `Fly-Client-IP` when `cfg.OnFly`, else the host part of `RemoteAddr`.
@@ -218,7 +225,7 @@ git commit -m "feat: login API with rate limit, session cookie and hash-password
 ### Task 4: React app, embedded in the Go program
 
 **Files:**
-- Create: `web/package.json`, `web/tsconfig.json`, `web/vite.config.ts`, `web/index.html`, `web/src/main.tsx`, `web/src/App.tsx`, `web/src/api.ts`, `web/src/App.test.tsx`, `web/src/test-setup.ts`, `web/embed.go`, `web/dist/.gitkeep`, `internal/server/spa.go`, `internal/server/spa_test.go`
+- Create: `web/package.json`, `web/tsconfig.json`, `web/vite.config.ts`, `web/eslint.config.js`, `web/.prettierrc`, `web/index.html`, `web/src/main.tsx`, `web/src/App.tsx`, `web/src/App.test.tsx`, `web/src/api/client.ts`, `web/src/api/client.test.ts`, `web/src/features/login/LoginForm.tsx`, `web/src/features/login/LoginForm.test.tsx`, `web/src/test-setup.ts`, `web/embed.go`, `web/dist/.gitkeep`, `internal/server/spa.go`, `internal/server/spa_test.go`
 - Modify: `internal/server/server.go`, `Makefile`, `README.md`
 
 **Interfaces:**
@@ -227,7 +234,7 @@ git commit -m "feat: login API with rate limit, session cookie and hash-password
   - `web.Dist fs.FS`, the built files. Package `web` in `web/embed.go`: `//go:embed all:dist` + `fs.Sub(..., "dist")`.
   - `server.spaHandler(files fs.FS) http.Handler`
   - `server.New(cfg config.Config, files fs.FS) http.Handler`. This adds the `files` parameter. Update `main.go` and the existing tests (tests pass an `fstest.MapFS`).
-  - Frontend: `api.ts` exports `me(): Promise<boolean>`, `login(password: string): Promise<"ok" | "wrong" | "limited">` and `logout(): Promise<void>`, all using `fetch` with `credentials: "same-origin"`.
+  - Frontend: `api/client.ts` exports `me(): Promise<boolean>`, `login(password: string): Promise<"ok" | "wrong" | "limited">` and `logout(): Promise<void>`, all using `fetch` with `credentials: "same-origin"`.
 
 - [ ] **Step 1: Write the failing Go tests** in `internal/server/spa_test.go`, using an `fstest.MapFS` with `index.html` ("<div id=root>") and `assets/app.js`
 
@@ -238,7 +245,7 @@ func TestDeepLinkFallback(t *testing.T)   // GET /settings → 200, index.html b
 func TestUnknownAPIIs404JSON(t *testing.T) // GET /api/nope (logged in) → 404, Content-Type application/json
 ```
 
-- [ ] **Step 2: Write the failing frontend test** in `web/src/App.test.tsx`. Mock `./api` with `vi.mock`.
+- [ ] **Step 2: Write the failing frontend tests.** `App.test.tsx` and `LoginForm.test.tsx` mock the `api/client` module with `vi.mock`. `api/client.test.ts` tests the three functions against a mocked `fetch`: 200, 401, 429 and a network error.
 
 ```tsx
 test("shows login when logged out, then home after correct password")
@@ -258,13 +265,14 @@ Expected: both FAIL.
 
 - **Frontend scaffold:** `npm create vite@latest web -- --template react-ts`, keeping only the files listed. Add dev dependencies `vitest`, `jsdom`, `@testing-library/react`, `@testing-library/user-event`, `@testing-library/jest-dom`.
 - **npm scripts:** `"build": "tsc -b && vite build && touch dist/.gitkeep"` (the `touch` keeps the tracked placeholder so `go:embed` always has a file), `"test": "vitest run"`, `"dev": "vite"`.
-- **`vite.config.ts`:** `server.proxy` sends `/api` and `/healthz` to `http://localhost:8080`. Test environment `jsdom`.
-- **`App.tsx`:** calls `me()` on load, then shows a login form or a home screen. Home is a placeholder ("You're logged in" plus a Log out button). The form has a labelled password input with `autocomplete="current-password"`, works with the Enter key, and is usable on a phone screen (a viewport meta tag in `index.html`). No styling library in this stage.
+- **`vite.config.ts`:** React plugin with `babel-plugin-react-compiler`. `server.proxy` sends `/api` and `/healthz` to `http://localhost:8080`. Test environment `jsdom`. `web/.npmrc` has `save-exact=true`.
+- **`App.tsx`:** reads the startup `me()` result with the `use` hook inside `<Suspense>` (a short "Loading…" fallback), with an error boundary around the app. Then it shows a login form or a home screen. `LoginForm` uses `<form action>` with `useActionState` (result: wrong password, locked out, network error) and a submit button that reads `useFormStatus` to show it's busy. Home is a placeholder ("You're logged in" plus a Log out button). The form has a labelled password input with `autocomplete="current-password"`, works with the Enter key, and is usable on a phone screen (a viewport meta tag in `index.html`). No styling library in this stage.
 - **`spaHandler`:** existing file → serve it with `http.FileServerFS`. Paths under `/assets/` get `Cache-Control: public, max-age=31536000, immutable`. Any other path that isn't a file → `index.html` with `Cache-Control: no-cache`.
 - **Routing in `server.New`:** `/api/` routes first; unmatched `/api/` → JSON 404 (behind `requireLogin`); `/` → `spaHandler`.
 - **Makefile:**
   - `web: cd web && npm ci && npm run build`
-  - `test: web` → `go test -race ./...` + `cd web && npm test`
+  - `test: web` → `go test -race -cover ./...` + `cd web && npm test -- --coverage` (Vitest coverage threshold 80% in `vite.config.ts`)
+  - `lint` → also `cd web && npm run lint && npm run format:check && npm run typecheck` (ESLint with `typescript-eslint` recommended-type-checked, `react-hooks` `recommended-latest`, `jsx-a11y`; Prettier; `tsc --noEmit`)
   - `run: web` → `set -a; . ./.env; set +a; go run ./cmd/vibe-training`
   - `build: web` → `CGO_ENABLED=0 go build -o vibe-training ./cmd/vibe-training`
 - **README:** add a "Run locally" section. `make run` opens on http://localhost:8080. For frontend work with live reload, run `make run` in one terminal and `cd web && npm run dev` in another, then open http://localhost:5173.

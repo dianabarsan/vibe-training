@@ -1,0 +1,67 @@
+# Go guidelines (server)
+
+These rules apply to everything under `cmd/` and `internal/`. Reviewers check every change against them.
+
+## Layout
+
+- `cmd/vibe-training/` holds only startup: read config, wire things together, run. No logic worth testing lives there.
+- `internal/<area>/`, one package per area of responsibility (`config`, `auth`, `server`, later `garmin`, `store`, `llm`, …). Packages are named after what they provide, never `util`, `common` or `helpers`.
+- Files that change together live together. A file has one clear job. Split it when it no longer fits on a screen or two.
+- No package-level mutable state. Dependencies (config, clock, stores, HTTP clients) are passed in through constructors.
+
+## Style
+
+- **Formatting:** `gofmt` is the formatter. `go vet` and `staticcheck` must pass with no warnings. Don't silence a warning without a comment saying why.
+- **Modern Go:** use the language and standard library of the Go version in `go.mod` (`for i := range n`, `min`/`max`, `slices`/`maps`, iterators, `sync.WaitGroup.Go`). `go fix -diff ./...` (the built-in modernizers) must report nothing.
+- **Routing:** the standard `net/http.ServeMux` with method and path patterns (`mux.HandleFunc("POST /api/login", …)`, `r.PathValue("id")`). No third-party router.
+- **Logging:** `log/slog` only, with structured key/value fields (`slog.Info("sync done", "activities", n)`). JSON handler on Fly, text handler locally. Never `fmt.Println` or the old `log` package for app logs.
+- **Naming:** follow [Effective Go](https://go.dev/doc/effective_go) and [Go Code Review Comments](https://go.dev/wiki/CodeReviewComments). Use short names in small scopes and descriptive ones in wide scopes. No stutter (`auth.AuthSessions` → `auth.Sessions`).
+- **Small interfaces,** defined by the package that uses them, not the one that implements them. An interface only exists when there are two implementations (a real one and a test fake counts) or a package boundary needs it.
+- **Doc comments:** every exported name has one, starting with the name. Comments explain *why*, not *what*. Delete comments that repeat the code.
+- **Functions:** do one thing, and return early instead of nesting. If a function needs a comment to split it into sections, split it into functions.
+- **Values:** no magic values. Name constants (`maxLoginFailures = 5`) or take them from config.
+
+## Errors
+
+- Every error is handled or returned. Never `_ =` an error without a comment.
+- Wrap errors with context: `fmt.Errorf("fetch sleep for %s: %w", day, err)`. Use `errors.Is` and `errors.AsType` (or `errors.As`) for checks, never string matching. Combine several errors with `errors.Join`.
+- `panic` is only for programmer mistakes at startup, never for bad input or a failing network.
+- HTTP handlers turn errors into a status code and a JSON body `{"error": "..."}`. Internal details go to the log, not to the client.
+
+## Security
+
+- Secrets (keys, password hash, session secret) are never logged, never returned to the browser, and never sent to the LLM.
+- Every request body is size-limited (`http.MaxBytesReader`) and validated before use.
+- **Cross-site requests:** the whole handler is wrapped in `http.NewCrossOriginProtection()`, so another website can't make the browser send logged-in POSTs (CSRF). Cookies are `HttpOnly`, `SameSite=Lax`, and `Secure` outside localhost.
+- **Server timeouts:** `http.Server` always sets `ReadHeaderTimeout`, `ReadTimeout`, `WriteTimeout` and `IdleTimeout`. A zero timeout lets a slow client hold a connection forever. Long-running responses (LLM streaming, later) get their own per-request deadline via `http.ResponseController`.
+- **Shutdown:** `main` uses `signal.NotifyContext` for SIGINT/SIGTERM and `Server.Shutdown`, so Fly stopping an idle machine never cuts a request or a database write in half.
+- `govulncheck ./...` runs in `make lint` and must report no reachable vulnerabilities.
+- Constant-time comparison for anything secret (`hmac.Equal`, bcrypt).
+- SQL (from stage 2) always uses parameters, never string concatenation.
+
+## Concurrency and time
+
+- Anything shared between requests is guarded (mutex or channel) and covered by a test run with `-race`.
+- Code that depends on the current time takes a `now func() time.Time`, so tests control the clock. Code with goroutines, timers or tickers is tested inside `testing/synctest` (`synctest.Test`), which runs on a fake clock, so tests never `time.Sleep`.
+- Outgoing calls take a `context.Context` and respect cancellation and timeouts. Tests use `t.Context()`.
+
+## Dependencies
+
+- Standard library first. A new dependency needs a reason in the commit message: what it saves us, and why the standard library isn't enough.
+- **Tools** (`staticcheck`, `govulncheck`) are pinned in `go.mod` with the `tool` directive (`go get -tool honnef.co/go/tools/cmd/staticcheck@v0.8.2`) and run with `go tool staticcheck`. Their versions live in `go.mod`/`go.sum` next to everything else, and no one installs them by hand.
+
+## Testing
+
+- **Write the test first** (red, green, refactor). Every behavior in the spec or plan has a test, and every bug fix starts with a test that reproduces it.
+- **Table-driven tests** where cases differ only in input and expected output. Name each case after the behavior (`"expired token is rejected"`).
+- **Test behavior through the package's public API.** Don't test private helpers directly unless they hold real logic that's hard to reach otherwise.
+- **HTTP handlers** are tested with `httptest` through `server.New(...)`, the same way a browser hits them, including status codes, headers and cookies.
+- **No real network or Garmin calls** in normal tests. Use fakes or `httptest.Server`. Live tests (if any) sit behind a build tag (`-tags live`), as in `garmin-training`.
+- **Edge cases** are tested on purpose: empty input, malformed input, the limit and one past it, expiry exactly at the boundary, tampered data.
+- **Coverage:** `go test -race -cover ./...` runs on every check. Packages under `internal/` stay at **80% or more**, and new code shouldn't lower a package's coverage. Coverage is a smoke alarm, not the goal. A reviewer can still ask for a missing behavior test at 95%.
+- Tests are readable on their own: setup, action, check. Shared setup goes in small helpers marked with `t.Helper()`.
+
+## Commands
+
+- `make lint`: `gofmt -l .` (must print nothing), `go vet ./...`, `go fix -diff ./...` (must print nothing), `go tool staticcheck ./...`, `go tool govulncheck ./...`
+- `make test`: `go test -race -cover ./...`

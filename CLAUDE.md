@@ -25,12 +25,18 @@ Use the `superpowers:brainstorming` skill for planning and design work. If I sta
 
 Then go ahead with the brainstorming skill unless I say no.
 
-After a design is approved, use `superpowers:writing-plans` to turn it into steps. Use `superpowers:executing-plans` and `superpowers:test-driven-development` to build them.
+After a design is approved, use `superpowers:writing-plans` to turn it into steps. Build them with `superpowers:subagent-driven-development` and `superpowers:test-driven-development`.
+
+### Code quality
+
+- Follow `docs/guidelines/go.md` for the server and `docs/guidelines/react.md` for the client.
+- Every task goes through the review loop in `docs/guidelines/review.md`: a fresh `feature-dev:code-reviewer` after every task, `/code-review high` on the whole stage at the end, fix and re-review until no findings come back, and bring it to me after 3 rounds.
 
 ## Where things are kept
 
 - `docs/designs/` holds the approved design documents.
 - `docs/plans/` holds the step-by-step plans for building.
+- `docs/guidelines/` holds the coding guidelines and the review process.
 - `CLAUDE.md` is this file. Keep it short, and update it when the technology, project layout or commands are decided.
 
 ## Technology
