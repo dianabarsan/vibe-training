@@ -133,7 +133,7 @@ secrets. `.env.example` lists them all.
 
 | Setting             | Required | What it does                                                                                                                                                                                                |
 | ------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PORT`              | no       | Port the server listens on. Default `47813`.                                                                                                                                                                 |
+| `PORT`              | no       | Port the server listens on. Default `47813`.                                                                                                                                                                |
 | `APP_PASSWORD_HASH` | yes      | bcrypt hash of your password, from `hash-password` above.                                                                                                                                                   |
 | `SESSION_SECRET`    | yes      | Secret that signs login cookies. At least 32 bytes; generate it with `openssl rand -base64 48`. Keep it private.                                                                                            |
 | `COOKIE_SECURE`     | no       | Default `true`, so the login cookie is sent only over HTTPS. Set `false` only when you run on `http://localhost`, where browsers would otherwise drop the cookie. Never copy `false` into your Fly secrets. |
