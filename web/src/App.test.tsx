@@ -14,10 +14,12 @@ afterEach(() => {
 // App suspends on the session check, which React only resolves inside an
 // awaited act(). Returning a promise selects act's async form.
 async function renderApp() {
+  let result!: ReturnType<typeof render>;
   await act(() => {
-    render(<App />);
+    result = render(<App />);
     return Promise.resolve();
   });
+  return result;
 }
 
 async function logIn(password: string) {
@@ -113,4 +115,15 @@ test("shows a friendly error when the session check fails", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Something went wrong",
   );
+});
+
+test("a parent re-render keeps the screen and doesn't check the session again", async () => {
+  vi.mocked(me).mockResolvedValue(false);
+  const { rerender } = await renderApp();
+  expect(await screen.findByLabelText("Password")).toBeInTheDocument();
+
+  rerender(<App />);
+
+  expect(screen.getByLabelText("Password")).toBeInTheDocument();
+  expect(me).toHaveBeenCalledOnce();
 });

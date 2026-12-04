@@ -5,7 +5,7 @@ SHELL := bash
 .SHELLFLAGS := -eu -o pipefail -c
 
 # Each package under internal/ must keep at least this much Go test coverage.
-GO_MIN_COVERAGE := 80
+GO_MIN_COVERAGE := 95
 
 # npm ci writes this file, so installs rerun only when package-lock.json changes.
 NPM_INSTALLED := web/node_modules/.package-lock.json

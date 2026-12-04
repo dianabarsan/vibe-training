@@ -128,3 +128,15 @@ test("a repeated wrong password is announced again", async () => {
   second.resolve("wrong");
   expect(await screen.findByRole("alert")).toHaveTextContent("Wrong password");
 });
+
+test("a re-render keeps the error and the enabled button", async () => {
+  vi.mocked(login).mockResolvedValue("wrong");
+  const { rerender } = render(<LoginForm onLoggedIn={vi.fn()} />);
+  await submitPassword("pw");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Wrong password");
+
+  rerender(<LoginForm onLoggedIn={vi.fn()} />);
+
+  expect(screen.getByRole("alert")).toHaveTextContent("Wrong password");
+  expect(screen.getByRole("button", { name: "Log in" })).toBeEnabled();
+});

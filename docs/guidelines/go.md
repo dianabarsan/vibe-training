@@ -58,7 +58,7 @@ These rules apply to everything under `cmd/` and `internal/`. Reviewers check ev
 - **HTTP handlers** are tested with `httptest` through `server.New(...)`, the same way a browser hits them, including status codes, headers and cookies.
 - **No real network or Garmin calls** in normal tests. Use fakes or `httptest.Server`. Live tests (if any) sit behind a build tag (`-tags live`), as in `garmin-training`.
 - **Edge cases** are tested on purpose: empty input, malformed input, the limit and one past it, expiry exactly at the boundary, tampered data.
-- **Coverage:** `go test -race -cover ./...` runs on every check. Packages under `internal/` stay at **80% or more**, and new code shouldn't lower a package's coverage. Coverage is a smoke alarm, not the goal. A reviewer can still ask for a missing behavior test at 95%.
+- **Coverage:** `go test -race -cover ./...` runs on every check. Packages under `internal/` stay at **95% or more** of statements (`make test` fails below that), and new code shouldn't lower a package's coverage. `cmd/vibe-training` is outside the target: it holds only startup code. Coverage is a smoke alarm, not the goal. A reviewer can still ask for a missing behavior test above 95%.
 - Tests are readable on their own: setup, action, check. Shared setup goes in small helpers marked with `t.Helper()`.
 
 ## Commands

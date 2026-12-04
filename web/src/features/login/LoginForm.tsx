@@ -19,10 +19,10 @@ type LoginFormProps = {
 export function LoginForm({ onLoggedIn }: LoginFormProps) {
   const [error, submit, isPending] = useActionState(
     async (_previous: LoginError | null, form: FormData) => {
-      const password = form.get("password");
       let result;
       try {
-        result = await login(typeof password === "string" ? password : "");
+        // The only field is a text input, so the entry is always a string.
+        result = await login(String(form.get("password")));
       } catch {
         // login rejects only when fetch does: the server was not reached.
         return "network";

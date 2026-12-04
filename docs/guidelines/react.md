@@ -52,7 +52,7 @@ These rules apply to everything under `web/`. Reviewers check every change again
 - **Vitest + Testing Library.** Test what the user sees and does: find elements by role and label text (`getByRole("button", { name: "Log in" })`), act with `userEvent`, check visible results. Never test implementation details (state values, internal function calls, CSS classes).
 - **API mocks:** mock the API layer (`web/src/api/`) in component tests, never `fetch` inside components. The API layer itself has its own tests against a mocked `fetch`.
 - **Every screen state is tested:** loading, success, empty, and each error the API can return.
-- **Coverage:** `npm test -- --coverage` runs on every check, and stays at **80% or more** of lines in `web/src/`. Coverage is a smoke alarm, not the goal.
+- **Coverage:** `npm test -- --coverage` runs on every check, and stays at **95% or more** of lines, statements, functions and branches in `web/src/` (`web/vite.config.ts` enforces it). Coverage is a smoke alarm, not the goal.
 
 ## Commands
 
