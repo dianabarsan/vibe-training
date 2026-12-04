@@ -336,6 +336,27 @@ func TestMe(t *testing.T) {
 	}
 }
 
+func TestPasswordChangeEndsSessions(t *testing.T) {
+	cfg := testConfig(t)
+	login := findCookie(do(server.New(cfg, testFiles()), loginRequest(passwordBody(testPassword), clientA)), sessionCookie)
+	if login == nil {
+		t.Fatal("no session cookie from login")
+	}
+	newHash, err := bcrypt.GenerateFromPassword([]byte("new password"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatalf("GenerateFromPassword: %v", err)
+	}
+	cfg.PasswordHash = string(newHash) // same SESSION_SECRET, new password
+	req := httptest.NewRequest(http.MethodGet, "/api/me", nil)
+	req.AddCookie(login)
+
+	rec := do(server.New(cfg, testFiles()), req)
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("status = %d, want 401 after the password changed", rec.Code)
+	}
+}
+
 func TestLogout(t *testing.T) {
 	h := server.New(testConfig(t), testFiles())
 

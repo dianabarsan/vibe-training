@@ -61,7 +61,10 @@ The app stores nothing yet. Storage (SQLite on a Fly volume) arrives in stage 2.
    openssl rand -base64 48
    ```
 
-   Changing `SESSION_SECRET` later logs out every device.
+   Changing `SESSION_SECRET` or `APP_PASSWORD_HASH` later logs out every
+   device. Logging out only clears this browser's cookie: a copy of the cookie
+   stays valid until it expires (30 days) or one of those two settings changes,
+   so change your password if you think a cookie was stolen.
 
 ## Run locally
 

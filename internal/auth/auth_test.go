@@ -13,6 +13,7 @@ const (
 	testTTL    = 30 * 24 * time.Hour
 	testWindow = 15 * time.Minute
 	testMax    = 5
+	testHash   = "hash-a"
 )
 
 // fakeClock is a hand-moved clock, so tests never sleep.
@@ -77,7 +78,7 @@ func TestHashPasswordTooLong(t *testing.T) {
 
 func TestSessionValid(t *testing.T) {
 	clock := newFakeClock()
-	s := NewSessions(testSecret('a'), testTTL, clock.Now)
+	s := NewSessions(testSecret('a'), testHash, testTTL, clock.Now)
 
 	token, expires := s.Issue()
 
@@ -102,7 +103,7 @@ func TestSessionExpiry(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			clock := newFakeClock()
-			s := NewSessions(testSecret('a'), testTTL, clock.Now)
+			s := NewSessions(testSecret('a'), testHash, testTTL, clock.Now)
 			token, _ := s.Issue()
 
 			clock.Advance(tt.advance)
@@ -116,7 +117,7 @@ func TestSessionExpiry(t *testing.T) {
 
 func TestSessionTampered(t *testing.T) {
 	clock := newFakeClock()
-	s := NewSessions(testSecret('a'), testTTL, clock.Now)
+	s := NewSessions(testSecret('a'), testHash, testTTL, clock.Now)
 	token, _ := s.Issue()
 
 	flipped := []byte(token)
@@ -154,7 +155,7 @@ func TestSessionTampered(t *testing.T) {
 
 func TestSessionBadPayload(t *testing.T) {
 	clock := newFakeClock()
-	s := NewSessions(testSecret('a'), testTTL, clock.Now)
+	s := NewSessions(testSecret('a'), testHash, testTTL, clock.Now)
 
 	tests := []struct {
 		name    string
@@ -197,13 +198,28 @@ func otherChar(c byte) byte {
 
 func TestSessionOtherSecret(t *testing.T) {
 	clock := newFakeClock()
-	a := NewSessions(testSecret('a'), testTTL, clock.Now)
-	b := NewSessions(testSecret('b'), testTTL, clock.Now)
+	a := NewSessions(testSecret('a'), testHash, testTTL, clock.Now)
+	b := NewSessions(testSecret('b'), testHash, testTTL, clock.Now)
 
 	token, _ := a.Issue()
 
 	if b.Valid(token) {
 		t.Error("token from secret A is valid under secret B")
+	}
+}
+
+func TestSessionOtherPasswordHash(t *testing.T) {
+	clock := newFakeClock()
+	before := NewSessions(testSecret('a'), "hash-a", testTTL, clock.Now)
+	after := NewSessions(testSecret('a'), "hash-b", testTTL, clock.Now)
+
+	token, _ := before.Issue()
+
+	if after.Valid(token) {
+		t.Error("token issued under the old password hash is valid under the new one")
+	}
+	if !before.Valid(token) {
+		t.Error("token is not valid under the hash it was issued with")
 	}
 }
 

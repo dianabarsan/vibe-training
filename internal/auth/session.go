@@ -19,14 +19,18 @@ const (
 // Sessions issues and checks stateless session tokens signed with HMAC-SHA256.
 // Nothing is stored on the server, so a restart keeps everyone logged in.
 type Sessions struct {
-	secret []byte
-	ttl    time.Duration
-	now    func() time.Time
+	key []byte
+	ttl time.Duration
+	now func() time.Time
 }
 
 // NewSessions returns a Sessions whose tokens live for ttl, measured by now.
-func NewSessions(secret []byte, ttl time.Duration, now func() time.Time) *Sessions {
-	return &Sessions{secret: secret, ttl: ttl, now: now}
+// Tokens are signed with a key derived from secret and passwordHash, so
+// changing either one invalidates every token issued before.
+func NewSessions(secret []byte, passwordHash string, ttl time.Duration, now func() time.Time) *Sessions {
+	h := hmac.New(sha256.New, secret)
+	h.Write([]byte(passwordHash)) // hash.Hash.Write never returns an error.
+	return &Sessions{key: h.Sum(nil), ttl: ttl, now: now}
 }
 
 // Issue returns a new token and the time it expires.
@@ -37,7 +41,7 @@ func (s *Sessions) Issue() (token string, expires time.Time) {
 	return s.sign(payload), expires
 }
 
-// Valid reports whether token was signed with this secret and has not expired.
+// Valid reports whether token was signed with this key and has not expired.
 // Decoding is strict, so each token has exactly one valid spelling.
 // A token is expired from the exact second it was issued to expire.
 func (s *Sessions) Valid(token string) bool {
@@ -67,7 +71,7 @@ func (s *Sessions) sign(payload string) string {
 }
 
 func (s *Sessions) mac(payload []byte) []byte {
-	h := hmac.New(sha256.New, s.secret)
+	h := hmac.New(sha256.New, s.key)
 	h.Write(payload) // hash.Hash.Write never returns an error.
 	return h.Sum(nil)
 }

@@ -40,7 +40,7 @@ type loginHandlers struct {
 func newLoginHandlers(cfg config.Config) *loginHandlers {
 	return &loginHandlers{
 		cfg:           cfg,
-		sessions:      auth.NewSessions(cfg.SessionSecret, sessionTTL, time.Now),
+		sessions:      auth.NewSessions(cfg.SessionSecret, cfg.PasswordHash, sessionTTL, time.Now),
 		limiter:       auth.NewLimiter(maxLoginAttempts, loginWindow, time.Now),
 		checks:        make(chan struct{}, maxConcurrentChecks),
 		checkPassword: auth.CheckPassword,
