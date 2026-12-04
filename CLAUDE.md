@@ -49,6 +49,12 @@ After a design is approved, use `superpowers:writing-plans` to turn it into step
 - Hosting: Fly.io, machines stop when idle. Local development runs the same build.
 - Docs: the README must let someone else set up their own copy. Update it in every stage.
 
+## Project layout
+
+- `cmd/vibe-training/`: startup (config, server, shutdown) and the `hash-password` command.
+- `internal/auth/`, `internal/config/`, `internal/server/`: Go packages, one per area.
+- `web/`: the React app; `web/embed.go` embeds the built files with `go:embed`.
+
 ## Commands
 
 - `make test`: Go and web tests (also builds the web app).
@@ -57,4 +63,4 @@ After a design is approved, use `superpowers:writing-plans` to turn it into step
 - `make build`: build the `vibe-training` binary.
 - `cd web && npm run dev`: Vite dev server with live reload on http://localhost:5173 (needs `make run` too).
 - `docker build -t vibe-training .`: build the production image.
-- `fly deploy`: deploy to Fly.io (changes real resources; only with the user's approval).
+- `fly deploy --ha=false`: deploy to Fly.io on one machine (changes real resources; only with the user's approval).

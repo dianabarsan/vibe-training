@@ -45,13 +45,11 @@ The app stores nothing yet. Storage (SQLite on a Fly volume) arrives in stage 2.
 2. Make a password hash. The password is never stored, only its hash:
 
    ```sh
-   echo -n 'your password' | go run ./cmd/vibe-training hash-password
+   read -rs PW && printf %s "$PW" | go run ./cmd/vibe-training hash-password; unset PW
    ```
 
-   That leaves the password in your shell history. To avoid it, start the line
-   with a space (works when `HISTCONTROL=ignorespace`), or run
-   `go run ./cmd/vibe-training hash-password`, type the password and press
-   Ctrl-D.
+   Type the password and press Enter. It is not shown on screen and does not go
+   into your shell history (works in bash and zsh).
 
    Put the output in `APP_PASSWORD_HASH`. The password can be at most 72 bytes.
 
@@ -99,7 +97,16 @@ and a session secret. Deploying creates a Fly app, which can cost money.
    Do not set `COOKIE_SECURE` on Fly (it defaults to `true`, which is right for
    HTTPS), and do not set `FLY_APP_NAME` (Fly does).
 
-4. Deploy: `fly deploy`.
+4. Deploy with one machine. Fly makes two by default, but this app must run as
+   one: the login attempt limit lives in memory (two machines would each allow
+   their own attempts), and from stage 2 the SQLite database is on a single
+   volume.
+
+   ```sh
+   fly deploy --ha=false
+   fly scale count 1   # check: makes sure exactly one machine exists
+   ```
+
 5. Open `https://<your-app>.fly.dev` and log in. `/healthz` returns `ok` without
    a login.
 

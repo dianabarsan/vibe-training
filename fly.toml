@@ -15,6 +15,8 @@ kill_timeout = "15s"
   auto_stop_machines = "stop"
   auto_start_machines = true
   min_machines_running = 0
+  # Run exactly one machine (`fly deploy --ha=false`, see README): the login
+  # limiter is in memory, and from stage 2 SQLite lives on one volume.
 
   [[http_service.checks]]
     method = "GET"
