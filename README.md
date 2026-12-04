@@ -17,7 +17,8 @@ computer) with your own password and keys. Each copy has one user.
 
 ## Status
 
-Stage 1 of 8: login and an empty home screen. The stages:
+Stages 1 and 2 of 8 are done: login, and Garmin data in (a Data page showing the
+sync). The stages:
 
 1. Bare app: Go server and React page in one program, with login, deployable to Fly.
 2. Garmin data in: 12-month backfill and ongoing sync, stored in SQLite.
@@ -28,7 +29,9 @@ Stage 1 of 8: login and an empty home screen. The stages:
 7. Suggest a workout (information only).
 8. Context improvements (ongoing).
 
-The app stores nothing yet. Storage (SQLite on a Fly volume) arrives in stage 2.
+The app now stores your Garmin data in a SQLite file. The Fly deploy does not
+have a volume for it yet, so deploy to Fly only after the deploy stage; for now
+run it on your own computer.
 
 ## What you need
 
@@ -64,6 +67,12 @@ The app stores nothing yet. Storage (SQLite on a Fly volume) arrives in stage 2.
    stays valid until it expires (30 days) or one of those two settings changes,
    so change your password if you think a cookie was stolen.
 
+4. Optional: connect Garmin. Create a Personal API key at
+   https://connect.garmin.com/app/settings/personalApiToken and put it in
+   `GARMIN_API_KEY` in `.env`, without quotes. Keep it only in `.env` (or your
+   secrets); never commit it or paste it anywhere else. Without a key the app
+   runs and the Data page says Garmin is not connected.
+
 ## Run locally
 
 After the setup above, `make run` builds the web app and starts the server on
@@ -73,7 +82,34 @@ For frontend work with live reload, run `make run` in one terminal and
 `cd web && npm run dev` in another, then open http://localhost:47814. The dev
 server sends `/api` and `/healthz` requests to the Go server.
 
+The database is a SQLite file, `data/vibe-training.db` by default (the `data/`
+folder is created for you and is not committed). Set `DATABASE_PATH` to put it
+elsewhere.
+
+## The Data page
+
+After login, open the Data page. It shows what the sync is doing and what is
+stored: activities by type, health days (daily summaries, sleep, HRV, VO2 max),
+how far back the history goes, and a list of activities. A run expands to show
+its splits.
+
+With a Garmin key, the app first loads the last 12 months, then keeps syncing.
+The first backfill takes a while (Garmin limits how fast it can be fetched) and
+the page updates by itself. Splits are computed by the app from the run's
+data, so they can differ slightly from the laps your watch records in Garmin
+Connect.
+
+The sync log is in two places: the server log, and the `sync_log` table in the
+database. To see the latest entries:
+
+```sh
+sqlite3 data/vibe-training.db 'select * from sync_log order by at desc limit 20'
+```
+
 ## Deploy to Fly.io
+
+Wait for the deploy stage before deploying: the Fly app has no volume for the
+database yet, so data would be lost whenever the machine is replaced.
 
 Fly builds the `Dockerfile` for you, so Go and Node are not needed on the
 deploy machine. Do the [Setup](#setup) steps first, so you have a password hash
@@ -119,8 +155,13 @@ To try the image on your computer first:
 
 ```sh
 docker build -t vibe-training .
-docker run --rm -p 47813:47813 --env-file .env vibe-training
+docker run --rm -p 47813:47813 -v "$PWD/data:/data" --env-file .env vibe-training
 ```
+
+The `-v` keeps the database in `./data` on your computer. Without it the
+database lives inside the container and is lost when the container is removed.
+In Docker the server's time zone is usually UTC, so set `TZ` in `.env` (for
+example `TZ=Europe/Bucharest`) to get your calendar days right.
 
 Keep `COOKIE_SECURE=false` in `.env` for this, since you open it over
 `http://localhost`. Without an env file the program prints the missing settings
@@ -137,6 +178,9 @@ secrets. `.env.example` lists them all.
 | `APP_PASSWORD_HASH` | yes      | bcrypt hash of your password, from `hash-password` above.                                                                                                                                                   |
 | `SESSION_SECRET`    | yes      | Secret that signs login cookies. At least 32 bytes; generate it with `openssl rand -base64 48`. Keep it private.                                                                                            |
 | `COOKIE_SECURE`     | no       | Default `true`, so the login cookie is sent only over HTTPS. Set `false` only when you run on `http://localhost`, where browsers would otherwise drop the cookie. Never copy `false` into your Fly secrets. |
+| `GARMIN_API_KEY`    | no       | Garmin Personal API key from https://connect.garmin.com/app/settings/personalApiToken. Empty means not connected. Keep it private.                                                                          |
+| `DATABASE_PATH`     | no       | Where the SQLite file lives. Default `data/vibe-training.db`; the Docker image sets `/data/vibe-training.db`.                                                                                               |
+| `TZ`                | no       | Time zone for your calendar days, an IANA name such as `Europe/Bucharest`. Default: the server's zone (UTC in Docker).                                                                                      |
 | `FLY_APP_NAME`      | no       | Fly sets this automatically. When it is present, logs are JSON and the login limit uses the client address Fly reports. Do not set it yourself.                                                             |
 
 ## Running the tests
