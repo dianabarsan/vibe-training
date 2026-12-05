@@ -60,7 +60,7 @@ These rules apply to everything under `cmd/` and `internal/`. Reviewers check ev
 - **Edge cases** are tested on purpose: empty input, malformed input, the limit and one past it, expiry exactly at the boundary, tampered data.
 - **Coverage:** `go test -race -cover ./...` runs on every check. Packages under `internal/` stay at **95% or more** of statements (`make test` fails below that), and new code shouldn't lower a package's coverage. `cmd/vibe-training` is outside the target: it holds only startup code. Coverage is a smoke alarm, not the goal. A reviewer can still ask for a missing behavior test above 95%.
 - Tests are readable on their own: setup, action, check. Shared setup goes in small helpers marked with `t.Helper()`.
-- **Test files match the file they test:** tests for `phases.go` live in `phases_test.go` (or `phases_internal_test.go` when they need the package's unexported names). Two exceptions: `export_test.go` (the Go convention for exposing internals to tests) and one `helpers_test.go` per package for shared fakes and helpers, which holds no tests.
+- **Test files match the file they test:** tests for `phases.go` live in `phases_test.go` (or `phases_internal_test.go` when they need the package's unexported names). Exceptions: `export_test.go` (the Go convention for exposing internals to tests) and one `helpers_test.go` per package for shared fakes and helpers, which holds no tests. A package with both external and internal tests may also have a `helpers_internal_test.go`, because the two test packages can't share helpers.
 
 ## Commands
 
