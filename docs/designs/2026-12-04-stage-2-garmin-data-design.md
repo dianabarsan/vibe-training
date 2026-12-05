@@ -124,3 +124,10 @@ Every later stage (dashboards, strength load, running performance, the LLM's con
 - How the client UI moves between Home and the Data page (prefer no router library yet unless it's clearly simpler).
 - How Garmin is faked in tests (an `httptest` server for the library is a natural fit).
 - Exact API paths and response shapes for the Data page.
+
+## Known limits (accepted 2026-12-05, after the final stage review)
+
+- When Garmin allows a refused health type again, the catch-up may re-download some days already stored (rare; about 13 extra requests).
+- Refresh and "Fetch another year" can be pressed when the server will ignore them (for example with a rejected key), with no message. The Data page is temporary UI; this is revisited with the real screens.
+- After logging out, the Data page's cached data stays in the browser until it reloads (same reason: temporary UI).
+- The sync log's "requests so far" counts Garmin data requests only, not login-token requests.
