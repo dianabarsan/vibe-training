@@ -5,7 +5,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"testing/fstest"
 
 	"github.com/dianabarsan/vibe-training/internal/server"
 )
@@ -14,23 +13,6 @@ const (
 	indexBody     = "<div id=root>"
 	immutableHint = "immutable"
 )
-
-// testFiles stands in for the built web app.
-func testFiles() fstest.MapFS {
-	return fstest.MapFS{
-		"index.html":    {Data: []byte(indexBody)},
-		"assets/app.js": {Data: []byte("console.log(1)")},
-	}
-}
-
-func loggedInCookie(t *testing.T, h http.Handler) *http.Cookie {
-	t.Helper()
-	c := findCookie(do(h, loginRequest(passwordBody(testPassword), clientA)), sessionCookie)
-	if c == nil {
-		t.Fatal("no session cookie from login")
-	}
-	return c
-}
 
 func TestServesIndex(t *testing.T) {
 	h := server.New(testConfig(t), testFiles(), &fakeData{})

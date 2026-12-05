@@ -9,21 +9,6 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/store"
 )
 
-// openStore opens a fresh store in a temporary folder and closes it after the test.
-func openStore(t *testing.T) *store.Store {
-	t.Helper()
-	s, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
-	if err != nil {
-		t.Fatalf("Open: %v", err)
-	}
-	t.Cleanup(func() {
-		if err := s.Close(); err != nil {
-			t.Errorf("Close: %v", err)
-		}
-	})
-	return s
-}
-
 func TestOpenCreatesFolderAndMigrates(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "new", "folder", "app.db")
 

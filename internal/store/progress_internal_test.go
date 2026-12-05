@@ -1,0 +1,16 @@
+package store
+
+import "testing"
+
+func TestCorruptProgressRowsAreReported(t *testing.T) {
+	checkCorruptRows(t, []corruptRow{
+		{"bad last sync end", "INSERT INTO sync_progress (id, backfill_from, activities_done_to, health_done_to, last_sync_at, last_sync_end) VALUES (1, '', '', '', '', 'later')", func(t *testing.T, s *Store) error {
+			_, err := s.GetProgress(t.Context())
+			return err
+		}},
+		{"bad last sync time", "INSERT INTO sync_progress (id, backfill_from, activities_done_to, health_done_to, last_sync_at) VALUES (1, '', '', '', 'soon')", func(t *testing.T, s *Store) error {
+			_, err := s.GetProgress(t.Context())
+			return err
+		}},
+	})
+}

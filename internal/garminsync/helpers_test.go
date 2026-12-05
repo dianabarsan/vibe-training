@@ -1,19 +1,26 @@
 package garminsync_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
+	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
+	_ "time/tzdata" // Europe/Bucharest without system zone files
 
 	garminconnect "github.com/dianabarsan/garmin-training/garmin-connect"
 
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
+	"github.com/dianabarsan/vibe-training/internal/store"
 )
 
 // Method names a fakeGarmin call.
@@ -263,3 +270,219 @@ func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { retu
 type staticToken struct{}
 
 func (staticToken) AccessToken(context.Context) (string, error) { return "token", nil }
+
+// base is "now" when each test starts: Friday 4 December 2026, 10:00 UTC.
+var base = time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
+
+// day returns the day offset days from base, YYYY-MM-DD.
+func day(offset int) string { return base.AddDate(0, 0, offset).Format(time.DateOnly) }
+
+// monthsAgo returns the day months before base, YYYY-MM-DD.
+func monthsAgo(months int) string { return base.AddDate(0, -months, 0).Format(time.DateOnly) }
+
+// lockedBuffer is a log destination safe to read while the worker writes.
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (l *lockedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
+}
+
+// harness is a worker over a real store and a fake Garmin, inside a synctest
+// bubble whose fake clock starts at base.
+type harness struct {
+	t       *testing.T
+	st      *store.Store
+	g       *fakeGarmin
+	counter *garminsync.RequestCounter
+	logs    *lockedBuffer
+	now     func() time.Time
+	w       *garminsync.Worker
+}
+
+func newHarness(t *testing.T) *harness {
+	t.Helper()
+	st, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := st.Close(); err != nil {
+			t.Errorf("Close: %v", err)
+		}
+	})
+	start := time.Now()
+	h := &harness{
+		t:       t,
+		st:      st,
+		counter: &garminsync.RequestCounter{},
+		logs:    &lockedBuffer{},
+		now:     func() time.Time { return base.Add(time.Since(start)) },
+	}
+	h.g = newFakeGarmin(t, h.counter)
+	h.w = h.newWorker()
+	return h
+}
+
+// newWorker returns a fresh worker over the same store and fake, as after a
+// restart.
+func (h *harness) newWorker() *garminsync.Worker {
+	logger := slog.New(slog.NewTextHandler(h.logs, nil))
+	return garminsync.New(h.st, h.g, h.counter, time.UTC, logger, h.now)
+}
+
+// run starts w.Run and waits until the worker has nothing left to do. The
+// returned stop cancels Run and waits for it to return.
+func (h *harness) run(w *garminsync.Worker) (stop func()) {
+	ctx, cancel := context.WithCancel(h.t.Context())
+	done := make(chan struct{})
+	go func() {
+		w.Run(ctx)
+		close(done)
+	}()
+	synctest.Wait()
+	stop = sync.OnceFunc(func() {
+		cancel()
+		<-done
+	})
+	h.t.Cleanup(stop)
+	return stop
+}
+
+// advance moves the bubble's fake clock on by d and lets the worker settle.
+// time.Sleep inside a synctest bubble returns as soon as every goroutine is
+// blocked; no real time passes.
+func advance(d time.Duration) {
+	time.Sleep(d)
+	synctest.Wait()
+}
+
+func (h *harness) progress() store.Progress {
+	h.t.Helper()
+	p, err := h.st.GetProgress(h.t.Context())
+	if err != nil {
+		h.t.Fatalf("GetProgress: %v", err)
+	}
+	return p
+}
+
+func (h *harness) setProgress(p store.Progress) {
+	h.t.Helper()
+	if err := h.st.SetProgress(h.t.Context(), p); err != nil {
+		h.t.Fatalf("SetProgress: %v", err)
+	}
+}
+
+// activityDays returns the stored activities' days, oldest first.
+func (h *harness) activityDays() []string {
+	h.t.Helper()
+	acts, err := h.st.LatestActivities(h.t.Context(), 1000)
+	if err != nil {
+		h.t.Fatalf("LatestActivities: %v", err)
+	}
+	var days []string
+	for _, a := range acts {
+		days = append(days, a.Day)
+	}
+	slices.Sort(days)
+	return days
+}
+
+func (h *harness) activityIDs() []int64 {
+	h.t.Helper()
+	acts, err := h.st.LatestActivities(h.t.Context(), 1000)
+	if err != nil {
+		h.t.Fatalf("LatestActivities: %v", err)
+	}
+	var ids []int64
+	for _, a := range acts {
+		ids = append(ids, a.ID)
+	}
+	slices.Sort(ids)
+	return ids
+}
+
+func (h *harness) splits(id int64) []store.Split {
+	h.t.Helper()
+	s, err := h.st.Splits(h.t.Context(), id)
+	if err != nil {
+		h.t.Fatalf("Splits(%d): %v", id, err)
+	}
+	return s
+}
+
+func (h *harness) events() []store.Event {
+	h.t.Helper()
+	e, err := h.st.Events(h.t.Context(), 100)
+	if err != nil {
+		h.t.Fatalf("Events: %v", err)
+	}
+	return e
+}
+
+func (h *harness) healthCounts() map[string]int {
+	h.t.Helper()
+	c, err := h.st.HealthDayCounts(h.t.Context())
+	if err != nil {
+		h.t.Fatalf("HealthDayCounts: %v", err)
+	}
+	return c
+}
+
+func (h *harness) wantState(want string) {
+	h.t.Helper()
+	if got := h.w.Status().State; got != want {
+		h.t.Errorf("State = %q, want %q", got, want)
+	}
+}
+
+// syncedProgress is the progress of a finished backfill whose last sync was
+// ago before base.
+func syncedProgress(ago time.Duration) store.Progress {
+	return store.Progress{
+		BackfillFrom:     monthsAgo(12),
+		ActivitiesDoneTo: day(0),
+		HealthDoneTo:     day(0),
+		LastSyncAt:       base.Add(-ago),
+	}
+}
+
+// failSeries makes every series request fail with ErrServer while on is true.
+func failSeries(h *harness, on *bool) {
+	h.g.setHook(func(_ context.Context, c call) error {
+		if c.Method == mSeries && *on {
+			return fmt.Errorf("garmin: activity %d series: %w", c.ID, garminconnect.ErrServer)
+		}
+		return nil
+	})
+}
+
+// syncAgain triggers a sync an hour later and waits for it.
+func (h *harness) syncAgain() {
+	advance(time.Hour)
+	h.w.Trigger()
+	synctest.Wait()
+}
+
+// failChunk makes every request of method starting on from fail with ErrServer.
+func failChunk(h *harness, method, from string) {
+	h.g.setHook(func(_ context.Context, c call) error {
+		if c.Method == method && c.From == from {
+			return garminconnect.ErrServer
+		}
+		return nil
+	})
+}
+
+// rangeMethods are the fake's methods that take a day range.
+var rangeMethods = []string{mActivities, mDailies, mSleep, mHRV, mVO2Max}
