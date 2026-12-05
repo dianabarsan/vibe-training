@@ -162,36 +162,59 @@ func (r *syncRun) chunkPhase(ph *phase) error {
 		return err
 	}
 	for {
-		if *ph.resumeAt != "" && *ph.mark != "" && *ph.mark >= *ph.extendTo {
-			// The added year is fetched: go back to where the phase was.
-			*ph.mark, *ph.extendTo, *ph.resumeAt = *ph.resumeAt, "", ""
-			if err := r.w.st.SetProgress(r.ctx, r.p); err != nil {
-				return err
-			}
-		}
-		from, err := r.firstDay(*ph.mark)
-		if err != nil {
-			return err
-		}
-		if from.After(r.today) {
-			return nil
-		}
-		limit, err := r.limit(ph)
-		if err != nil {
-			return err
-		}
-		c := nextChunk(from, limit)
-		if err := r.fetchChunk(ph, c); errors.Is(err, errRetryLater) {
-			ph.blocked = true
-			return nil
-		} else if err != nil {
-			return err
-		}
-		*ph.mark = formatDay(c.to)
-		if err := r.w.st.SetProgress(r.ctx, r.p); err != nil {
+		more, err := r.nextPhaseChunk(ph)
+		if err != nil || !more {
 			return err
 		}
 	}
+}
+
+// nextPhaseChunk fetches the chunk after ph's mark and saves the new mark. It
+// reports false once the phase has reached its end or is blocked at a failed
+// chunk.
+func (r *syncRun) nextPhaseChunk(ph *phase) (bool, error) {
+	if err := r.endFetchedExtension(ph); err != nil {
+		return false, err
+	}
+	c, ok, err := r.chunkAfterMark(ph)
+	if err != nil || !ok {
+		return false, err
+	}
+	if err := r.fetchChunk(ph, c); errors.Is(err, errRetryLater) {
+		ph.blocked = true
+		return false, nil
+	} else if err != nil {
+		return false, err
+	}
+	*ph.mark = formatDay(c.to)
+	return true, r.w.st.SetProgress(r.ctx, r.p)
+}
+
+// endFetchedExtension sends ph back to where it was once the added year is
+// fetched.
+func (r *syncRun) endFetchedExtension(ph *phase) error {
+	if *ph.resumeAt == "" || *ph.mark == "" || *ph.mark < *ph.extendTo {
+		return nil
+	}
+	*ph.mark, *ph.extendTo, *ph.resumeAt = *ph.resumeAt, "", ""
+	return r.w.st.SetProgress(r.ctx, r.p)
+}
+
+// chunkAfterMark returns the chunk that follows ph's mark, or false when the
+// mark has reached today.
+func (r *syncRun) chunkAfterMark(ph *phase) (span, bool, error) {
+	from, err := r.firstDay(*ph.mark)
+	if err != nil {
+		return span{}, false, err
+	}
+	if from.After(r.today) {
+		return span{}, false, nil
+	}
+	limit, err := r.limit(ph)
+	if err != nil {
+		return span{}, false, err
+	}
+	return nextChunk(from, limit), true, nil
 }
 
 // limit returns the last day a chunk of ph may cover: today, or the end of
@@ -319,24 +342,36 @@ func (r *syncRun) activityChunk(item string, c span) error {
 // logged: errRetryLater until the item has failed store.MaxAttempts times,
 // then nil so the sync goes on without it.
 func (r *syncRun) failed(phase, item string, err error) error {
-	w := r.w
 	switch {
 	case r.ctx.Err() != nil:
 		return r.ctx.Err()
 	case errors.Is(err, auth.ErrInvalidKey):
-		w.log.Error("garmin sync: Garmin rejected the API key; fix GARMIN_API_KEY and restart", "err", err)
+		r.w.log.Error("garmin sync: Garmin rejected the API key; fix GARMIN_API_KEY and restart", "err", err)
 		return errKeyRejected
 	case errors.Is(err, garminconnect.ErrRateLimited):
-		requests := w.counter.Count()
-		w.log.Warn("garmin sync: throttled by Garmin; retrying later",
-			"phase", phase, "item", item, "requests", requests, "retry_in", throttleWait)
-		if err := w.st.LogEvent(r.ctx, store.Event{
-			At: w.now(), Kind: eventThrottled, Phase: phase, Item: item, RequestsSoFar: requests, Reason: err.Error(),
-		}); err != nil {
-			return err
-		}
-		return errThrottled
+		return r.throttled(phase, item, err)
 	}
+	return r.recordFailure(phase, item, err)
+}
+
+// throttled logs a throttle by Garmin and returns errThrottled.
+func (r *syncRun) throttled(phase, item string, err error) error {
+	w := r.w
+	requests := w.counter.Count()
+	w.log.Warn("garmin sync: throttled by Garmin; retrying later",
+		"phase", phase, "item", item, "requests", requests, "retry_in", throttleWait)
+	if err := w.st.LogEvent(r.ctx, store.Event{
+		At: w.now(), Kind: eventThrottled, Phase: phase, Item: item, RequestsSoFar: requests, Reason: err.Error(),
+	}); err != nil {
+		return err
+	}
+	return errThrottled
+}
+
+// recordFailure counts a failed attempt at item and logs it. It returns
+// errRetryLater until the item has failed store.MaxAttempts times, then nil.
+func (r *syncRun) recordFailure(phase, item string, err error) error {
+	w := r.w
 	attempts, serr := w.st.RecordFailure(r.ctx, item, err.Error())
 	if serr != nil {
 		return serr

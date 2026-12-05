@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -56,7 +57,12 @@ func run(args []string) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	return runWithStore(ctx, cfg, logger)
+}
 
+// runWithStore opens the database and serves until ctx ends, closing the
+// database last.
+func runWithStore(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	st, err := store.Open(ctx, cfg.DatabasePath)
 	if err != nil {
 		return fmt.Errorf("DATABASE_PATH: %w", err)
@@ -75,20 +81,28 @@ func run(args []string) error {
 	worker := newWorker(cfg, st, logger)
 	workerDone.Go(func() { worker.Run(workerCtx) })
 
-	srv := &http.Server{
+	return serve(ctx, newHTTPServer(cfg, server.NewDataSource(worker, st)), logger)
+}
+
+// newHTTPServer returns the app's HTTP server, with every timeout set.
+func newHTTPServer(cfg config.Config, data server.DataSource) *http.Server {
+	return &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           server.New(cfg, web.Dist, server.NewDataSource(worker, st)),
+		Handler:           server.New(cfg, web.Dist, data),
 		ReadHeaderTimeout: readHeaderTimeout,
 		ReadTimeout:       readTimeout,
 		WriteTimeout:      writeTimeout,
 		IdleTimeout:       idleTimeout,
 	}
+}
 
+// serve runs srv until ctx ends, then shuts it down gracefully.
+func serve(ctx context.Context, srv *http.Server, logger *slog.Logger) error {
 	ln, err := net.Listen("tcp", srv.Addr)
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}
-	logger.Info("listening", "port", cfg.Port)
+	logger.Info("listening", "port", strings.TrimPrefix(srv.Addr, ":"))
 
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- srv.Serve(ln) }()

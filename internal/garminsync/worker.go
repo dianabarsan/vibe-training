@@ -255,33 +255,15 @@ func (w *Worker) Status() Status {
 // sync runs one sync to its end, waiting out throttles. It reports whether
 // the worker should keep going: false once ctx ends or the key is rejected.
 func (w *Worker) sync(ctx context.Context) bool {
-	w.mu.Lock()
-	select {
-	case <-w.trigger: // this sync answers any request made before it started
-	default:
-	}
-	extend, retryRefused, retrying := w.extend, w.retryRefused, w.retryingStart
-	w.retryRefused, w.retryingStart = false, false
-	refused := slices.Clone(w.unavailable)
-	w.state = StateSyncing
-	w.mu.Unlock()
+	req := w.beginSync()
 	w.counter.Reset()
-
 	r := newSyncRun(w, ctx)
-	if !retryRefused {
-		for _, kind := range refused {
+	if !req.retryRefused {
+		for _, kind := range req.refused {
 			r.refused[kind] = true
 		}
 	}
-	err := r.start(extend)
-	switch {
-	case err != nil:
-		w.retryStart(retryRefused, retrying)
-	case extend:
-		w.mu.Lock()
-		w.extend = false // saved by start
-		w.mu.Unlock()
-	}
+	err := w.startRun(r, req)
 	for err == nil {
 		err = r.pass()
 		if !errors.Is(err, errThrottled) {
@@ -290,6 +272,45 @@ func (w *Worker) sync(ctx context.Context) bool {
 		err = w.waitOutThrottle(ctx)
 	}
 	return w.finish(ctx, r, err)
+}
+
+// syncRequest is what a sync was asked to do when it started.
+type syncRequest struct {
+	extend, retryRefused, retrying bool
+	// refused holds the kinds Garmin refused before this sync.
+	refused []string
+}
+
+// beginSync takes the pending request and marks the worker as syncing.
+func (w *Worker) beginSync() syncRequest {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	select {
+	case <-w.trigger: // this sync answers any request made before it started
+	default:
+	}
+	req := syncRequest{
+		extend: w.extend, retryRefused: w.retryRefused, retrying: w.retryingStart,
+		refused: slices.Clone(w.unavailable),
+	}
+	w.retryRefused, w.retryingStart = false, false
+	w.state = StateSyncing
+	return req
+}
+
+// startRun starts r. A failed start is retried; a saved extension clears the
+// request for it.
+func (w *Worker) startRun(r *syncRun, req syncRequest) error {
+	err := r.start(req.extend)
+	switch {
+	case err != nil:
+		w.retryStart(req.retryRefused, req.retrying)
+	case req.extend:
+		w.mu.Lock()
+		w.extend = false // saved by start
+		w.mu.Unlock()
+	}
+	return err
 }
 
 // retryStart keeps what a sync that failed to start was asked to do (the
