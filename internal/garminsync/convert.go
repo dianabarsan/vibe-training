@@ -10,32 +10,32 @@ import (
 )
 
 // toActivity converts a Garmin activity for the store.
-func toActivity(a garminconnect.Activity, loc *time.Location) store.Activity {
-	start := localStart(a, loc)
+func toActivity(activity garminconnect.Activity, location *time.Location) store.Activity {
+	start := localStart(activity, location)
 	return store.Activity{
-		ID:         a.ID,
+		ID:         activity.ID,
 		StartLocal: start,
 		Day:        start.Format(time.DateOnly),
-		TypeKey:    a.Type.Key,
-		Name:       a.Name,
-		DistanceM:  a.Distance,
-		DurationS:  a.Duration,
-		AvgHR:      a.AverageHR,
-		Raw:        a.Raw(),
+		TypeKey:    activity.Type.Key,
+		Name:       activity.Name,
+		DistanceM:  activity.Distance,
+		DurationS:  activity.Duration,
+		AvgHR:      activity.AverageHR,
+		Raw:        activity.Raw(),
 	}
 }
 
-// localStart returns a's start on the local clock where it was recorded, so
+// localStart returns activity's start on the local clock where it was recorded, so
 // a 23:30 run counts on that day. Garmin sends that time without an offset
 // as startTimeLocal; the offset is its difference from startTimeGMT. An
-// activity without it is placed in loc.
-func localStart(a garminconnect.Activity, loc *time.Location) time.Time {
-	var aux struct {
+// activity without it is placed in location.
+func localStart(activity garminconnect.Activity, location *time.Location) time.Time {
+	var local struct {
 		Local garminconnect.Timestamp `json:"startTimeLocal"`
 	}
-	if err := json.Unmarshal(a.Raw(), &aux); err != nil || aux.Local.IsZero() {
-		return a.StartTime.In(loc)
+	if err := json.Unmarshal(activity.Raw(), &local); err != nil || local.Local.IsZero() {
+		return activity.StartTime.In(location)
 	}
-	offset := aux.Local.Sub(a.StartTime.Time)
-	return a.StartTime.In(time.FixedZone("", int(offset/time.Second)))
+	offset := local.Local.Sub(activity.StartTime.Time)
+	return activity.StartTime.In(time.FixedZone("", int(offset/time.Second)))
 }

@@ -80,140 +80,140 @@ type splitJSON struct {
 }
 
 // status also nudges a stale sync, so opening the Data page refreshes it.
-func (d *dataHandlers) status(w http.ResponseWriter, r *http.Request) {
-	d.data.TriggerIfStale()
-	sum, err := d.data.Summary(r.Context())
+func (handlers *dataHandlers) status(writer http.ResponseWriter, request *http.Request) {
+	handlers.data.TriggerIfStale()
+	summary, err := handlers.data.Summary(request.Context())
 	if err != nil {
-		internalError(w, "read data summary", err)
+		internalError(writer, "read data summary", err)
 		return
 	}
-	st := d.data.Status()
-	writeJSON(w, http.StatusOK, statusJSON{
-		State:        st.State,
-		RetryAt:      timePtr(st.RetryAt),
-		LastSyncAt:   timePtr(st.LastSyncAt),
-		SkippedItems: st.SkippedItems,
-		Unavailable:  nonNil(st.Unavailable),
-		Counts:       nonNilMap(sum.Counts),
-		Health:       nonNilMap(sum.Health),
-		Splits:       splitsJSON{Done: sum.SplitsDone, Total: sum.SplitsTotal},
-		HistoryFrom:  sum.HistoryFrom,
+	status := handlers.data.Status()
+	writeJSON(writer, http.StatusOK, statusJSON{
+		State:        status.State,
+		RetryAt:      timePtr(status.RetryAt),
+		LastSyncAt:   timePtr(status.LastSyncAt),
+		SkippedItems: status.SkippedItems,
+		Unavailable:  nonNil(status.Unavailable),
+		Counts:       nonNilMap(summary.Counts),
+		Health:       nonNilMap(summary.Health),
+		Splits:       splitsJSON{Done: summary.SplitsDone, Total: summary.SplitsTotal},
+		HistoryFrom:  summary.HistoryFrom,
 	})
 }
 
-func (d *dataHandlers) activities(w http.ResponseWriter, r *http.Request) {
-	acts, err := d.data.Latest(r.Context(), latestActivitiesLimit)
+func (handlers *dataHandlers) activities(writer http.ResponseWriter, request *http.Request) {
+	acts, err := handlers.data.Latest(request.Context(), latestActivitiesLimit)
 	if err != nil {
-		internalError(w, "read activities", err)
+		internalError(writer, "read activities", err)
 		return
 	}
 	out := make([]activityJSON, 0, len(acts))
-	for _, a := range acts {
+	for _, activity := range acts {
 		out = append(out, activityJSON{
-			ID: a.ID, Day: a.Day, Type: a.TypeKey, Name: a.Name,
-			DistanceM: a.DistanceM, DurationS: a.DurationS,
+			ID: activity.ID, Day: activity.Day, Type: activity.TypeKey, Name: activity.Name,
+			DistanceM: activity.DistanceM, DurationS: activity.DurationS,
 		})
 	}
-	writeJSON(w, http.StatusOK, out)
+	writeJSON(writer, http.StatusOK, out)
 }
 
 // splits answers an unknown activity with an empty list, like a run that has
 // no splits, so the page needs no special case.
-func (d *dataHandlers) splits(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+func (handlers *dataHandlers) splits(writer http.ResponseWriter, request *http.Request) {
+	id, err := strconv.ParseInt(request.PathValue("id"), 10, 64)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "bad activity id")
+		writeError(writer, http.StatusBadRequest, "bad activity id")
 		return
 	}
-	splits, err := d.data.Splits(r.Context(), id)
+	splits, err := handlers.data.Splits(request.Context(), id)
 	if err != nil {
-		internalError(w, "read splits", err)
+		internalError(writer, "read splits", err)
 		return
 	}
 	out := make([]splitJSON, 0, len(splits))
-	for _, s := range splits {
+	for _, split := range splits {
 		out = append(out, splitJSON{
-			Index: s.Index, DistanceM: s.DistanceM, DurationS: s.DurationS,
-			AvgHR: s.AvgHR, Partial: s.Partial,
+			Index: split.Index, DistanceM: split.DistanceM, DurationS: split.DurationS,
+			AvgHR: split.AvgHR, Partial: split.Partial,
 		})
 	}
-	writeJSON(w, http.StatusOK, out)
+	writeJSON(writer, http.StatusOK, out)
 }
 
-func (d *dataHandlers) refresh(w http.ResponseWriter, _ *http.Request) {
-	d.data.Refresh()
-	w.WriteHeader(http.StatusAccepted)
+func (handlers *dataHandlers) refresh(writer http.ResponseWriter, _ *http.Request) {
+	handlers.data.Refresh()
+	writer.WriteHeader(http.StatusAccepted)
 }
 
-func (d *dataHandlers) fetchYear(w http.ResponseWriter, _ *http.Request) {
-	d.data.FetchAnotherYear()
-	w.WriteHeader(http.StatusAccepted)
+func (handlers *dataHandlers) fetchYear(writer http.ResponseWriter, _ *http.Request) {
+	handlers.data.FetchAnotherYear()
+	writer.WriteHeader(http.StatusAccepted)
 }
 
 // internalError logs err and answers 500 without its details.
-func internalError(w http.ResponseWriter, what string, err error) {
+func internalError(writer http.ResponseWriter, what string, err error) {
 	slog.Error(what, "err", err)
-	writeError(w, http.StatusInternalServerError, "internal error")
+	writeError(writer, http.StatusInternalServerError, "internal error")
 }
 
-func timePtr(t time.Time) *time.Time {
-	if t.IsZero() {
+func timePtr(moment time.Time) *time.Time {
+	if moment.IsZero() {
 		return nil
 	}
-	return &t
+	return &moment
 }
 
 // nonNil makes a nil slice encode as [] instead of null.
-func nonNil(s []string) []string {
-	if s == nil {
+func nonNil(list []string) []string {
+	if list == nil {
 		return []string{}
 	}
-	return s
+	return list
 }
 
 // nonNilMap makes a nil map encode as {} instead of null.
-func nonNilMap(m map[string]int) map[string]int {
-	if m == nil {
+func nonNilMap(counts map[string]int) map[string]int {
+	if counts == nil {
 		return map[string]int{}
 	}
-	return m
+	return counts
 }
 
 // workerData joins the sync worker and the store into a DataSource.
 type workerData struct {
 	*garminsync.Worker
-	st *store.Store
+	db *store.Store
 }
 
-// NewDataSource returns the DataSource backed by worker and st.
-func NewDataSource(worker *garminsync.Worker, st *store.Store) DataSource {
-	return workerData{Worker: worker, st: st}
+// NewDataSource returns the DataSource backed by worker and db.
+func NewDataSource(worker *garminsync.Worker, db *store.Store) DataSource {
+	return workerData{Worker: worker, db: db}
 }
 
-func (d workerData) Summary(ctx context.Context) (DataSummary, error) {
-	var s DataSummary
+func (source workerData) Summary(ctx context.Context) (DataSummary, error) {
+	var summary DataSummary
 	var err error
-	if s.Counts, err = d.st.ActivityCounts(ctx); err != nil {
+	if summary.Counts, err = source.db.ActivityCounts(ctx); err != nil {
 		return DataSummary{}, fmt.Errorf("activity counts: %w", err)
 	}
-	if s.Health, err = d.st.HealthDayCounts(ctx); err != nil {
+	if summary.Health, err = source.db.HealthDayCounts(ctx); err != nil {
 		return DataSummary{}, fmt.Errorf("health counts: %w", err)
 	}
-	if s.SplitsDone, s.SplitsTotal, err = d.st.SplitCounts(ctx); err != nil {
+	if summary.SplitsDone, summary.SplitsTotal, err = source.db.SplitCounts(ctx); err != nil {
 		return DataSummary{}, fmt.Errorf("split counts: %w", err)
 	}
-	p, err := d.st.GetProgress(ctx)
+	progress, err := source.db.GetProgress(ctx)
 	if err != nil {
 		return DataSummary{}, fmt.Errorf("sync progress: %w", err)
 	}
-	s.HistoryFrom = p.BackfillFrom
-	return s, nil
+	summary.HistoryFrom = progress.BackfillFrom
+	return summary, nil
 }
 
-func (d workerData) Latest(ctx context.Context, limit int) ([]store.Activity, error) {
-	return d.st.LatestActivities(ctx, limit)
+func (source workerData) Latest(ctx context.Context, limit int) ([]store.Activity, error) {
+	return source.db.LatestActivities(ctx, limit)
 }
 
-func (d workerData) Splits(ctx context.Context, id int64) ([]store.Split, error) {
-	return d.st.Splits(ctx, id)
+func (source workerData) Splits(ctx context.Context, id int64) ([]store.Split, error) {
+	return source.db.Splits(ctx, id)
 }

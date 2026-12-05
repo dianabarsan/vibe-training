@@ -36,7 +36,7 @@ type Config struct {
 // Load reads the settings through getenv (os.Getenv in production). It reports
 // every problem at once, so a new user can fix all settings in one go.
 func Load(getenv func(string) string) (Config, error) {
-	c := Config{
+	cfg := Config{
 		Port:          withDefault(getenv("PORT"), defaultPort),
 		PasswordHash:  getenv("APP_PASSWORD_HASH"),
 		SessionSecret: []byte(getenv("SESSION_SECRET")),
@@ -45,13 +45,13 @@ func Load(getenv func(string) string) (Config, error) {
 		DatabasePath:  withDefault(getenv("DATABASE_PATH"), defaultDatabasePath),
 	}
 	var locErr, cookieErr error
-	c.Location, locErr = location(getenv("TZ"))
-	c.CookieSecure, cookieErr = cookieSecure(getenv("COOKIE_SECURE"))
-	err := errors.Join(locErr, checkPasswordHash(c.PasswordHash), checkSessionSecret(c.SessionSecret), cookieErr)
+	cfg.Location, locErr = location(getenv("TZ"))
+	cfg.CookieSecure, cookieErr = cookieSecure(getenv("COOKIE_SECURE"))
+	err := errors.Join(locErr, checkPasswordHash(cfg.PasswordHash), checkSessionSecret(cfg.SessionSecret), cookieErr)
 	if err != nil {
 		return Config{}, err
 	}
-	return c, nil
+	return cfg, nil
 }
 
 // withDefault returns value, or fallback when value is empty.

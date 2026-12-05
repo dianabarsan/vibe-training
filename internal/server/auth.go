@@ -52,69 +52,69 @@ func newLoginHandlers(cfg config.Config) *loginHandlers {
 // past the limiter counts, even one with a malformed body: that keeps the rule
 // simple (5 tries per window) and stops cheap junk requests from being free.
 // A correct password clears the count.
-func (l *loginHandlers) login(w http.ResponseWriter, r *http.Request) {
-	key := l.clientKey(r)
-	if !l.limiter.Try(key) {
-		writeError(w, http.StatusTooManyRequests, "too many attempts, try again later")
+func (handlers *loginHandlers) login(writer http.ResponseWriter, request *http.Request) {
+	key := handlers.clientKey(request)
+	if !handlers.limiter.Try(key) {
+		writeError(writer, http.StatusTooManyRequests, "too many attempts, try again later")
 		return
 	}
 	var body struct {
 		Password string `json:"password"`
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, maxLoginBodyBytes)
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Password == "" {
-		writeError(w, http.StatusBadRequest, "bad request")
+	request.Body = http.MaxBytesReader(writer, request.Body, maxLoginBodyBytes)
+	if err := json.NewDecoder(request.Body).Decode(&body); err != nil || body.Password == "" {
+		writeError(writer, http.StatusBadRequest, "bad request")
 		return
 	}
-	ok, checked := l.boundedCheck(r.Context(), body.Password)
+	ok, checked := handlers.boundedCheck(request.Context(), body.Password)
 	if !checked {
-		writeError(w, http.StatusServiceUnavailable, "server busy, try again")
+		writeError(writer, http.StatusServiceUnavailable, "server busy, try again")
 		return
 	}
 	if !ok {
-		writeError(w, http.StatusUnauthorized, "wrong password")
+		writeError(writer, http.StatusUnauthorized, "wrong password")
 		return
 	}
-	l.limiter.Reset(key)
-	token, expires := l.sessions.Issue()
-	http.SetCookie(w, l.sessionCookie(token, expires, int(sessionTTL/time.Second)))
-	w.WriteHeader(http.StatusNoContent)
+	handlers.limiter.Reset(key)
+	token, expires := handlers.sessions.Issue()
+	http.SetCookie(writer, handlers.sessionCookie(token, expires, int(sessionTTL/time.Second)))
+	writer.WriteHeader(http.StatusNoContent)
 }
 
 // boundedCheck checks the password once a semaphore slot is free. If ctx ends
 // first (the client gave up), it returns checked=false without checking.
-func (l *loginHandlers) boundedCheck(ctx context.Context, password string) (ok, checked bool) {
+func (handlers *loginHandlers) boundedCheck(ctx context.Context, password string) (ok, checked bool) {
 	select {
-	case l.checks <- struct{}{}:
+	case handlers.checks <- struct{}{}:
 	case <-ctx.Done():
 		return false, false
 	}
-	defer func() { <-l.checks }()
-	return l.checkPassword(l.cfg.PasswordHash, password), true
+	defer func() { <-handlers.checks }()
+	return handlers.checkPassword(handlers.cfg.PasswordHash, password), true
 }
 
-func (l *loginHandlers) logout(w http.ResponseWriter, _ *http.Request) {
-	http.SetCookie(w, l.sessionCookie("", time.Unix(0, 0), -1))
-	w.WriteHeader(http.StatusNoContent)
+func (handlers *loginHandlers) logout(writer http.ResponseWriter, _ *http.Request) {
+	http.SetCookie(writer, handlers.sessionCookie("", time.Unix(0, 0), -1))
+	writer.WriteHeader(http.StatusNoContent)
 }
 
-func (l *loginHandlers) me(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]bool{"loggedIn": true})
+func (handlers *loginHandlers) me(writer http.ResponseWriter, _ *http.Request) {
+	writeJSON(writer, http.StatusOK, map[string]bool{"loggedIn": true})
 }
 
 // requireLogin lets only requests with a valid session cookie through.
-func (l *loginHandlers) requireLogin(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		c, err := r.Cookie(sessionCookieName)
-		if err != nil || !l.sessions.Valid(c.Value) {
-			writeError(w, http.StatusUnauthorized, "not logged in")
+func (handlers *loginHandlers) requireLogin(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		cookie, err := request.Cookie(sessionCookieName)
+		if err != nil || !handlers.sessions.Valid(cookie.Value) {
+			writeError(writer, http.StatusUnauthorized, "not logged in")
 			return
 		}
-		next.ServeHTTP(w, r)
+		next.ServeHTTP(writer, request)
 	})
 }
 
-func (l *loginHandlers) sessionCookie(value string, expires time.Time, maxAge int) *http.Cookie {
+func (handlers *loginHandlers) sessionCookie(value string, expires time.Time, maxAge int) *http.Cookie {
 	return &http.Cookie{
 		Name:     sessionCookieName,
 		Value:    value,
@@ -122,7 +122,7 @@ func (l *loginHandlers) sessionCookie(value string, expires time.Time, maxAge in
 		Expires:  expires,
 		MaxAge:   maxAge,
 		HttpOnly: true,
-		Secure:   l.cfg.CookieSecure,
+		Secure:   handlers.cfg.CookieSecure,
 		SameSite: http.SameSiteLaxMode,
 	}
 }
@@ -130,15 +130,15 @@ func (l *loginHandlers) sessionCookie(value string, expires time.Time, maxAge in
 // clientKey identifies the client for rate limiting. On Fly the real address
 // is in Fly-Client-IP; anywhere else that header is client-controlled and
 // would let an attacker dodge the limit, so it is ignored.
-func (l *loginHandlers) clientKey(r *http.Request) string {
-	if l.cfg.OnFly {
-		if ip := r.Header.Get(flyClientIPHeader); ip != "" {
+func (handlers *loginHandlers) clientKey(request *http.Request) string {
+	if handlers.cfg.OnFly {
+		if ip := request.Header.Get(flyClientIPHeader); ip != "" {
 			return limitKey(ip)
 		}
 	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	host, _, err := net.SplitHostPort(request.RemoteAddr)
 	if err != nil {
-		host = r.RemoteAddr
+		host = request.RemoteAddr
 	}
 	return limitKey(host)
 }
@@ -159,12 +159,12 @@ func limitKey(ip string) string {
 	return netip.PrefixFrom(addr, ipv6LimitPrefixBits).Masked().String()
 }
 
-func writeError(w http.ResponseWriter, status int, message string) {
-	writeJSON(w, status, map[string]string{"error": message})
+func writeError(writer http.ResponseWriter, status int, message string) {
+	writeJSON(writer, status, map[string]string{"error": message})
 }
 
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v) // a failed write to the client has nothing to recover
+func writeJSON(writer http.ResponseWriter, status int, value any) {
+	writer.Header().Set("Content-Type", "application/json")
+	writer.WriteHeader(status)
+	_ = json.NewEncoder(writer).Encode(value) // a failed write to the client has nothing to recover
 }

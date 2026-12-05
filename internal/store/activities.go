@@ -42,30 +42,30 @@ type Activity struct {
 // distance, duration or type differ from the stored row. A changed activity
 // loses its splits, its no-splits mark and any splits failure, so a run shows
 // up again in RunsNeedingSplits and a former run keeps no splits.
-func (s *Store) UpsertActivity(ctx context.Context, a Activity) (changed bool, err error) {
-	err = s.inTx(ctx, func(tx *sql.Tx) error {
-		changed, err = activityChanged(ctx, tx, a)
+func (store *Store) UpsertActivity(ctx context.Context, activity Activity) (changed bool, err error) {
+	err = store.inTx(ctx, func(tx *sql.Tx) error {
+		changed, err = activityChanged(ctx, tx, activity)
 		if err != nil {
 			return err
 		}
 		if changed {
-			if err := resetSplits(ctx, tx, a.ID); err != nil {
+			if err := resetSplits(ctx, tx, activity.ID); err != nil {
 				return err
 			}
 		}
-		return writeActivity(ctx, tx, a)
+		return writeActivity(ctx, tx, activity)
 	})
 	if err != nil {
-		return false, fmt.Errorf("upsert activity %d: %w", a.ID, err)
+		return false, fmt.Errorf("upsert activity %d: %w", activity.ID, err)
 	}
 	return changed, nil
 }
 
-func activityChanged(ctx context.Context, tx *sql.Tx, a Activity) (bool, error) {
+func activityChanged(ctx context.Context, tx *sql.Tx, activity Activity) (bool, error) {
 	var dist, dur float64
 	var typeKey string
 	err := tx.QueryRowContext(ctx,
-		`SELECT distance_m, duration_s, type_key FROM activities WHERE id = ?`, a.ID,
+		`SELECT distance_m, duration_s, type_key FROM activities WHERE id = ?`, activity.ID,
 	).Scan(&dist, &dur, &typeKey)
 	if errors.Is(err, sql.ErrNoRows) {
 		return true, nil
@@ -73,7 +73,7 @@ func activityChanged(ctx context.Context, tx *sql.Tx, a Activity) (bool, error) 
 	if err != nil {
 		return false, err
 	}
-	return dist != a.DistanceM || dur != a.DurationS || typeKey != a.TypeKey, nil
+	return dist != activity.DistanceM || dur != activity.DurationS || typeKey != activity.TypeKey, nil
 }
 
 func resetSplits(ctx context.Context, tx *sql.Tx, id int64) error {
@@ -92,7 +92,7 @@ func clearSplitsFailure(ctx context.Context, tx *sql.Tx, id int64) error {
 	return err
 }
 
-func writeActivity(ctx context.Context, tx *sql.Tx, a Activity) error {
+func writeActivity(ctx context.Context, tx *sql.Tx, activity Activity) error {
 	_, err := tx.ExecContext(ctx, `
 		INSERT INTO activities (id, start_local, day, type_key, name, distance_m, duration_s, avg_hr, raw)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -105,16 +105,16 @@ func writeActivity(ctx context.Context, tx *sql.Tx, a Activity) error {
 			duration_s = excluded.duration_s,
 			avg_hr = excluded.avg_hr,
 			raw = excluded.raw`,
-		a.ID, a.StartLocal.Format(localLayout), a.Day, a.TypeKey, a.Name,
-		a.DistanceM, a.DurationS, a.AvgHR, string(a.Raw))
+		activity.ID, activity.StartLocal.Format(localLayout), activity.Day, activity.TypeKey, activity.Name,
+		activity.DistanceM, activity.DurationS, activity.AvgHR, string(activity.Raw))
 	return err
 }
 
 // DeleteActivitiesNotIn deletes the activities from fromDay to toDay
 // (inclusive) whose IDs are not in keep, with their splits and any splits
 // failure.
-func (s *Store) DeleteActivitiesNotIn(ctx context.Context, fromDay, toDay string, keep []int64) (deleted int, err error) {
-	err = s.inTx(ctx, func(tx *sql.Tx) error {
+func (store *Store) DeleteActivitiesNotIn(ctx context.Context, fromDay, toDay string, keep []int64) (deleted int, err error) {
+	err = store.inTx(ctx, func(tx *sql.Tx) error {
 		ids, err := activityIDsBetween(ctx, tx, fromDay, toDay)
 		if err != nil {
 			return err
@@ -163,19 +163,19 @@ func activityIDsBetween(ctx context.Context, tx *sql.Tx, fromDay, toDay string) 
 
 // LatestActivities returns up to limit activities, newest first, without Raw.
 // limit must be positive.
-func (s *Store) LatestActivities(ctx context.Context, limit int) ([]Activity, error) {
+func (store *Store) LatestActivities(ctx context.Context, limit int) ([]Activity, error) {
 	if err := checkLimit(limit); err != nil {
 		return nil, fmt.Errorf("latest activities: %w", err)
 	}
-	acts, err := s.latestActivities(ctx, limit)
+	acts, err := store.latestActivities(ctx, limit)
 	if err != nil {
 		return nil, fmt.Errorf("latest activities: %w", err)
 	}
 	return acts, nil
 }
 
-func (s *Store) latestActivities(ctx context.Context, limit int) ([]Activity, error) {
-	rows, err := s.db.QueryContext(ctx, `
+func (store *Store) latestActivities(ctx context.Context, limit int) ([]Activity, error) {
+	rows, err := store.db.QueryContext(ctx, `
 		SELECT id, start_local, day, type_key, name, distance_m, duration_s, avg_hr
 		FROM activities ORDER BY day DESC, start_local DESC, id DESC LIMIT ?`, limit)
 	if err != nil {
@@ -184,22 +184,22 @@ func (s *Store) latestActivities(ctx context.Context, limit int) ([]Activity, er
 	defer rows.Close() // read-only; rows.Err reports any failure that matters
 	var acts []Activity
 	for rows.Next() {
-		var a Activity
+		var activity Activity
 		var start string
-		if err := rows.Scan(&a.ID, &start, &a.Day, &a.TypeKey, &a.Name, &a.DistanceM, &a.DurationS, &a.AvgHR); err != nil {
+		if err := rows.Scan(&activity.ID, &start, &activity.Day, &activity.TypeKey, &activity.Name, &activity.DistanceM, &activity.DurationS, &activity.AvgHR); err != nil {
 			return nil, err
 		}
-		if a.StartLocal, err = time.Parse(localLayout, start); err != nil {
-			return nil, fmt.Errorf("activity %d start: %w", a.ID, err)
+		if activity.StartLocal, err = time.Parse(localLayout, start); err != nil {
+			return nil, fmt.Errorf("activity %d start: %w", activity.ID, err)
 		}
-		acts = append(acts, a)
+		acts = append(acts, activity)
 	}
 	return acts, rows.Err()
 }
 
 // ActivityCounts returns how many activities are stored per type key.
-func (s *Store) ActivityCounts(ctx context.Context) (map[string]int, error) {
-	counts, err := countBy(ctx, s.db, `SELECT type_key, COUNT(*) FROM activities GROUP BY type_key`)
+func (store *Store) ActivityCounts(ctx context.Context) (map[string]int, error) {
+	counts, err := countBy(ctx, store.db, `SELECT type_key, COUNT(*) FROM activities GROUP BY type_key`)
 	if err != nil {
 		return nil, fmt.Errorf("count activities: %w", err)
 	}

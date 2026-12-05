@@ -55,9 +55,9 @@ func (run *syncRun) runSplits(ctx context.Context, id int64) error {
 }
 
 // toSplits converts computed splits for the store.
-func toSplits(in []garminconnect.Split) []store.Split {
-	out := make([]store.Split, 0, len(in))
-	for _, split := range in {
+func toSplits(computed []garminconnect.Split) []store.Split {
+	out := make([]store.Split, 0, len(computed))
+	for _, split := range computed {
 		out = append(out, store.Split{
 			Index:     split.Index,
 			DistanceM: split.Distance,

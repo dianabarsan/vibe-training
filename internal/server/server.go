@@ -20,15 +20,15 @@ func New(cfg config.Config, files fs.FS, data DataSource) http.Handler {
 	mux.HandleFunc("POST /api/logout", login.logout)
 	mux.Handle("GET /api/me", login.requireLogin(http.HandlerFunc(login.me)))
 
-	d := &dataHandlers{data: data}
-	for pattern, h := range map[string]http.HandlerFunc{
-		"GET /api/data/status":                 d.status,
-		"GET /api/data/activities":             d.activities,
-		"GET /api/data/activities/{id}/splits": d.splits,
-		"POST /api/data/refresh":               d.refresh,
-		"POST /api/data/fetch-year":            d.fetchYear,
+	handlers := &dataHandlers{data: data}
+	for pattern, handler := range map[string]http.HandlerFunc{
+		"GET /api/data/status":                 handlers.status,
+		"GET /api/data/activities":             handlers.activities,
+		"GET /api/data/activities/{id}/splits": handlers.splits,
+		"POST /api/data/refresh":               handlers.refresh,
+		"POST /api/data/fetch-year":            handlers.fetchYear,
 	} {
-		mux.Handle(pattern, login.requireLogin(h))
+		mux.Handle(pattern, login.requireLogin(handler))
 	}
 	// Behind requireLogin so logged-out visitors can't probe which API paths exist.
 	// A wrong method on a known API path also lands here (ServeMux answers 405
@@ -41,6 +41,6 @@ func New(cfg config.Config, files fs.FS, data DataSource) http.Handler {
 }
 
 // healthz needs no login: Fly polls it to check the machine.
-func healthz(w http.ResponseWriter, _ *http.Request) {
-	_, _ = w.Write([]byte("ok")) // a failed write to the client has nothing to recover
+func healthz(writer http.ResponseWriter, _ *http.Request) {
+	_, _ = writer.Write([]byte("ok")) // a failed write to the client has nothing to recover
 }

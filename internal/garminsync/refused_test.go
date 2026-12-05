@@ -15,9 +15,9 @@ import (
 )
 
 // forbidHRV makes every HRV request fail with a 403 while on is true.
-func forbidHRV(h *harness, on *bool) {
-	h.g.setHook(func(_ context.Context, c call) error {
-		if c.Method == mHRV && *on {
+func forbidHRV(harness *harness, refused *bool) {
+	harness.fake.setHook(func(_ context.Context, call call) error {
+		if call.Method == mHRV && *refused {
 			return fmt.Errorf("garmin: hrv: %w", garminconnect.ErrForbidden)
 		}
 		return nil
@@ -26,83 +26,83 @@ func forbidHRV(h *harness, on *bool) {
 
 func TestRefusedKindHistoryFetchedAfterRestart(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		h := newHarness(t)
+		harness := newHarness(t)
 		days := []string{day(-360), day(-200), day(-40), day(-1)}
-		h.g.addHealthDays(days...)
+		harness.fake.addHealthDays(days...)
 		refused := true
-		forbidHRV(h, &refused)
+		forbidHRV(harness, &refused)
 
-		h.run(h.w)
+		harness.run(harness.worker)
 
-		if n := len(h.g.callsTo(mHRV)); n != 1 {
-			t.Errorf("HRV requests = %d, want 1 (none after the 403)", n)
+		if count := len(harness.fake.callsTo(mHRV)); count != 1 {
+			t.Errorf("HRV requests = %d, want 1 (none after the 403)", count)
 		}
-		if got := h.w.Status().Unavailable; !slices.Equal(got, []string{store.KindHRV}) {
+		if got := harness.worker.Status().Unavailable; !slices.Equal(got, []string{store.KindHRV}) {
 			t.Errorf("Unavailable = %v, want [hrv]", got)
 		}
 		want := map[string]int{store.KindDaily: 4, store.KindSleep: 4, store.KindVO2Max: 4}
-		if got := h.healthCounts(); fmt.Sprint(got) != fmt.Sprint(want) {
+		if got := harness.healthCounts(); fmt.Sprint(got) != fmt.Sprint(want) {
 			t.Errorf("health counts = %v, want %v", got, want)
 		}
-		h.wantState("up_to_date")
+		harness.wantState("up_to_date")
 
 		refused = false
-		h.g.resetCalls()
+		harness.fake.resetCalls()
 		advance(time.Hour)
-		h.w = h.newWorker()
-		h.run(h.w)
+		harness.worker = harness.newWorker()
+		harness.run(harness.worker)
 
-		if got := h.healthCounts()[store.KindHRV]; got != len(days) {
+		if got := harness.healthCounts()[store.KindHRV]; got != len(days) {
 			t.Errorf("HRV days after restart = %d, want %d", got, len(days))
 		}
-		hrv := h.g.callsTo(mHRV)
+		hrv := harness.fake.callsTo(mHRV)
 		if len(hrv) == 0 || hrv[0].From != day(-366) {
 			t.Errorf("HRV requests = %+v, want the history from %s", hrv, day(-366))
 		}
-		if n := len(h.g.callsTo(mSleep)); n != 1 {
-			t.Errorf("sleep requests = %d, want only the window", n)
+		if count := len(harness.fake.callsTo(mSleep)); count != 1 {
+			t.Errorf("sleep requests = %d, want only the window", count)
 		}
-		if got := h.w.Status().Unavailable; len(got) != 0 {
+		if got := harness.worker.Status().Unavailable; len(got) != 0 {
 			t.Errorf("Unavailable = %v, want none", got)
 		}
 
 		// Caught up: the next sync fetches only its window.
-		h.g.resetCalls()
-		h.syncAgain()
-		if n := len(h.g.callsTo(mHRV)); n != 1 {
-			t.Errorf("HRV requests on the next sync = %d, want 1", n)
+		harness.fake.resetCalls()
+		harness.syncAgain()
+		if count := len(harness.fake.callsTo(mHRV)); count != 1 {
+			t.Errorf("HRV requests on the next sync = %d, want 1", count)
 		}
 	})
 }
 
 func TestRefusedKindRetriedByRefresh(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		h := newHarness(t)
-		h.g.addHealthDays(day(-200), day(-1))
+		harness := newHarness(t)
+		harness.fake.addHealthDays(day(-200), day(-1))
 		refused := true
-		forbidHRV(h, &refused)
-		h.run(h.w)
+		forbidHRV(harness, &refused)
+		harness.run(harness.worker)
 
 		// Still refused: one request, still unavailable, nothing lost.
-		h.g.resetCalls()
+		harness.fake.resetCalls()
 		advance(time.Hour)
-		h.w.Refresh()
+		harness.worker.Refresh()
 		synctest.Wait()
-		if n := len(h.g.callsTo(mHRV)); n != 1 {
-			t.Errorf("HRV requests while refused = %d, want 1", n)
+		if count := len(harness.fake.callsTo(mHRV)); count != 1 {
+			t.Errorf("HRV requests while refused = %d, want 1", count)
 		}
-		if got := h.w.Status().Unavailable; !slices.Equal(got, []string{store.KindHRV}) {
+		if got := harness.worker.Status().Unavailable; !slices.Equal(got, []string{store.KindHRV}) {
 			t.Errorf("Unavailable = %v, want [hrv]", got)
 		}
 
 		refused = false
 		advance(time.Hour)
-		h.w.Refresh()
+		harness.worker.Refresh()
 		synctest.Wait()
-		if got := h.healthCounts()[store.KindHRV]; got != 2 {
+		if got := harness.healthCounts()[store.KindHRV]; got != 2 {
 			t.Errorf("HRV days = %d, want 2", got)
 		}
-		if got := h.w.Status().Unavailable; len(got) != 0 {
+		if got := harness.worker.Status().Unavailable; len(got) != 0 {
 			t.Errorf("Unavailable = %v, want none", got)
 		}
 	})
@@ -110,34 +110,34 @@ func TestRefusedKindRetriedByRefresh(t *testing.T) {
 
 func TestRefusedKindDuringCatchUp(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		h := newHarness(t)
-		h.g.addHealthDays(day(-200), day(-1))
+		harness := newHarness(t)
+		harness.fake.addHealthDays(day(-200), day(-1))
 		refused := true
-		forbidHRV(h, &refused)
-		h.run(h.w)
+		forbidHRV(harness, &refused)
+		harness.run(harness.worker)
 
 		// Allowed for the first catch-up chunk only.
 		refused = false
-		h.g.setHook(func(_ context.Context, c call) error {
-			if c.Method == mHRV && len(h.g.callsTo(mHRV)) > 2 {
+		harness.fake.setHook(func(_ context.Context, call call) error {
+			if call.Method == mHRV && len(harness.fake.callsTo(mHRV)) > 2 {
 				return garminconnect.ErrForbidden
 			}
 			return nil
 		})
-		h.w = h.newWorker()
+		harness.worker = harness.newWorker()
 		advance(time.Hour)
-		h.run(h.w)
-		h.g.setHook(nil)
-		h.g.resetCalls()
+		harness.run(harness.worker)
+		harness.fake.setHook(nil)
+		harness.fake.resetCalls()
 
-		h.w = h.newWorker()
+		harness.worker = harness.newWorker()
 		advance(time.Hour)
-		h.run(h.w)
+		harness.run(harness.worker)
 
-		if got := h.g.callsTo(mHRV); len(got) == 0 || got[0].From != day(-337) {
+		if got := harness.fake.callsTo(mHRV); len(got) == 0 || got[0].From != day(-337) {
 			t.Errorf("HRV requests = %+v, want the history from the second chunk (%s)", got, day(-337))
 		}
-		if got := h.healthCounts()[store.KindHRV]; got != 2 {
+		if got := harness.healthCounts()[store.KindHRV]; got != 2 {
 			t.Errorf("HRV days = %d, want 2", got)
 		}
 	})
@@ -145,30 +145,30 @@ func TestRefusedKindDuringCatchUp(t *testing.T) {
 
 func TestRefusedKindForgetsItsFailures(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		h := newHarness(t)
-		h.g.addHealthDays(day(-350), day(-1))
-		failChunk(h, mHRV, day(-366))
-		h.run(h.w)
-		h.syncAgain()
-		h.syncAgain()
-		if n := h.w.Status().SkippedItems; n != 1 {
-			t.Fatalf("SkippedItems = %d, want 1", n)
+		harness := newHarness(t)
+		harness.fake.addHealthDays(day(-350), day(-1))
+		failChunk(harness, mHRV, day(-366))
+		harness.run(harness.worker)
+		harness.syncAgain()
+		harness.syncAgain()
+		if count := harness.worker.Status().SkippedItems; count != 1 {
+			t.Fatalf("SkippedItems = %d, want 1", count)
 		}
 
 		refused := true
-		forbidHRV(h, &refused)
+		forbidHRV(harness, &refused)
 		advance(time.Hour)
-		h.w.Refresh() // retries the skipped chunk, which is now refused
+		harness.worker.Refresh() // retries the skipped chunk, which is now refused
 		synctest.Wait()
-		if n := h.w.Status().SkippedItems; n != 0 {
-			t.Errorf("SkippedItems after the 403 = %d, want 0 (the refused kind's history is kept for later)", n)
+		if count := harness.worker.Status().SkippedItems; count != 0 {
+			t.Errorf("SkippedItems after the 403 = %d, want 0 (the refused kind's history is kept for later)", count)
 		}
 
 		refused = false
-		h.w = h.newWorker()
+		harness.worker = harness.newWorker()
 		advance(time.Hour)
-		h.run(h.w)
-		if got := h.healthCounts()[store.KindHRV]; got != 2 {
+		harness.run(harness.worker)
+		if got := harness.healthCounts()[store.KindHRV]; got != 2 {
 			t.Errorf("HRV days = %d, want 2 (including the once-skipped chunk)", got)
 		}
 	})
@@ -176,19 +176,19 @@ func TestRefusedKindForgetsItsFailures(t *testing.T) {
 
 func TestRefusedKindNotRequestedUntilRefresh(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		h := newHarness(t)
-		h.g.addHealthDays(day(-1))
+		harness := newHarness(t)
+		harness.fake.addHealthDays(day(-1))
 		refused := true
-		forbidHRV(h, &refused)
-		h.run(h.w)
-		h.g.resetCalls()
+		forbidHRV(harness, &refused)
+		harness.run(harness.worker)
+		harness.fake.resetCalls()
 
-		h.syncAgain()
+		harness.syncAgain()
 
-		if n := len(h.g.callsTo(mHRV)); n != 0 {
-			t.Errorf("HRV requests = %d, want 0 until Refresh or a restart", n)
+		if count := len(harness.fake.callsTo(mHRV)); count != 0 {
+			t.Errorf("HRV requests = %d, want 0 until Refresh or a restart", count)
 		}
-		if got := h.w.Status().Unavailable; !slices.Equal(got, []string{store.KindHRV}) {
+		if got := harness.worker.Status().Unavailable; !slices.Equal(got, []string{store.KindHRV}) {
 			t.Errorf("Unavailable = %v, want [hrv]", got)
 		}
 	})
@@ -196,46 +196,46 @@ func TestRefusedKindNotRequestedUntilRefresh(t *testing.T) {
 
 func TestRefusedAgainAfterFailedCatchUp(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		h := newHarness(t)
-		h.g.addHealthDays(day(-200), day(-1))
+		harness := newHarness(t)
+		harness.fake.addHealthDays(day(-200), day(-1))
 		refused := true
-		forbidHRV(h, &refused)
-		h.run(h.w)
+		forbidHRV(harness, &refused)
+		harness.run(harness.worker)
 
 		// After a restart the history's first chunk fails, the window's HRV
 		// is refused, and sleep is throttled once, so the pass reruns.
 		throttled := false
-		h.g.setHook(func(_ context.Context, c call) error {
+		harness.fake.setHook(func(_ context.Context, call call) error {
 			switch {
-			case c.Method == mHRV && c.From == day(-366):
+			case call.Method == mHRV && call.From == day(-366):
 				return garminconnect.ErrServer
-			case c.Method == mHRV:
+			case call.Method == mHRV:
 				return garminconnect.ErrForbidden
-			case c.Method == mSleep && !throttled:
+			case call.Method == mSleep && !throttled:
 				throttled = true
 				return garminconnect.ErrRateLimited
 			}
 			return nil
 		})
-		h.g.resetCalls()
-		h.w = h.newWorker()
+		harness.fake.resetCalls()
+		harness.worker = harness.newWorker()
 		advance(time.Hour)
-		h.run(h.w)
+		harness.run(harness.worker)
 		advance(5 * time.Minute)
 
-		if n := len(h.g.callsTo(mHRV)); n != 2 {
-			t.Errorf("HRV requests = %d, want 2 (history once, window once)", n)
+		if count := len(harness.fake.callsTo(mHRV)); count != 2 {
+			t.Errorf("HRV requests = %d, want 2 (history once, window once)", count)
 		}
-		if n := h.w.Status().SkippedItems; n != 0 {
-			t.Errorf("SkippedItems = %d, want 0", n)
+		if count := harness.worker.Status().SkippedItems; count != 0 {
+			t.Errorf("SkippedItems = %d, want 0", count)
 		}
-		h.wantState("up_to_date")
+		harness.wantState("up_to_date")
 
-		h.g.setHook(nil)
-		h.w = h.newWorker()
+		harness.fake.setHook(nil)
+		harness.worker = harness.newWorker()
 		advance(time.Hour)
-		h.run(h.w)
-		if got := h.healthCounts()[store.KindHRV]; got != 2 {
+		harness.run(harness.worker)
+		if got := harness.healthCounts()[store.KindHRV]; got != 2 {
 			t.Errorf("HRV days = %d, want 2 (the history kept from its first chunk)", got)
 		}
 	})
@@ -249,22 +249,22 @@ func TestCorruptRefusedDayEndsSync(t *testing.T) {
 	}{
 		{"refused from", "bad", day(0)},
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				h := newHarness(t)
-				p := syncedProgress(time.Hour)
-				p.HealthDoneTo = tc.healthTo
-				h.setProgress(p)
-				if err := h.st.SetRefusedFrom(t.Context(), store.KindHRV, tc.from); err != nil {
+				harness := newHarness(t)
+				progress := syncedProgress(time.Hour)
+				progress.HealthDoneTo = test.healthTo
+				harness.setProgress(progress)
+				if err := harness.db.SetRefusedFrom(t.Context(), store.KindHRV, test.from); err != nil {
 					t.Fatal(err)
 				}
 
-				h.run(h.w)
+				harness.run(harness.worker)
 
-				h.wantState("idle")
-				if !strings.Contains(h.logs.String(), "level=ERROR") {
-					t.Errorf("corrupt day not logged as an error: %s", h.logs.String())
+				harness.wantState("idle")
+				if !strings.Contains(harness.logs.String(), "level=ERROR") {
+					t.Errorf("corrupt day not logged as an error: %s", harness.logs.String())
 				}
 			})
 		})
@@ -273,26 +273,26 @@ func TestCorruptRefusedDayEndsSync(t *testing.T) {
 
 func TestRefusedKindCoversAddedYear(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		h := newHarness(t)
-		h.g.addHealthDays(monthsAgo(18), day(-1))
+		harness := newHarness(t)
+		harness.fake.addHealthDays(monthsAgo(18), day(-1))
 		refused := true
-		forbidHRV(h, &refused)
-		h.run(h.w)
+		forbidHRV(harness, &refused)
+		harness.run(harness.worker)
 
 		// Still refused while the added year is fetched.
 		advance(time.Hour)
-		h.w.FetchAnotherYear()
+		harness.worker.FetchAnotherYear()
 		synctest.Wait()
-		if got := h.healthCounts()[store.KindSleep]; got != 2 {
+		if got := harness.healthCounts()[store.KindSleep]; got != 2 {
 			t.Fatalf("sleep days = %d, want 2", got)
 		}
 
 		refused = false
 		advance(time.Hour)
-		h.w.Refresh()
+		harness.worker.Refresh()
 		synctest.Wait()
 
-		if got := h.healthCounts()[store.KindHRV]; got != 2 {
+		if got := harness.healthCounts()[store.KindHRV]; got != 2 {
 			t.Errorf("HRV days = %d, want 2 (the added year's too)", got)
 		}
 	})

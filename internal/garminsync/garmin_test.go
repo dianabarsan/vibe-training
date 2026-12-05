@@ -17,13 +17,13 @@ import (
 )
 
 func TestRequestCounterCountsRoundTrips(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
+	srv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {}))
 	defer srv.Close()
 	counter := &garminsync.RequestCounter{}
-	hc := &http.Client{Transport: counter}
+	httpClient := &http.Client{Transport: counter}
 
 	for range 3 {
-		resp, err := hc.Get(srv.URL)
+		resp, err := httpClient.Get(srv.URL)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -58,31 +58,31 @@ type garminAPI struct {
 	forbidActivities bool
 }
 
-func (a *garminAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	a.mu.Lock()
-	a.paths = append(a.paths, r.URL.Path)
-	forbid := a.forbidActivities
-	a.mu.Unlock()
-	p := r.URL.Path
+func (api *garminAPI) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
+	api.mu.Lock()
+	api.paths = append(api.paths, request.URL.Path)
+	forbid := api.forbidActivities
+	api.mu.Unlock()
+	path := request.URL.Path
 	switch {
-	case strings.HasPrefix(p, "/personalapitoken-service/"):
-		_, _ = w.Write([]byte(fakeToken()))
-	case strings.HasPrefix(p, "/activitylist-service/") && forbid:
-		w.WriteHeader(http.StatusForbidden)
-	case strings.HasPrefix(p, "/activitylist-service/"):
-		if r.URL.Query().Get("start") == "0" {
-			_, _ = w.Write([]byte(`[{"activityId":42,"activityType":{"typeKey":"running"},"startTimeGMT":"2026-12-01 07:00:00"}]`))
+	case strings.HasPrefix(path, "/personalapitoken-service/"):
+		_, _ = writer.Write([]byte(fakeToken()))
+	case strings.HasPrefix(path, "/activitylist-service/") && forbid:
+		writer.WriteHeader(http.StatusForbidden)
+	case strings.HasPrefix(path, "/activitylist-service/"):
+		if request.URL.Query().Get("start") == "0" {
+			_, _ = writer.Write([]byte(`[{"activityId":42,"activityType":{"typeKey":"running"},"startTimeGMT":"2026-12-01 07:00:00"}]`))
 			return
 		}
-		_, _ = w.Write([]byte(`[]`))
-	case strings.HasSuffix(p, "/details"):
-		_, _ = w.Write([]byte(seriesJSON(1000)))
-	case strings.HasPrefix(p, "/usersummary-service/"):
-		_, _ = w.Write([]byte(`{"data":[{"calendarDate":"2026-12-01"}]}`))
-	case strings.HasPrefix(p, "/hrv-service/"):
-		_, _ = w.Write([]byte(`{"hrvSummaries":[{"calendarDate":"2026-12-01"}]}`))
+		_, _ = writer.Write([]byte(`[]`))
+	case strings.HasSuffix(path, "/details"):
+		_, _ = writer.Write([]byte(seriesJSON(1000)))
+	case strings.HasPrefix(path, "/usersummary-service/"):
+		_, _ = writer.Write([]byte(`{"data":[{"calendarDate":"2026-12-01"}]}`))
+	case strings.HasPrefix(path, "/hrv-service/"):
+		_, _ = writer.Write([]byte(`{"hrvSummaries":[{"calendarDate":"2026-12-01"}]}`))
 	default: // sleep and VO2 max answer plain lists
-		_, _ = w.Write([]byte(`[{"calendarDate":"2026-12-01","generic":{"calendarDate":"2026-12-01"}}]`))
+		_, _ = writer.Write([]byte(`[{"calendarDate":"2026-12-01","generic":{"calendarDate":"2026-12-01"}}]`))
 	}
 }
 
@@ -91,31 +91,31 @@ func TestNewGarminTalksToGarmin(t *testing.T) {
 	srv := httptest.NewServer(api)
 	defer srv.Close()
 	counter := &garminsync.RequestCounter{}
-	g := garminsync.NewGarminAt("test-key", counter, srv.URL)
+	garmin := garminsync.NewGarminAt("test-key", counter, srv.URL)
 	ctx := t.Context()
 	from, to := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)
 
-	acts, err := g.Activities(ctx, from, to)
+	acts, err := garmin.Activities(ctx, from, to)
 	if err != nil || len(acts) != 1 || acts[0].ID != 42 {
 		t.Errorf("Activities = %+v, %v", acts, err)
 	}
-	series, err := g.Series(ctx, 42)
+	series, err := garmin.Series(ctx, 42)
 	if err != nil || len(series.Points) == 0 {
 		t.Errorf("Series = %+v, %v", series, err)
 	}
-	dailies, err := g.Dailies(ctx, from, to)
+	dailies, err := garmin.Dailies(ctx, from, to)
 	if err != nil || len(dailies) != 1 || dailies[0].CalendarDate != "2026-12-01" {
 		t.Errorf("Dailies = %+v, %v", dailies, err)
 	}
-	sleep, err := g.Sleep(ctx, from, to)
+	sleep, err := garmin.Sleep(ctx, from, to)
 	if err != nil || len(sleep) != 1 {
 		t.Errorf("Sleep = %+v, %v", sleep, err)
 	}
-	hrv, err := g.HRV(ctx, from, to)
+	hrv, err := garmin.HRV(ctx, from, to)
 	if err != nil || len(hrv) != 1 {
 		t.Errorf("HRV = %+v, %v", hrv, err)
 	}
-	vo2, err := g.VO2Max(ctx, from, to)
+	vo2, err := garmin.VO2Max(ctx, from, to)
 	if err != nil || len(vo2) != 1 {
 		t.Errorf("VO2Max = %+v, %v", vo2, err)
 	}
@@ -131,14 +131,14 @@ func TestNewGarminTalksToGarmin(t *testing.T) {
 	api.mu.Lock()
 	api.forbidActivities = true
 	api.mu.Unlock()
-	if _, err := g.Activities(ctx, from, to); !errors.Is(err, garminconnect.ErrForbidden) {
+	if _, err := garmin.Activities(ctx, from, to); !errors.Is(err, garminconnect.ErrForbidden) {
 		t.Errorf("Activities error = %v, want ErrForbidden", err)
 	}
 }
 
 func TestNewGarminSendsNothingUntilAsked(t *testing.T) {
 	counter := &garminsync.RequestCounter{}
-	if g := garminsync.NewGarmin("test-key", counter); g == nil {
+	if garmin := garminsync.NewGarmin("test-key", counter); garmin == nil {
 		t.Fatal("NewGarmin returned nil")
 	}
 	if got := counter.Count(); got != 0 {

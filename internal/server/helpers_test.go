@@ -51,16 +51,16 @@ func passwordBody(password string) string {
 	return `{"password":"` + password + `"}`
 }
 
-func do(h http.Handler, req *http.Request) *httptest.ResponseRecorder {
+func do(handler http.Handler, req *http.Request) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
+	handler.ServeHTTP(rec, req)
 	return rec
 }
 
 func findCookie(rec *httptest.ResponseRecorder, name string) *http.Cookie {
-	for _, c := range rec.Result().Cookies() {
-		if c.Name == name {
-			return c
+	for _, cookie := range rec.Result().Cookies() {
+		if cookie.Name == name {
+			return cookie
 		}
 	}
 	return nil
@@ -81,62 +81,62 @@ type fakeData struct {
 	gotID      int64
 }
 
-func (f *fakeData) call(name string) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.calls == nil {
-		f.calls = map[string]int{}
+func (fake *fakeData) call(name string) {
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if fake.calls == nil {
+		fake.calls = map[string]int{}
 	}
-	f.calls[name]++
+	fake.calls[name]++
 }
 
-func (f *fakeData) count(name string) int {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.calls[name]
+func (fake *fakeData) count(name string) int {
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	return fake.calls[name]
 }
 
-func (f *fakeData) Status() garminsync.Status { return f.status }
+func (fake *fakeData) Status() garminsync.Status { return fake.status }
 
-func (f *fakeData) Refresh() { f.call("Refresh") }
+func (fake *fakeData) Refresh() { fake.call("Refresh") }
 
-func (f *fakeData) TriggerIfStale() { f.call("TriggerIfStale") }
+func (fake *fakeData) TriggerIfStale() { fake.call("TriggerIfStale") }
 
-func (f *fakeData) FetchAnotherYear() { f.call("FetchAnotherYear") }
+func (fake *fakeData) FetchAnotherYear() { fake.call("FetchAnotherYear") }
 
-func (f *fakeData) Summary(context.Context) (server.DataSummary, error) {
-	return f.summary, f.summaryErr
+func (fake *fakeData) Summary(context.Context) (server.DataSummary, error) {
+	return fake.summary, fake.summaryErr
 }
 
-func (f *fakeData) Latest(_ context.Context, limit int) ([]store.Activity, error) {
-	f.gotLimit = limit
-	return f.latest, f.latestErr
+func (fake *fakeData) Latest(_ context.Context, limit int) ([]store.Activity, error) {
+	fake.gotLimit = limit
+	return fake.latest, fake.latestErr
 }
 
-func (f *fakeData) Splits(_ context.Context, id int64) ([]store.Split, error) {
-	f.gotID = id
-	return f.splits, f.splitsErr
+func (fake *fakeData) Splits(_ context.Context, id int64) ([]store.Split, error) {
+	fake.gotID = id
+	return fake.splits, fake.splitsErr
 }
 
-func dataServer(t *testing.T, f server.DataSource) (http.Handler, *http.Cookie) {
+func dataServer(t *testing.T, data server.DataSource) (http.Handler, *http.Cookie) {
 	t.Helper()
 	cfg := testConfig(t)
 	cfg.GarminAPIKey = testGarminKey
-	h := server.New(cfg, testFiles(), f)
-	return h, loggedInCookie(t, h)
+	handler := server.New(cfg, testFiles(), data)
+	return handler, loggedInCookie(t, handler)
 }
 
-func dataRequest(method, path string, c *http.Cookie) *http.Request {
+func dataRequest(method, path string, cookie *http.Cookie) *http.Request {
 	req := httptest.NewRequest(method, path, nil)
-	if c != nil {
-		req.AddCookie(c)
+	if cookie != nil {
+		req.AddCookie(cookie)
 	}
 	return req
 }
 
-func decode(t *testing.T, rec *httptest.ResponseRecorder, v any) {
+func decode(t *testing.T, rec *httptest.ResponseRecorder, value any) {
 	t.Helper()
-	if err := json.Unmarshal(rec.Body.Bytes(), v); err != nil {
+	if err := json.Unmarshal(rec.Body.Bytes(), value); err != nil {
 		t.Fatalf("body %q is not JSON: %v", rec.Body.String(), err)
 	}
 }
@@ -149,11 +149,11 @@ func testFiles() fstest.MapFS {
 	}
 }
 
-func loggedInCookie(t *testing.T, h http.Handler) *http.Cookie {
+func loggedInCookie(t *testing.T, handler http.Handler) *http.Cookie {
 	t.Helper()
-	c := findCookie(do(h, loginRequest(passwordBody(testPassword), clientA)), sessionCookie)
-	if c == nil {
+	cookie := findCookie(do(handler, loginRequest(passwordBody(testPassword), clientA)), sessionCookie)
+	if cookie == nil {
 		t.Fatal("no session cookie from login")
 	}
-	return c
+	return cookie
 }

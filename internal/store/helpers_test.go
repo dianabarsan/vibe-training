@@ -12,16 +12,16 @@ import (
 // openStore opens a fresh store in a temporary folder and closes it after the test.
 func openStore(t *testing.T) *store.Store {
 	t.Helper()
-	s, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
+	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
 	t.Cleanup(func() {
-		if err := s.Close(); err != nil {
+		if err := db.Close(); err != nil {
 			t.Errorf("Close: %v", err)
 		}
 	})
-	return s
+	return db
 }
 
 func run(id int64, day string) store.Activity {
@@ -42,11 +42,11 @@ func run(id int64, day string) store.Activity {
 	}
 }
 
-func mustUpsert(t *testing.T, s *store.Store, a store.Activity) bool {
+func mustUpsert(t *testing.T, db *store.Store, activity store.Activity) bool {
 	t.Helper()
-	changed, err := s.UpsertActivity(t.Context(), a)
+	changed, err := db.UpsertActivity(t.Context(), activity)
 	if err != nil {
-		t.Fatalf("UpsertActivity(%d): %v", a.ID, err)
+		t.Fatalf("UpsertActivity(%d): %v", activity.ID, err)
 	}
 	return changed
 }

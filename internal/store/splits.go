@@ -33,16 +33,16 @@ type Split struct {
 // ReplaceSplits stores splits as the activity's only splits. No splits at all
 // marks the activity as having none, as MarkNoSplits does, so it isn't
 // fetched again on every sync.
-func (s *Store) ReplaceSplits(ctx context.Context, activityID int64, splits []Split) error {
-	err := s.inTx(ctx, func(tx *sql.Tx) error {
+func (store *Store) ReplaceSplits(ctx context.Context, activityID int64, splits []Split) error {
+	err := store.inTx(ctx, func(tx *sql.Tx) error {
 		if err := setNoSplits(ctx, tx, activityID, len(splits) == 0); err != nil {
 			return err
 		}
-		for _, sp := range splits {
+		for _, split := range splits {
 			if _, err := tx.ExecContext(ctx, `
 				INSERT INTO splits (activity_id, idx, distance_m, duration_s, avg_hr, partial)
 				VALUES (?, ?, ?, ?, ?, ?)`,
-				activityID, sp.Index, sp.DistanceM, sp.DurationS, sp.AvgHR, sp.Partial); err != nil {
+				activityID, split.Index, split.DistanceM, split.DurationS, split.AvgHR, split.Partial); err != nil {
 				return err
 			}
 		}
@@ -56,8 +56,8 @@ func (s *Store) ReplaceSplits(ctx context.Context, activityID int64, splits []Sp
 
 // MarkNoSplits records that a run has no splits to fetch (no distance), so
 // RunsNeedingSplits stops listing it.
-func (s *Store) MarkNoSplits(ctx context.Context, activityID int64) error {
-	err := s.inTx(ctx, func(tx *sql.Tx) error {
+func (store *Store) MarkNoSplits(ctx context.Context, activityID int64) error {
+	err := store.inTx(ctx, func(tx *sql.Tx) error {
 		return setNoSplits(ctx, tx, activityID, true)
 	})
 	if err != nil {
@@ -72,11 +72,11 @@ func setNoSplits(ctx context.Context, tx *sql.Tx, activityID int64, noSplits boo
 	if err != nil {
 		return err
 	}
-	n, err := res.RowsAffected()
+	count, err := res.RowsAffected()
 	if err != nil {
 		return err
 	}
-	if n == 0 {
+	if count == 0 {
 		return errUnknownActivity
 	}
 	_, err = tx.ExecContext(ctx, `DELETE FROM splits WHERE activity_id = ?`, activityID)
@@ -84,16 +84,16 @@ func setNoSplits(ctx context.Context, tx *sql.Tx, activityID int64, noSplits boo
 }
 
 // Splits returns the activity's splits in order.
-func (s *Store) Splits(ctx context.Context, activityID int64) ([]Split, error) {
-	splits, err := s.splits(ctx, activityID)
+func (store *Store) Splits(ctx context.Context, activityID int64) ([]Split, error) {
+	splits, err := store.splits(ctx, activityID)
 	if err != nil {
 		return nil, fmt.Errorf("splits of activity %d: %w", activityID, err)
 	}
 	return splits, nil
 }
 
-func (s *Store) splits(ctx context.Context, activityID int64) ([]Split, error) {
-	rows, err := s.db.QueryContext(ctx, `
+func (store *Store) splits(ctx context.Context, activityID int64) ([]Split, error) {
+	rows, err := store.db.QueryContext(ctx, `
 		SELECT idx, distance_m, duration_s, avg_hr, partial
 		FROM splits WHERE activity_id = ? ORDER BY idx`, activityID)
 	if err != nil {
@@ -102,11 +102,11 @@ func (s *Store) splits(ctx context.Context, activityID int64) ([]Split, error) {
 	defer rows.Close() // read-only; rows.Err reports any failure that matters
 	var splits []Split
 	for rows.Next() {
-		var sp Split
-		if err := rows.Scan(&sp.Index, &sp.DistanceM, &sp.DurationS, &sp.AvgHR, &sp.Partial); err != nil {
+		var split Split
+		if err := rows.Scan(&split.Index, &split.DistanceM, &split.DurationS, &split.AvgHR, &split.Partial); err != nil {
 			return nil, err
 		}
-		splits = append(splits, sp)
+		splits = append(splits, split)
 	}
 	return splits, rows.Err()
 }
@@ -114,19 +114,19 @@ func (s *Store) splits(ctx context.Context, activityID int64) ([]Split, error) {
 // RunsNeedingSplits returns up to limit runs, newest first, that have no
 // splits, no no-splits mark and no skipped splits failure. limit must be
 // positive.
-func (s *Store) RunsNeedingSplits(ctx context.Context, limit int) ([]int64, error) {
+func (store *Store) RunsNeedingSplits(ctx context.Context, limit int) ([]int64, error) {
 	if err := checkLimit(limit); err != nil {
 		return nil, fmt.Errorf("runs needing splits: %w", err)
 	}
-	ids, err := s.runsNeedingSplits(ctx, limit)
+	ids, err := store.runsNeedingSplits(ctx, limit)
 	if err != nil {
 		return nil, fmt.Errorf("runs needing splits: %w", err)
 	}
 	return ids, nil
 }
 
-func (s *Store) runsNeedingSplits(ctx context.Context, limit int) ([]int64, error) {
-	rows, err := s.db.QueryContext(ctx, `
+func (store *Store) runsNeedingSplits(ctx context.Context, limit int) ([]int64, error) {
+	rows, err := store.db.QueryContext(ctx, `
 		SELECT a.id FROM activities a
 		WHERE `+runningFilter+`
 			AND NOT a.no_splits
@@ -153,8 +153,8 @@ func (s *Store) runsNeedingSplits(ctx context.Context, limit int) ([]int64, erro
 
 // SplitCounts returns how many runs have their splits settled (stored or
 // marked as having none) out of all stored runs.
-func (s *Store) SplitCounts(ctx context.Context) (done, total int, err error) {
-	err = s.db.QueryRowContext(ctx, `
+func (store *Store) SplitCounts(ctx context.Context) (done, total int, err error) {
+	err = store.db.QueryRowContext(ctx, `
 		SELECT
 			COALESCE(SUM(CASE WHEN a.no_splits
 				OR EXISTS (SELECT 1 FROM splits sp WHERE sp.activity_id = a.id)

@@ -15,9 +15,9 @@ const (
 )
 
 func TestServesIndex(t *testing.T) {
-	h := server.New(testConfig(t), testFiles(), &fakeData{})
+	handler := server.New(testConfig(t), testFiles(), &fakeData{})
 
-	rec := do(h, httptest.NewRequest(http.MethodGet, "/", nil))
+	rec := do(handler, httptest.NewRequest(http.MethodGet, "/", nil))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
@@ -31,9 +31,9 @@ func TestServesIndex(t *testing.T) {
 }
 
 func TestServesAsset(t *testing.T) {
-	h := server.New(testConfig(t), testFiles(), &fakeData{})
+	handler := server.New(testConfig(t), testFiles(), &fakeData{})
 
-	rec := do(h, httptest.NewRequest(http.MethodGet, "/assets/app.js", nil))
+	rec := do(handler, httptest.NewRequest(http.MethodGet, "/assets/app.js", nil))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
@@ -55,11 +55,11 @@ func TestDeepLinkFallback(t *testing.T) {
 		{"nested unknown page gets the app", "/settings/profile"},
 		{"directory gets the app, not a listing", "/assets/"},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			h := server.New(testConfig(t), testFiles(), &fakeData{})
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			handler := server.New(testConfig(t), testFiles(), &fakeData{})
 
-			rec := do(h, httptest.NewRequest(http.MethodGet, tt.path, nil))
+			rec := do(handler, httptest.NewRequest(http.MethodGet, test.path, nil))
 
 			if rec.Code != http.StatusOK {
 				t.Fatalf("status = %d, want 200", rec.Code)
@@ -75,9 +75,9 @@ func TestDeepLinkFallback(t *testing.T) {
 }
 
 func TestPagesRejectOtherMethods(t *testing.T) {
-	h := server.New(testConfig(t), testFiles(), &fakeData{})
+	handler := server.New(testConfig(t), testFiles(), &fakeData{})
 
-	rec := do(h, httptest.NewRequest(http.MethodPut, "/settings", nil))
+	rec := do(handler, httptest.NewRequest(http.MethodPut, "/settings", nil))
 
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Errorf("status = %d, want 405", rec.Code)
@@ -96,13 +96,13 @@ func TestUnknownAPIIs404JSON(t *testing.T) {
 		{"unknown path", http.MethodGet, "/api/nope"},
 		{"wrong method on a known path", http.MethodGet, "/api/logout"},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			h := server.New(testConfig(t), testFiles(), &fakeData{})
-			req := httptest.NewRequest(tt.method, tt.path, nil)
-			req.AddCookie(loggedInCookie(t, h))
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			handler := server.New(testConfig(t), testFiles(), &fakeData{})
+			req := httptest.NewRequest(test.method, test.path, nil)
+			req.AddCookie(loggedInCookie(t, handler))
 
-			rec := do(h, req)
+			rec := do(handler, req)
 
 			if rec.Code != http.StatusNotFound {
 				t.Errorf("status = %d, want 404", rec.Code)
@@ -118,9 +118,9 @@ func TestUnknownAPIIs404JSON(t *testing.T) {
 }
 
 func TestUnknownAPINeedsLogin(t *testing.T) {
-	h := server.New(testConfig(t), testFiles(), &fakeData{})
+	handler := server.New(testConfig(t), testFiles(), &fakeData{})
 
-	rec := do(h, httptest.NewRequest(http.MethodGet, "/api/nope", nil))
+	rec := do(handler, httptest.NewRequest(http.MethodGet, "/api/nope", nil))
 
 	if rec.Code != http.StatusUnauthorized {
 		t.Errorf("status = %d, want 401", rec.Code)
@@ -131,9 +131,9 @@ func TestUnknownAPINeedsLogin(t *testing.T) {
 // Answering with HTML would make the browser run HTML as a script and show a
 // blank page, so a missing asset must be a plain 404.
 func TestMissingAssetIs404(t *testing.T) {
-	h := server.New(testConfig(t), testFiles(), &fakeData{})
+	handler := server.New(testConfig(t), testFiles(), &fakeData{})
 
-	rec := do(h, httptest.NewRequest(http.MethodGet, "/assets/old-123.js", nil))
+	rec := do(handler, httptest.NewRequest(http.MethodGet, "/assets/old-123.js", nil))
 
 	if rec.Code != http.StatusNotFound {
 		t.Errorf("status = %d, want 404", rec.Code)

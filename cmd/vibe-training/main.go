@@ -63,12 +63,12 @@ func run(args []string) error {
 // runWithStore opens the database and serves until ctx ends, closing the
 // database last.
 func runWithStore(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
-	st, err := store.Open(ctx, cfg.DatabasePath)
+	db, err := store.Open(ctx, cfg.DatabasePath)
 	if err != nil {
 		return fmt.Errorf("DATABASE_PATH: %w", err)
 	}
 	defer func() {
-		if err := st.Close(); err != nil {
+		if err := db.Close(); err != nil {
 			logger.Error("close database", "err", err)
 		}
 	}()
@@ -78,10 +78,10 @@ func runWithStore(ctx context.Context, cfg config.Config, logger *slog.Logger) e
 	var workerDone sync.WaitGroup
 	defer workerDone.Wait()
 	defer stopWorker()
-	worker := newWorker(cfg, st, logger)
+	worker := newWorker(cfg, db, logger)
 	workerDone.Go(func() { worker.Run(workerCtx) })
 
-	return serve(ctx, newHTTPServer(cfg, server.NewDataSource(worker, st)), logger)
+	return serve(ctx, newHTTPServer(cfg, server.NewDataSource(worker, db)), logger)
 }
 
 // newHTTPServer returns the app's HTTP server, with every timeout set.
@@ -96,16 +96,16 @@ func newHTTPServer(cfg config.Config, data server.DataSource) *http.Server {
 	}
 }
 
-// serve runs srv until ctx ends, then shuts it down gracefully.
-func serve(ctx context.Context, srv *http.Server, logger *slog.Logger) error {
-	ln, err := net.Listen("tcp", srv.Addr)
+// serve runs httpServer until ctx ends, then shuts it down gracefully.
+func serve(ctx context.Context, httpServer *http.Server, logger *slog.Logger) error {
+	listener, err := net.Listen("tcp", httpServer.Addr)
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}
-	logger.Info("listening", "port", strings.TrimPrefix(srv.Addr, ":"))
+	logger.Info("listening", "port", strings.TrimPrefix(httpServer.Addr, ":"))
 
 	serveErr := make(chan error, 1)
-	go func() { serveErr <- srv.Serve(ln) }()
+	go func() { serveErr <- httpServer.Serve(listener) }()
 
 	select {
 	case err := <-serveErr:
@@ -116,7 +116,7 @@ func serve(ctx context.Context, srv *http.Server, logger *slog.Logger) error {
 	logger.Info("shutting down")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
-	if err := srv.Shutdown(shutdownCtx); err != nil {
+	if err := httpServer.Shutdown(shutdownCtx); err != nil {
 		return fmt.Errorf("shutdown: %w", err)
 	}
 	return nil
@@ -124,13 +124,13 @@ func serve(ctx context.Context, srv *http.Server, logger *slog.Logger) error {
 
 // newWorker builds the sync worker. Without a Garmin key it gets no Garmin
 // client and reports "not connected".
-func newWorker(cfg config.Config, st *store.Store, logger *slog.Logger) *garminsync.Worker {
+func newWorker(cfg config.Config, db *store.Store, logger *slog.Logger) *garminsync.Worker {
 	counter := &garminsync.RequestCounter{}
-	var g garminsync.Garmin
+	var garmin garminsync.Garmin
 	if cfg.GarminAPIKey != "" {
-		g = garminsync.NewGarmin(cfg.GarminAPIKey, counter)
+		garmin = garminsync.NewGarmin(cfg.GarminAPIKey, counter)
 	}
-	return garminsync.New(st, g, counter, cfg.Location, logger, time.Now)
+	return garminsync.New(db, garmin, counter, cfg.Location, logger, time.Now)
 }
 
 func newLogger(cfg config.Config) *slog.Logger {

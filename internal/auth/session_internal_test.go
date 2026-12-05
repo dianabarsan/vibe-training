@@ -9,11 +9,11 @@ import (
 
 func TestSessionValid(t *testing.T) {
 	clock := newFakeClock()
-	s := NewSessions(testSecret('a'), testHash, testTTL, clock.Now)
+	sessions := NewSessions(testSecret('a'), testHash, testTTL, clock.Now)
 
-	token, expires := s.Issue()
+	token, expires := sessions.Issue()
 
-	if !s.Valid(token) {
+	if !sessions.Valid(token) {
 		t.Error("freshly issued token is not valid")
 	}
 	if want := clock.Now().Add(testTTL); !expires.Equal(want) {
@@ -31,16 +31,16 @@ func TestSessionExpiry(t *testing.T) {
 		{"token exactly at expiry is rejected", testTTL, false},
 		{"token after expiry is rejected", testTTL + time.Second, false},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
 			clock := newFakeClock()
-			s := NewSessions(testSecret('a'), testHash, testTTL, clock.Now)
-			token, _ := s.Issue()
+			sessions := NewSessions(testSecret('a'), testHash, testTTL, clock.Now)
+			token, _ := sessions.Issue()
 
-			clock.Advance(tt.advance)
+			clock.Advance(test.advance)
 
-			if got := s.Valid(token); got != tt.want {
-				t.Errorf("Valid() = %v, want %v", got, tt.want)
+			if got := sessions.Valid(token); got != test.want {
+				t.Errorf("Valid() = %v, want %v", got, test.want)
 			}
 		})
 	}
@@ -48,8 +48,8 @@ func TestSessionExpiry(t *testing.T) {
 
 func TestSessionTampered(t *testing.T) {
 	clock := newFakeClock()
-	s := NewSessions(testSecret('a'), testHash, testTTL, clock.Now)
-	token, _ := s.Issue()
+	sessions := NewSessions(testSecret('a'), testHash, testTTL, clock.Now)
+	token, _ := sessions.Issue()
 
 	flipped := []byte(token)
 	flipped[0] = otherChar(flipped[0])
@@ -75,10 +75,10 @@ func TestSessionTampered(t *testing.T) {
 		{"payload without signature is rejected", token[:strings.Index(token, ".")+1]},
 		{"invalid base64 is rejected", "!!!.???"},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if s.Valid(tt.token) {
-				t.Errorf("Valid(%q) = true, want false", tt.token)
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if sessions.Valid(test.token) {
+				t.Errorf("Valid(%q) = true, want false", test.token)
 			}
 		})
 	}
@@ -86,7 +86,7 @@ func TestSessionTampered(t *testing.T) {
 
 func TestSessionBadPayload(t *testing.T) {
 	clock := newFakeClock()
-	s := NewSessions(testSecret('a'), testHash, testTTL, clock.Now)
+	sessions := NewSessions(testSecret('a'), testHash, testTTL, clock.Now)
 
 	tests := []struct {
 		name    string
@@ -96,11 +96,11 @@ func TestSessionBadPayload(t *testing.T) {
 		{"non-numeric expiry is rejected", "v1.soon"},
 		{"missing expiry is rejected", "v1"},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			token := s.sign(tt.payload)
-			if s.Valid(token) {
-				t.Errorf("Valid(%q) = true, want false", tt.payload)
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			token := sessions.sign(test.payload)
+			if sessions.Valid(token) {
+				t.Errorf("Valid(%q) = true, want false", test.payload)
 			}
 		})
 	}
@@ -112,16 +112,16 @@ func withAlteredPadding(t *testing.T, token string) string {
 	t.Helper()
 	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
 	last := token[len(token)-1]
-	i := strings.IndexByte(alphabet, last)
-	if i < 0 {
+	index := strings.IndexByte(alphabet, last)
+	if index < 0 {
 		t.Fatalf("last character %q is not base64url", last)
 	}
-	return token[:len(token)-1] + string(alphabet[i^1])
+	return token[:len(token)-1] + string(alphabet[index^1])
 }
 
-// otherChar returns a different base64url character than c.
-func otherChar(c byte) byte {
-	if c == 'A' {
+// otherChar returns a different base64url character than char.
+func otherChar(char byte) byte {
+	if char == 'A' {
 		return 'B'
 	}
 	return 'A'
@@ -129,12 +129,12 @@ func otherChar(c byte) byte {
 
 func TestSessionOtherSecret(t *testing.T) {
 	clock := newFakeClock()
-	a := NewSessions(testSecret('a'), testHash, testTTL, clock.Now)
-	b := NewSessions(testSecret('b'), testHash, testTTL, clock.Now)
+	sessionsA := NewSessions(testSecret('a'), testHash, testTTL, clock.Now)
+	sessionsB := NewSessions(testSecret('b'), testHash, testTTL, clock.Now)
 
-	token, _ := a.Issue()
+	token, _ := sessionsA.Issue()
 
-	if b.Valid(token) {
+	if sessionsB.Valid(token) {
 		t.Error("token from secret A is valid under secret B")
 	}
 }

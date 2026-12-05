@@ -12,8 +12,8 @@ const MaxAttempts = 3
 
 // RecordFailure counts one more failed attempt at item, keeping the latest
 // reason, and returns the attempts so far. At MaxAttempts the item is skipped.
-func (s *Store) RecordFailure(ctx context.Context, item, reason string) (attempts int, err error) {
-	err = s.db.QueryRowContext(ctx, `
+func (store *Store) RecordFailure(ctx context.Context, item, reason string) (attempts int, err error) {
+	err = store.db.QueryRowContext(ctx, `
 		INSERT INTO sync_failures (item, attempts, reason) VALUES (?, 1, ?)
 		ON CONFLICT (item) DO UPDATE SET
 			attempts = sync_failures.attempts + 1,
@@ -27,27 +27,27 @@ func (s *Store) RecordFailure(ctx context.Context, item, reason string) (attempt
 }
 
 // ClearFailure forgets item's failures, after it succeeds.
-func (s *Store) ClearFailure(ctx context.Context, item string) error {
-	if _, err := s.db.ExecContext(ctx, `DELETE FROM sync_failures WHERE item = ?`, item); err != nil {
+func (store *Store) ClearFailure(ctx context.Context, item string) error {
+	if _, err := store.db.ExecContext(ctx, `DELETE FROM sync_failures WHERE item = ?`, item); err != nil {
 		return fmt.Errorf("clear failure of %s: %w", item, err)
 	}
 	return nil
 }
 
 // SkippedItems returns how many items reached MaxAttempts.
-func (s *Store) SkippedItems(ctx context.Context) (int, error) {
-	var n int
-	if err := s.db.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM sync_failures WHERE attempts >= ?`, MaxAttempts).Scan(&n); err != nil {
+func (store *Store) SkippedItems(ctx context.Context) (int, error) {
+	var count int
+	if err := store.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM sync_failures WHERE attempts >= ?`, MaxAttempts).Scan(&count); err != nil {
 		return 0, fmt.Errorf("count skipped items: %w", err)
 	}
-	return n, nil
+	return count, nil
 }
 
 // ResetSkipped gives every skipped item one more attempt: one more failure
 // skips it again.
-func (s *Store) ResetSkipped(ctx context.Context) error {
-	if _, err := s.db.ExecContext(ctx,
+func (store *Store) ResetSkipped(ctx context.Context) error {
+	if _, err := store.db.ExecContext(ctx,
 		`UPDATE sync_failures SET attempts = ? WHERE attempts >= ?`,
 		MaxAttempts-1, MaxAttempts); err != nil {
 		return fmt.Errorf("reset skipped items: %w", err)
@@ -59,8 +59,8 @@ func (s *Store) ResetSkipped(ctx context.Context) error {
 // fewer than MaxAttempts attempts, in order. Item keys end in a YYYY-MM-DD
 // day, so the order is by day. prefix must not contain the LIKE wildcards %
 // and _.
-func (s *Store) RetryableItems(ctx context.Context, prefix string) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx,
+func (store *Store) RetryableItems(ctx context.Context, prefix string) ([]string, error) {
+	rows, err := store.db.QueryContext(ctx,
 		`SELECT item FROM sync_failures WHERE item LIKE ? AND attempts < ? ORDER BY item`,
 		prefix+"%", MaxAttempts)
 	items, err := scanAll(rows, err, func(rows *sql.Rows) (item string, err error) {
@@ -75,8 +75,8 @@ func (s *Store) RetryableItems(ctx context.Context, prefix string) ([]string, er
 // ClearFailures forgets every failed item starting with prefix, skipped or
 // not, and returns the earliest of them ("" if none). prefix must not
 // contain the LIKE wildcards % and _.
-func (s *Store) ClearFailures(ctx context.Context, prefix string) (earliest string, err error) {
-	err = s.inTx(ctx, func(tx *sql.Tx) error {
+func (store *Store) ClearFailures(ctx context.Context, prefix string) (earliest string, err error) {
+	err = store.inTx(ctx, func(tx *sql.Tx) error {
 		var item sql.NullString
 		if err := tx.QueryRowContext(ctx,
 			`SELECT MIN(item) FROM sync_failures WHERE item LIKE ?`, prefix+"%").Scan(&item); err != nil {
@@ -104,33 +104,33 @@ type Event struct {
 	Reason        string
 }
 
-// LogEvent appends e to the sync log.
-func (s *Store) LogEvent(ctx context.Context, e Event) error {
-	_, err := s.db.ExecContext(ctx, `
+// LogEvent appends event to the sync log.
+func (store *Store) LogEvent(ctx context.Context, event Event) error {
+	_, err := store.db.ExecContext(ctx, `
 		INSERT INTO sync_log (at, kind, phase, item, attempt, requests_so_far, reason)
 		VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		formatTime(e.At), e.Kind, e.Phase, e.Item, e.Attempt, e.RequestsSoFar, e.Reason)
+		formatTime(event.At), event.Kind, event.Phase, event.Item, event.Attempt, event.RequestsSoFar, event.Reason)
 	if err != nil {
-		return fmt.Errorf("log %s event: %w", e.Kind, err)
+		return fmt.Errorf("log %s event: %w", event.Kind, err)
 	}
 	return nil
 }
 
 // Events returns up to limit sync log rows, newest first. limit must be
 // positive.
-func (s *Store) Events(ctx context.Context, limit int) ([]Event, error) {
+func (store *Store) Events(ctx context.Context, limit int) ([]Event, error) {
 	if err := checkLimit(limit); err != nil {
 		return nil, fmt.Errorf("sync log: %w", err)
 	}
-	events, err := s.events(ctx, limit)
+	events, err := store.events(ctx, limit)
 	if err != nil {
 		return nil, fmt.Errorf("sync log: %w", err)
 	}
 	return events, nil
 }
 
-func (s *Store) events(ctx context.Context, limit int) ([]Event, error) {
-	rows, err := s.db.QueryContext(ctx, `
+func (store *Store) events(ctx context.Context, limit int) ([]Event, error) {
+	rows, err := store.db.QueryContext(ctx, `
 		SELECT at, kind, phase, item, attempt, requests_so_far, reason
 		FROM sync_log ORDER BY at DESC, id DESC LIMIT ?`, limit)
 	if err != nil {
@@ -139,15 +139,15 @@ func (s *Store) events(ctx context.Context, limit int) ([]Event, error) {
 	defer rows.Close() // read-only; rows.Err reports any failure that matters
 	var events []Event
 	for rows.Next() {
-		var e Event
+		var event Event
 		var at string
-		if err := rows.Scan(&at, &e.Kind, &e.Phase, &e.Item, &e.Attempt, &e.RequestsSoFar, &e.Reason); err != nil {
+		if err := rows.Scan(&at, &event.Kind, &event.Phase, &event.Item, &event.Attempt, &event.RequestsSoFar, &event.Reason); err != nil {
 			return nil, err
 		}
-		if e.At, err = parseTime(at); err != nil {
+		if event.At, err = parseTime(at); err != nil {
 			return nil, fmt.Errorf("event time: %w", err)
 		}
-		events = append(events, e)
+		events = append(events, event)
 	}
 	return events, rows.Err()
 }

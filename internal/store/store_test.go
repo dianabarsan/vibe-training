@@ -12,14 +12,14 @@ import (
 func TestOpenCreatesFolderAndMigrates(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "new", "folder", "app.db")
 
-	s, err := store.Open(t.Context(), path)
+	db, err := store.Open(t.Context(), path)
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
-	if _, err := s.UpsertActivity(t.Context(), store.Activity{ID: 1, Day: "2026-12-01", TypeKey: "running"}); err != nil {
+	if _, err := db.UpsertActivity(t.Context(), store.Activity{ID: 1, Day: "2026-12-01", TypeKey: "running"}); err != nil {
 		t.Fatalf("UpsertActivity after migrate: %v", err)
 	}
-	if err := s.Close(); err != nil {
+	if err := db.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
 	info, err := os.Stat(filepath.Dir(path))
@@ -33,16 +33,16 @@ func TestOpenCreatesFolderAndMigrates(t *testing.T) {
 		t.Fatalf("database file missing: %v", err)
 	}
 
-	s, err = store.Open(t.Context(), path)
+	db, err = store.Open(t.Context(), path)
 	if err != nil {
 		t.Fatalf("reopen: %v", err)
 	}
 	defer func() {
-		if err := s.Close(); err != nil {
+		if err := db.Close(); err != nil {
 			t.Errorf("Close: %v", err)
 		}
 	}()
-	counts, err := s.ActivityCounts(t.Context())
+	counts, err := db.ActivityCounts(t.Context())
 	if err != nil {
 		t.Fatalf("ActivityCounts: %v", err)
 	}
@@ -66,15 +66,15 @@ func TestOpenUnwritableFolder(t *testing.T) {
 		{"file in read-only folder", filepath.Join(locked, "app.db")},
 		{"subfolder of read-only folder", filepath.Join(locked, "sub", "app.db")},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			s, err := store.Open(t.Context(), tt.path)
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			db, err := store.Open(t.Context(), test.path)
 			if err == nil {
-				_ = s.Close() // the test fails anyway; the close error adds nothing
+				_ = db.Close() // the test fails anyway; the close error adds nothing
 				t.Fatal("Open succeeded, want error")
 			}
-			if !strings.Contains(err.Error(), tt.path) {
-				t.Errorf("error %q does not name path %q", err, tt.path)
+			if !strings.Contains(err.Error(), test.path) {
+				t.Errorf("error %q does not name path %q", err, test.path)
 			}
 		})
 	}
@@ -82,9 +82,9 @@ func TestOpenUnwritableFolder(t *testing.T) {
 
 func TestOpenRejectsQuestionMarkInPath(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "a?b.db")
-	s, err := store.Open(t.Context(), path)
+	db, err := store.Open(t.Context(), path)
 	if err == nil {
-		_ = s.Close() // the test fails anyway; the close error adds nothing
+		_ = db.Close() // the test fails anyway; the close error adds nothing
 		t.Fatal("Open succeeded, want error")
 	}
 	if !strings.Contains(err.Error(), path) {
@@ -93,43 +93,43 @@ func TestOpenRejectsQuestionMarkInPath(t *testing.T) {
 }
 
 func TestOperationsFailAfterClose(t *testing.T) {
-	s, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
+	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
-	if err := s.Close(); err != nil {
+	if err := db.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
 	ctx := t.Context()
 	calls := map[string]func() error{
-		"UpsertActivity": func() error { _, err := s.UpsertActivity(ctx, store.Activity{ID: 1}); return err },
+		"UpsertActivity": func() error { _, err := db.UpsertActivity(ctx, store.Activity{ID: 1}); return err },
 		"DeleteActivitiesNotIn": func() error {
-			_, err := s.DeleteActivitiesNotIn(ctx, "2026-01-01", "2026-12-31", nil)
+			_, err := db.DeleteActivitiesNotIn(ctx, "2026-01-01", "2026-12-31", nil)
 			return err
 		},
-		"LatestActivities":  func() error { _, err := s.LatestActivities(ctx, 1); return err },
-		"ActivityCounts":    func() error { _, err := s.ActivityCounts(ctx); return err },
-		"ReplaceSplits":     func() error { return s.ReplaceSplits(ctx, 1, nil) },
-		"Splits":            func() error { _, err := s.Splits(ctx, 1); return err },
-		"MarkNoSplits":      func() error { return s.MarkNoSplits(ctx, 1) },
-		"RunsNeedingSplits": func() error { _, err := s.RunsNeedingSplits(ctx, 1); return err },
-		"SplitCounts":       func() error { _, _, err := s.SplitCounts(ctx); return err },
-		"UpsertHealthDay":   func() error { return s.UpsertHealthDay(ctx, store.KindSleep, "2026-12-01", []byte("{}")) },
-		"HealthDayCounts":   func() error { _, err := s.HealthDayCounts(ctx); return err },
-		"GetProgress":       func() error { _, err := s.GetProgress(ctx); return err },
-		"SetProgress":       func() error { return s.SetProgress(ctx, store.Progress{}) },
-		"RecordFailure":     func() error { _, err := s.RecordFailure(ctx, "x", "y"); return err },
-		"ClearFailure":      func() error { return s.ClearFailure(ctx, "x") },
-		"SkippedItems":      func() error { _, err := s.SkippedItems(ctx); return err },
-		"ResetSkipped":      func() error { return s.ResetSkipped(ctx) },
-		"RetryableItems":    func() error { _, err := s.RetryableItems(ctx, "x:"); return err },
-		"ClearFailures":     func() error { _, err := s.ClearFailures(ctx, "x:"); return err },
-		"RefusedKinds":      func() error { _, err := s.RefusedKinds(ctx); return err },
-		"SetRefusedFrom":    func() error { return s.SetRefusedFrom(ctx, store.KindHRV, "2026-01-01") },
-		"ClearRefused":      func() error { return s.ClearRefused(ctx, store.KindHRV) },
-		"RefuseFrom":        func() error { return s.RefuseFrom(ctx, store.KindHRV, "2026-01-01") },
-		"LogEvent":          func() error { return s.LogEvent(ctx, store.Event{}) },
-		"Events":            func() error { _, err := s.Events(ctx, 1); return err },
+		"LatestActivities":  func() error { _, err := db.LatestActivities(ctx, 1); return err },
+		"ActivityCounts":    func() error { _, err := db.ActivityCounts(ctx); return err },
+		"ReplaceSplits":     func() error { return db.ReplaceSplits(ctx, 1, nil) },
+		"Splits":            func() error { _, err := db.Splits(ctx, 1); return err },
+		"MarkNoSplits":      func() error { return db.MarkNoSplits(ctx, 1) },
+		"RunsNeedingSplits": func() error { _, err := db.RunsNeedingSplits(ctx, 1); return err },
+		"SplitCounts":       func() error { _, _, err := db.SplitCounts(ctx); return err },
+		"UpsertHealthDay":   func() error { return db.UpsertHealthDay(ctx, store.KindSleep, "2026-12-01", []byte("{}")) },
+		"HealthDayCounts":   func() error { _, err := db.HealthDayCounts(ctx); return err },
+		"GetProgress":       func() error { _, err := db.GetProgress(ctx); return err },
+		"SetProgress":       func() error { return db.SetProgress(ctx, store.Progress{}) },
+		"RecordFailure":     func() error { _, err := db.RecordFailure(ctx, "x", "y"); return err },
+		"ClearFailure":      func() error { return db.ClearFailure(ctx, "x") },
+		"SkippedItems":      func() error { _, err := db.SkippedItems(ctx); return err },
+		"ResetSkipped":      func() error { return db.ResetSkipped(ctx) },
+		"RetryableItems":    func() error { _, err := db.RetryableItems(ctx, "x:"); return err },
+		"ClearFailures":     func() error { _, err := db.ClearFailures(ctx, "x:"); return err },
+		"RefusedKinds":      func() error { _, err := db.RefusedKinds(ctx); return err },
+		"SetRefusedFrom":    func() error { return db.SetRefusedFrom(ctx, store.KindHRV, "2026-01-01") },
+		"ClearRefused":      func() error { return db.ClearRefused(ctx, store.KindHRV) },
+		"RefuseFrom":        func() error { return db.RefuseFrom(ctx, store.KindHRV, "2026-01-01") },
+		"LogEvent":          func() error { return db.LogEvent(ctx, store.Event{}) },
+		"Events":            func() error { _, err := db.Events(ctx, 1); return err },
 	}
 	for name, call := range calls {
 		if err := call(); err == nil {

@@ -4,4 +4,4 @@ package garminsync
 var NewGarminAt = newGarmin
 
 // CountRequest counts one request, for fakes that send none.
-func CountRequest(c *RequestCounter) { c.n.Add(1) }
+func CountRequest(counter *RequestCounter) { counter.count.Add(1) }

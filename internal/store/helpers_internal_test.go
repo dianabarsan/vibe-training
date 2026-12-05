@@ -13,29 +13,29 @@ import (
 
 func openTestStore(t *testing.T) *Store {
 	t.Helper()
-	s, err := Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
+	store, err := Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
 	t.Cleanup(func() {
-		if err := s.Close(); err != nil {
+		if err := store.Close(); err != nil {
 			t.Errorf("Close: %v", err)
 		}
 	})
-	return s
+	return store
 }
 
-func execSQL(t *testing.T, s *Store, query string) {
+func execSQL(t *testing.T, store *Store, query string) {
 	t.Helper()
-	if _, err := s.db.ExecContext(t.Context(), query); err != nil {
+	if _, err := store.db.ExecContext(t.Context(), query); err != nil {
 		t.Fatalf("%s: %v", query, err)
 	}
 }
 
 // failOn makes every statement of the given event on table fail.
-func failOn(t *testing.T, s *Store, event, table string) {
+func failOn(t *testing.T, store *Store, event, table string) {
 	t.Helper()
-	execSQL(t, s, "CREATE TRIGGER fail_"+event+"_"+table+" BEFORE "+event+" ON "+table+
+	execSQL(t, store, "CREATE TRIGGER fail_"+event+"_"+table+" BEFORE "+event+" ON "+table+
 		" BEGIN SELECT RAISE(ABORT, 'injected failure'); END")
 }
 
@@ -46,9 +46,9 @@ func testRun(id int64) Activity {
 	}
 }
 
-func mustUpsertRun(t *testing.T, s *Store, a Activity) {
+func mustUpsertRun(t *testing.T, store *Store, activity Activity) {
 	t.Helper()
-	if _, err := s.UpsertActivity(t.Context(), a); err != nil {
+	if _, err := store.UpsertActivity(t.Context(), activity); err != nil {
 		t.Fatalf("UpsertActivity: %v", err)
 	}
 }
@@ -58,22 +58,22 @@ func mustUpsertRun(t *testing.T, s *Store, a Activity) {
 type writeFault struct {
 	name         string
 	event, table string
-	act          func(t *testing.T, s *Store) error
+	act          func(t *testing.T, store *Store) error
 }
 
 // checkWriteFaults runs each case against a store holding one run with a
 // split and a failed splits item.
 func checkWriteFaults(t *testing.T, tests []writeFault) {
 	t.Helper()
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			s := openTestStore(t)
-			mustUpsertRun(t, s, testRun(1))
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			store := openTestStore(t)
+			mustUpsertRun(t, store, testRun(1))
 			// Delete triggers fire only on existing rows.
-			execSQL(t, s, "INSERT INTO splits VALUES (1, 0, 1000, 300, 0, FALSE)")
-			execSQL(t, s, "INSERT INTO sync_failures VALUES ('"+SplitsItem(1)+"', 1, 'HTTP 500')")
-			failOn(t, s, tt.event, tt.table)
-			if err := tt.act(t, s); err == nil {
+			execSQL(t, store, "INSERT INTO splits VALUES (1, 0, 1000, 300, 0, FALSE)")
+			execSQL(t, store, "INSERT INTO sync_failures VALUES ('"+SplitsItem(1)+"', 1, 'HTTP 500')")
+			failOn(t, store, test.event, test.table)
+			if err := test.act(t, store); err == nil {
 				t.Error("succeeded, want error")
 			}
 		})
@@ -84,18 +84,18 @@ func checkWriteFaults(t *testing.T, tests []writeFault) {
 type corruptRow struct {
 	name    string
 	corrupt string
-	read    func(t *testing.T, s *Store) error
+	read    func(t *testing.T, store *Store) error
 }
 
 // checkCorruptRows runs each case against a store holding one run.
 func checkCorruptRows(t *testing.T, tests []corruptRow) {
 	t.Helper()
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			s := openTestStore(t)
-			mustUpsertRun(t, s, testRun(1))
-			execSQL(t, s, tt.corrupt)
-			if err := tt.read(t, s); err == nil {
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			store := openTestStore(t)
+			mustUpsertRun(t, store, testRun(1))
+			execSQL(t, store, test.corrupt)
+			if err := test.read(t, store); err == nil {
 				t.Error("succeeded, want error")
 			}
 		})

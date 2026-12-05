@@ -50,7 +50,7 @@ type fakeGarmin struct {
 	activities map[int64]fakeActivity
 	healthDays []string
 	calls      []call
-	hook       func(ctx context.Context, c call) error
+	hook       func(ctx context.Context, made call) error
 }
 
 // fakeActivity is an activity as Garmin would list it.
@@ -65,64 +65,64 @@ func newFakeGarmin(t *testing.T, counter *garminsync.RequestCounter) *fakeGarmin
 	return &fakeGarmin{t: t, counter: counter, activities: map[int64]fakeActivity{}}
 }
 
-func (f *fakeGarmin) addActivity(a fakeActivity) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.activities[a.ID] = a
+func (fake *fakeGarmin) addActivity(activity fakeActivity) {
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	fake.activities[activity.ID] = activity
 }
 
-func (f *fakeGarmin) removeActivity(id int64) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	delete(f.activities, id)
+func (fake *fakeGarmin) removeActivity(id int64) {
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	delete(fake.activities, id)
 }
 
-func (f *fakeGarmin) addHealthDays(days ...string) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.healthDays = append(f.healthDays, days...)
+func (fake *fakeGarmin) addHealthDays(days ...string) {
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	fake.healthDays = append(fake.healthDays, days...)
 }
 
-func (f *fakeGarmin) setHook(h func(ctx context.Context, c call) error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.hook = h
+func (fake *fakeGarmin) setHook(hook func(ctx context.Context, made call) error) {
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	fake.hook = hook
 }
 
 // callsTo returns the calls made to method so far.
-func (f *fakeGarmin) callsTo(method string) []call {
-	f.mu.Lock()
-	defer f.mu.Unlock()
+func (fake *fakeGarmin) callsTo(method string) []call {
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
 	var out []call
-	for _, c := range f.calls {
-		if c.Method == method {
-			out = append(out, c)
+	for _, call := range fake.calls {
+		if call.Method == method {
+			out = append(out, call)
 		}
 	}
 	return out
 }
 
-func (f *fakeGarmin) totalCalls() int {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return len(f.calls)
+func (fake *fakeGarmin) totalCalls() int {
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	return len(fake.calls)
 }
 
-func (f *fakeGarmin) resetCalls() {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.calls = nil
+func (fake *fakeGarmin) resetCalls() {
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	fake.calls = nil
 }
 
-// begin records c, counts it as a request and runs the hook.
-func (f *fakeGarmin) begin(ctx context.Context, c call) error {
-	f.mu.Lock()
-	f.calls = append(f.calls, c)
-	hook := f.hook
-	f.mu.Unlock()
-	garminsync.CountRequest(f.counter)
+// begin records call, counts it as a request and runs the hook.
+func (fake *fakeGarmin) begin(ctx context.Context, call call) error {
+	fake.mu.Lock()
+	fake.calls = append(fake.calls, call)
+	hook := fake.hook
+	fake.mu.Unlock()
+	garminsync.CountRequest(fake.counter)
 	if hook != nil {
-		return hook(ctx, c)
+		return hook(ctx, call)
 	}
 	return nil
 }
@@ -131,90 +131,90 @@ func rangeCall(method string, from, to time.Time) call {
 	return call{Method: method, From: from.Format(time.DateOnly), To: to.Format(time.DateOnly)}
 }
 
-func (f *fakeGarmin) Activities(ctx context.Context, from, to time.Time) ([]garminconnect.Activity, error) {
-	c := rangeCall(mActivities, from, to)
-	if err := f.begin(ctx, c); err != nil {
+func (fake *fakeGarmin) Activities(ctx context.Context, from, to time.Time) ([]garminconnect.Activity, error) {
+	call := rangeCall(mActivities, from, to)
+	if err := fake.begin(ctx, call); err != nil {
 		return nil, err
 	}
-	f.mu.Lock()
+	fake.mu.Lock()
 	var entries []string
-	for _, a := range f.activities {
-		if a.Day >= c.From && a.Day <= c.To {
-			entries = append(entries, activityJSON(a))
+	for _, activity := range fake.activities {
+		if activity.Day >= call.From && activity.Day <= call.To {
+			entries = append(entries, activityJSON(activity))
 		}
 	}
-	f.mu.Unlock()
-	return decodeActivities(f.t, entries...), nil
+	fake.mu.Unlock()
+	return decodeActivities(fake.t, entries...), nil
 }
 
-func (f *fakeGarmin) Series(ctx context.Context, id int64) (garminconnect.ActivitySeries, error) {
-	if err := f.begin(ctx, call{Method: mSeries, ID: id}); err != nil {
+func (fake *fakeGarmin) Series(ctx context.Context, id int64) (garminconnect.ActivitySeries, error) {
+	if err := fake.begin(ctx, call{Method: mSeries, ID: id}); err != nil {
 		return garminconnect.ActivitySeries{}, err
 	}
-	f.mu.Lock()
-	body := seriesJSON(f.activities[id].DistanceM)
-	f.mu.Unlock()
-	var s garminconnect.ActivitySeries
-	if err := json.Unmarshal([]byte(body), &s); err != nil {
-		f.t.Errorf("decode series: %v", err)
+	fake.mu.Lock()
+	body := seriesJSON(fake.activities[id].DistanceM)
+	fake.mu.Unlock()
+	var series garminconnect.ActivitySeries
+	if err := json.Unmarshal([]byte(body), &series); err != nil {
+		fake.t.Errorf("decode series: %v", err)
 	}
-	return s, nil
+	return series, nil
 }
 
 // healthRange records a range call and returns the health days in it, each
 // built by entry and the list wrapped by envelope, decoded by fetch.
-func healthRange[T any](ctx context.Context, f *fakeGarmin, method string, from, to time.Time,
+func healthRange[Entry any](ctx context.Context, fake *fakeGarmin, method string, from, to time.Time,
 	entry func(day string) string, envelope string,
-	fetch func(c *garminconnect.Client, ctx context.Context, from, to time.Time) ([]T, error)) ([]T, error) {
-	c := rangeCall(method, from, to)
-	if err := f.begin(ctx, c); err != nil {
+	fetch func(api *garminconnect.Client, ctx context.Context, from, to time.Time) ([]Entry, error)) ([]Entry, error) {
+	call := rangeCall(method, from, to)
+	if err := fake.begin(ctx, call); err != nil {
 		return nil, err
 	}
-	f.mu.Lock()
+	fake.mu.Lock()
 	var entries []string
-	for _, d := range f.healthDays {
-		if d >= c.From && d <= c.To {
-			entries = append(entries, entry(d))
+	for _, healthDay := range fake.healthDays {
+		if healthDay >= call.From && healthDay <= call.To {
+			entries = append(entries, entry(healthDay))
 		}
 	}
-	f.mu.Unlock()
+	fake.mu.Unlock()
 	body := fmt.Sprintf(envelope, "["+strings.Join(entries, ",")+"]")
 	// One day, so the library sends a single request whatever its range limit.
 	out, err := fetch(viaLibrary(body), ctx, base, base)
 	if err != nil {
-		f.t.Errorf("decode %s: %v", method, err)
+		fake.t.Errorf("decode %s: %v", method, err)
 	}
 	return out, nil
 }
 
 func calendarDate(day string) string { return fmt.Sprintf(`{"calendarDate":%q}`, day) }
 
-func (f *fakeGarmin) Dailies(ctx context.Context, from, to time.Time) ([]garminconnect.DailySummary, error) {
-	return healthRange(ctx, f, mDailies, from, to, calendarDate, `{"data":%s}`, (*garminconnect.Client).DailySummaries)
+func (fake *fakeGarmin) Dailies(ctx context.Context, from, to time.Time) ([]garminconnect.DailySummary, error) {
+	return healthRange(ctx, fake, mDailies, from, to, calendarDate, `{"data":%s}`, (*garminconnect.Client).DailySummaries)
 }
 
-func (f *fakeGarmin) Sleep(ctx context.Context, from, to time.Time) ([]garminconnect.Sleep, error) {
-	return healthRange(ctx, f, mSleep, from, to, calendarDate, `%s`, (*garminconnect.Client).SleepRange)
+func (fake *fakeGarmin) Sleep(ctx context.Context, from, to time.Time) ([]garminconnect.Sleep, error) {
+	return healthRange(ctx, fake, mSleep, from, to, calendarDate, `%s`, (*garminconnect.Client).SleepRange)
 }
 
-func (f *fakeGarmin) HRV(ctx context.Context, from, to time.Time) ([]garminconnect.HRVSummary, error) {
-	return healthRange(ctx, f, mHRV, from, to, calendarDate, `{"hrvSummaries":%s}`, (*garminconnect.Client).HRVRange)
+func (fake *fakeGarmin) HRV(ctx context.Context, from, to time.Time) ([]garminconnect.HRVSummary, error) {
+	return healthRange(ctx, fake, mHRV, from, to, calendarDate, `{"hrvSummaries":%s}`, (*garminconnect.Client).HRVRange)
 }
 
-func (f *fakeGarmin) VO2Max(ctx context.Context, from, to time.Time) ([]garminconnect.VO2MaxDay, error) {
+func (fake *fakeGarmin) VO2Max(ctx context.Context, from, to time.Time) ([]garminconnect.VO2MaxDay, error) {
 	entry := func(day string) string { return fmt.Sprintf(`{"generic":{"calendarDate":%q,"vo2MaxValue":50}}`, day) }
-	vo2 := func(c *garminconnect.Client, ctx context.Context, from, to time.Time) ([]garminconnect.VO2MaxDay, error) {
-		return c.VO2Max(ctx, from, to)
+	vo2 := func(api *garminconnect.Client, ctx context.Context, from, to time.Time) ([]garminconnect.VO2MaxDay, error) {
+		return api.VO2Max(ctx, from, to)
 	}
-	return healthRange(ctx, f, mVO2Max, from, to, entry, `%s`, vo2)
+	return healthRange(ctx, fake, mVO2Max, from, to, entry, `%s`, vo2)
 }
 
 // activityJSON is a in Garmin's activity list format, starting at 07:00 local
 // time in UTC+2.
-func activityJSON(a fakeActivity) string {
+func activityJSON(activity fakeActivity) string {
 	return fmt.Sprintf(`{"activityId":%d,"activityName":"Activity %d","activityType":{"typeKey":%q},
 		"startTimeLocal":"%s 07:00:00","startTimeGMT":"%s 05:00:00","distance":%g,"duration":1800,"averageHR":140}`,
-		a.ID, a.ID, a.TypeKey, a.Day, a.Day, a.DistanceM)
+		activity.ID, activity.ID, activity.TypeKey, activity.Day, activity.Day, activity.DistanceM)
 }
 
 // decodeActivities decodes activity list entries the way the library decodes
@@ -232,8 +232,8 @@ func decodeActivities(t *testing.T, entries ...string) []garminconnect.Activity 
 // per-second details format, one sample every 100 m at 5:00/km.
 func seriesJSON(distanceM float64) string {
 	rows := []string{}
-	for d := 0.0; d <= distanceM; d += 100 {
-		rows = append(rows, fmt.Sprintf(`{"metrics":[%g,%g,150]}`, d*0.3, d))
+	for distance := 0.0; distance <= distanceM; distance += 100 {
+		rows = append(rows, fmt.Sprintf(`{"metrics":[%g,%g,150]}`, distance*0.3, distance))
 	}
 	if distanceM == 0 {
 		rows = append(rows, `{"metrics":[600,0,90]}`)
@@ -248,12 +248,12 @@ func seriesJSON(distanceM float64) string {
 // without touching the network, so fake responses are decoded exactly as
 // Garmin's are.
 func viaLibrary(body string) *garminconnect.Client {
-	answer := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+	answer := roundTripFunc(func(request *http.Request) (*http.Response, error) {
 		return &http.Response{
 			StatusCode: http.StatusOK,
 			Header:     http.Header{"Content-Type": {"application/json"}},
 			Body:       io.NopCloser(strings.NewReader(body)),
-			Request:    r,
+			Request:    request,
 		}, nil
 	})
 	return garminconnect.New(
@@ -264,7 +264,9 @@ func viaLibrary(body string) *garminconnect.Client {
 
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
-func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+func (roundTrip roundTripFunc) RoundTrip(request *http.Request) (*http.Response, error) {
+	return roundTrip(request)
+}
 
 // staticToken is a token source that never calls Garmin.
 type staticToken struct{}
@@ -282,72 +284,72 @@ func monthsAgo(months int) string { return base.AddDate(0, -months, 0).Format(ti
 
 // lockedBuffer is a log destination safe to read while the worker writes.
 type lockedBuffer struct {
-	mu sync.Mutex
-	b  bytes.Buffer
+	mu     sync.Mutex
+	buffer bytes.Buffer
 }
 
-func (l *lockedBuffer) Write(p []byte) (int, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.b.Write(p)
+func (buffer *lockedBuffer) Write(data []byte) (int, error) {
+	buffer.mu.Lock()
+	defer buffer.mu.Unlock()
+	return buffer.buffer.Write(data)
 }
 
-func (l *lockedBuffer) String() string {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.b.String()
+func (buffer *lockedBuffer) String() string {
+	buffer.mu.Lock()
+	defer buffer.mu.Unlock()
+	return buffer.buffer.String()
 }
 
 // harness is a worker over a real store and a fake Garmin, inside a synctest
 // bubble whose fake clock starts at base.
 type harness struct {
 	t       *testing.T
-	st      *store.Store
-	g       *fakeGarmin
+	db      *store.Store
+	fake    *fakeGarmin
 	counter *garminsync.RequestCounter
 	logs    *lockedBuffer
 	now     func() time.Time
-	w       *garminsync.Worker
+	worker  *garminsync.Worker
 }
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
-	st, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
+	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() {
-		if err := st.Close(); err != nil {
+		if err := db.Close(); err != nil {
 			t.Errorf("Close: %v", err)
 		}
 	})
 	start := time.Now()
-	h := &harness{
+	built := &harness{
 		t:       t,
-		st:      st,
+		db:      db,
 		counter: &garminsync.RequestCounter{},
 		logs:    &lockedBuffer{},
 		now:     func() time.Time { return base.Add(time.Since(start)) },
 	}
-	h.g = newFakeGarmin(t, h.counter)
-	h.w = h.newWorker()
-	return h
+	built.fake = newFakeGarmin(t, built.counter)
+	built.worker = built.newWorker()
+	return built
 }
 
 // newWorker returns a fresh worker over the same store and fake, as after a
 // restart.
-func (h *harness) newWorker() *garminsync.Worker {
-	logger := slog.New(slog.NewTextHandler(h.logs, nil))
-	return garminsync.New(h.st, h.g, h.counter, time.UTC, logger, h.now)
+func (harness *harness) newWorker() *garminsync.Worker {
+	logger := slog.New(slog.NewTextHandler(harness.logs, nil))
+	return garminsync.New(harness.db, harness.fake, harness.counter, time.UTC, logger, harness.now)
 }
 
-// run starts w.Run and waits until the worker has nothing left to do. The
+// run starts worker.Run and waits until the worker has nothing left to do. The
 // returned stop cancels Run and waits for it to return.
-func (h *harness) run(w *garminsync.Worker) (stop func()) {
-	ctx, cancel := context.WithCancel(h.t.Context())
+func (harness *harness) run(worker *garminsync.Worker) (stop func()) {
+	ctx, cancel := context.WithCancel(harness.t.Context())
 	done := make(chan struct{})
 	go func() {
-		w.Run(ctx)
+		worker.Run(ctx)
 		close(done)
 	}()
 	synctest.Wait()
@@ -355,94 +357,94 @@ func (h *harness) run(w *garminsync.Worker) (stop func()) {
 		cancel()
 		<-done
 	})
-	h.t.Cleanup(stop)
+	harness.t.Cleanup(stop)
 	return stop
 }
 
-// advance moves the bubble's fake clock on by d and lets the worker settle.
+// advance moves the bubble's fake clock on by duration and lets the worker settle.
 // time.Sleep inside a synctest bubble returns as soon as every goroutine is
 // blocked; no real time passes.
-func advance(d time.Duration) {
-	time.Sleep(d)
+func advance(duration time.Duration) {
+	time.Sleep(duration)
 	synctest.Wait()
 }
 
-func (h *harness) progress() store.Progress {
-	h.t.Helper()
-	p, err := h.st.GetProgress(h.t.Context())
+func (harness *harness) progress() store.Progress {
+	harness.t.Helper()
+	progress, err := harness.db.GetProgress(harness.t.Context())
 	if err != nil {
-		h.t.Fatalf("GetProgress: %v", err)
+		harness.t.Fatalf("GetProgress: %v", err)
 	}
-	return p
+	return progress
 }
 
-func (h *harness) setProgress(p store.Progress) {
-	h.t.Helper()
-	if err := h.st.SetProgress(h.t.Context(), p); err != nil {
-		h.t.Fatalf("SetProgress: %v", err)
+func (harness *harness) setProgress(progress store.Progress) {
+	harness.t.Helper()
+	if err := harness.db.SetProgress(harness.t.Context(), progress); err != nil {
+		harness.t.Fatalf("SetProgress: %v", err)
 	}
 }
 
 // activityDays returns the stored activities' days, oldest first.
-func (h *harness) activityDays() []string {
-	h.t.Helper()
-	acts, err := h.st.LatestActivities(h.t.Context(), 1000)
+func (harness *harness) activityDays() []string {
+	harness.t.Helper()
+	acts, err := harness.db.LatestActivities(harness.t.Context(), 1000)
 	if err != nil {
-		h.t.Fatalf("LatestActivities: %v", err)
+		harness.t.Fatalf("LatestActivities: %v", err)
 	}
 	var days []string
-	for _, a := range acts {
-		days = append(days, a.Day)
+	for _, activity := range acts {
+		days = append(days, activity.Day)
 	}
 	slices.Sort(days)
 	return days
 }
 
-func (h *harness) activityIDs() []int64 {
-	h.t.Helper()
-	acts, err := h.st.LatestActivities(h.t.Context(), 1000)
+func (harness *harness) activityIDs() []int64 {
+	harness.t.Helper()
+	acts, err := harness.db.LatestActivities(harness.t.Context(), 1000)
 	if err != nil {
-		h.t.Fatalf("LatestActivities: %v", err)
+		harness.t.Fatalf("LatestActivities: %v", err)
 	}
 	var ids []int64
-	for _, a := range acts {
-		ids = append(ids, a.ID)
+	for _, activity := range acts {
+		ids = append(ids, activity.ID)
 	}
 	slices.Sort(ids)
 	return ids
 }
 
-func (h *harness) splits(id int64) []store.Split {
-	h.t.Helper()
-	s, err := h.st.Splits(h.t.Context(), id)
+func (harness *harness) splits(id int64) []store.Split {
+	harness.t.Helper()
+	splits, err := harness.db.Splits(harness.t.Context(), id)
 	if err != nil {
-		h.t.Fatalf("Splits(%d): %v", id, err)
+		harness.t.Fatalf("Splits(%d): %v", id, err)
 	}
-	return s
+	return splits
 }
 
-func (h *harness) events() []store.Event {
-	h.t.Helper()
-	e, err := h.st.Events(h.t.Context(), 100)
+func (harness *harness) events() []store.Event {
+	harness.t.Helper()
+	events, err := harness.db.Events(harness.t.Context(), 100)
 	if err != nil {
-		h.t.Fatalf("Events: %v", err)
+		harness.t.Fatalf("Events: %v", err)
 	}
-	return e
+	return events
 }
 
-func (h *harness) healthCounts() map[string]int {
-	h.t.Helper()
-	c, err := h.st.HealthDayCounts(h.t.Context())
+func (harness *harness) healthCounts() map[string]int {
+	harness.t.Helper()
+	counts, err := harness.db.HealthDayCounts(harness.t.Context())
 	if err != nil {
-		h.t.Fatalf("HealthDayCounts: %v", err)
+		harness.t.Fatalf("HealthDayCounts: %v", err)
 	}
-	return c
+	return counts
 }
 
-func (h *harness) wantState(want string) {
-	h.t.Helper()
-	if got := h.w.Status().State; got != want {
-		h.t.Errorf("State = %q, want %q", got, want)
+func (harness *harness) wantState(want string) {
+	harness.t.Helper()
+	if got := harness.worker.Status().State; got != want {
+		harness.t.Errorf("State = %q, want %q", got, want)
 	}
 }
 
@@ -458,26 +460,26 @@ func syncedProgress(ago time.Duration) store.Progress {
 }
 
 // failSeries makes every series request fail with ErrServer while on is true.
-func failSeries(h *harness, on *bool) {
-	h.g.setHook(func(_ context.Context, c call) error {
-		if c.Method == mSeries && *on {
-			return fmt.Errorf("garmin: activity %d series: %w", c.ID, garminconnect.ErrServer)
+func failSeries(harness *harness, refused *bool) {
+	harness.fake.setHook(func(_ context.Context, call call) error {
+		if call.Method == mSeries && *refused {
+			return fmt.Errorf("garmin: activity %d series: %w", call.ID, garminconnect.ErrServer)
 		}
 		return nil
 	})
 }
 
 // syncAgain triggers a sync an hour later and waits for it.
-func (h *harness) syncAgain() {
+func (harness *harness) syncAgain() {
 	advance(time.Hour)
-	h.w.Trigger()
+	harness.worker.Trigger()
 	synctest.Wait()
 }
 
 // failChunk makes every request of method starting on from fail with ErrServer.
-func failChunk(h *harness, method, from string) {
-	h.g.setHook(func(_ context.Context, c call) error {
-		if c.Method == method && c.From == from {
+func failChunk(harness *harness, method, from string) {
+	harness.fake.setHook(func(_ context.Context, call call) error {
+		if call.Method == method && call.From == from {
 			return garminconnect.ErrServer
 		}
 		return nil

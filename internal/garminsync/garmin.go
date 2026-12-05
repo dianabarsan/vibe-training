@@ -26,20 +26,20 @@ type Garmin interface {
 // through it, so a throttle can be logged with how many requests led to it.
 // The zero value sends requests with http.DefaultTransport.
 type RequestCounter struct {
-	n atomic.Int64
+	count atomic.Int64
 }
 
 // RoundTrip counts the request and sends it.
-func (c *RequestCounter) RoundTrip(r *http.Request) (*http.Response, error) {
-	c.n.Add(1)
-	return http.DefaultTransport.RoundTrip(r)
+func (counter *RequestCounter) RoundTrip(request *http.Request) (*http.Response, error) {
+	counter.count.Add(1)
+	return http.DefaultTransport.RoundTrip(request)
 }
 
 // Reset starts a new count, at the start of each sync run.
-func (c *RequestCounter) Reset() { c.n.Store(0) }
+func (counter *RequestCounter) Reset() { counter.count.Store(0) }
 
 // Count returns the requests sent since the last Reset.
-func (c *RequestCounter) Count() int { return int(c.n.Load()) }
+func (counter *RequestCounter) Count() int { return int(counter.count.Load()) }
 
 // NewGarmin returns a Garmin backed by the Garmin Connect Personal API, with
 // every request counted by counter.
@@ -57,37 +57,37 @@ func newGarmin(apiKey string, counter *RequestCounter, baseURL string) Garmin {
 }
 
 // client adapts the library's client to Garmin.
-type client struct{ c *garminconnect.Client }
+type client struct{ api *garminconnect.Client }
 
 // Activities returns every activity in [from, to], multisport parts included.
-func (g client) Activities(ctx context.Context, from, to time.Time) ([]garminconnect.Activity, error) {
+func (client client) Activities(ctx context.Context, from, to time.Time) ([]garminconnect.Activity, error) {
 	var out []garminconnect.Activity
 	opts := garminconnect.ActivitiesOptions{StartDate: from, EndDate: to, IncludeChildren: true}
-	for a, err := range g.c.AllActivities(ctx, opts) {
+	for activity, err := range client.api.AllActivities(ctx, opts) {
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, a)
+		out = append(out, activity)
 	}
 	return out, nil
 }
 
-func (g client) Series(ctx context.Context, id int64) (garminconnect.ActivitySeries, error) {
-	return g.c.ActivitySeries(ctx, id)
+func (client client) Series(ctx context.Context, id int64) (garminconnect.ActivitySeries, error) {
+	return client.api.ActivitySeries(ctx, id)
 }
 
-func (g client) Dailies(ctx context.Context, from, to time.Time) ([]garminconnect.DailySummary, error) {
-	return g.c.DailySummaries(ctx, from, to)
+func (client client) Dailies(ctx context.Context, from, to time.Time) ([]garminconnect.DailySummary, error) {
+	return client.api.DailySummaries(ctx, from, to)
 }
 
-func (g client) Sleep(ctx context.Context, from, to time.Time) ([]garminconnect.Sleep, error) {
-	return g.c.SleepRange(ctx, from, to)
+func (client client) Sleep(ctx context.Context, from, to time.Time) ([]garminconnect.Sleep, error) {
+	return client.api.SleepRange(ctx, from, to)
 }
 
-func (g client) HRV(ctx context.Context, from, to time.Time) ([]garminconnect.HRVSummary, error) {
-	return g.c.HRVRange(ctx, from, to)
+func (client client) HRV(ctx context.Context, from, to time.Time) ([]garminconnect.HRVSummary, error) {
+	return client.api.HRVRange(ctx, from, to)
 }
 
-func (g client) VO2Max(ctx context.Context, from, to time.Time) ([]garminconnect.VO2MaxDay, error) {
-	return g.c.VO2Max(ctx, from, to)
+func (client client) VO2Max(ctx context.Context, from, to time.Time) ([]garminconnect.VO2MaxDay, error) {
+	return client.api.VO2Max(ctx, from, to)
 }

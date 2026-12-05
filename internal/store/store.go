@@ -42,11 +42,11 @@ type Store struct {
 // Open creates path's folder if needed, opens the SQLite database there and
 // applies any pending migrations. Every error names path.
 func Open(ctx context.Context, path string) (*Store, error) {
-	s, err := open(ctx, path)
+	store, err := open(ctx, path)
 	if err != nil {
 		return nil, fmt.Errorf("open database %s: %w", path, err)
 	}
-	return s, nil
+	return store, nil
 }
 
 func open(ctx context.Context, path string) (*Store, error) {
@@ -77,28 +77,28 @@ func migrate(ctx context.Context, db *sql.DB) error {
 	if err != nil {
 		return err
 	}
-	p, err := goose.NewProvider(goose.DialectSQLite3, db, fsys)
+	provider, err := goose.NewProvider(goose.DialectSQLite3, db, fsys)
 	if err != nil {
 		return fmt.Errorf("load migrations: %w", err)
 	}
-	if _, err := p.Up(ctx); err != nil {
+	if _, err := provider.Up(ctx); err != nil {
 		return fmt.Errorf("migrate: %w", err)
 	}
 	return nil
 }
 
 // Close closes the database.
-func (s *Store) Close() error {
-	return s.db.Close()
+func (store *Store) Close() error {
+	return store.db.Close()
 }
 
 // inTx runs fn in a transaction, committing when fn succeeds.
-func (s *Store) inTx(ctx context.Context, fn func(*sql.Tx) error) error {
-	tx, err := s.db.BeginTx(ctx, nil)
+func (store *Store) inTx(ctx context.Context, work func(*sql.Tx) error) error {
+	tx, err := store.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	if err := fn(tx); err != nil {
+	if err := work(tx); err != nil {
 		return errors.Join(err, tx.Rollback())
 	}
 	return tx.Commit()
@@ -114,19 +114,19 @@ func checkLimit(limit int) error {
 }
 
 // formatTime stores an instant; the zero time is stored as "".
-func formatTime(t time.Time) string {
-	if t.IsZero() {
+func formatTime(moment time.Time) string {
+	if moment.IsZero() {
 		return ""
 	}
-	return t.UTC().Format(timeLayout)
+	return moment.UTC().Format(timeLayout)
 }
 
 // parseTime reverses formatTime.
-func parseTime(s string) (time.Time, error) {
-	if s == "" {
+func parseTime(value string) (time.Time, error) {
+	if value == "" {
 		return time.Time{}, nil
 	}
-	return time.Parse(timeLayout, s)
+	return time.Parse(timeLayout, value)
 }
 
 // countBy runs a query returning (key, count) rows and collects them.
@@ -139,29 +139,29 @@ func countBy(ctx context.Context, db *sql.DB, query string) (map[string]int, err
 	counts := map[string]int{}
 	for rows.Next() {
 		var key string
-		var n int
-		if err := rows.Scan(&key, &n); err != nil {
+		var count int
+		if err := rows.Scan(&key, &count); err != nil {
 			return nil, err
 		}
-		counts[key] = n
+		counts[key] = count
 	}
 	return counts, rows.Err()
 }
 
 // scanAll reads every row of a query's result with scan. err is the query's
 // error, so callers can pass QueryContext's results straight in.
-func scanAll[T any](rows *sql.Rows, err error, scan func(*sql.Rows) (T, error)) ([]T, error) {
+func scanAll[Row any](rows *sql.Rows, err error, scan func(*sql.Rows) (Row, error)) ([]Row, error) {
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close() // read-only; rows.Err reports any failure that matters
-	var out []T
+	var out []Row
 	for rows.Next() {
-		v, err := scan(rows)
+		value, err := scan(rows)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, v)
+		out = append(out, value)
 	}
 	return out, rows.Err()
 }

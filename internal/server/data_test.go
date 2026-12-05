@@ -19,17 +19,17 @@ import (
 const testGarminKey = "super-secret-garmin-key"
 
 func TestDataRoutesNeedLogin(t *testing.T) {
-	h, _ := dataServer(t, &fakeData{})
-	for _, r := range []struct{ method, path string }{
+	handler, _ := dataServer(t, &fakeData{})
+	for _, route := range []struct{ method, path string }{
 		{"GET", "/api/data/status"},
 		{"GET", "/api/data/activities"},
 		{"GET", "/api/data/activities/1/splits"},
 		{"POST", "/api/data/refresh"},
 		{"POST", "/api/data/fetch-year"},
 	} {
-		rec := do(h, dataRequest(r.method, r.path, nil))
+		rec := do(handler, dataRequest(route.method, route.path, nil))
 		if rec.Code != http.StatusUnauthorized {
-			t.Errorf("%s %s = %d, want 401", r.method, r.path, rec.Code)
+			t.Errorf("%s %s = %d, want 401", route.method, route.path, rec.Code)
 		}
 	}
 }
@@ -37,7 +37,7 @@ func TestDataRoutesNeedLogin(t *testing.T) {
 func TestDataStatusJSON(t *testing.T) {
 	retry := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
 	last := time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)
-	f := &fakeData{
+	fake := &fakeData{
 		status: garminsync.Status{
 			State: garminsync.StateThrottled, RetryAt: retry, LastSyncAt: last,
 			SkippedItems: 2, Unavailable: []string{"hrv"},
@@ -50,9 +50,9 @@ func TestDataStatusJSON(t *testing.T) {
 			HistoryFrom: "2025-12-01",
 		},
 	}
-	h, c := dataServer(t, f)
+	handler, cookie := dataServer(t, fake)
 
-	rec := do(h, dataRequest("GET", "/api/data/status", c))
+	rec := do(handler, dataRequest("GET", "/api/data/status", cookie))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
@@ -66,41 +66,41 @@ func TestDataStatusJSON(t *testing.T) {
 	if string(gotJSON) != want {
 		t.Errorf("body\n got %s\nwant %s", gotJSON, want)
 	}
-	if n := f.count("TriggerIfStale"); n != 1 {
-		t.Errorf("TriggerIfStale calls = %d, want 1", n)
+	if count := fake.count("TriggerIfStale"); count != 1 {
+		t.Errorf("TriggerIfStale calls = %d, want 1", count)
 	}
 }
 
 func TestDataStatusZeroTimesAndNilsAreOmittedOrEmpty(t *testing.T) {
-	f := &fakeData{status: garminsync.Status{State: garminsync.StateIdle}}
-	h, c := dataServer(t, f)
+	fake := &fakeData{status: garminsync.Status{State: garminsync.StateIdle}}
+	handler, cookie := dataServer(t, fake)
 
-	rec := do(h, dataRequest("GET", "/api/data/status", c))
+	rec := do(handler, dataRequest("GET", "/api/data/status", cookie))
 
 	var got map[string]any
 	decode(t, rec, &got)
-	for _, k := range []string{"retryAt", "lastSyncAt"} {
-		if v, ok := got[k]; !ok || v != nil {
-			t.Errorf("%s = %v (present %v), want null", k, v, ok)
+	for _, key := range []string{"retryAt", "lastSyncAt"} {
+		if value, ok := got[key]; !ok || value != nil {
+			t.Errorf("%s = %v (present %v), want null", key, value, ok)
 		}
 	}
-	for _, k := range []string{"unavailable"} {
-		if v, ok := got[k].([]any); !ok || len(v) != 0 {
-			t.Errorf("%s = %v, want []", k, got[k])
+	for _, key := range []string{"unavailable"} {
+		if value, ok := got[key].([]any); !ok || len(value) != 0 {
+			t.Errorf("%s = %v, want []", key, got[key])
 		}
 	}
-	for _, k := range []string{"counts", "health"} {
-		if v, ok := got[k].(map[string]any); !ok || len(v) != 0 {
-			t.Errorf("%s = %v, want {}", k, got[k])
+	for _, key := range []string{"counts", "health"} {
+		if value, ok := got[key].(map[string]any); !ok || len(value) != 0 {
+			t.Errorf("%s = %v, want {}", key, got[key])
 		}
 	}
 }
 
 func TestDataStatusSummaryError(t *testing.T) {
-	f := &fakeData{summaryErr: errors.New("db path /secret/place broke")}
-	h, c := dataServer(t, f)
+	fake := &fakeData{summaryErr: errors.New("db path /secret/place broke")}
+	handler, cookie := dataServer(t, fake)
 
-	rec := do(h, dataRequest("GET", "/api/data/status", c))
+	rec := do(handler, dataRequest("GET", "/api/data/status", cookie))
 
 	if rec.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want 500", rec.Code)
@@ -111,12 +111,12 @@ func TestDataStatusSummaryError(t *testing.T) {
 }
 
 func TestDataActivities(t *testing.T) {
-	f := &fakeData{latest: []store.Activity{
+	fake := &fakeData{latest: []store.Activity{
 		{ID: 7, Day: "2026-12-03", TypeKey: "running", Name: "Morning", DistanceM: 5000.5, DurationS: 1500},
 	}}
-	h, c := dataServer(t, f)
+	handler, cookie := dataServer(t, fake)
 
-	rec := do(h, dataRequest("GET", "/api/data/activities", c))
+	rec := do(handler, dataRequest("GET", "/api/data/activities", cookie))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d", rec.Code)
@@ -125,35 +125,35 @@ func TestDataActivities(t *testing.T) {
 	if got := strings.TrimSpace(rec.Body.String()); got != want {
 		t.Errorf("body\n got %s\nwant %s", got, want)
 	}
-	if f.gotLimit != 20 {
-		t.Errorf("limit = %d, want 20", f.gotLimit)
+	if fake.gotLimit != 20 {
+		t.Errorf("limit = %d, want 20", fake.gotLimit)
 	}
 }
 
 func TestDataActivitiesEmptyIsArray(t *testing.T) {
-	h, c := dataServer(t, &fakeData{})
-	rec := do(h, dataRequest("GET", "/api/data/activities", c))
+	handler, cookie := dataServer(t, &fakeData{})
+	rec := do(handler, dataRequest("GET", "/api/data/activities", cookie))
 	if got := strings.TrimSpace(rec.Body.String()); got != "[]" {
 		t.Errorf("body = %s, want []", got)
 	}
 }
 
 func TestDataActivitiesError(t *testing.T) {
-	h, c := dataServer(t, &fakeData{latestErr: errors.New("boom")})
-	rec := do(h, dataRequest("GET", "/api/data/activities", c))
+	handler, cookie := dataServer(t, &fakeData{latestErr: errors.New("boom")})
+	rec := do(handler, dataRequest("GET", "/api/data/activities", cookie))
 	if rec.Code != http.StatusInternalServerError {
 		t.Errorf("status = %d, want 500", rec.Code)
 	}
 }
 
 func TestDataSplits(t *testing.T) {
-	f := &fakeData{splits: []store.Split{
+	fake := &fakeData{splits: []store.Split{
 		{Index: 1, DistanceM: 1000, DurationS: 300, AvgHR: 150.5},
 		{Index: 2, DistanceM: 400, DurationS: 120, AvgHR: 155, Partial: true},
 	}}
-	h, c := dataServer(t, f)
+	handler, cookie := dataServer(t, fake)
 
-	rec := do(h, dataRequest("GET", "/api/data/activities/42/splits", c))
+	rec := do(handler, dataRequest("GET", "/api/data/activities/42/splits", cookie))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d", rec.Code)
@@ -163,14 +163,14 @@ func TestDataSplits(t *testing.T) {
 	if got := strings.TrimSpace(rec.Body.String()); got != want {
 		t.Errorf("body\n got %s\nwant %s", got, want)
 	}
-	if f.gotID != 42 {
-		t.Errorf("id = %d, want 42", f.gotID)
+	if fake.gotID != 42 {
+		t.Errorf("id = %d, want 42", fake.gotID)
 	}
 }
 
 func TestDataSplitsUnknownActivityIsEmptyList(t *testing.T) {
-	h, c := dataServer(t, &fakeData{})
-	rec := do(h, dataRequest("GET", "/api/data/activities/999/splits", c))
+	handler, cookie := dataServer(t, &fakeData{})
+	rec := do(handler, dataRequest("GET", "/api/data/activities/999/splits", cookie))
 	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != "[]" {
 		t.Errorf("got %d %s, want 200 []", rec.Code, rec.Body)
 	}
@@ -179,9 +179,9 @@ func TestDataSplitsUnknownActivityIsEmptyList(t *testing.T) {
 func TestDataSplitsBadID(t *testing.T) {
 	for _, id := range []string{"abc", "1.5", "-", "99999999999999999999"} {
 		t.Run(id, func(t *testing.T) {
-			f := &fakeData{}
-			h, c := dataServer(t, f)
-			rec := do(h, dataRequest("GET", "/api/data/activities/"+id+"/splits", c))
+			fake := &fakeData{}
+			handler, cookie := dataServer(t, fake)
+			rec := do(handler, dataRequest("GET", "/api/data/activities/"+id+"/splits", cookie))
 			if rec.Code != http.StatusBadRequest {
 				t.Errorf("status = %d, want 400", rec.Code)
 			}
@@ -190,29 +190,29 @@ func TestDataSplitsBadID(t *testing.T) {
 }
 
 func TestDataSplitsError(t *testing.T) {
-	h, c := dataServer(t, &fakeData{splitsErr: errors.New("boom")})
-	rec := do(h, dataRequest("GET", "/api/data/activities/1/splits", c))
+	handler, cookie := dataServer(t, &fakeData{splitsErr: errors.New("boom")})
+	rec := do(handler, dataRequest("GET", "/api/data/activities/1/splits", cookie))
 	if rec.Code != http.StatusInternalServerError {
 		t.Errorf("status = %d, want 500", rec.Code)
 	}
 }
 
 func TestDataActions(t *testing.T) {
-	for _, tt := range []struct{ path, method string }{
+	for _, test := range []struct{ path, method string }{
 		{"/api/data/refresh", "Refresh"},
 		{"/api/data/fetch-year", "FetchAnotherYear"},
 	} {
-		t.Run(tt.method, func(t *testing.T) {
-			f := &fakeData{}
-			h, c := dataServer(t, f)
+		t.Run(test.method, func(t *testing.T) {
+			fake := &fakeData{}
+			handler, cookie := dataServer(t, fake)
 
-			rec := do(h, dataRequest("POST", tt.path, c))
+			rec := do(handler, dataRequest("POST", test.path, cookie))
 
 			if rec.Code != http.StatusAccepted {
 				t.Errorf("status = %d, want 202", rec.Code)
 			}
-			if f.count(tt.method) != 1 {
-				t.Errorf("%s calls = %d, want 1", tt.method, f.count(tt.method))
+			if fake.count(test.method) != 1 {
+				t.Errorf("%s calls = %d, want 1", test.method, fake.count(test.method))
 			}
 			if rec.Body.Len() != 0 {
 				t.Errorf("body = %q, want empty", rec.Body)
@@ -222,82 +222,82 @@ func TestDataActions(t *testing.T) {
 }
 
 func TestDataResponsesNeverContainGarminKey(t *testing.T) {
-	f := &fakeData{
+	fake := &fakeData{
 		latest: []store.Activity{{ID: 1}},
 		splits: []store.Split{{Index: 1}},
 	}
-	h, c := dataServer(t, f)
-	for _, r := range []struct{ method, path string }{
+	handler, cookie := dataServer(t, fake)
+	for _, route := range []struct{ method, path string }{
 		{"GET", "/api/data/status"},
 		{"GET", "/api/data/activities"},
 		{"GET", "/api/data/activities/1/splits"},
 		{"POST", "/api/data/refresh"},
 		{"POST", "/api/data/fetch-year"},
 	} {
-		rec := do(h, dataRequest(r.method, r.path, c))
+		rec := do(handler, dataRequest(route.method, route.path, cookie))
 		if strings.Contains(rec.Body.String(), testGarminKey) {
-			t.Errorf("%s %s leaks the key", r.method, r.path)
+			t.Errorf("%s %s leaks the key", route.method, route.path)
 		}
 	}
 }
 
 func realDataSource(t *testing.T) (server.DataSource, *store.Store) {
 	t.Helper()
-	st, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
+	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
-	t.Cleanup(func() { _ = st.Close() }) // nothing to recover from at test end
+	t.Cleanup(func() { _ = db.Close() }) // nothing to recover from at test end
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	w := garminsync.New(st, nil, &garminsync.RequestCounter{}, time.UTC, log, time.Now)
-	return server.NewDataSource(w, st), st
+	worker := garminsync.New(db, nil, &garminsync.RequestCounter{}, time.UTC, log, time.Now)
+	return server.NewDataSource(worker, db), db
 }
 
 func TestDataSourceEmptyStore(t *testing.T) {
-	d, _ := realDataSource(t)
+	data, _ := realDataSource(t)
 
-	sum, err := d.Summary(t.Context())
+	sum, err := data.Summary(t.Context())
 	if err != nil {
 		t.Fatalf("Summary: %v", err)
 	}
 	if sum.HistoryFrom != "" || sum.SplitsDone != 0 || sum.SplitsTotal != 0 {
 		t.Errorf("summary = %+v, want empty", sum)
 	}
-	if got := d.Status().State; got != garminsync.StateNotConnected {
+	if got := data.Status().State; got != garminsync.StateNotConnected {
 		t.Errorf("state = %q, want not_connected", got)
 	}
-	splits, err := d.Splits(t.Context(), 999)
+	splits, err := data.Splits(t.Context(), 999)
 	if err != nil || len(splits) != 0 {
 		t.Errorf("Splits(unknown) = %v, %v; want empty, nil", splits, err)
 	}
 	// Without a Garmin key these only have to be safe to call.
-	d.TriggerIfStale()
-	d.Refresh()
-	d.FetchAnotherYear()
+	data.TriggerIfStale()
+	data.Refresh()
+	data.FetchAnotherYear()
 }
 
 func TestDataSourceReadsStore(t *testing.T) {
-	d, st := realDataSource(t)
+	data, db := realDataSource(t)
 	ctx := t.Context()
 	start := time.Date(2026, 12, 3, 7, 0, 0, 0, time.UTC)
 	run := store.Activity{
 		ID: 5, StartLocal: start, Day: "2026-12-03", TypeKey: "running",
 		Name: "Morning", DistanceM: 5000, DurationS: 1500, Raw: []byte(`{}`),
 	}
-	if _, err := st.UpsertActivity(ctx, run); err != nil {
+	if _, err := db.UpsertActivity(ctx, run); err != nil {
 		t.Fatalf("UpsertActivity: %v", err)
 	}
-	if err := st.SetProgress(ctx, store.Progress{BackfillFrom: "2025-12-04"}); err != nil {
+	if err := db.SetProgress(ctx, store.Progress{BackfillFrom: "2025-12-04"}); err != nil {
 		t.Fatalf("SetProgress: %v", err)
 	}
-	if err := st.ReplaceSplits(ctx, 5, []store.Split{{Index: 1, DistanceM: 1000, DurationS: 300}}); err != nil {
+	if err := db.ReplaceSplits(ctx, 5, []store.Split{{Index: 1, DistanceM: 1000, DurationS: 300}}); err != nil {
 		t.Fatalf("ReplaceSplits: %v", err)
 	}
-	if err := st.UpsertHealthDay(ctx, "sleep", "2026-12-03", []byte(`{}`)); err != nil {
+	if err := db.UpsertHealthDay(ctx, "sleep", "2026-12-03", []byte(`{}`)); err != nil {
 		t.Fatalf("UpsertHealthDay: %v", err)
 	}
 
-	sum, err := d.Summary(ctx)
+	sum, err := data.Summary(ctx)
 	if err != nil {
 		t.Fatalf("Summary: %v", err)
 	}
@@ -305,11 +305,11 @@ func TestDataSourceReadsStore(t *testing.T) {
 		sum.SplitsDone != 1 || sum.SplitsTotal != 1 || sum.HistoryFrom != "2025-12-04" {
 		t.Errorf("summary = %+v", sum)
 	}
-	acts, err := d.Latest(ctx, 20)
+	acts, err := data.Latest(ctx, 20)
 	if err != nil || len(acts) != 1 || acts[0].ID != 5 {
 		t.Errorf("Latest = %v, %v", acts, err)
 	}
-	splits, err := d.Splits(ctx, 5)
+	splits, err := data.Splits(ctx, 5)
 	if err != nil || len(splits) != 1 {
 		t.Errorf("Splits = %v, %v", splits, err)
 	}
@@ -318,25 +318,25 @@ func TestDataSourceReadsStore(t *testing.T) {
 // History starts at the backfill day, even when the oldest year holds no
 // activities (an extension into a year without runs).
 func TestStatusHistoryFromIsBackfillDay(t *testing.T) {
-	d, st := realDataSource(t)
+	data, db := realDataSource(t)
 	ctx := t.Context()
 	run := store.Activity{
 		ID: 5, StartLocal: time.Date(2026, 12, 3, 7, 0, 0, 0, time.UTC), Day: "2026-12-03",
 		TypeKey: "running", DistanceM: 5000, DurationS: 1500, Raw: []byte(`{}`),
 	}
-	if _, err := st.UpsertActivity(ctx, run); err != nil {
+	if _, err := db.UpsertActivity(ctx, run); err != nil {
 		t.Fatalf("UpsertActivity: %v", err)
 	}
 	extended := store.Progress{
 		BackfillFrom: "2024-12-04", ActivitiesDoneTo: "2026-12-04", HealthDoneTo: "2026-12-04",
 		LastSyncAt: time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC),
 	}
-	if err := st.SetProgress(ctx, extended); err != nil {
+	if err := db.SetProgress(ctx, extended); err != nil {
 		t.Fatalf("SetProgress: %v", err)
 	}
-	h, c := dataServer(t, d)
+	handler, cookie := dataServer(t, data)
 
-	rec := do(h, dataRequest("GET", "/api/data/status", c))
+	rec := do(handler, dataRequest("GET", "/api/data/status", cookie))
 
 	var got struct {
 		HistoryFrom string `json:"historyFrom"`
@@ -348,17 +348,17 @@ func TestStatusHistoryFromIsBackfillDay(t *testing.T) {
 }
 
 func TestDataSourceClosedStoreErrors(t *testing.T) {
-	d, st := realDataSource(t)
-	if err := st.Close(); err != nil {
+	data, db := realDataSource(t)
+	if err := db.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
-	if _, err := d.Summary(t.Context()); err == nil {
+	if _, err := data.Summary(t.Context()); err == nil {
 		t.Error("Summary on closed store: want error")
 	}
-	if _, err := d.Latest(t.Context(), 1); err == nil {
+	if _, err := data.Latest(t.Context(), 1); err == nil {
 		t.Error("Latest on closed store: want error")
 	}
-	if _, err := d.Splits(t.Context(), 1); err == nil {
+	if _, err := data.Splits(t.Context(), 1); err == nil {
 		t.Error("Splits on closed store: want error")
 	}
 }

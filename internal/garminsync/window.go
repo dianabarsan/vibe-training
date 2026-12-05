@@ -18,32 +18,34 @@ const (
 // Dates are calendar days held as midnight UTC, so that day arithmetic is
 // never thrown off by daylight saving changes in the configured zone.
 
-// dayOf returns the calendar day of t in loc.
-func dayOf(t time.Time, loc *time.Location) time.Time {
-	y, m, d := t.In(loc).Date()
-	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+// dayOf returns the calendar day of moment in location.
+func dayOf(moment time.Time, location *time.Location) time.Time {
+	year, month, dayOfMonth := moment.In(location).Date()
+	return time.Date(year, month, dayOfMonth, 0, 0, 0, 0, time.UTC)
 }
 
 // parseDay reads a YYYY-MM-DD day.
-func parseDay(s string) (time.Time, error) { return time.Parse(time.DateOnly, s) }
+func parseDay(value string) (time.Time, error) { return time.Parse(time.DateOnly, value) }
 
-func formatDay(d time.Time) string { return d.Format(time.DateOnly) }
+func formatDay(day time.Time) string { return day.Format(time.DateOnly) }
 
-func addDays(d time.Time, n int) time.Time { return d.AddDate(0, 0, n) }
+func addDays(day time.Time, count int) time.Time { return day.AddDate(0, 0, count) }
 
 // windowStart returns the first day of the sync window: minWindowDays before
 // today, or the day of the last successful sync if that is earlier.
-func windowStart(today, lastSync time.Time, loc *time.Location) time.Time {
-	since := int(today.Sub(dayOf(lastSync, loc)).Hours() / 24)
+func windowStart(today, lastSync time.Time, location *time.Location) time.Time {
+	since := int(today.Sub(dayOf(lastSync, location)).Hours() / 24)
 	return addDays(today, -max(minWindowDays, since))
 }
 
 // span is a range of whole days, both ends included.
 type span struct{ from, to time.Time }
 
-// request is the range asked of Garmin for s: one extra day at each end, to
+// request is the range asked of Garmin for chunk: one extra day at each end, to
 // absorb time zone edge cases.
-func (s span) request() (from, to time.Time) { return addDays(s.from, -1), addDays(s.to, 1) }
+func (chunk span) request() (from, to time.Time) {
+	return addDays(chunk.from, -1), addDays(chunk.to, 1)
+}
 
 // nextChunk returns the chunk of at most chunkDays starting on from and
 // ending no later than today.
@@ -57,9 +59,9 @@ func nextChunk(from, today time.Time) span {
 
 // earlierMark returns whichever "done to" mark is earlier; "" (not started)
 // is the earliest.
-func earlierMark(a, b string) string {
-	if a == "" || b == "" {
+func earlierMark(first, second string) string {
+	if first == "" || second == "" {
 		return ""
 	}
-	return min(a, b)
+	return min(first, second)
 }

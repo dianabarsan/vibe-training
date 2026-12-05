@@ -8,10 +8,10 @@ import (
 )
 
 func TestProgressRoundTrip(t *testing.T) {
-	s := openStore(t)
+	db := openStore(t)
 	ctx := t.Context()
 
-	got, err := s.GetProgress(ctx)
+	got, err := db.GetProgress(ctx)
 	if err != nil {
 		t.Fatalf("GetProgress on empty store: %v", err)
 	}
@@ -40,10 +40,10 @@ func TestProgressRoundTrip(t *testing.T) {
 		},
 	}
 	for _, want := range steps {
-		if err := s.SetProgress(ctx, want); err != nil {
+		if err := db.SetProgress(ctx, want); err != nil {
 			t.Fatalf("SetProgress: %v", err)
 		}
-		got, err := s.GetProgress(ctx)
+		got, err := db.GetProgress(ctx)
 		if err != nil {
 			t.Fatalf("GetProgress: %v", err)
 		}

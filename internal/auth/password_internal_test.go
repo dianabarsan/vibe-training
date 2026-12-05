@@ -23,10 +23,10 @@ func TestPasswordRoundTrip(t *testing.T) {
 		{"malformed hash is rejected", "not-a-hash", "x", false},
 		{"empty hash is rejected", "", "x", false},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := CheckPassword(tt.hash, tt.plain); got != tt.want {
-				t.Errorf("CheckPassword() = %v, want %v", got, tt.want)
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := CheckPassword(test.hash, test.plain); got != test.want {
+				t.Errorf("CheckPassword() = %v, want %v", got, test.want)
 			}
 		})
 	}

@@ -25,16 +25,16 @@ func internalLoginRequest(ctx context.Context, remoteAddr string) *http.Request 
 // inside checkPassword waiting for release, or waiting for a semaphore slot.
 func TestLoginBoundsConcurrentPasswordChecks(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		l := newLoginHandlers(config.Config{SessionSecret: []byte(strings.Repeat("s", 32))})
+		handlers := newLoginHandlers(config.Config{SessionSecret: []byte(strings.Repeat("s", 32))})
 		var running, peak atomic.Int32
 		const requests = maxConcurrentChecks + 3
 		entered := make(chan struct{}, requests)
 		release := make(chan struct{})
-		l.checkPassword = func(_, _ string) bool {
-			n := running.Add(1)
+		handlers.checkPassword = func(_, _ string) bool {
+			count := running.Add(1)
 			for {
-				p := peak.Load()
-				if n <= p || peak.CompareAndSwap(p, n) {
+				peakNow := peak.Load()
+				if count <= peakNow || peak.CompareAndSwap(peakNow, count) {
 					break
 				}
 			}
@@ -45,12 +45,12 @@ func TestLoginBoundsConcurrentPasswordChecks(t *testing.T) {
 		}
 
 		codes := make(chan int, requests)
-		var wg sync.WaitGroup
-		for i := range requests {
-			wg.Go(func() {
+		var workers sync.WaitGroup
+		for index := range requests {
+			workers.Go(func() {
 				rec := httptest.NewRecorder()
 				// A different client each time, so the rate limiter lets all through.
-				l.login(rec, internalLoginRequest(t.Context(), fmt.Sprintf("10.0.0.%d:1", i)))
+				handlers.login(rec, internalLoginRequest(t.Context(), fmt.Sprintf("10.0.0.%d:1", index)))
 				codes <- rec.Code
 			})
 		}
@@ -59,7 +59,7 @@ func TestLoginBoundsConcurrentPasswordChecks(t *testing.T) {
 			t.Errorf("password checks running at once = %d, want %d", got, maxConcurrentChecks)
 		}
 		close(release)
-		wg.Wait()
+		workers.Wait()
 		close(codes)
 
 		if got := peak.Load(); got != maxConcurrentChecks {
@@ -74,20 +74,20 @@ func TestLoginBoundsConcurrentPasswordChecks(t *testing.T) {
 }
 
 func TestLoginCancelledWhileWaitingSkipsCheck(t *testing.T) {
-	l := newLoginHandlers(config.Config{SessionSecret: []byte(strings.Repeat("s", 32))})
+	handlers := newLoginHandlers(config.Config{SessionSecret: []byte(strings.Repeat("s", 32))})
 	var checked atomic.Bool
-	l.checkPassword = func(_, _ string) bool {
+	handlers.checkPassword = func(_, _ string) bool {
 		checked.Store(true)
 		return true
 	}
 	for range maxConcurrentChecks {
-		l.checks <- struct{}{} // every slot busy
+		handlers.checks <- struct{}{} // every slot busy
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
 	rec := httptest.NewRecorder()
-	l.login(rec, internalLoginRequest(ctx, "10.0.0.1:1"))
+	handlers.login(rec, internalLoginRequest(ctx, "10.0.0.1:1"))
 
 	if checked.Load() {
 		t.Error("password checked after the request was cancelled")
@@ -101,8 +101,8 @@ func TestLoginCancelledWhileWaitingSkipsCheck(t *testing.T) {
 }
 
 func findSessionCookie(rec *httptest.ResponseRecorder) bool {
-	for _, c := range rec.Result().Cookies() {
-		if c.Name == sessionCookieName {
+	for _, cookie := range rec.Result().Cookies() {
+		if cookie.Name == sessionCookieName {
 			return true
 		}
 	}
