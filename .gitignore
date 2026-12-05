@@ -4,4 +4,5 @@ web/dist/*
 !web/dist/.gitkeep
 web/coverage/
 /vibe-training
+/cmd/vibe-training/vibe-training
 /data/

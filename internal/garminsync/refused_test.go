@@ -14,7 +14,7 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/store"
 )
 
-// forbidHRV makes every HRV request fail with a 403 while on is true.
+// forbidHRV makes every HRV request fail with a 403 while *refused is true.
 func forbidHRV(harness *harness, refused *bool) {
 	harness.fake.setHook(func(_ context.Context, call call) error {
 		if call.Method == mHRV && *refused {

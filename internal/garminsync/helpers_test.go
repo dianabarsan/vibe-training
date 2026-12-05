@@ -459,10 +459,10 @@ func syncedProgress(ago time.Duration) store.Progress {
 	}
 }
 
-// failSeries makes every series request fail with ErrServer while on is true.
-func failSeries(harness *harness, refused *bool) {
+// failSeries makes every series request fail with ErrServer while *failing is true.
+func failSeries(harness *harness, failing *bool) {
 	harness.fake.setHook(func(_ context.Context, call call) error {
-		if call.Method == mSeries && *refused {
+		if call.Method == mSeries && *failing {
 			return fmt.Errorf("garmin: activity %d series: %w", call.ID, garminconnect.ErrServer)
 		}
 		return nil
