@@ -15,10 +15,10 @@ These rules apply to everything under `cmd/` and `internal/`. Reviewers check ev
 - **Modern Go:** use the language and standard library of the Go version in `go.mod` (`for i := range n`, `min`/`max`, `slices`/`maps`, iterators, `sync.WaitGroup.Go`). `go fix -diff ./...` (the built-in modernizers) must report nothing.
 - **Routing:** the standard `net/http.ServeMux` with method and path patterns (`mux.HandleFunc("POST /api/login", …)`, `r.PathValue("id")`). No third-party router.
 - **Logging:** `log/slog` only, with structured key/value fields (`slog.Info("sync done", "activities", n)`). JSON handler on Fly, text handler locally. Never `fmt.Println` or the old `log` package for app logs.
-- **Naming:** follow [Effective Go](https://go.dev/doc/effective_go) and [Go Code Review Comments](https://go.dev/wiki/CodeReviewComments). Use short names in small scopes and descriptive ones in wide scopes. No stutter (`auth.AuthSessions` → `auth.Sessions`).
+- **Naming:** follow [Effective Go](https://go.dev/doc/effective_go) and [Go Code Review Comments](https://go.dev/wiki/CodeReviewComments). Every variable, parameter, receiver and loop variable has a descriptive name (`worker`, `chunk`, `day`, `index`), never a single letter, even in small scopes. The one exception is `t *testing.T` in tests, which Go tooling expects. No stutter (`auth.AuthSessions` → `auth.Sessions`).
 - **Small interfaces,** defined by the package that uses them, not the one that implements them. An interface only exists when there are two implementations (a real one and a test fake counts) or a package boundary needs it.
 - **Doc comments:** every exported name has one, starting with the name. Comments explain *why*, not *what*. Delete comments that repeat the code.
-- **Functions:** do one thing, and return early instead of nesting. If a function needs a comment to split it into sections, split it into functions.
+- **Functions:** small, with a single purpose. Aim for 30 lines or fewer (40 for tests); a longer function needs a clear reason. Return early instead of nesting. If a function needs a comment to split it into sections, split it into functions. Name each helper after the one thing it does.
 - **Values:** no magic values. Name constants (`maxLoginFailures = 5`) or take them from config.
 
 ## Errors
@@ -60,6 +60,7 @@ These rules apply to everything under `cmd/` and `internal/`. Reviewers check ev
 - **Edge cases** are tested on purpose: empty input, malformed input, the limit and one past it, expiry exactly at the boundary, tampered data.
 - **Coverage:** `go test -race -cover ./...` runs on every check. Packages under `internal/` stay at **95% or more** of statements (`make test` fails below that), and new code shouldn't lower a package's coverage. `cmd/vibe-training` is outside the target: it holds only startup code. Coverage is a smoke alarm, not the goal. A reviewer can still ask for a missing behavior test above 95%.
 - Tests are readable on their own: setup, action, check. Shared setup goes in small helpers marked with `t.Helper()`.
+- **Test files match the file they test:** tests for `phases.go` live in `phases_test.go` (or `phases_internal_test.go` when they need the package's unexported names). Exceptions: `export_test.go` (the Go convention for exposing internals to tests) and one `helpers_test.go` per package for shared fakes and helpers, which holds no tests. A package with both external and internal tests may also have a `helpers_internal_test.go`, because the two test packages can't share helpers.
 
 ## Commands
 

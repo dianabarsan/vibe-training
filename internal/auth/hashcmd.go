@@ -15,8 +15,8 @@ const maxPasswordInput = 1024
 // WriteHash reads one line from in as the password and writes its bcrypt hash
 // and a newline to out. It backs the hash-password command, so the line may
 // lack a trailing newline (as with echo -n).
-func WriteHash(in io.Reader, out io.Writer) error {
-	line, err := bufio.NewReader(io.LimitReader(in, maxPasswordInput)).ReadString('\n')
+func WriteHash(input io.Reader, out io.Writer) error {
+	line, err := bufio.NewReader(io.LimitReader(input, maxPasswordInput)).ReadString('\n')
 	if err != nil && !errors.Is(err, io.EOF) {
 		return fmt.Errorf("read password: %w", err)
 	}

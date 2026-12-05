@@ -24,49 +24,49 @@ func NewLimiter(maxAttempts int, window time.Duration, now func() time.Time) *Li
 // check and the count happen under one lock, so parallel requests cannot all
 // slip past the limit before the first one is counted. A refused attempt is
 // not counted, so it does not extend the block.
-func (l *Limiter) Try(key string) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.sweep()
-	recent := l.recent(key)
-	if len(recent) >= l.max {
+func (limiter *Limiter) Try(key string) bool {
+	limiter.mu.Lock()
+	defer limiter.mu.Unlock()
+	limiter.sweep()
+	recent := limiter.recent(key)
+	if len(recent) >= limiter.max {
 		return false
 	}
-	l.attempts[key] = append(recent, l.now())
+	limiter.attempts[key] = append(recent, limiter.now())
 	return true
 }
 
 // Reset forgets the attempts of key, for example after a successful login.
-func (l *Limiter) Reset(key string) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	delete(l.attempts, key)
+func (limiter *Limiter) Reset(key string) {
+	limiter.mu.Lock()
+	defer limiter.mu.Unlock()
+	delete(limiter.attempts, key)
 }
 
 // recent drops the attempts of key that left the window and returns the rest.
-// The caller must hold l.mu. Keys with no attempts left are deleted.
-func (l *Limiter) recent(key string) []time.Time {
-	cutoff := l.now().Add(-l.window)
-	kept := l.attempts[key][:0]
-	for _, at := range l.attempts[key] {
+// The caller must hold limiter.mu. Keys with no attempts left are deleted.
+func (limiter *Limiter) recent(key string) []time.Time {
+	cutoff := limiter.now().Add(-limiter.window)
+	kept := limiter.attempts[key][:0]
+	for _, at := range limiter.attempts[key] {
 		if at.After(cutoff) {
 			kept = append(kept, at)
 		}
 	}
 	if len(kept) == 0 {
-		delete(l.attempts, key)
+		delete(limiter.attempts, key)
 		return nil
 	}
-	l.attempts[key] = kept
+	limiter.attempts[key] = kept
 	return kept
 }
 
 // sweep deletes every key whose attempts have all left the window, so addresses
 // that tried once and never came back do not stay in memory. Running it on each
 // Try keeps the map bounded by the attempts of the last window. The caller must
-// hold l.mu.
-func (l *Limiter) sweep() {
-	for key := range l.attempts {
-		l.recent(key)
+// hold limiter.mu.
+func (limiter *Limiter) sweep() {
+	for key := range limiter.attempts {
+		limiter.recent(key)
 	}
 }

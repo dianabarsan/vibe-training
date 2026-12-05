@@ -2,9 +2,18 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { login, logout, me } from "./api/client";
+import {
+  fetchYear,
+  getActivities,
+  getStatus,
+  refresh,
+  type Status,
+} from "./api/data";
+import { UnauthorizedError } from "./api/errors";
 import { App } from "./App";
 
 vi.mock("./api/client");
+vi.mock("./api/data");
 
 afterEach(() => {
   vi.resetAllMocks();
@@ -126,4 +135,94 @@ test("a parent re-render keeps the screen and doesn't check the session again", 
 
   expect(screen.getByLabelText("Password")).toBeInTheDocument();
   expect(me).toHaveBeenCalledOnce();
+});
+
+test("switches between home and the Data page", async () => {
+  vi.mocked(me).mockResolvedValue(true);
+  vi.mocked(getStatus).mockResolvedValue({
+    state: "up_to_date",
+    retryAt: null,
+    lastSyncAt: null,
+    skippedItems: 0,
+    unavailable: [],
+    counts: {},
+    health: {},
+    splits: { done: 0, total: 0 },
+    historyFrom: "",
+  });
+  vi.mocked(getActivities).mockResolvedValue([]);
+  await renderApp();
+  const user = userEvent.setup();
+
+  await user.click(await screen.findByRole("button", { name: "Data" }));
+  expect(await screen.findByText("Up to date")).toBeInTheDocument();
+  expect(screen.queryByText("You're logged in")).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "Back" }));
+  expect(screen.getByText("You're logged in")).toBeInTheDocument();
+});
+
+async function openDataPage() {
+  vi.mocked(me).mockResolvedValue(true);
+  await renderApp();
+  await userEvent.click(await screen.findByRole("button", { name: "Data" }));
+}
+
+const loadedStatus: Status = {
+  state: "up_to_date",
+  retryAt: null,
+  lastSyncAt: "2026-12-04T10:00:00Z",
+  skippedItems: 0,
+  unavailable: [],
+  counts: {},
+  health: {},
+  splits: { done: 0, total: 0 },
+  historyFrom: "",
+};
+
+test("a 401 while loading the Data page returns to the login screen", async () => {
+  vi.mocked(getStatus).mockRejectedValue(new UnauthorizedError("/s"));
+  vi.mocked(getActivities).mockResolvedValue([]);
+  await openDataPage();
+
+  expect(await screen.findByLabelText("Password")).toBeInTheDocument();
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "Your session ended. Log in again.",
+  );
+});
+
+test("a 401 from Refresh returns to the login screen", async () => {
+  vi.mocked(getStatus).mockResolvedValue(loadedStatus);
+  vi.mocked(getActivities).mockResolvedValue([]);
+  vi.mocked(refresh).mockRejectedValue(new UnauthorizedError("/r"));
+  await openDataPage();
+
+  await userEvent.click(await screen.findByRole("button", { name: "Refresh" }));
+
+  expect(await screen.findByLabelText("Password")).toBeInTheDocument();
+});
+
+test("a 401 from Fetch another year returns to the login screen", async () => {
+  vi.mocked(getStatus).mockResolvedValue(loadedStatus);
+  vi.mocked(getActivities).mockResolvedValue([]);
+  vi.mocked(fetchYear).mockRejectedValue(new UnauthorizedError("/f"));
+  await openDataPage();
+
+  await userEvent.click(
+    await screen.findByRole("button", { name: "Fetch another year" }),
+  );
+
+  expect(await screen.findByLabelText("Password")).toBeInTheDocument();
+});
+
+test("logging in again after the session ended shows home without the notice", async () => {
+  vi.mocked(getStatus).mockRejectedValue(new UnauthorizedError("/s"));
+  vi.mocked(getActivities).mockResolvedValue([]);
+  vi.mocked(login).mockResolvedValue("ok");
+  await openDataPage();
+  await screen.findByLabelText("Password");
+
+  await logIn("pw");
+
+  expect(await screen.findByText("You're logged in")).toBeInTheDocument();
 });

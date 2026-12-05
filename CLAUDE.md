@@ -54,6 +54,8 @@ After a design is approved, use `superpowers:writing-plans` to turn it into step
 
 - `cmd/vibe-training/`: startup (config, server, shutdown) and the `hash-password` command.
 - `internal/auth/`, `internal/config/`, `internal/server/`: Go packages, one per area.
+- `internal/store/`: SQLite database, migrations and queries.
+- `internal/garminsync/`: backfill and ongoing sync of Garmin data into the store.
 - `web/`: the React app; `web/embed.go` embeds the built files with `go:embed`.
 
 ## Commands

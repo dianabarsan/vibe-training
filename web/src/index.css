@@ -22,3 +22,49 @@ button {
   /* 16px or more stops iOS from zooming in when the field gets focus. */
   font-size: 1rem;
 }
+
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.activity-list {
+  padding: 0;
+  list-style: none;
+}
+
+.activity-list li {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid #ccc;
+  /* Long names wrap instead of widening the page. */
+  overflow-wrap: anywhere;
+}
+
+.activity-button {
+  width: 100%;
+  text-align: left;
+}
+
+/* A wide table scrolls inside its own box, not the whole page. */
+.scroll-x {
+  overflow-x: auto;
+}
+
+table {
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 0.25rem 0.5rem;
+  text-align: right;
+  white-space: nowrap;
+}

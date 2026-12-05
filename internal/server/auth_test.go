@@ -9,72 +9,23 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
-	"github.com/dianabarsan/vibe-training/internal/config"
 	"github.com/dianabarsan/vibe-training/internal/server"
 )
 
-const (
-	testPassword   = "pw"
-	sessionCookie  = "session"
-	thirtyDaysSecs = 30 * 24 * 60 * 60
-	loginAttempts  = 5
-	clientA        = "1.2.3.4:1111"
-	clientB        = "5.6.7.8:2222"
-)
-
-func testConfig(t *testing.T) config.Config {
-	t.Helper()
-	// MinCost keeps the tests fast; production uses auth.HashPassword.
-	hash, err := bcrypt.GenerateFromPassword([]byte(testPassword), bcrypt.MinCost)
-	if err != nil {
-		t.Fatalf("GenerateFromPassword: %v", err)
-	}
-	return config.Config{
-		PasswordHash:  string(hash),
-		SessionSecret: []byte(strings.Repeat("s", 32)),
-		CookieSecure:  true,
-	}
-}
-
-func loginRequest(body, remoteAddr string) *http.Request {
-	req := httptest.NewRequest(http.MethodPost, "/api/login", strings.NewReader(body))
-	req.RemoteAddr = remoteAddr
-	return req
-}
-
-func passwordBody(password string) string {
-	return `{"password":"` + password + `"}`
-}
-
-func do(h http.Handler, req *http.Request) *httptest.ResponseRecorder {
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
-	return rec
-}
-
-func findCookie(rec *httptest.ResponseRecorder, name string) *http.Cookie {
-	for _, c := range rec.Result().Cookies() {
-		if c.Name == name {
-			return c
-		}
-	}
-	return nil
-}
-
 func TestLoginSuccess(t *testing.T) {
-	h := server.New(testConfig(t), testFiles())
+	handler := server.New(testConfig(t), testFiles(), &fakeData{})
 
-	rec := do(h, loginRequest(passwordBody(testPassword), clientA))
+	rec := do(handler, loginRequest(passwordBody(testPassword), clientA))
 
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("status = %d, want 204", rec.Code)
 	}
-	c := findCookie(rec, sessionCookie)
-	if c == nil {
+	cookie := findCookie(rec, sessionCookie)
+	if cookie == nil {
 		t.Fatal("no session cookie")
 	}
-	if !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteLaxMode || c.Path != "/" || c.MaxAge != thirtyDaysSecs {
-		t.Errorf("cookie = %+v, want HttpOnly, Secure, SameSite=Lax, Path=/, MaxAge=%d", c, thirtyDaysSecs)
+	if !cookie.HttpOnly || !cookie.Secure || cookie.SameSite != http.SameSiteLaxMode || cookie.Path != "/" || cookie.MaxAge != thirtyDaysSecs {
+		t.Errorf("cookie = %+v, want HttpOnly, Secure, SameSite=Lax, Path=/, MaxAge=%d", cookie, thirtyDaysSecs)
 	}
 }
 
@@ -92,17 +43,17 @@ func TestLoginRejected(t *testing.T) {
 		{"empty password", passwordBody(""), http.StatusBadRequest, `{"error":"bad request"}`},
 		{"body over the size limit", passwordBody(strings.Repeat("a", 2048)), http.StatusBadRequest, `{"error":"bad request"}`},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			h := server.New(testConfig(t), testFiles())
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			handler := server.New(testConfig(t), testFiles(), &fakeData{})
 
-			rec := do(h, loginRequest(tt.body, clientA))
+			rec := do(handler, loginRequest(test.body, clientA))
 
-			if rec.Code != tt.wantStatus {
-				t.Errorf("status = %d, want %d", rec.Code, tt.wantStatus)
+			if rec.Code != test.wantStatus {
+				t.Errorf("status = %d, want %d", rec.Code, test.wantStatus)
 			}
-			if got := strings.TrimSpace(rec.Body.String()); got != tt.wantBody {
-				t.Errorf("body = %s, want %s", got, tt.wantBody)
+			if got := strings.TrimSpace(rec.Body.String()); got != test.wantBody {
+				t.Errorf("body = %s, want %s", got, test.wantBody)
 			}
 			if findCookie(rec, sessionCookie) != nil {
 				t.Error("session cookie set on a rejected login")
@@ -112,13 +63,13 @@ func TestLoginRejected(t *testing.T) {
 }
 
 func TestLoginRateLimited(t *testing.T) {
-	h := server.New(testConfig(t), testFiles())
+	handler := server.New(testConfig(t), testFiles(), &fakeData{})
 	for range loginAttempts {
-		do(h, loginRequest(passwordBody("nope"), clientA))
+		do(handler, loginRequest(passwordBody("nope"), clientA))
 	}
 
-	limited := do(h, loginRequest(passwordBody(testPassword), clientA))
-	other := do(h, loginRequest(passwordBody(testPassword), clientB))
+	limited := do(handler, loginRequest(passwordBody(testPassword), clientA))
+	other := do(handler, loginRequest(passwordBody(testPassword), clientB))
 
 	if limited.Code != http.StatusTooManyRequests {
 		t.Errorf("limited status = %d, want 429", limited.Code)
@@ -135,16 +86,16 @@ func TestLoginRateLimited(t *testing.T) {
 }
 
 func TestLoginSuccessResetsLimit(t *testing.T) {
-	h := server.New(testConfig(t), testFiles())
+	handler := server.New(testConfig(t), testFiles(), &fakeData{})
 	for range loginAttempts - 1 {
-		do(h, loginRequest(passwordBody("nope"), clientA))
+		do(handler, loginRequest(passwordBody("nope"), clientA))
 	}
-	do(h, loginRequest(passwordBody(testPassword), clientA))
+	do(handler, loginRequest(passwordBody(testPassword), clientA))
 	for range loginAttempts - 1 {
-		do(h, loginRequest(passwordBody("nope"), clientA))
+		do(handler, loginRequest(passwordBody("nope"), clientA))
 	}
 
-	rec := do(h, loginRequest(passwordBody(testPassword), clientA))
+	rec := do(handler, loginRequest(passwordBody(testPassword), clientA))
 
 	if rec.Code != http.StatusNoContent {
 		t.Errorf("status = %d, want 204 after a successful login reset the count", rec.Code)
@@ -153,19 +104,19 @@ func TestLoginSuccessResetsLimit(t *testing.T) {
 
 // failWithFlyHeader makes one wrong login that arrives from addr and claims
 // flyIP in the Fly-Client-IP header.
-func failWithFlyHeader(h http.Handler, addr, flyIP string) *httptest.ResponseRecorder {
+func failWithFlyHeader(handler http.Handler, addr, flyIP string) *httptest.ResponseRecorder {
 	req := loginRequest(passwordBody("nope"), addr)
 	req.Header.Set("Fly-Client-IP", flyIP)
-	return do(h, req)
+	return do(handler, req)
 }
 
 func TestLoginIgnoresFlyHeaderOffFly(t *testing.T) {
-	h := server.New(testConfig(t), testFiles()) // OnFly is false
-	for i := range loginAttempts {
-		failWithFlyHeader(h, clientA, fmt.Sprintf("9.0.0.%d", i))
+	handler := server.New(testConfig(t), testFiles(), &fakeData{}) // OnFly is false
+	for index := range loginAttempts {
+		failWithFlyHeader(handler, clientA, fmt.Sprintf("9.0.0.%d", index))
 	}
 
-	rec := failWithFlyHeader(h, clientA, "9.0.0.99")
+	rec := failWithFlyHeader(handler, clientA, "9.0.0.99")
 
 	if rec.Code != http.StatusTooManyRequests {
 		t.Errorf("status = %d, want 429", rec.Code)
@@ -175,14 +126,14 @@ func TestLoginIgnoresFlyHeaderOffFly(t *testing.T) {
 func TestLoginUsesFlyHeaderOnFly(t *testing.T) {
 	cfg := testConfig(t)
 	cfg.OnFly = true
-	h := server.New(cfg, testFiles())
-	for i := range loginAttempts {
+	handler := server.New(cfg, testFiles(), &fakeData{})
+	for index := range loginAttempts {
 		// Different addresses, same Fly-Client-IP: the header is the key.
-		failWithFlyHeader(h, fmt.Sprintf("10.0.0.%d:1", i), "9.9.9.9")
+		failWithFlyHeader(handler, fmt.Sprintf("10.0.0.%d:1", index), "9.9.9.9")
 	}
 
-	limited := failWithFlyHeader(h, "10.0.0.99:1", "9.9.9.9")
-	other := do(h, func() *http.Request {
+	limited := failWithFlyHeader(handler, "10.0.0.99:1", "9.9.9.9")
+	other := do(handler, func() *http.Request {
 		req := loginRequest(passwordBody(testPassword), clientA)
 		req.Header.Set("Fly-Client-IP", "8.8.8.8")
 		return req
@@ -199,12 +150,12 @@ func TestLoginUsesFlyHeaderOnFly(t *testing.T) {
 func TestLoginOnFlyWithoutHeaderUsesRemoteAddr(t *testing.T) {
 	cfg := testConfig(t)
 	cfg.OnFly = true
-	h := server.New(cfg, testFiles())
+	handler := server.New(cfg, testFiles(), &fakeData{})
 	for range loginAttempts {
-		do(h, loginRequest(passwordBody("nope"), clientA))
+		do(handler, loginRequest(passwordBody("nope"), clientA))
 	}
 
-	rec := do(h, loginRequest(passwordBody(testPassword), clientA))
+	rec := do(handler, loginRequest(passwordBody(testPassword), clientA))
 
 	if rec.Code != http.StatusTooManyRequests {
 		t.Errorf("status = %d, want 429", rec.Code)
@@ -212,12 +163,12 @@ func TestLoginOnFlyWithoutHeaderUsesRemoteAddr(t *testing.T) {
 }
 
 func TestLoginRemoteAddrWithoutPort(t *testing.T) {
-	h := server.New(testConfig(t), testFiles())
+	handler := server.New(testConfig(t), testFiles(), &fakeData{})
 	for range loginAttempts {
-		do(h, loginRequest(passwordBody("nope"), "1.2.3.4"))
+		do(handler, loginRequest(passwordBody("nope"), "1.2.3.4"))
 	}
 
-	rec := do(h, loginRequest(passwordBody(testPassword), "1.2.3.4"))
+	rec := do(handler, loginRequest(passwordBody(testPassword), "1.2.3.4"))
 
 	if rec.Code != http.StatusTooManyRequests {
 		t.Errorf("status = %d, want 429", rec.Code)
@@ -242,17 +193,17 @@ func TestLoginLimitKey(t *testing.T) {
 		{"unparsable address used as is", "not-an-ip", "not-an-ip", true},
 		{"different unparsable addresses", "not-an-ip", "also-not-an-ip", false},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			h := server.New(testConfig(t), testFiles())
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			handler := server.New(testConfig(t), testFiles(), &fakeData{})
 			for range loginAttempts {
-				do(h, loginRequest(passwordBody("nope"), tt.first))
+				do(handler, loginRequest(passwordBody("nope"), test.first))
 			}
 
-			rec := do(h, loginRequest(passwordBody(testPassword), tt.second))
+			rec := do(handler, loginRequest(passwordBody(testPassword), test.second))
 
 			want := http.StatusNoContent
-			if tt.shared {
+			if test.shared {
 				want = http.StatusTooManyRequests
 			}
 			if rec.Code != want {
@@ -265,13 +216,13 @@ func TestLoginLimitKey(t *testing.T) {
 func TestLoginFlyHeaderIPv6KeyedOnPrefix(t *testing.T) {
 	cfg := testConfig(t)
 	cfg.OnFly = true
-	h := server.New(cfg, testFiles())
-	for i := range loginAttempts {
-		failWithFlyHeader(h, clientA, fmt.Sprintf("2001:db8:1:2::%x", i+1))
+	handler := server.New(cfg, testFiles(), &fakeData{})
+	for index := range loginAttempts {
+		failWithFlyHeader(handler, clientA, fmt.Sprintf("2001:db8:1:2::%x", index+1))
 	}
 
-	limited := failWithFlyHeader(h, clientA, "2001:db8:1:2:abcd::1")
-	other := do(h, func() *http.Request {
+	limited := failWithFlyHeader(handler, clientA, "2001:db8:1:2:abcd::1")
+	other := do(handler, func() *http.Request {
 		req := loginRequest(passwordBody(testPassword), clientA)
 		req.Header.Set("Fly-Client-IP", "2001:db8:1:3::1")
 		return req
@@ -288,22 +239,22 @@ func TestLoginFlyHeaderIPv6KeyedOnPrefix(t *testing.T) {
 func TestCookieNotSecureLocally(t *testing.T) {
 	cfg := testConfig(t)
 	cfg.CookieSecure = false
-	h := server.New(cfg, testFiles())
+	handler := server.New(cfg, testFiles(), &fakeData{})
 
-	rec := do(h, loginRequest(passwordBody(testPassword), clientA))
+	rec := do(handler, loginRequest(passwordBody(testPassword), clientA))
 
-	c := findCookie(rec, sessionCookie)
-	if c == nil {
+	cookie := findCookie(rec, sessionCookie)
+	if cookie == nil {
 		t.Fatal("no session cookie")
 	}
-	if c.Secure {
+	if cookie.Secure {
 		t.Error("cookie is Secure with CookieSecure=false")
 	}
 }
 
 func TestMe(t *testing.T) {
-	h := server.New(testConfig(t), testFiles())
-	login := findCookie(do(h, loginRequest(passwordBody(testPassword), clientA)), sessionCookie)
+	handler := server.New(testConfig(t), testFiles(), &fakeData{})
+	login := findCookie(do(handler, loginRequest(passwordBody(testPassword), clientA)), sessionCookie)
 	if login == nil {
 		t.Fatal("no session cookie from login")
 	}
@@ -317,20 +268,20 @@ func TestMe(t *testing.T) {
 		{"cookie from login is accepted", login, http.StatusOK, `{"loggedIn":true}`},
 		{"tampered cookie is rejected", &http.Cookie{Name: sessionCookie, Value: "tampered"}, http.StatusUnauthorized, `{"error":"not logged in"}`},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, "/api/me", nil)
-			if tt.cookie != nil {
-				req.AddCookie(tt.cookie)
+			if test.cookie != nil {
+				req.AddCookie(test.cookie)
 			}
 
-			rec := do(h, req)
+			rec := do(handler, req)
 
-			if rec.Code != tt.wantStatus {
-				t.Errorf("status = %d, want %d", rec.Code, tt.wantStatus)
+			if rec.Code != test.wantStatus {
+				t.Errorf("status = %d, want %d", rec.Code, test.wantStatus)
 			}
-			if got := strings.TrimSpace(rec.Body.String()); got != tt.wantBody {
-				t.Errorf("body = %s, want %s", got, tt.wantBody)
+			if got := strings.TrimSpace(rec.Body.String()); got != test.wantBody {
+				t.Errorf("body = %s, want %s", got, test.wantBody)
 			}
 		})
 	}
@@ -338,7 +289,7 @@ func TestMe(t *testing.T) {
 
 func TestPasswordChangeEndsSessions(t *testing.T) {
 	cfg := testConfig(t)
-	login := findCookie(do(server.New(cfg, testFiles()), loginRequest(passwordBody(testPassword), clientA)), sessionCookie)
+	login := findCookie(do(server.New(cfg, testFiles(), &fakeData{}), loginRequest(passwordBody(testPassword), clientA)), sessionCookie)
 	if login == nil {
 		t.Fatal("no session cookie from login")
 	}
@@ -350,7 +301,7 @@ func TestPasswordChangeEndsSessions(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/api/me", nil)
 	req.AddCookie(login)
 
-	rec := do(server.New(cfg, testFiles()), req)
+	rec := do(server.New(cfg, testFiles(), &fakeData{}), req)
 
 	if rec.Code != http.StatusUnauthorized {
 		t.Errorf("status = %d, want 401 after the password changed", rec.Code)
@@ -358,16 +309,16 @@ func TestPasswordChangeEndsSessions(t *testing.T) {
 }
 
 func TestLogout(t *testing.T) {
-	h := server.New(testConfig(t), testFiles())
+	handler := server.New(testConfig(t), testFiles(), &fakeData{})
 
-	rec := do(h, httptest.NewRequest(http.MethodPost, "/api/logout", nil))
+	rec := do(handler, httptest.NewRequest(http.MethodPost, "/api/logout", nil))
 
 	if rec.Code != http.StatusNoContent {
 		t.Errorf("status = %d, want 204", rec.Code)
 	}
-	c := findCookie(rec, sessionCookie)
-	if c == nil || c.MaxAge >= 0 {
-		t.Errorf("cookie = %+v, want session cookie with negative MaxAge", c)
+	cookie := findCookie(rec, sessionCookie)
+	if cookie == nil || cookie.MaxAge >= 0 {
+		t.Errorf("cookie = %+v, want session cookie with negative MaxAge", cookie)
 	}
 }
 
@@ -380,29 +331,29 @@ func TestCrossOriginPostRejected(t *testing.T) {
 		{"cross-site login is blocked", "cross-site", http.StatusForbidden},
 		{"same-origin login is handled", "same-origin", http.StatusNoContent},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			h := server.New(testConfig(t), testFiles())
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			handler := server.New(testConfig(t), testFiles(), &fakeData{})
 			req := loginRequest(passwordBody(testPassword), clientA)
-			req.Header.Set("Sec-Fetch-Site", tt.site)
+			req.Header.Set("Sec-Fetch-Site", test.site)
 
-			rec := do(h, req)
+			rec := do(handler, req)
 
-			if rec.Code != tt.wantStatus {
-				t.Errorf("status = %d, want %d", rec.Code, tt.wantStatus)
+			if rec.Code != test.wantStatus {
+				t.Errorf("status = %d, want %d", rec.Code, test.wantStatus)
 			}
 		})
 	}
 }
 
 func TestLoginMalformedBodyUsesUpAnAttempt(t *testing.T) {
-	h := server.New(testConfig(t), testFiles())
-	do(h, loginRequest("not json", clientA))
+	handler := server.New(testConfig(t), testFiles(), &fakeData{})
+	do(handler, loginRequest("not json", clientA))
 	for range loginAttempts - 1 {
-		do(h, loginRequest(passwordBody("nope"), clientA))
+		do(handler, loginRequest(passwordBody("nope"), clientA))
 	}
 
-	rec := do(h, loginRequest(passwordBody(testPassword), clientA))
+	rec := do(handler, loginRequest(passwordBody(testPassword), clientA))
 
 	if rec.Code != http.StatusTooManyRequests {
 		t.Errorf("status = %d, want 429 after 1 malformed and %d wrong attempts", rec.Code, loginAttempts-1)

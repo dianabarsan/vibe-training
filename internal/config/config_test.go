@@ -3,12 +3,13 @@ package config_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/config"
 )
 
-func env(m map[string]string) func(string) string {
-	return func(k string) string { return m[k] }
+func env(vars map[string]string) func(string) string {
+	return func(key string) string { return vars[key] }
 }
 
 func validEnv() map[string]string {
@@ -19,23 +20,23 @@ func validEnv() map[string]string {
 }
 
 func TestLoadDefaults(t *testing.T) {
-	c, err := config.Load(env(validEnv()))
+	cfg, err := config.Load(env(validEnv()))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if c.Port != "47813" {
-		t.Errorf("Port = %q, want 47813", c.Port)
+	if cfg.Port != "47813" {
+		t.Errorf("Port = %q, want 47813", cfg.Port)
 	}
-	if !c.CookieSecure {
+	if !cfg.CookieSecure {
 		t.Error("CookieSecure = false, want true by default")
 	}
-	if c.OnFly {
+	if cfg.OnFly {
 		t.Error("OnFly = true, want false")
 	}
-	if c.PasswordHash != validEnv()["APP_PASSWORD_HASH"] {
+	if cfg.PasswordHash != validEnv()["APP_PASSWORD_HASH"] {
 		t.Error("PasswordHash not read from APP_PASSWORD_HASH")
 	}
-	if string(c.SessionSecret) != validEnv()["SESSION_SECRET"] {
+	if string(cfg.SessionSecret) != validEnv()["SESSION_SECRET"] {
 		t.Error("SessionSecret not read from SESSION_SECRET")
 	}
 }
@@ -46,34 +47,34 @@ func TestLoadErrors(t *testing.T) {
 		mutate func(map[string]string)
 		want   []string
 	}{
-		{"missing password hash", func(m map[string]string) { delete(m, "APP_PASSWORD_HASH") }, []string{"APP_PASSWORD_HASH"}},
-		{"password hash that is not bcrypt", func(m map[string]string) { m["APP_PASSWORD_HASH"] = "not-a-hash" }, []string{"APP_PASSWORD_HASH", "bcrypt"}},
-		{"password hash wrapped in quotes", func(m map[string]string) {
-			m["APP_PASSWORD_HASH"] = "'" + m["APP_PASSWORD_HASH"] + "'"
+		{"missing password hash", func(vars map[string]string) { delete(vars, "APP_PASSWORD_HASH") }, []string{"APP_PASSWORD_HASH"}},
+		{"password hash that is not bcrypt", func(vars map[string]string) { vars["APP_PASSWORD_HASH"] = "not-a-hash" }, []string{"APP_PASSWORD_HASH", "bcrypt"}},
+		{"password hash wrapped in quotes", func(vars map[string]string) {
+			vars["APP_PASSWORD_HASH"] = "'" + vars["APP_PASSWORD_HASH"] + "'"
 		}, []string{"APP_PASSWORD_HASH", "bcrypt"}},
-		{"bad password hash reported with other problems", func(m map[string]string) {
-			m["APP_PASSWORD_HASH"] = "not-a-hash"
-			m["COOKIE_SECURE"] = "nonsense"
+		{"bad password hash reported with other problems", func(vars map[string]string) {
+			vars["APP_PASSWORD_HASH"] = "not-a-hash"
+			vars["COOKIE_SECURE"] = "nonsense"
 		}, []string{"APP_PASSWORD_HASH", "COOKIE_SECURE"}},
-		{"missing session secret", func(m map[string]string) { delete(m, "SESSION_SECRET") }, []string{"SESSION_SECRET"}},
-		{"session secret one byte short", func(m map[string]string) { m["SESSION_SECRET"] = strings.Repeat("s", 31) }, []string{"SESSION_SECRET", "32"}},
-		{"cookie secure not a bool", func(m map[string]string) { m["COOKIE_SECURE"] = "nonsense" }, []string{"COOKIE_SECURE"}},
-		{"all problems reported together", func(m map[string]string) {
-			clear(m)
-			m["COOKIE_SECURE"] = "nonsense"
+		{"missing session secret", func(vars map[string]string) { delete(vars, "SESSION_SECRET") }, []string{"SESSION_SECRET"}},
+		{"session secret one byte short", func(vars map[string]string) { vars["SESSION_SECRET"] = strings.Repeat("s", 31) }, []string{"SESSION_SECRET", "32"}},
+		{"cookie secure not a bool", func(vars map[string]string) { vars["COOKIE_SECURE"] = "nonsense" }, []string{"COOKIE_SECURE"}},
+		{"all problems reported together", func(vars map[string]string) {
+			clear(vars)
+			vars["COOKIE_SECURE"] = "nonsense"
 		}, []string{"APP_PASSWORD_HASH", "SESSION_SECRET", "COOKIE_SECURE"}},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			m := validEnv()
-			tt.mutate(m)
-			_, err := config.Load(env(m))
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			vars := validEnv()
+			test.mutate(vars)
+			_, err := config.Load(env(vars))
 			if err == nil {
 				t.Fatal("Load returned no error")
 			}
-			for _, w := range tt.want {
-				if !strings.Contains(err.Error(), w) {
-					t.Errorf("error %q does not mention %q", err, w)
+			for _, wantVar := range test.want {
+				if !strings.Contains(err.Error(), wantVar) {
+					t.Errorf("error %q does not mention %q", err, wantVar)
 				}
 			}
 		})
@@ -81,37 +82,116 @@ func TestLoadErrors(t *testing.T) {
 }
 
 func TestLoadSessionSecretExactlyMinimum(t *testing.T) {
-	m := validEnv()
-	m["SESSION_SECRET"] = strings.Repeat("s", 32)
-	if _, err := config.Load(env(m)); err != nil {
+	vars := validEnv()
+	vars["SESSION_SECRET"] = strings.Repeat("s", 32)
+	if _, err := config.Load(env(vars)); err != nil {
 		t.Fatalf("32-byte secret rejected: %v", err)
 	}
 }
 
 func TestLoadCookieSecureFalse(t *testing.T) {
-	m := validEnv()
-	m["COOKIE_SECURE"] = "false"
-	c, err := config.Load(env(m))
+	vars := validEnv()
+	vars["COOKIE_SECURE"] = "false"
+	cfg, err := config.Load(env(vars))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if c.CookieSecure {
+	if cfg.CookieSecure {
 		t.Error("CookieSecure = true, want false")
 	}
 }
 
 func TestLoadOnFly(t *testing.T) {
-	m := validEnv()
-	m["FLY_APP_NAME"] = "x"
-	m["PORT"] = "9000"
-	c, err := config.Load(env(m))
+	vars := validEnv()
+	vars["FLY_APP_NAME"] = "x"
+	vars["PORT"] = "9000"
+	cfg, err := config.Load(env(vars))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if !c.OnFly {
+	if !cfg.OnFly {
 		t.Error("OnFly = false, want true")
 	}
-	if c.Port != "9000" {
-		t.Errorf("Port = %q, want 9000", c.Port)
+	if cfg.Port != "9000" {
+		t.Errorf("Port = %q, want 9000", cfg.Port)
+	}
+}
+
+func TestLoadGarminKeyOptional(t *testing.T) {
+	cfg, err := config.Load(env(validEnv()))
+	if err != nil {
+		t.Fatalf("Load without key: %v", err)
+	}
+	if cfg.GarminAPIKey != "" {
+		t.Errorf("GarminAPIKey = %q, want empty", cfg.GarminAPIKey)
+	}
+
+	vars := validEnv()
+	vars["GARMIN_API_KEY"] = "fake-key"
+	cfg, err = config.Load(env(vars))
+	if err != nil {
+		t.Fatalf("Load with key: %v", err)
+	}
+	if cfg.GarminAPIKey != "fake-key" {
+		t.Errorf("GarminAPIKey = %q, want fake-key", cfg.GarminAPIKey)
+	}
+}
+
+func TestLoadDatabasePathDefault(t *testing.T) {
+	cfg, err := config.Load(env(validEnv()))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.DatabasePath != "data/vibe-training.db" {
+		t.Errorf("DatabasePath = %q, want data/vibe-training.db", cfg.DatabasePath)
+	}
+
+	vars := validEnv()
+	vars["DATABASE_PATH"] = "/x/y.db"
+	cfg, err = config.Load(env(vars))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.DatabasePath != "/x/y.db" {
+		t.Errorf("DatabasePath = %q, want /x/y.db", cfg.DatabasePath)
+	}
+}
+
+func TestLoadTimeZone(t *testing.T) {
+	cfg, err := config.Load(env(validEnv()))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.Location != time.Local {
+		t.Errorf("Location = %v, want time.Local", cfg.Location)
+	}
+
+	vars := validEnv()
+	vars["TZ"] = "Europe/Bucharest"
+	cfg, err = config.Load(env(vars))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.Location.String() != "Europe/Bucharest" {
+		t.Errorf("Location = %v, want Europe/Bucharest", cfg.Location)
+	}
+
+	vars["TZ"] = "Mars/Olympus"
+	vars["COOKIE_SECURE"] = "nonsense"
+	_, err = config.Load(env(vars))
+	if err == nil || !strings.Contains(err.Error(), "TZ") || !strings.Contains(err.Error(), "COOKIE_SECURE") {
+		t.Errorf("err = %v, want it to report TZ and COOKIE_SECURE", err)
+	}
+}
+
+func TestLoadTimeZoneLeadingColon(t *testing.T) {
+	vars := validEnv()
+	vars["TZ"] = ":Europe/Bucharest"
+	cfg, err := config.Load(env(vars))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.Location.String() != "Europe/Bucharest" {
+		t.Errorf("Location = %v, want Europe/Bucharest", cfg.Location)
 	}
 }

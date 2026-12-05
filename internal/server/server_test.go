@@ -10,10 +10,10 @@ import (
 )
 
 func TestHealthz(t *testing.T) {
-	h := server.New(config.Config{}, testFiles())
+	handler := server.New(config.Config{}, testFiles(), &fakeData{})
 	rec := httptest.NewRecorder()
 
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
 
 	if rec.Code != http.StatusOK {
 		t.Errorf("status = %d, want 200", rec.Code)
@@ -24,10 +24,10 @@ func TestHealthz(t *testing.T) {
 }
 
 func TestHealthzRejectsOtherMethods(t *testing.T) {
-	h := server.New(config.Config{}, testFiles())
+	handler := server.New(config.Config{}, testFiles(), &fakeData{})
 	rec := httptest.NewRecorder()
 
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/healthz", nil))
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/healthz", nil))
 
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Errorf("status = %d, want 405", rec.Code)
@@ -35,12 +35,12 @@ func TestHealthzRejectsOtherMethods(t *testing.T) {
 }
 
 func TestCrossOriginPostBlocked(t *testing.T) {
-	h := server.New(config.Config{}, testFiles())
+	handler := server.New(config.Config{}, testFiles(), &fakeData{})
 	req := httptest.NewRequest(http.MethodPost, "/healthz", nil)
 	req.Header.Set("Origin", "https://evil.example")
 	rec := httptest.NewRecorder()
 
-	h.ServeHTTP(rec, req)
+	handler.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusForbidden {
 		t.Errorf("status = %d, want 403", rec.Code)
