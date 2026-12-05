@@ -67,7 +67,7 @@ func (f *fakeData) Splits(_ context.Context, id int64) ([]store.Split, error) {
 	return f.splits, f.splitsErr
 }
 
-func dataServer(t *testing.T, f *fakeData) (http.Handler, *http.Cookie) {
+func dataServer(t *testing.T, f server.DataSource) (http.Handler, *http.Cookie) {
 	t.Helper()
 	cfg := testConfig(t)
 	cfg.GarminAPIKey = testGarminKey

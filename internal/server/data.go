@@ -23,7 +23,8 @@ type DataSummary struct {
 	Health map[string]int
 	// SplitsDone and SplitsTotal count the runs whose splits are fetched.
 	SplitsDone, SplitsTotal int
-	// HistoryFrom is the day of the oldest activity; empty if none.
+	// HistoryFrom is the day the backfill starts from; empty before the
+	// first sync starts.
 	HistoryFrom string
 }
 
@@ -201,9 +202,11 @@ func (d workerData) Summary(ctx context.Context) (DataSummary, error) {
 	if s.SplitsDone, s.SplitsTotal, err = d.st.SplitCounts(ctx); err != nil {
 		return DataSummary{}, fmt.Errorf("split counts: %w", err)
 	}
-	if s.HistoryFrom, err = d.st.EarliestDay(ctx); err != nil {
-		return DataSummary{}, fmt.Errorf("earliest day: %w", err)
+	p, err := d.st.GetProgress(ctx)
+	if err != nil {
+		return DataSummary{}, fmt.Errorf("sync progress: %w", err)
 	}
+	s.HistoryFrom = p.BackfillFrom
 	return s, nil
 }
 

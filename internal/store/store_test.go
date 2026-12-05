@@ -124,7 +124,6 @@ func TestOperationsFailAfterClose(t *testing.T) {
 		},
 		"LatestActivities":  func() error { _, err := s.LatestActivities(ctx, 1); return err },
 		"ActivityCounts":    func() error { _, err := s.ActivityCounts(ctx); return err },
-		"EarliestDay":       func() error { _, err := s.EarliestDay(ctx); return err },
 		"ReplaceSplits":     func() error { return s.ReplaceSplits(ctx, 1, nil) },
 		"Splits":            func() error { _, err := s.Splits(ctx, 1); return err },
 		"MarkNoSplits":      func() error { return s.MarkNoSplits(ctx, 1) },

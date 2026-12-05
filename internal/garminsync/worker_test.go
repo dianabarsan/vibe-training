@@ -1687,6 +1687,78 @@ func TestFailedExtensionIsRetried(t *testing.T) {
 	})
 }
 
+// onLog is a log writer that calls f with each line, as the worker logs it.
+type onLog func(line string)
+
+func (f onLog) Write(p []byte) (int, error) {
+	f(string(p))
+	return len(p), nil
+}
+
+func TestFailedStartRetriedOnceWithoutPress(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		good := syncedProgress(time.Hour)
+		h.setProgress(good)
+		// HRV was refused before the restart: the first sync asks again.
+		if err := h.st.SetRefusedFrom(t.Context(), store.KindHRV, day(-30)); err != nil {
+			t.Fatal(err)
+		}
+		bad := good
+		bad.BackfillFrom = "bad"
+		stops := 0
+		// The store recovers as soon as the failed start is logged.
+		recoverStore := onLog(func(line string) {
+			if strings.Contains(line, "garmin sync: stopped") {
+				stops++
+				h.setProgress(good)
+			}
+		})
+		w := garminsync.New(h.st, h.g, h.counter, time.UTC, slog.New(slog.NewTextHandler(recoverStore, nil)), h.now)
+		w.FetchAnotherYear()
+		h.setProgress(bad)
+
+		h.run(w)
+
+		if stops != 1 {
+			t.Errorf("failed starts = %d, want 1", stops)
+		}
+		if got := h.progress().BackfillFrom; got != monthsAgo(24) {
+			t.Errorf("BackfillFrom = %s, want %s (the extension retried without a press)", got, monthsAgo(24))
+		}
+		if len(h.g.callsTo(mHRV)) == 0 {
+			t.Error("HRV not asked again after the failed start")
+		}
+	})
+}
+
+func TestFailedStartDoesNotSpin(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		h.setProgress(syncedProgress(time.Hour))
+		h.w.FetchAnotherYear()
+		bad := syncedProgress(time.Hour)
+		bad.BackfillFrom = "bad"
+		h.setProgress(bad)
+
+		h.run(h.w)
+		advance(time.Hour)
+
+		stops := func() int { return strings.Count(h.logs.String(), "garmin sync: stopped") }
+		if n := stops(); n != 2 {
+			t.Errorf("failed starts = %d, want 2 (the sync and one retry)", n)
+		}
+		h.wantState("idle")
+
+		h.w.TriggerIfStale()
+		synctest.Wait()
+		advance(time.Hour)
+		if n := stops(); n != 4 {
+			t.Errorf("failed starts after a stale trigger = %d, want 4 (one more retry)", n)
+		}
+	})
+}
+
 func TestNotConnected(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t)

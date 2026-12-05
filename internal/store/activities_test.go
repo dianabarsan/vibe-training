@@ -152,14 +152,10 @@ func TestLatestActivitiesNewestFirst(t *testing.T) {
 	}
 }
 
-func TestActivityCountsAndEarliestDay(t *testing.T) {
+func TestActivityCounts(t *testing.T) {
 	s := openStore(t)
 	ctx := t.Context()
 
-	day, err := s.EarliestDay(ctx)
-	if err != nil || day != "" {
-		t.Fatalf("empty store: EarliestDay = %q, %v; want \"\", nil", day, err)
-	}
 	counts, err := s.ActivityCounts(ctx)
 	if err != nil || len(counts) != 0 {
 		t.Fatalf("empty store: ActivityCounts = %v, %v; want empty", counts, err)
@@ -171,10 +167,6 @@ func TestActivityCountsAndEarliestDay(t *testing.T) {
 	strength.TypeKey = "strength_training"
 	mustUpsert(t, s, strength)
 
-	day, err = s.EarliestDay(ctx)
-	if err != nil || day != "2026-11-15" {
-		t.Errorf("EarliestDay = %q, %v; want 2026-11-15", day, err)
-	}
 	counts, err = s.ActivityCounts(ctx)
 	if err != nil {
 		t.Fatalf("ActivityCounts: %v", err)

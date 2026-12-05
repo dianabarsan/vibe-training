@@ -58,6 +58,9 @@ func TestDataSourceReadsStore(t *testing.T) {
 	if _, err := st.UpsertActivity(ctx, run); err != nil {
 		t.Fatalf("UpsertActivity: %v", err)
 	}
+	if err := st.SetProgress(ctx, store.Progress{BackfillFrom: "2025-12-04"}); err != nil {
+		t.Fatalf("SetProgress: %v", err)
+	}
 	if err := st.ReplaceSplits(ctx, 5, []store.Split{{Index: 1, DistanceM: 1000, DurationS: 300}}); err != nil {
 		t.Fatalf("ReplaceSplits: %v", err)
 	}
@@ -70,7 +73,7 @@ func TestDataSourceReadsStore(t *testing.T) {
 		t.Fatalf("Summary: %v", err)
 	}
 	if sum.Counts["running"] != 1 || sum.Health["sleep"] != 1 ||
-		sum.SplitsDone != 1 || sum.SplitsTotal != 1 || sum.HistoryFrom != "2026-12-03" {
+		sum.SplitsDone != 1 || sum.SplitsTotal != 1 || sum.HistoryFrom != "2025-12-04" {
 		t.Errorf("summary = %+v", sum)
 	}
 	acts, err := d.Latest(ctx, 20)
@@ -80,6 +83,38 @@ func TestDataSourceReadsStore(t *testing.T) {
 	splits, err := d.Splits(ctx, 5)
 	if err != nil || len(splits) != 1 {
 		t.Errorf("Splits = %v, %v", splits, err)
+	}
+}
+
+// History starts at the backfill day, even when the oldest year holds no
+// activities (an extension into a year without runs).
+func TestStatusHistoryFromIsBackfillDay(t *testing.T) {
+	d, st := realDataSource(t)
+	ctx := t.Context()
+	run := store.Activity{
+		ID: 5, StartLocal: time.Date(2026, 12, 3, 7, 0, 0, 0, time.UTC), Day: "2026-12-03",
+		TypeKey: "running", DistanceM: 5000, DurationS: 1500, Raw: []byte(`{}`),
+	}
+	if _, err := st.UpsertActivity(ctx, run); err != nil {
+		t.Fatalf("UpsertActivity: %v", err)
+	}
+	extended := store.Progress{
+		BackfillFrom: "2024-12-04", ActivitiesDoneTo: "2026-12-04", HealthDoneTo: "2026-12-04",
+		LastSyncAt: time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC),
+	}
+	if err := st.SetProgress(ctx, extended); err != nil {
+		t.Fatalf("SetProgress: %v", err)
+	}
+	h, c := dataServer(t, d)
+
+	rec := do(h, dataRequest("GET", "/api/data/status", c))
+
+	var got struct {
+		HistoryFrom string `json:"historyFrom"`
+	}
+	decode(t, rec, &got)
+	if got.HistoryFrom != "2024-12-04" {
+		t.Errorf("historyFrom = %q, want 2024-12-04 (the backfill day)", got.HistoryFrom)
 	}
 }
 

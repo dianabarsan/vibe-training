@@ -93,6 +93,9 @@ type Worker struct {
 	extend bool
 	// retryRefused makes the next sync ask again for the kinds in unavailable.
 	retryRefused bool
+	// retryingStart marks the sync queued because the last one failed to
+	// start; if it fails to start too, it waits for the next trigger.
+	retryingStart bool
 }
 
 // New returns a worker that syncs g into st, with "today" and the sync window
@@ -257,8 +260,8 @@ func (w *Worker) sync(ctx context.Context) bool {
 	case <-w.trigger: // this sync answers any request made before it started
 	default:
 	}
-	extend, retryRefused := w.extend, w.retryRefused
-	w.retryRefused = false
+	extend, retryRefused, retrying := w.extend, w.retryRefused, w.retryingStart
+	w.retryRefused, w.retryingStart = false, false
 	refused := slices.Clone(w.unavailable)
 	w.state = StateSyncing
 	w.mu.Unlock()
@@ -271,9 +274,12 @@ func (w *Worker) sync(ctx context.Context) bool {
 		}
 	}
 	err := r.start(extend)
-	if extend && err == nil {
+	switch {
+	case err != nil:
+		w.retryStart(retryRefused, retrying)
+	case extend:
 		w.mu.Lock()
-		w.extend = false // saved by start; if start failed, the next sync retries
+		w.extend = false // saved by start
 		w.mu.Unlock()
 	}
 	for err == nil {
@@ -284,6 +290,18 @@ func (w *Worker) sync(ctx context.Context) bool {
 		err = w.waitOutThrottle(ctx)
 	}
 	return w.finish(ctx, r, err)
+}
+
+// retryStart keeps what a sync that failed to start was asked to do (the
+// extension stays in w.extend) and queues one more sync for it, unless that
+// sync was itself the retry: a store that keeps failing waits for a trigger.
+func (w *Worker) retryStart(retryRefused, retrying bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.retryRefused = w.retryRefused || retryRefused
+	if !retrying && w.triggerLocked() {
+		w.retryingStart = true
+	}
 }
 
 // waitOutThrottle waits throttleWait, or until ctx ends.

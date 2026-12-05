@@ -205,12 +205,3 @@ func (s *Store) ActivityCounts(ctx context.Context) (map[string]int, error) {
 	}
 	return counts, nil
 }
-
-// EarliestDay returns the day of the oldest stored activity, or "" if none.
-func (s *Store) EarliestDay(ctx context.Context) (string, error) {
-	var day sql.NullString
-	if err := s.db.QueryRowContext(ctx, `SELECT MIN(day) FROM activities`).Scan(&day); err != nil {
-		return "", fmt.Errorf("earliest activity day: %w", err)
-	}
-	return day.String, nil
-}
