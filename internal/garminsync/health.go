@@ -1,6 +1,7 @@
 package garminsync
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"time"
@@ -10,29 +11,29 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/store"
 )
 
-// healthChunk stores kind for c, unless Garmin refuses to provide it.
-func (r *syncRun) healthChunk(kind, item string, c span) error {
-	if r.refused[kind] {
+// healthChunk stores kind for chunk, unless Garmin refuses to provide it.
+func (run *syncRun) healthChunk(ctx context.Context, kind, item string, chunk span) error {
+	if run.refused[kind] {
 		// Keep the skipped days in the history to fetch later, such as an
 		// added year fetched while the kind is refused.
-		return r.w.st.RefuseFrom(r.ctx, kind, formatDay(c.from))
+		return run.store.RefuseFrom(ctx, kind, formatDay(chunk.from))
 	}
-	from, to := c.request()
-	days, err := r.fetchHealth(kind, from, to)
-	if errors.Is(err, garminconnect.ErrForbidden) && r.ctx.Err() == nil {
-		r.w.log.Warn("garmin sync: Garmin refuses this data type; skipping it", "kind", kind, "err", err)
-		return r.refuse(kind, c.from)
+	from, to := chunk.request()
+	days, err := run.fetchHealth(ctx, kind, from, to)
+	if errors.Is(err, garminconnect.ErrForbidden) && ctx.Err() == nil {
+		run.log.Warn("garmin sync: Garmin refuses this data type; skipping it", "kind", kind, "err", err)
+		return run.refuse(ctx, kind, chunk.from)
 	}
 	if err != nil {
-		return r.failed(phaseHealth, item, err)
+		return run.failed(ctx, phaseHealth, item, err)
 	}
-	for _, d := range days {
-		if err := r.w.st.UpsertHealthDay(r.ctx, kind, d.day, d.raw); err != nil {
+	for _, day := range days {
+		if err := run.store.UpsertHealthDay(ctx, kind, day.day, day.raw); err != nil {
 			return err
 		}
 	}
-	r.w.markAvailable(kind)
-	return r.w.st.ClearFailure(r.ctx, item)
+	run.worker.markAvailable(kind)
+	return run.store.ClearFailure(ctx, item)
 }
 
 // healthKinds are the health data types fetched, in order.
@@ -45,44 +46,43 @@ type healthDay struct {
 }
 
 // fetchHealth fetches kind for [from, to], skipping entries without a date.
-func (r *syncRun) fetchHealth(kind string, from, to time.Time) ([]healthDay, error) {
-	g, ctx := r.w.g, r.ctx
+func (run *syncRun) fetchHealth(ctx context.Context, kind string, from, to time.Time) ([]healthDay, error) {
 	switch kind {
 	case store.KindDaily:
-		list, err := g.Dailies(ctx, from, to)
-		return healthDays(list, err, func(d garminconnect.DailySummary) string { return d.CalendarDate })
+		list, err := run.garmin.Dailies(ctx, from, to)
+		return healthDays(list, err, func(daily garminconnect.DailySummary) string { return daily.CalendarDate })
 	case store.KindSleep:
-		list, err := g.Sleep(ctx, from, to)
-		return healthDays(list, err, func(s garminconnect.Sleep) string { return s.CalendarDate })
+		list, err := run.garmin.Sleep(ctx, from, to)
+		return healthDays(list, err, func(sleep garminconnect.Sleep) string { return sleep.CalendarDate })
 	case store.KindHRV:
-		list, err := g.HRV(ctx, from, to)
-		return healthDays(list, err, func(h garminconnect.HRVSummary) string { return h.CalendarDate })
+		list, err := run.garmin.HRV(ctx, from, to)
+		return healthDays(list, err, func(hrv garminconnect.HRVSummary) string { return hrv.CalendarDate })
 	default: // store.KindVO2Max
-		list, err := g.VO2Max(ctx, from, to)
+		list, err := run.garmin.VO2Max(ctx, from, to)
 		return healthDays(list, err, vo2MaxDate)
 	}
 }
 
 // vo2MaxDate returns the day of a VO2 max entry, from whichever estimate it has.
-func vo2MaxDate(v garminconnect.VO2MaxDay) string {
+func vo2MaxDate(entry garminconnect.VO2MaxDay) string {
 	switch {
-	case v.Generic != nil:
-		return v.Generic.CalendarDate
-	case v.Cycling != nil:
-		return v.Cycling.CalendarDate
+	case entry.Generic != nil:
+		return entry.Generic.CalendarDate
+	case entry.Cycling != nil:
+		return entry.Cycling.CalendarDate
 	}
 	return ""
 }
 
 // healthDays pairs each entry of list with its day.
-func healthDays[T interface{ Raw() json.RawMessage }](list []T, err error, day func(T) string) ([]healthDay, error) {
+func healthDays[Entry interface{ Raw() json.RawMessage }](list []Entry, err error, dayOf func(Entry) string) ([]healthDay, error) {
 	if err != nil {
 		return nil, err
 	}
 	out := make([]healthDay, 0, len(list))
-	for _, v := range list {
-		if d := day(v); d != "" {
-			out = append(out, healthDay{d, v.Raw()})
+	for _, entry := range list {
+		if day := dayOf(entry); day != "" {
+			out = append(out, healthDay{day, entry.Raw()})
 		}
 	}
 	return out, nil
