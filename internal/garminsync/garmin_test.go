@@ -86,40 +86,46 @@ func (api *garminAPI) ServeHTTP(writer http.ResponseWriter, request *http.Reques
 	}
 }
 
-func TestNewGarminTalksToGarmin(t *testing.T) {
-	api := &garminAPI{}
-	srv := httptest.NewServer(api)
-	defer srv.Close()
-	counter := &garminsync.RequestCounter{}
-	garmin := garminsync.NewGarminAt("test-key", counter, srv.URL)
-	ctx := t.Context()
-	from, to := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)
+// testFrom and testTo are the day range the Garmin client tests ask for.
+var testFrom, testTo = time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)
 
-	acts, err := garmin.Activities(ctx, from, to)
-	if err != nil || len(acts) != 1 || acts[0].ID != 42 {
-		t.Errorf("Activities = %+v, %v", acts, err)
+// newTestGarmin returns a Garmin client against a fake API, and its counter.
+func newTestGarmin(t *testing.T) (*garminAPI, *garminsync.RequestCounter, garminsync.Garmin) {
+	t.Helper()
+	api := &garminAPI{}
+	server := httptest.NewServer(api)
+	t.Cleanup(server.Close)
+	counter := &garminsync.RequestCounter{}
+	return api, counter, garminsync.NewGarminAt("test-key", counter, server.URL)
+}
+
+// fetchEachKind asks garmin for every kind of data once and checks the answers.
+func fetchEachKind(t *testing.T, garmin garminsync.Garmin) {
+	t.Helper()
+	ctx := t.Context()
+	if activities, err := garmin.Activities(ctx, testFrom, testTo); err != nil || len(activities) != 1 || activities[0].ID != 42 {
+		t.Errorf("Activities = %+v, %v", activities, err)
 	}
-	series, err := garmin.Series(ctx, 42)
-	if err != nil || len(series.Points) == 0 {
+	if series, err := garmin.Series(ctx, 42); err != nil || len(series.Points) == 0 {
 		t.Errorf("Series = %+v, %v", series, err)
 	}
-	dailies, err := garmin.Dailies(ctx, from, to)
-	if err != nil || len(dailies) != 1 || dailies[0].CalendarDate != "2026-12-01" {
+	if dailies, err := garmin.Dailies(ctx, testFrom, testTo); err != nil || len(dailies) != 1 || dailies[0].CalendarDate != "2026-12-01" {
 		t.Errorf("Dailies = %+v, %v", dailies, err)
 	}
-	sleep, err := garmin.Sleep(ctx, from, to)
-	if err != nil || len(sleep) != 1 {
+	if sleep, err := garmin.Sleep(ctx, testFrom, testTo); err != nil || len(sleep) != 1 {
 		t.Errorf("Sleep = %+v, %v", sleep, err)
 	}
-	hrv, err := garmin.HRV(ctx, from, to)
-	if err != nil || len(hrv) != 1 {
+	if hrv, err := garmin.HRV(ctx, testFrom, testTo); err != nil || len(hrv) != 1 {
 		t.Errorf("HRV = %+v, %v", hrv, err)
 	}
-	vo2, err := garmin.VO2Max(ctx, from, to)
-	if err != nil || len(vo2) != 1 {
+	if vo2, err := garmin.VO2Max(ctx, testFrom, testTo); err != nil || len(vo2) != 1 {
 		t.Errorf("VO2Max = %+v, %v", vo2, err)
 	}
+}
 
+func TestNewGarminTalksToGarmin(t *testing.T) {
+	api, counter, garmin := newTestGarmin(t)
+	fetchEachKind(t, garmin)
 	api.mu.Lock()
 	sent := len(api.paths)
 	api.mu.Unlock()
@@ -127,11 +133,14 @@ func TestNewGarminTalksToGarmin(t *testing.T) {
 	if got := counter.Count(); got != sent-1 {
 		t.Errorf("Count = %d, want %d (all requests but the token exchange)", got, sent-1)
 	}
+}
 
+func TestNewGarminReportsForbidden(t *testing.T) {
+	api, _, garmin := newTestGarmin(t)
 	api.mu.Lock()
 	api.forbidActivities = true
 	api.mu.Unlock()
-	if _, err := garmin.Activities(ctx, from, to); !errors.Is(err, garminconnect.ErrForbidden) {
+	if _, err := garmin.Activities(t.Context(), testFrom, testTo); !errors.Is(err, garminconnect.ErrForbidden) {
 		t.Errorf("Activities error = %v, want ErrForbidden", err)
 	}
 }

@@ -14,15 +14,20 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/store"
 )
 
+// backfillAroundTwelveMonths stores activities and health days on both sides
+// of the 12-month backfill start, then runs the first sync.
+func backfillAroundTwelveMonths(harness *harness) {
+	for index, chunkDay := range []string{monthsAgo(13), day(-367), day(-366), day(-200), day(0)} {
+		harness.fake.addActivity(fakeActivity{ID: int64(index + 1), TypeKey: "strength_training", Day: chunkDay})
+	}
+	harness.fake.addHealthDays(monthsAgo(13), day(-367), day(-366), day(0))
+	harness.run(harness.worker)
+}
+
 func TestBackfillStoresTwelveMonths(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
-		for index, chunkDay := range []string{monthsAgo(13), day(-367), day(-366), day(-200), day(0)} {
-			harness.fake.addActivity(fakeActivity{ID: int64(index + 1), TypeKey: "strength_training", Day: chunkDay})
-		}
-		harness.fake.addHealthDays(monthsAgo(13), day(-367), day(-366), day(0))
-
-		harness.run(harness.worker)
+		backfillAroundTwelveMonths(harness)
 
 		// 12 months back is day(-365); one extra day is fetched before it.
 		if got, want := harness.activityDays(), []string{day(-366), day(-200), day(0)}; !slices.Equal(got, want) {
@@ -31,21 +36,6 @@ func TestBackfillStoresTwelveMonths(t *testing.T) {
 		wantHealth := map[string]int{store.KindDaily: 2, store.KindSleep: 2, store.KindHRV: 2, store.KindVO2Max: 2}
 		if got := harness.healthCounts(); fmt.Sprint(got) != fmt.Sprint(wantHealth) {
 			t.Errorf("health counts = %v, want %v", got, wantHealth)
-		}
-		acts := harness.fake.callsTo(mActivities)
-		if len(acts) != 13 {
-			t.Errorf("activity requests = %d, want 13 chunks of at most 30 days", len(acts))
-		}
-		if got, want := acts[0].From, day(-366); got != want {
-			t.Errorf("first request from %s, want %s", got, want)
-		}
-		if got, want := acts[len(acts)-1].To, day(1); got != want {
-			t.Errorf("last request to %s, want %s", got, want)
-		}
-		for _, method := range []string{mDailies, mSleep, mHRV, mVO2Max} {
-			if count := len(harness.fake.callsTo(method)); count != 13 {
-				t.Errorf("%s requests = %d, want 13", method, count)
-			}
 		}
 		harness.wantState("up_to_date")
 		progress := harness.progress()
@@ -58,27 +48,52 @@ func TestBackfillStoresTwelveMonths(t *testing.T) {
 	})
 }
 
+func TestBackfillRequestsThirtyDayChunks(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t)
+		backfillAroundTwelveMonths(harness)
+
+		activityCalls := harness.fake.callsTo(mActivities)
+		if len(activityCalls) != 13 {
+			t.Errorf("activity requests = %d, want 13 chunks of at most 30 days", len(activityCalls))
+		}
+		if got, want := activityCalls[0].From, day(-366); got != want {
+			t.Errorf("first request from %s, want %s", got, want)
+		}
+		if got, want := activityCalls[len(activityCalls)-1].To, day(1); got != want {
+			t.Errorf("last request to %s, want %s", got, want)
+		}
+		for _, method := range []string{mDailies, mSleep, mHRV, mVO2Max} {
+			if count := len(harness.fake.callsTo(method)); count != 13 {
+				t.Errorf("%s requests = %d, want 13", method, count)
+			}
+		}
+	})
+}
+
+// runUntilThirdActivityChunk runs the worker until it starts the third chunk
+// of activities, as if the app were stopped then, and returns the activity
+// requests made.
+func runUntilThirdActivityChunk(harness *harness) []call {
+	ctx, cancel := context.WithCancel(harness.t.Context())
+	harness.fake.setHook(func(ctx context.Context, call call) error {
+		if call.Method == mActivities && len(harness.fake.callsTo(mActivities)) == 3 {
+			cancel()
+			return ctx.Err()
+		}
+		return nil
+	})
+	harness.worker.Run(ctx)
+	return harness.fake.callsTo(mActivities)
+}
+
 func TestBackfillResumesAfterStop(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
 		for index, chunkDay := range []string{day(-360), day(-320), day(-280), day(-10)} {
 			harness.fake.addActivity(fakeActivity{ID: int64(index + 1), TypeKey: "strength_training", Day: chunkDay})
 		}
-		ctx, cancel := context.WithCancel(t.Context())
-		harness.fake.setHook(func(ctx context.Context, call call) error {
-			if call.Method == mActivities && len(harness.fake.callsTo(mActivities)) == 3 {
-				cancel()
-				return ctx.Err()
-			}
-			return nil
-		})
-		done := make(chan struct{})
-		go func() {
-			harness.worker.Run(ctx)
-			close(done)
-		}()
-		<-done
-		firstRun := harness.fake.callsTo(mActivities)
+		firstRun := runUntilThirdActivityChunk(harness)
 		if got := harness.progress().ActivitiesDoneTo; got != day(-308) {
 			t.Fatalf("ActivitiesDoneTo after stop = %s, want %s (end of chunk 2)", got, day(-308))
 		}
@@ -86,10 +101,7 @@ func TestBackfillResumesAfterStop(t *testing.T) {
 			t.Errorf("a shutdown was logged as a failure: %+v", harness.events())
 		}
 
-		harness.fake.setHook(nil)
-		harness.fake.resetCalls()
-		harness.worker = harness.newWorker()
-		harness.run(harness.worker)
+		harness.restart()
 
 		resumed := harness.fake.callsTo(mActivities)
 		if got, want := resumed[0].From, day(-308); got != want {
@@ -136,20 +148,33 @@ func TestDeletedInGarminRemovedWithinWindow(t *testing.T) {
 	})
 }
 
-func TestFailedItemSkippedAfterThreeAttempts(t *testing.T) {
+// failRunSplitsThreeSyncs stores run 7 and fails its splits on three syncs
+// while *failing is true.
+func failRunSplitsThreeSyncs(harness *harness, failing *bool) {
+	harness.fake.addActivity(fakeActivity{ID: 7, TypeKey: "running", Day: day(-1), DistanceM: 1000})
+	failSeries(harness, failing)
+	harness.run(harness.worker)
+	harness.syncAgain()
+	harness.syncAgain()
+}
+
+func TestFailedItemNotSkippedAfterOneAttempt(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
 		harness.fake.addActivity(fakeActivity{ID: 7, TypeKey: "running", Day: day(-1), DistanceM: 1000})
 		failing := true
 		failSeries(harness, &failing)
-
 		harness.run(harness.worker)
 		harness.wantState("up_to_date")
-		if count := harness.worker.Status().SkippedItems; count != 0 {
-			t.Errorf("SkippedItems after 1 failure = %d, want 0", count)
-		}
-		harness.syncAgain()
-		harness.syncAgain()
+		harness.wantSkipped(0)
+	})
+}
+
+func TestFailedItemSkippedAfterThreeAttempts(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t)
+		failing := true
+		failRunSplitsThreeSyncs(harness, &failing)
 
 		events := harness.events()
 		if len(events) != 3 {
@@ -162,18 +187,23 @@ func TestFailedItemSkippedAfterThreeAttempts(t *testing.T) {
 				t.Errorf("event %d = %+v", index, event)
 			}
 		}
-		if count := harness.worker.Status().SkippedItems; count != 1 {
-			t.Errorf("SkippedItems = %d, want 1", count)
-		}
+		harness.wantSkipped(1)
 		harness.wantState("up_to_date")
 		if !strings.Contains(harness.logs.String(), "level=WARN") {
 			t.Error("no warning logged for the failures")
 		}
-
 		harness.syncAgain()
 		if count := len(harness.fake.callsTo(mSeries)); count != 3 {
 			t.Errorf("series requests = %d, want 3 (skipped on the 4th sync)", count)
 		}
+	})
+}
+
+func TestSkippedItemRetriedAfterResetSkipped(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t)
+		failing := true
+		failRunSplitsThreeSyncs(harness, &failing)
 
 		failing = false
 		if err := harness.db.ResetSkipped(t.Context()); err != nil {
@@ -186,9 +216,7 @@ func TestFailedItemSkippedAfterThreeAttempts(t *testing.T) {
 		if len(harness.splits(7)) != 1 {
 			t.Error("splits not stored after the retry")
 		}
-		if count := harness.worker.Status().SkippedItems; count != 0 {
-			t.Errorf("SkippedItems after success = %d, want 0", count)
-		}
+		harness.wantSkipped(0)
 	})
 }
 
@@ -204,38 +232,66 @@ func TestFailedChunkRetriedThenSkipped(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				harness := newHarness(t)
-				harness.fake.addActivity(fakeActivity{ID: 1, TypeKey: "running", Day: day(-1), DistanceM: 1000})
-				// The second chunk starts at day(-336) and is fetched from a day earlier.
-				failChunk(harness, test.method, day(-337))
-
-				harness.run(harness.worker)
-				// The backfill stops at the failed chunk; the other phases go on.
-				harness.wantState("idle")
-				if !harness.progress().LastSyncAt.IsZero() {
-					t.Error("LastSyncAt set by an incomplete sync")
-				}
-				if got := harness.activityIDs(); test.method == mActivities && len(got) != 0 {
-					t.Errorf("activities after the failed chunk were stored: %v", got)
-				}
-				harness.syncAgain()
-				harness.wantState("idle")
-				harness.syncAgain()
-
-				events := harness.events()
-				if len(events) != 3 || events[0].Item != test.item || events[0].Attempt != 3 {
-					t.Fatalf("events = %+v, want 3 failures of %s", events, test.item)
-				}
-				harness.wantState("up_to_date")
-				if count := harness.worker.Status().SkippedItems; count != 1 {
-					t.Errorf("SkippedItems = %d, want 1", count)
-				}
-				if len(harness.splits(1)) != 1 {
-					t.Error("the run after the skipped chunk has no splits")
-				}
+				checkChunkRetriedThenSkipped(t, test.method, test.item)
 			})
 		})
 	}
+}
+
+// checkChunkRetriedThenSkipped fails the second backfill chunk of method,
+// item, on every sync: it blocks its phase twice, then is skipped.
+func checkChunkRetriedThenSkipped(t *testing.T, method, item string) {
+	t.Helper()
+	harness := newHarness(t)
+	harness.fake.addActivity(fakeActivity{ID: 1, TypeKey: "running", Day: day(-1), DistanceM: 1000})
+	// The second chunk starts at day(-336) and is fetched from a day earlier.
+	failChunk(harness, method, day(-337))
+
+	harness.run(harness.worker)
+	// The backfill stops at the failed chunk; the other phases go on.
+	harness.wantState("idle")
+	if !harness.progress().LastSyncAt.IsZero() {
+		t.Error("LastSyncAt set by an incomplete sync")
+	}
+	if got := harness.activityIDs(); method == mActivities && len(got) != 0 {
+		t.Errorf("activities after the failed chunk were stored: %v", got)
+	}
+	harness.syncAgain()
+	harness.wantState("idle")
+	harness.syncAgain()
+
+	events := harness.events()
+	if len(events) != 3 || events[0].Item != item || events[0].Attempt != 3 {
+		t.Fatalf("events = %+v, want 3 failures of %s", events, item)
+	}
+	harness.wantState("up_to_date")
+	harness.wantSkipped(1)
+	if len(harness.splits(1)) != 1 {
+		t.Error("the run after the skipped chunk has no splits")
+	}
+}
+
+// skipChunk fails the backfill chunk of method fetched from day(-337) until
+// it is skipped, then lets requests succeed and forgets the calls so far.
+func skipChunk(harness *harness, method string) {
+	failChunk(harness, method, day(-337))
+	harness.run(harness.worker)
+	harness.syncAgain()
+	harness.syncAgain()
+	harness.fake.setHook(nil)
+	harness.fake.resetCalls()
+}
+
+// requestsBesidesWindow returns the requests to method other than the sync
+// window's.
+func requestsBesidesWindow(fake *fakeGarmin, method string) []call {
+	var others []call
+	for _, call := range fake.callsTo(method) {
+		if call.From != day(-3) {
+			others = append(others, call)
+		}
+	}
+	return others
 }
 
 func TestSkippedChunkRetriedAfterRefresh(t *testing.T) {
@@ -243,36 +299,30 @@ func TestSkippedChunkRetriedAfterRefresh(t *testing.T) {
 		harness := newHarness(t)
 		harness.fake.addActivity(fakeActivity{ID: 1, TypeKey: "strength_training", Day: day(-330)})
 		// The second chunk, day(-336) to day(-308), is fetched from a day earlier.
-		failChunk(harness, mActivities, day(-337))
-		harness.run(harness.worker)
-		harness.syncAgain()
-		harness.syncAgain()
+		skipChunk(harness, mActivities)
 		if count := harness.worker.Status().SkippedItems; count != 1 {
 			t.Fatalf("SkippedItems = %d, want 1", count)
 		}
-		harness.fake.setHook(nil)
-		harness.fake.resetCalls()
 
-		advance(time.Hour)
-		harness.worker.Refresh()
-		synctest.Wait()
+		harness.refreshLater()
 
-		var retries []call
-		for _, call := range harness.fake.callsTo(mActivities) {
-			if call.From != day(-3) { // the sync window
-				retries = append(retries, call)
-			}
-		}
-		if len(retries) != 1 || retries[0].From != day(-337) {
+		if retries := requestsBesidesWindow(harness.fake, mActivities); len(retries) != 1 || retries[0].From != day(-337) {
 			t.Errorf("activity requests besides the window = %+v, want one for the skipped chunk", retries)
 		}
 		if got := harness.activityIDs(); !slices.Equal(got, []int64{1}) {
 			t.Errorf("stored activities = %v, want [1]", got)
 		}
-		if count := harness.worker.Status().SkippedItems; count != 0 {
-			t.Errorf("SkippedItems = %d, want 0", count)
-		}
+		harness.wantSkipped(0)
 		harness.wantState("up_to_date")
+	})
+}
+
+func TestSkippedChunkRetriedOnlyOnce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t)
+		harness.fake.addActivity(fakeActivity{ID: 1, TypeKey: "strength_training", Day: day(-330)})
+		skipChunk(harness, mActivities)
+		harness.refreshLater()
 
 		// Retried once is enough: the next sync fetches only its window.
 		harness.fake.resetCalls()
@@ -357,25 +407,27 @@ func wantOnlyNewYear(t *testing.T, fake *fakeGarmin) {
 	}
 }
 
+// extendRunsByAYear stores a run 18 months back and one yesterday, with health
+// days on both, syncs, then fetches another year.
+func extendRunsByAYear(t *testing.T, harness *harness) {
+	t.Helper()
+	harness.fake.addActivity(fakeActivity{ID: 1, TypeKey: "running", Day: monthsAgo(18), DistanceM: 1000})
+	harness.fake.addActivity(fakeActivity{ID: 2, TypeKey: "running", Day: day(-1), DistanceM: 1000})
+	harness.fake.addHealthDays(monthsAgo(18), day(-1))
+	harness.run(harness.worker)
+	if got := harness.activityIDs(); !slices.Equal(got, []int64{2}) {
+		t.Fatalf("stored before = %v, want [2]", got)
+	}
+	harness.fake.resetCalls()
+	harness.fetchAnotherYearLater()
+}
+
 func TestFetchAnotherYear(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
-		harness.fake.addActivity(fakeActivity{ID: 1, TypeKey: "running", Day: monthsAgo(18), DistanceM: 1000})
-		harness.fake.addActivity(fakeActivity{ID: 2, TypeKey: "running", Day: day(-1), DistanceM: 1000})
-		harness.fake.addHealthDays(monthsAgo(18), day(-1))
-		harness.run(harness.worker)
-		if got := harness.activityIDs(); !slices.Equal(got, []int64{2}) {
-			t.Fatalf("stored before = %v, want [2]", got)
-		}
-		harness.fake.resetCalls()
+		extendRunsByAYear(t, harness)
 
-		advance(time.Hour)
-		harness.worker.FetchAnotherYear()
-		synctest.Wait()
-
-		if got := harness.progress().BackfillFrom; got != monthsAgo(24) {
-			t.Errorf("BackfillFrom = %s, want %s", got, monthsAgo(24))
-		}
+		harness.wantBackfillFrom(monthsAgo(24))
 		if got := harness.activityIDs(); !slices.Equal(got, []int64{1, 2}) {
 			t.Errorf("stored after = %v, want [1 2]", got)
 		}
@@ -391,8 +443,14 @@ func TestFetchAnotherYear(t *testing.T) {
 			t.Errorf("extension still pending: %+v", progress)
 		}
 		harness.wantState("up_to_date")
+	})
+}
 
-		// The next sync is back to its window.
+func TestSyncAfterFetchAnotherYearFetchesWindow(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t)
+		extendRunsByAYear(t, harness)
+
 		harness.fake.resetCalls()
 		harness.syncAgain()
 		if calls := harness.fake.callsTo(mActivities); len(calls) != 1 {
@@ -401,28 +459,45 @@ func TestFetchAnotherYear(t *testing.T) {
 	})
 }
 
+// stopDuringAddedYear fetches another year and stops the worker (started by
+// harness.run, stopped by stop) as the third chunk of the added year's
+// activities starts. It returns the activity requests made.
+func stopDuringAddedYear(harness *harness, stop func()) []call {
+	harness.fake.resetCalls()
+	harness.fake.setHook(func(ctx context.Context, call call) error {
+		if call.Method == mActivities && call.From < day(-365) && len(harness.fake.callsTo(mActivities)) == 3 {
+			go stop()
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		return nil
+	})
+	harness.fetchAnotherYearLater()
+	return harness.fake.callsTo(mActivities)
+}
+
+// wantFetchedOnce checks that no activity chunk was requested twice, except
+// the interrupted one.
+func wantFetchedOnce(t *testing.T, fake *fakeGarmin, interrupted string) {
+	t.Helper()
+	seen := map[string]int{}
+	for _, call := range fake.callsTo(mActivities) {
+		seen[call.From]++
+	}
+	for from, count := range seen {
+		if count > 1 && from != interrupted {
+			t.Errorf("activities from %s requested %d times", from, count)
+		}
+	}
+}
+
 func TestFetchAnotherYearResumesAfterRestart(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
 		harness.fake.addActivity(fakeActivity{ID: 1, TypeKey: "strength_training", Day: monthsAgo(20)})
 		harness.fake.addActivity(fakeActivity{ID: 2, TypeKey: "strength_training", Day: monthsAgo(14)})
 		harness.fake.addHealthDays(monthsAgo(20), monthsAgo(14))
-		stop := harness.run(harness.worker)
-		harness.fake.resetCalls()
-
-		// Stop as the third chunk of the added year's activities starts.
-		harness.fake.setHook(func(ctx context.Context, call call) error {
-			if call.Method == mActivities && call.From < day(-365) && len(harness.fake.callsTo(mActivities)) == 3 {
-				go stop()
-				<-ctx.Done()
-				return ctx.Err()
-			}
-			return nil
-		})
-		advance(time.Hour)
-		harness.worker.FetchAnotherYear()
-		synctest.Wait()
-		firstRun := harness.fake.callsTo(mActivities)
+		firstRun := stopDuringAddedYear(harness, harness.run(harness.worker))
 		if len(firstRun) != 3 {
 			t.Fatalf("activity requests before the stop = %+v, want 3", firstRun)
 		}
@@ -432,15 +507,7 @@ func TestFetchAnotherYearResumesAfterRestart(t *testing.T) {
 		harness.run(harness.worker)
 
 		wantOnlyNewYear(t, harness.fake)
-		seen := map[string]int{}
-		for _, call := range harness.fake.callsTo(mActivities) {
-			seen[call.From]++
-		}
-		for from, count := range seen {
-			if count > 1 && from != firstRun[2].From {
-				t.Errorf("activities from %s requested %d times", from, count)
-			}
-		}
+		wantFetchedOnce(t, harness.fake, firstRun[2].From)
 		if got := harness.activityIDs(); !slices.Equal(got, []int64{1, 2}) {
 			t.Errorf("stored = %v, want [1 2]", got)
 		}

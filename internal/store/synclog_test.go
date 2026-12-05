@@ -8,55 +8,74 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/store"
 )
 
-func TestFailuresSkipAfterThree(t *testing.T) {
-	db := openStore(t)
-	ctx := t.Context()
+// skippedItems returns how many items the store has skipped.
+func skippedItems(t *testing.T, db *store.Store) int {
+	t.Helper()
+	count, err := db.SkippedItems(t.Context())
+	if err != nil {
+		t.Fatalf("SkippedItems: %v", err)
+	}
+	return count
+}
 
-	skipped := func() int {
-		t.Helper()
-		count, err := db.SkippedItems(ctx)
-		if err != nil {
-			t.Fatalf("SkippedItems: %v", err)
-		}
-		return count
-	}
-	for want := 1; want <= 3; want++ {
-		got, err := db.RecordFailure(ctx, "splits:1", "HTTP 500")
-		if err != nil {
-			t.Fatalf("RecordFailure: %v", err)
-		}
-		if got != want {
-			t.Errorf("attempts = %d, want %d", got, want)
-		}
-		if want < 3 && skipped() != 0 {
-			t.Errorf("skipped after %d attempts, want not skipped", want)
-		}
-	}
-	if _, err := db.RecordFailure(ctx, "health:sleep:2026-12-01", "HTTP 403"); err != nil {
-		t.Fatalf("RecordFailure: %v", err)
-	}
-	if got := skipped(); got != 1 {
-		t.Errorf("SkippedItems = %d, want 1", got)
-	}
-
-	if err := db.ResetSkipped(ctx); err != nil {
-		t.Fatalf("ResetSkipped: %v", err)
-	}
-	if got := skipped(); got != 0 {
-		t.Errorf("after reset: SkippedItems = %d, want 0", got)
-	}
-	got, err := db.RecordFailure(ctx, "splits:1", "HTTP 500")
+// recordFailure records a failure of item and returns its attempts.
+func recordFailure(t *testing.T, db *store.Store, item string) int {
+	t.Helper()
+	attempts, err := db.RecordFailure(t.Context(), item, "HTTP 500")
 	if err != nil {
 		t.Fatalf("RecordFailure: %v", err)
 	}
-	if got != store.MaxAttempts {
+	return attempts
+}
+
+// skippedSplits1 fails splits:1 MaxAttempts times, so it is skipped.
+func skippedSplits1(t *testing.T) *store.Store {
+	t.Helper()
+	db := openStore(t)
+	for range store.MaxAttempts {
+		recordFailure(t, db, "splits:1")
+	}
+	return db
+}
+
+func TestFailuresSkipAfterThree(t *testing.T) {
+	db := openStore(t)
+	for want := 1; want <= 3; want++ {
+		if got := recordFailure(t, db, "splits:1"); got != want {
+			t.Errorf("attempts = %d, want %d", got, want)
+		}
+		if want < 3 && skippedItems(t, db) != 0 {
+			t.Errorf("skipped after %d attempts, want not skipped", want)
+		}
+	}
+	if _, err := db.RecordFailure(t.Context(), "health:sleep:2026-12-01", "HTTP 403"); err != nil {
+		t.Fatalf("RecordFailure: %v", err)
+	}
+	if got := skippedItems(t, db); got != 1 {
+		t.Errorf("SkippedItems = %d, want 1", got)
+	}
+}
+
+func TestResetSkippedGivesOneMoreAttempt(t *testing.T) {
+	db := skippedSplits1(t)
+	if err := db.ResetSkipped(t.Context()); err != nil {
+		t.Fatalf("ResetSkipped: %v", err)
+	}
+	if got := skippedItems(t, db); got != 0 {
+		t.Errorf("after reset: SkippedItems = %d, want 0", got)
+	}
+	if got := recordFailure(t, db, "splits:1"); got != store.MaxAttempts {
 		t.Errorf("one more failure after reset: attempts = %d, want %d (skipped again)", got, store.MaxAttempts)
 	}
+}
 
+func TestClearFailureForgetsAttempts(t *testing.T) {
+	db := skippedSplits1(t)
+	ctx := t.Context()
 	if err := db.ClearFailure(ctx, "splits:1"); err != nil {
 		t.Fatalf("ClearFailure: %v", err)
 	}
-	if got := skipped(); got != 0 {
+	if got := skippedItems(t, db); got != 0 {
 		t.Errorf("after clear: SkippedItems = %d, want 0", got)
 	}
 	if got, err := db.RecordFailure(ctx, "splits:1", "HTTP 500"); err != nil || got != 1 {

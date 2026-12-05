@@ -30,7 +30,7 @@ func throttleOnce(harness *harness, method string) {
 	})
 }
 
-func TestThrottleWaitsFiveMinutesThenResumes(t *testing.T) {
+func TestThrottleIsShownAndLogged(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
 		harness.fake.addHealthDays(day(-1))
@@ -54,6 +54,15 @@ func TestThrottleWaitsFiveMinutesThenResumes(t *testing.T) {
 		if !strings.Contains(harness.logs.String(), "level=WARN") {
 			t.Errorf("no warning logged: %s", harness.logs.String())
 		}
+	})
+}
+
+func TestThrottleWaitsFiveMinutesThenResumes(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t)
+		harness.fake.addHealthDays(day(-1))
+		throttleOnce(harness, mDailies)
+		harness.run(harness.worker)
 
 		advance(5*time.Minute - time.Second)
 		harness.wantState("throttled")
@@ -238,19 +247,13 @@ func TestFetchAnotherYearIgnoredWhilePending(t *testing.T) {
 		harness.run(harness.worker)
 		// The extension stops at a failing chunk of the added year.
 		failChunk(harness, mActivities, day(-731))
-		advance(time.Hour)
-		harness.worker.FetchAnotherYear()
-		synctest.Wait()
+		harness.fetchAnotherYearLater()
 		harness.fake.setHook(nil)
 
 		// Pressed again while the first extension is unfinished: ignored.
-		advance(time.Hour)
-		harness.worker.FetchAnotherYear()
-		synctest.Wait()
+		harness.fetchAnotherYearLater()
 
-		if got := harness.progress().BackfillFrom; got != monthsAgo(24) {
-			t.Errorf("BackfillFrom = %s, want %s", got, monthsAgo(24))
-		}
+		harness.wantBackfillFrom(monthsAgo(24))
 
 		// The next sync finishes the extension.
 		harness.syncAgain()
@@ -260,12 +263,8 @@ func TestFetchAnotherYearIgnoredWhilePending(t *testing.T) {
 		harness.wantState("up_to_date")
 
 		// Once the extension is done, another year can be fetched.
-		advance(time.Hour)
-		harness.worker.FetchAnotherYear()
-		synctest.Wait()
-		if got := harness.progress().BackfillFrom; got != monthsAgo(36) {
-			t.Errorf("BackfillFrom = %s, want %s", got, monthsAgo(36))
-		}
+		harness.fetchAnotherYearLater()
+		harness.wantBackfillFrom(monthsAgo(36))
 		if got := harness.activityIDs(); !slices.Equal(got, []int64{1, 2}) {
 			t.Errorf("stored = %v, want [1 2]", got)
 		}
@@ -299,9 +298,7 @@ func TestFetchAnotherYearIgnoredAfterRestartWhilePending(t *testing.T) {
 
 		harness.run(harness.worker)
 
-		if got := harness.progress().BackfillFrom; got != monthsAgo(24) {
-			t.Errorf("BackfillFrom = %s, want %s", got, monthsAgo(24))
-		}
+		harness.wantBackfillFrom(monthsAgo(24))
 		harness.wantState("up_to_date")
 	})
 }
@@ -316,9 +313,7 @@ func TestFetchAnotherYearIgnoredBeforeBackfillDone(t *testing.T) {
 
 		harness.run(harness.worker)
 
-		if got := harness.progress().BackfillFrom; got != monthsAgo(12) {
-			t.Errorf("BackfillFrom = %s, want %s", got, monthsAgo(12))
-		}
+		harness.wantBackfillFrom(monthsAgo(12))
 		harness.wantState("up_to_date")
 	})
 }
@@ -332,9 +327,7 @@ func TestFetchAnotherYearIgnoredBeforeFirstCompleteSync(t *testing.T) {
 
 		harness.run(harness.worker)
 
-		if got := harness.progress().BackfillFrom; got != monthsAgo(12) {
-			t.Errorf("BackfillFrom = %s, want %s", got, monthsAgo(12))
-		}
+		harness.wantBackfillFrom(monthsAgo(12))
 	})
 }
 
@@ -507,57 +500,68 @@ func TestNotConnected(t *testing.T) {
 	})
 }
 
+// storeFailure is a store write that fails because the store is closed as
+// a Garmin request starts.
+type storeFailure struct {
+	name   string
+	setup  func(harness *harness)
+	method string // the store is closed as this Garmin request starts
+	err    error  // what that request returns
+}
+
+var storeFailures = []storeFailure{
+	{"recording a failure", nil, mActivities, garminconnect.ErrServer},
+	{"logging a throttle", nil, mActivities, garminconnect.ErrRateLimited},
+	{"storing an activity", func(harness *harness) {
+		harness.setProgress(syncedProgress(time.Hour)) // one chunk, holding the activity
+		harness.fake.addActivity(fakeActivity{ID: 1, TypeKey: "strength_training", Day: day(-1)})
+	}, mActivities, nil},
+	{"deleting missing activities", nil, mActivities, nil},
+	{"storing a health day", func(harness *harness) {
+		harness.setProgress(syncedProgress(time.Hour)) // one chunk, holding the day
+		harness.fake.addHealthDays(day(-1))
+	}, mDailies, nil},
+	{"clearing a health failure", nil, mDailies, nil},
+	{"saving progress", nil, mVO2Max, garminconnect.ErrForbidden},
+	{"storing splits", func(harness *harness) {
+		harness.fake.addActivity(fakeActivity{ID: 1, TypeKey: "running", Day: day(-1), DistanceM: 1000})
+	}, mSeries, nil},
+	{"storing a refused kind's history", func(harness *harness) {
+		harness.setProgress(syncedProgress(time.Hour))
+		harness.fake.addHealthDays(day(-20))
+		if err := harness.db.SetRefusedFrom(harness.t.Context(), store.KindHRV, day(-30)); err != nil {
+			harness.t.Fatal(err)
+		}
+	}, mHRV, nil},
+	{"forgetting a refused kind's failures", nil, mHRV, garminconnect.ErrForbidden},
+	{"marking no splits", func(harness *harness) {
+		harness.fake.addActivity(fakeActivity{ID: 1, TypeKey: "treadmill_running", Day: day(-1)})
+	}, mSeries, nil},
+}
+
+// closeStoreAt closes harness's store as the first request to method starts,
+// which then returns err.
+func closeStoreAt(harness *harness, method string, err error) {
+	closed := false
+	harness.fake.setHook(func(_ context.Context, call call) error {
+		if call.Method != method || closed {
+			return nil
+		}
+		closed = true
+		// Closing the store makes the worker's next write fail.
+		return errors.Join(err, harness.db.Close())
+	})
+}
+
 func TestStoreFailureEndsSync(t *testing.T) {
-	tests := []struct {
-		name   string
-		setup  func(setupHarness *harness)
-		method string // the store is closed as this Garmin request starts
-		err    error  // what that request returns
-	}{
-		{"recording a failure", nil, mActivities, garminconnect.ErrServer},
-		{"logging a throttle", nil, mActivities, garminconnect.ErrRateLimited},
-		{"storing an activity", func(harness *harness) {
-			harness.setProgress(syncedProgress(time.Hour)) // one chunk, holding the activity
-			harness.fake.addActivity(fakeActivity{ID: 1, TypeKey: "strength_training", Day: day(-1)})
-		}, mActivities, nil},
-		{"deleting missing activities", nil, mActivities, nil},
-		{"storing a health day", func(harness *harness) {
-			harness.setProgress(syncedProgress(time.Hour)) // one chunk, holding the day
-			harness.fake.addHealthDays(day(-1))
-		}, mDailies, nil},
-		{"clearing a health failure", nil, mDailies, nil},
-		{"saving progress", nil, mVO2Max, garminconnect.ErrForbidden},
-		{"storing splits", func(harness *harness) {
-			harness.fake.addActivity(fakeActivity{ID: 1, TypeKey: "running", Day: day(-1), DistanceM: 1000})
-		}, mSeries, nil},
-		{"storing a refused kind's history", func(harness *harness) {
-			harness.setProgress(syncedProgress(time.Hour))
-			harness.fake.addHealthDays(day(-20))
-			if err := harness.db.SetRefusedFrom(harness.t.Context(), store.KindHRV, day(-30)); err != nil {
-				harness.t.Fatal(err)
-			}
-		}, mHRV, nil},
-		{"forgetting a refused kind's failures", nil, mHRV, garminconnect.ErrForbidden},
-		{"marking no splits", func(harness *harness) {
-			harness.fake.addActivity(fakeActivity{ID: 1, TypeKey: "treadmill_running", Day: day(-1)})
-		}, mSeries, nil},
-	}
-	for _, test := range tests {
+	for _, test := range storeFailures {
 		t.Run(test.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				harness := newHarness(t)
 				if test.setup != nil {
 					test.setup(harness)
 				}
-				closed := false
-				harness.fake.setHook(func(_ context.Context, call call) error {
-					if call.Method != test.method || closed {
-						return nil
-					}
-					closed = true
-					// Closing the store makes the worker's next write fail.
-					return errors.Join(test.err, harness.db.Close())
-				})
+				closeStoreAt(harness, test.method, test.err)
 
 				harness.run(harness.worker)
 

@@ -1,6 +1,7 @@
 package store_test
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,19 +10,26 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/store"
 )
 
-func TestOpenCreatesFolderAndMigrates(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "new", "folder", "app.db")
-
+// openAndClose opens the store at path, runs use on it, then closes it.
+func openAndClose(t *testing.T, path string, use func(db *store.Store)) {
+	t.Helper()
 	db, err := store.Open(t.Context(), path)
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
-	if _, err := db.UpsertActivity(t.Context(), store.Activity{ID: 1, Day: "2026-12-01", TypeKey: "running"}); err != nil {
-		t.Fatalf("UpsertActivity after migrate: %v", err)
-	}
+	use(db)
 	if err := db.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
+}
+
+func TestOpenCreatesFolderAndMigrates(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "new", "folder", "app.db")
+	openAndClose(t, path, func(db *store.Store) {
+		if _, err := db.UpsertActivity(t.Context(), store.Activity{ID: 1, Day: "2026-12-01", TypeKey: "running"}); err != nil {
+			t.Fatalf("UpsertActivity after migrate: %v", err)
+		}
+	})
 	info, err := os.Stat(filepath.Dir(path))
 	if err != nil {
 		t.Fatalf("stat folder: %v", err)
@@ -32,23 +40,15 @@ func TestOpenCreatesFolderAndMigrates(t *testing.T) {
 	if _, err := os.Stat(path); err != nil {
 		t.Fatalf("database file missing: %v", err)
 	}
-
-	db, err = store.Open(t.Context(), path)
-	if err != nil {
-		t.Fatalf("reopen: %v", err)
-	}
-	defer func() {
-		if err := db.Close(); err != nil {
-			t.Errorf("Close: %v", err)
+	openAndClose(t, path, func(db *store.Store) {
+		counts, err := db.ActivityCounts(t.Context())
+		if err != nil {
+			t.Fatalf("ActivityCounts: %v", err)
 		}
-	}()
-	counts, err := db.ActivityCounts(t.Context())
-	if err != nil {
-		t.Fatalf("ActivityCounts: %v", err)
-	}
-	if counts["running"] != 1 {
-		t.Errorf("data lost on reopen: counts = %v", counts)
-	}
+		if counts["running"] != 1 {
+			t.Errorf("data lost on reopen: counts = %v", counts)
+		}
+	})
 }
 
 func TestOpenUnwritableFolder(t *testing.T) {
@@ -92,16 +92,9 @@ func TestOpenRejectsQuestionMarkInPath(t *testing.T) {
 	}
 }
 
-func TestOperationsFailAfterClose(t *testing.T) {
-	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
-	if err != nil {
-		t.Fatalf("Open: %v", err)
-	}
-	if err := db.Close(); err != nil {
-		t.Fatalf("Close: %v", err)
-	}
-	ctx := t.Context()
-	calls := map[string]func() error{
+// storeCalls returns one call of each store method, by name.
+func storeCalls(ctx context.Context, db *store.Store) map[string]func() error {
+	return map[string]func() error{
 		"UpsertActivity": func() error { _, err := db.UpsertActivity(ctx, store.Activity{ID: 1}); return err },
 		"DeleteActivitiesNotIn": func() error {
 			_, err := db.DeleteActivitiesNotIn(ctx, "2026-01-01", "2026-12-31", nil)
@@ -131,7 +124,12 @@ func TestOperationsFailAfterClose(t *testing.T) {
 		"LogEvent":          func() error { return db.LogEvent(ctx, store.Event{}) },
 		"Events":            func() error { _, err := db.Events(ctx, 1); return err },
 	}
-	for name, call := range calls {
+}
+
+func TestOperationsFailAfterClose(t *testing.T) {
+	var closed *store.Store
+	openAndClose(t, filepath.Join(t.TempDir(), "test.db"), func(db *store.Store) { closed = db })
+	for name, call := range storeCalls(t.Context(), closed) {
 		if err := call(); err == nil {
 			t.Errorf("%s on closed store succeeded, want error", name)
 		}

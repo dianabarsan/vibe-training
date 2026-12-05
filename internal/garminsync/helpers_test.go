@@ -488,3 +488,43 @@ func failChunk(harness *harness, method, from string) {
 
 // rangeMethods are the fake's methods that take a day range.
 var rangeMethods = []string{mActivities, mDailies, mSleep, mHRV, mVO2Max}
+
+// fetchAnotherYearLater presses "Fetch another year" an hour on and waits
+// for the worker to settle.
+func (harness *harness) fetchAnotherYearLater() {
+	advance(time.Hour)
+	harness.worker.FetchAnotherYear()
+	synctest.Wait()
+}
+
+// wantBackfillFrom checks the saved backfill start.
+func (harness *harness) wantBackfillFrom(want string) {
+	harness.t.Helper()
+	if got := harness.progress().BackfillFrom; got != want {
+		harness.t.Errorf("BackfillFrom = %s, want %s", got, want)
+	}
+}
+
+// refreshLater presses Refresh an hour on and waits for the worker to settle.
+func (harness *harness) refreshLater() {
+	advance(time.Hour)
+	harness.worker.Refresh()
+	synctest.Wait()
+}
+
+// restart replaces the worker with a fresh one over the same store, as after
+// an app restart, and runs it until it settles.
+func (harness *harness) restart() {
+	harness.fake.setHook(nil)
+	harness.fake.resetCalls()
+	harness.worker = harness.newWorker()
+	harness.run(harness.worker)
+}
+
+// wantSkipped checks the skipped items shown by Status.
+func (harness *harness) wantSkipped(want int) {
+	harness.t.Helper()
+	if got := harness.worker.Status().SkippedItems; got != want {
+		harness.t.Errorf("SkippedItems = %d, want %d", got, want)
+	}
+}

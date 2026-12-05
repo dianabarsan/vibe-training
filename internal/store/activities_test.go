@@ -148,6 +148,20 @@ func TestActivityCounts(t *testing.T) {
 	}
 }
 
+// storedIDs returns the ids of the stored activities.
+func storedIDs(t *testing.T, db *store.Store) map[int64]bool {
+	t.Helper()
+	activities, err := db.LatestActivities(t.Context(), 10)
+	if err != nil {
+		t.Fatalf("LatestActivities: %v", err)
+	}
+	ids := map[int64]bool{}
+	for _, activity := range activities {
+		ids[activity.ID] = true
+	}
+	return ids
+}
+
 func TestDeleteActivitiesNotIn(t *testing.T) {
 	db := openStore(t)
 	ctx := t.Context()
@@ -157,19 +171,14 @@ func TestDeleteActivitiesNotIn(t *testing.T) {
 	if err := db.ReplaceSplits(ctx, 3, []store.Split{{Index: 0, DistanceM: 1000}}); err != nil {
 		t.Fatalf("ReplaceSplits: %v", err)
 	}
-
 	for range store.MaxAttempts {
 		if _, err := db.RecordFailure(ctx, store.SplitsItem(3), "HTTP 500"); err != nil {
 			t.Fatalf("RecordFailure: %v", err)
 		}
 	}
-
 	deleted, err := db.DeleteActivitiesNotIn(ctx, "2026-12-01", "2026-12-03", []int64{1, 2})
-	if err != nil {
-		t.Fatalf("DeleteActivitiesNotIn: %v", err)
-	}
-	if deleted != 1 {
-		t.Errorf("deleted = %d, want 1", deleted)
+	if err != nil || deleted != 1 {
+		t.Errorf("DeleteActivitiesNotIn = %d, %v; want 1 deleted", deleted, err)
 	}
 	if count, err := db.SkippedItems(ctx); err != nil || count != 0 {
 		t.Errorf("SkippedItems after delete = %d, %v; want 0 (failure cleared with the activity)", count, err)
@@ -177,15 +186,7 @@ func TestDeleteActivitiesNotIn(t *testing.T) {
 	if splits, err := db.Splits(ctx, 3); err != nil || len(splits) != 0 {
 		t.Errorf("splits of deleted activity = %v, %v; want none", splits, err)
 	}
-	got, err := db.LatestActivities(ctx, 10)
-	if err != nil {
-		t.Fatalf("LatestActivities: %v", err)
-	}
-	ids := map[int64]bool{}
-	for _, activity := range got {
-		ids[activity.ID] = true
-	}
-	if len(ids) != 3 || !ids[1] || !ids[2] || !ids[4] {
+	if ids := storedIDs(t, db); len(ids) != 3 || !ids[1] || !ids[2] || !ids[4] {
 		t.Errorf("remaining ids = %v, want 1, 2, 4", ids)
 	}
 }

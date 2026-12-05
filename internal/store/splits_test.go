@@ -7,68 +7,86 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/store"
 )
 
-func TestSplitsRoundTripAndRunsNeedingSplits(t *testing.T) {
+// threeRunsAndStrength stores runs 1-3 on 1, 3 and 2 December and a strength
+// session (4) on 4 December.
+func threeRunsAndStrength(t *testing.T) *store.Store {
+	t.Helper()
 	db := openStore(t)
-	ctx := t.Context()
 	mustUpsert(t, db, run(1, "2026-12-01"))
 	mustUpsert(t, db, run(2, "2026-12-03"))
 	mustUpsert(t, db, run(3, "2026-12-02"))
 	strength := run(4, "2026-12-04")
 	strength.TypeKey = "strength_training"
 	mustUpsert(t, db, strength)
+	return db
+}
 
-	needing := func() []int64 {
-		t.Helper()
-		ids, err := db.RunsNeedingSplits(ctx, 10)
-		if err != nil {
-			t.Fatalf("RunsNeedingSplits: %v", err)
-		}
-		return ids
+// runsNeedingSplits returns up to 10 runs needing splits.
+func runsNeedingSplits(t *testing.T, db *store.Store) []int64 {
+	t.Helper()
+	ids, err := db.RunsNeedingSplits(t.Context(), 10)
+	if err != nil {
+		t.Fatalf("RunsNeedingSplits: %v", err)
 	}
-	if got, want := needing(), []int64{2, 3, 1}; !slices.Equal(got, want) {
+	return ids
+}
+
+var testSplits = []store.Split{
+	{Index: 0, DistanceM: 1000, DurationS: 300, AvgHR: 140},
+	{Index: 1, DistanceM: 1000, DurationS: 295, AvgHR: 150},
+	{Index: 2, DistanceM: 400, DurationS: 130, AvgHR: 155, Partial: true},
+}
+
+func TestRunsNeedingSplitsNewestFirst(t *testing.T) {
+	db := threeRunsAndStrength(t)
+	if got, want := runsNeedingSplits(t, db), []int64{2, 3, 1}; !slices.Equal(got, want) {
 		t.Errorf("RunsNeedingSplits = %v, want %v (newest first, no strength)", got, want)
 	}
-	if ids, err := db.RunsNeedingSplits(ctx, 1); err != nil || !slices.Equal(ids, []int64{2}) {
+	if ids, err := db.RunsNeedingSplits(t.Context(), 1); err != nil || !slices.Equal(ids, []int64{2}) {
 		t.Errorf("RunsNeedingSplits(limit 1) = %v, %v; want [2]", ids, err)
 	}
+}
 
-	splits := []store.Split{
-		{Index: 0, DistanceM: 1000, DurationS: 300, AvgHR: 140},
-		{Index: 1, DistanceM: 1000, DurationS: 295, AvgHR: 150},
-		{Index: 2, DistanceM: 400, DurationS: 130, AvgHR: 155, Partial: true},
-	}
-	if err := db.ReplaceSplits(ctx, 2, splits); err != nil {
+func TestRunsWithSplitsOrNoSplitsNoLongerNeedThem(t *testing.T) {
+	db := threeRunsAndStrength(t)
+	ctx := t.Context()
+	if err := db.ReplaceSplits(ctx, 2, testSplits); err != nil {
 		t.Fatalf("ReplaceSplits: %v", err)
 	}
 	if err := db.MarkNoSplits(ctx, 3); err != nil {
 		t.Fatalf("MarkNoSplits: %v", err)
 	}
-	if got, want := needing(), []int64{1}; !slices.Equal(got, want) {
+	if got, want := runsNeedingSplits(t, db), []int64{1}; !slices.Equal(got, want) {
 		t.Errorf("after splits: RunsNeedingSplits = %v, want %v", got, want)
 	}
-
-	got, err := db.Splits(ctx, 2)
-	if err != nil {
-		t.Fatalf("Splits: %v", err)
-	}
-	if !slices.Equal(got, splits) {
-		t.Errorf("Splits = %+v, want %+v", got, splits)
-	}
-
-	replacement := []store.Split{{Index: 0, DistanceM: 800, DurationS: 240, Partial: true}}
-	if err := db.ReplaceSplits(ctx, 2, replacement); err != nil {
-		t.Fatalf("ReplaceSplits again: %v", err)
-	}
-	if got, err := db.Splits(ctx, 2); err != nil || !slices.Equal(got, replacement) {
-		t.Errorf("after replace: Splits = %+v, %v; want %+v", got, err, replacement)
-	}
-
 	done, total, err := db.SplitCounts(ctx)
 	if err != nil {
 		t.Fatalf("SplitCounts: %v", err)
 	}
 	if done != 2 || total != 3 {
 		t.Errorf("SplitCounts = %d/%d, want 2/3", done, total)
+	}
+}
+
+func TestSplitsRoundTripAndReplace(t *testing.T) {
+	db := threeRunsAndStrength(t)
+	ctx := t.Context()
+	if err := db.ReplaceSplits(ctx, 2, testSplits); err != nil {
+		t.Fatalf("ReplaceSplits: %v", err)
+	}
+	got, err := db.Splits(ctx, 2)
+	if err != nil {
+		t.Fatalf("Splits: %v", err)
+	}
+	if !slices.Equal(got, testSplits) {
+		t.Errorf("Splits = %+v, want %+v", got, testSplits)
+	}
+	replacement := []store.Split{{Index: 0, DistanceM: 800, DurationS: 240, Partial: true}}
+	if err := db.ReplaceSplits(ctx, 2, replacement); err != nil {
+		t.Fatalf("ReplaceSplits again: %v", err)
+	}
+	if got, err := db.Splits(ctx, 2); err != nil || !slices.Equal(got, replacement) {
+		t.Errorf("after replace: Splits = %+v, %v; want %+v", got, err, replacement)
 	}
 }
 
