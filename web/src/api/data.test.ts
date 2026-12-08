@@ -1,12 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import {
-  fetchYear,
-  getActivities,
-  getSplits,
-  getStatus,
-  refresh,
-  type Status,
-} from "./data";
+import { getActivities, getSplits, getStatus, sync, type Status } from "./data";
 import { UnauthorizedError } from "./errors";
 
 const fetchMock = vi.fn<typeof fetch>();
@@ -110,36 +103,30 @@ test("getSplits rejects a bad item", async () => {
   await expect(getSplits(7)).rejects.toThrow("unexpected response");
 });
 
-test("refresh and fetchYear POST and accept 202", async () => {
-  fetchMock.mockImplementation(() =>
-    Promise.resolve(new Response(null, { status: 202 })),
-  );
+test("sync posts the trigger", async () => {
+  fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
 
-  await refresh();
-  await fetchYear();
+  await sync("refresh");
 
-  expect(fetchMock).toHaveBeenNthCalledWith(1, "/api/data/refresh", {
+  expect(fetchMock).toHaveBeenCalledWith("/api/data/sync", {
     method: "POST",
     credentials: "same-origin",
-  });
-  expect(fetchMock).toHaveBeenNthCalledWith(2, "/api/data/fetch-year", {
-    method: "POST",
-    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ trigger: "refresh" }),
   });
 });
 
-test("refresh rejects on an HTTP error", async () => {
+test("sync rejects on an HTTP error", async () => {
   fetchMock.mockResolvedValue(new Response("", { status: 500 }));
 
-  await expect(refresh()).rejects.toThrow("unexpected status 500");
+  await expect(sync("timer")).rejects.toThrow("unexpected status 500");
 });
 
 test.each([
   ["getStatus", () => getStatus()],
   ["getActivities", () => getActivities()],
   ["getSplits", () => getSplits(7)],
-  ["refresh", () => refresh()],
-  ["fetchYear", () => fetchYear()],
+  ["sync", () => sync("timer")],
 ])("%s throws UnauthorizedError on 401", async (_name, call) => {
   fetchMock.mockResolvedValue(new Response("", { status: 401 }));
 

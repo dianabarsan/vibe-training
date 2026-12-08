@@ -3,11 +3,9 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import {
-  fetchYear,
   getActivities,
   getSplits,
   getStatus,
-  refresh,
   type Activity,
   type Split,
   type Status,
@@ -57,16 +55,16 @@ const strength: Activity = {
   durationS: 3725,
 };
 
-function renderPage(onBack = vi.fn()) {
+function renderPage(onBack = vi.fn(), onSync = vi.fn()) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   const view = render(
     <QueryClientProvider client={client}>
-      <DataPage onBack={onBack} />
+      <DataPage onBack={onBack} onSync={onSync} />
     </QueryClientProvider>,
   );
-  return { ...view, onBack };
+  return { ...view, onBack, onSync };
 }
 
 function givenData(status: Partial<Status> = {}, activities: Activity[] = []) {
@@ -288,83 +286,41 @@ test("shows loading and an alert for the splits", async () => {
   );
 });
 
-test.each([
-  ["Refresh", refresh],
-  ["Fetch another year", fetchYear],
-] as const)("%s calls the API and reloads the status", async (name, call) => {
+test("Refresh asks for a sync with the refresh trigger", async () => {
   givenData({ lastSyncAt: "2026-12-04T10:00:00Z" });
-  vi.mocked(call).mockResolvedValue();
-  renderPage();
+  const { onSync } = renderPage();
 
-  await userEvent.click(await screen.findByRole("button", { name }));
+  await userEvent.click(await screen.findByRole("button", { name: "Refresh" }));
 
-  expect(call).toHaveBeenCalledOnce();
-  await vi.waitFor(() => expect(getStatus).toHaveBeenCalledTimes(2));
+  expect(onSync).toHaveBeenCalledExactlyOnceWith("refresh");
 });
 
 test.each(["syncing", "throttled"] as const)(
-  "the buttons are disabled while %s",
+  "Refresh is disabled while %s",
   async (state) => {
     givenData({ state });
     renderPage();
 
     await screen.findByRole("status");
     expect(screen.getByRole("button", { name: "Refresh" })).toBeDisabled();
-    expect(
-      screen.getByRole("button", { name: "Fetch another year" }),
-    ).toBeDisabled();
   },
 );
 
-test("the buttons are enabled when up to date", async () => {
+test("Refresh is enabled when up to date", async () => {
   givenData({ state: "up_to_date", lastSyncAt: "2026-12-04T10:00:00Z" });
   renderPage();
 
   expect(await screen.findByRole("button", { name: "Refresh" })).toBeEnabled();
-  expect(
-    screen.getByRole("button", { name: "Fetch another year" }),
-  ).toBeEnabled();
 });
 
-test("Fetch another year waits for the first backfill", async () => {
-  givenData({ state: "idle", lastSyncAt: null });
+test("no fetch another year button", async () => {
+  givenData({ state: "up_to_date", lastSyncAt: "2026-12-04T10:00:00Z" });
   renderPage();
 
-  expect(await screen.findByRole("button", { name: "Refresh" })).toBeEnabled();
+  await screen.findByRole("button", { name: "Refresh" });
   expect(
-    screen.getByRole("button", { name: "Fetch another year" }),
-  ).toBeDisabled();
-});
-
-test("the buttons are disabled while a request is pending", async () => {
-  givenData();
-  const pending = Promise.withResolvers<void>();
-  vi.mocked(refresh).mockReturnValue(pending.promise);
-  renderPage();
-
-  await userEvent.click(await screen.findByRole("button", { name: "Refresh" }));
-
-  expect(screen.getByRole("button", { name: "Refresh" })).toBeDisabled();
-  expect(
-    screen.getByRole("button", { name: "Fetch another year" }),
-  ).toBeDisabled();
-  pending.resolve();
-  await vi.waitFor(() =>
-    expect(screen.getByRole("button", { name: "Refresh" })).toBeEnabled(),
-  );
-});
-
-test.each([
-  ["Refresh", refresh, "Couldn't start the refresh"],
-  ["Fetch another year", fetchYear, "Couldn't fetch another year"],
-] as const)("an error from %s shows an alert", async (name, call, text) => {
-  givenData({ lastSyncAt: "2026-12-04T10:00:00Z" });
-  vi.mocked(call).mockRejectedValue(new Error("boom"));
-  renderPage();
-
-  await userEvent.click(await screen.findByRole("button", { name }));
-
-  expect(await screen.findByRole("alert")).toHaveTextContent(text);
+    screen.queryByRole("button", { name: "Fetch another year" }),
+  ).not.toBeInTheDocument();
 });
 
 test("Back tells the app", async () => {

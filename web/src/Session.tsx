@@ -1,8 +1,9 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { use, useState } from "react";
+import { use, useEffect, useEffectEvent, useState } from "react";
 import { DataPage } from "./features/data/DataPage";
 import { Home } from "./features/home/Home";
 import { LoginForm } from "./features/login/LoginForm";
+import { useSyncTimer } from "./features/sync/useSyncTimer";
 import { createQueryClient } from "./queryClient";
 
 type SessionProps = {
@@ -25,28 +26,47 @@ export function Session({ startedLoggedIn }: SessionProps) {
     }),
   );
 
-  if (session === "data") {
+  if (session === "loggedOut") {
     return (
-      <QueryClientProvider client={queryClient}>
-        <DataPage onBack={() => setSession("home")} />
-      </QueryClientProvider>
-    );
-  }
-  if (session === "home") {
-    return (
-      <Home
-        onLoggedOut={() => setSession("loggedOut")}
-        onOpenData={() => setSession("data")}
+      <LoginForm
+        notice={hasExpired ? "Your session ended. Log in again." : undefined}
+        onLoggedIn={() => {
+          setHasExpired(false);
+          setSession("home");
+        }}
       />
     );
   }
   return (
-    <LoginForm
-      notice={hasExpired ? "Your session ended. Log in again." : undefined}
-      onLoggedIn={() => {
-        setHasExpired(false);
-        setSession("home");
-      }}
-    />
+    <QueryClientProvider client={queryClient}>
+      <LoggedIn
+        isDataOpen={session === "data"}
+        onLoggedOut={() => setSession("loggedOut")}
+        onOpenData={() => setSession("data")}
+        onBack={() => setSession("home")}
+      />
+    </QueryClientProvider>
   );
+}
+
+type LoggedInProps = {
+  isDataOpen: boolean;
+  onLoggedOut: () => void;
+  onOpenData: () => void;
+  onBack: () => void;
+};
+
+/** Home or the Data page. Mounted only while logged in, so it owns the sync timer. */
+function LoggedIn({
+  isDataOpen,
+  onLoggedOut,
+  onOpenData,
+  onBack,
+}: LoggedInProps) {
+  const startSync = useSyncTimer();
+  const syncOnOpen = useEffectEvent(() => startSync("app_open"));
+  useEffect(() => syncOnOpen(), []);
+
+  if (isDataOpen) return <DataPage onBack={onBack} onSync={startSync} />;
+  return <Home onLoggedOut={onLoggedOut} onOpenData={onOpenData} />;
 }

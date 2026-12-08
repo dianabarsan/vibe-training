@@ -140,10 +140,7 @@ async function getJson<T>(
   return body;
 }
 
-async function post(path: string): Promise<void> {
-  const response = await fetch(path, { method: "POST", credentials });
-  if (!response.ok) throw unexpectedStatus(path, response);
-}
+export type SyncTrigger = "app_open" | "timer" | "refresh";
 
 /** Sync state, progress and what is stored so far. */
 export function getStatus(): Promise<Status> {
@@ -163,12 +160,14 @@ export function getSplits(activityId: number): Promise<Split[]> {
   );
 }
 
-/** Asks the worker to sync now. */
-export function refresh(): Promise<void> {
-  return post("/api/data/refresh");
-}
-
-/** Asks the worker to fetch one more year of history. */
-export function fetchYear(): Promise<void> {
-  return post("/api/data/fetch-year");
+/** Asks the worker to sync now, and says why. */
+export async function sync(trigger: SyncTrigger): Promise<void> {
+  const path = "/api/data/sync";
+  const response = await fetch(path, {
+    method: "POST",
+    credentials,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ trigger }),
+  });
+  if (!response.ok) throw unexpectedStatus(path, response);
 }
