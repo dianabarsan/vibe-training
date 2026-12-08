@@ -21,6 +21,11 @@ const (
 	maxResponseBytes = 4 << 20
 )
 
+// emptyParameters is the schema for a tool that takes no arguments.
+var emptyParameters = json.RawMessage(`{"type":"object","properties":{}}`)
+
+var errResponseTooLarge = fmt.Errorf("model response too large (over %d bytes)", maxResponseBytes)
+
 // Message is one chat message. Arguments of tool calls are raw JSON text.
 type Message struct {
 	Role       string
@@ -96,7 +101,21 @@ func (client *Client) Chat(ctx context.Context, messages []Message, tools []Tool
 	if status < 200 || status > 299 {
 		return Reply{}, newProviderError(status, body)
 	}
+	if providerErr, ok := embeddedError(status, body); ok {
+		return Reply{}, providerErr
+	}
 	return parseReply(body)
+}
+
+// embeddedError detects providers that answer 200 with an error object.
+func embeddedError(status int, body []byte) (*ProviderError, bool) {
+	var probe struct {
+		Error json.RawMessage `json:"error"`
+	}
+	if json.Unmarshal(body, &probe) != nil || len(probe.Error) == 0 || string(probe.Error) == "null" {
+		return nil, false
+	}
+	return newProviderError(status, body), true
 }
 
 func (client *Client) post(ctx context.Context, payload []byte) ([]byte, int, error) {
@@ -111,9 +130,12 @@ func (client *Client) post(ctx context.Context, payload []byte) ([]byte, int, er
 		return nil, 0, fmt.Errorf("call model provider: %w", err)
 	}
 	defer response.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(response.Body, maxResponseBytes))
+	body, err := io.ReadAll(io.LimitReader(response.Body, maxResponseBytes+1))
 	if err != nil {
 		return nil, 0, fmt.Errorf("read model response: %w", err)
+	}
+	if len(body) > maxResponseBytes {
+		return nil, 0, errResponseTooLarge
 	}
 	return body, response.StatusCode, nil
 }
@@ -159,6 +181,9 @@ func (client *Client) buildRequest(messages []Message, tools []Tool) wireRequest
 		request.Messages = append(request.Messages, toWireMessage(message))
 	}
 	for _, tool := range tools {
+		if len(tool.Parameters) == 0 {
+			tool.Parameters = emptyParameters
+		}
 		request.Tools = append(request.Tools, wireTool{Type: "function", Function: wireFunction(tool)})
 	}
 	return request
@@ -219,7 +244,7 @@ func parseReply(body []byte) (Reply, error) {
 // newProviderError reads the {"error": {"code", "message"}} shape when the
 // body has it; OpenRouter's code may be a number or a string.
 func newProviderError(status int, body []byte) *ProviderError {
-	providerErr := &ProviderError{Status: status, Body: string(body)}
+	providerErr := &ProviderError{Status: status, Body: string(body), Message: http.StatusText(status)}
 	var parsed struct {
 		Error struct {
 			Code    json.RawMessage `json:"code"`
@@ -229,7 +254,9 @@ func newProviderError(status int, body []byte) *ProviderError {
 	if json.Unmarshal(body, &parsed) != nil {
 		return providerErr
 	}
-	providerErr.Message = parsed.Error.Message
+	if parsed.Error.Message != "" {
+		providerErr.Message = parsed.Error.Message
+	}
 	var text string
 	if json.Unmarshal(parsed.Error.Code, &text) == nil {
 		providerErr.Code = text

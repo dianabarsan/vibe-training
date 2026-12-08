@@ -143,7 +143,7 @@ func TestChatProviderError(t *testing.T) {
 	}{
 		{"string code", `{"error":{"code":"invalid_request","message":"bad model"}}`, "invalid_request", "bad model"},
 		{"numeric code", `{"error":{"code":402,"message":"no credits"}}`, "402", "no credits"},
-		{"non-JSON body", `upstream exploded`, "", ""},
+		{"non-JSON body", `upstream exploded`, "", "Bad Request"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -196,5 +196,67 @@ func TestChatKeyNeverInError(t *testing.T) {
 		if err == nil || strings.Contains(err.Error(), testKey) {
 			t.Errorf("error missing or leaks key: %v", err)
 		}
+	}
+}
+
+func TestChatResponseTooLarge(t *testing.T) {
+	for _, status := range []int{http.StatusOK, http.StatusBadGateway} {
+		client := newServer(t, func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(status)
+			io.WriteString(w, strings.Repeat("x", 5<<20))
+		})
+		_, err := client.Chat(context.Background(), nil, nil)
+		if err == nil || !strings.Contains(err.Error(), "too large") {
+			t.Errorf("status %d: err = %v, want too large", status, err)
+		}
+	}
+}
+
+func TestChatErrorInside200(t *testing.T) {
+	body := `{"error":{"code":429,"message":"rate limited"}}`
+	client := newServer(t, func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, body)
+	})
+	_, err := client.Chat(context.Background(), nil, nil)
+	providerErr, ok := errors.AsType[*llm.ProviderError](err)
+	if !ok {
+		t.Fatalf("err = %v, want *ProviderError", err)
+	}
+	if providerErr.Status != 200 || providerErr.Code != "429" || providerErr.Message != "rate limited" || providerErr.Body != body {
+		t.Errorf("ProviderError = %+v", providerErr)
+	}
+}
+
+func TestChatHTMLErrorBody(t *testing.T) {
+	body := "<html>502 Bad Gateway</html>"
+	client := newServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+		io.WriteString(w, body)
+	})
+	_, err := client.Chat(context.Background(), nil, nil)
+	providerErr, ok := errors.AsType[*llm.ProviderError](err)
+	if !ok || providerErr.Status != 502 || providerErr.Body != body || providerErr.Message != "Bad Gateway" {
+		t.Errorf("err = %v (%+v)", err, providerErr)
+	}
+}
+
+func TestChatNilParametersSendEmptySchema(t *testing.T) {
+	var body struct {
+		Tools []struct {
+			Function struct {
+				Parameters json.RawMessage `json:"parameters"`
+			} `json:"function"`
+		} `json:"tools"`
+	}
+	client := newServer(t, func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &body)
+		io.WriteString(w, `{"choices":[{"message":{"content":"x"}}]}`)
+	})
+	if _, err := client.Chat(context.Background(), nil, []llm.Tool{{Name: "now"}}); err != nil {
+		t.Fatalf("Chat: %v", err)
+	}
+	if got := string(body.Tools[0].Function.Parameters); got != `{"type":"object","properties":{}}` {
+		t.Errorf("parameters = %s", got)
 	}
 }
