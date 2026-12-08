@@ -76,7 +76,7 @@ const mobilityJSON = `{"activityId": 301, "activityName": "Stretch", "startTimeL
 	"endTimeGMT": "2026-12-05 05:55:00", "distance": 1500.0, "duration": 1500.4, "movingDuration": 1400.0,
 	"averageSpeed": 1.0, "maxVerticalSpeed": 0.4, "averageHR": 90.0, "maxHR": 101.0, "hrTimeInZone_1": 125.0,
 	"fastestSplit_1000": 400.0, "calories": 80.0, "avgElevation": -500.0, "maxElevation": null, "locationName": "Home",
-	"activeLengths": 0, "lapCount": 1, "splitSummaries": [], "summarizedExerciseSets": [
+	"activeLengths": 0, "lapCount": 1, "poolLength": 2500.0, "splitSummaries": [], "summarizedExerciseSets": [
 		{"category": "UNKNOWN", "reps": 7, "volume": 0, "duration": 1550782.9, "sets": 1, "maxWeight": 0}],
 	"nested": {"poolLengthInMeters": 25.0, "deviceId": 7, "endLatitude": 1.5}}`
 
