@@ -178,8 +178,12 @@ func (worker *Worker) askLocked(trigger string) bool {
 // must be held.
 func (worker *Worker) canSyncLocked() bool {
 	switch worker.state {
-	case StateNotConnected, StateKeyRejected, StateThrottled, StateSyncing:
+	case StateNotConnected, StateKeyRejected, StateSyncing:
 		return false
+	case StateThrottled:
+		// A running sync waiting out its throttle is not asked again. A throttle
+		// kept after a Stop ends at its retry time.
+		return worker.stopSync == nil && !worker.now().Before(worker.retryAt)
 	}
 	return true
 }
@@ -351,10 +355,17 @@ func (worker *Worker) finish(ctx, syncCtx context.Context, run *syncRun, err err
 		worker.closeSync(ctx, run.syncID, run.end(outcomeFailed, errorID))
 		return false
 	}
+	retryAt := worker.throttleEnd()
 	state, end := worker.outcome(ctx, syncCtx, run, err)
 	worker.closeSync(ctx, run.syncID, end)
 	worker.updateSkipped(ctx)
-	worker.setState(state, time.Time{})
+	if state == StateIdle && end.Outcome == outcomeStopped && !retryAt.IsZero() {
+		// Stopped while waiting out a throttle: Garmin's wait still holds.
+		state = StateThrottled
+	} else {
+		retryAt = time.Time{}
+	}
+	worker.setState(state, retryAt)
 	return !stopped && state != StateKeyRejected
 }
 
@@ -388,6 +399,16 @@ func (worker *Worker) ranToEnd(ctx context.Context, run *syncRun) (string, store
 		return StateUpToDate, run.end(outcomeFailed, run.stopErrorID)
 	}
 	return StateUpToDate, run.end(outcomeDone, 0)
+}
+
+// throttleEnd returns the retry time while the worker is throttled, else zero.
+func (worker *Worker) throttleEnd() time.Time {
+	worker.mu.Lock()
+	defer worker.mu.Unlock()
+	if worker.state != StateThrottled {
+		return time.Time{}
+	}
+	return worker.retryAt
 }
 
 func (worker *Worker) setState(state string, retryAt time.Time) {

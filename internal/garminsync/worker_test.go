@@ -638,11 +638,52 @@ func TestStopWhileThrottled(t *testing.T) {
 		if row := harness.lastSync(); row.Outcome != "stopped_by_user" || !row.EndedAt.Equal(base) {
 			t.Errorf("sync = %+v, want stopped_by_user at once", row)
 		}
-		harness.wantState("idle")
+		harness.wantState("throttled") // the throttle outlives the stop
 		if got := harness.progress().ActivitiesDoneTo; got != day(0) {
 			t.Errorf("ActivitiesDoneTo = %s, want %s (progress kept)", got, day(0))
 		}
 		harness.worker.Stop() // nothing running: no effect
+	})
+}
+
+func TestStopDuringThrottleKeepsThrottleUntilRetryTime(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t)
+		harness.setProgress(syncedProgress(time.Hour))
+		throttleOnce(harness, mDailies)
+		harness.run(harness.worker)
+		harness.wantState("throttled")
+		retryAt := base.Add(5 * time.Minute)
+
+		harness.worker.Stop()
+		synctest.Wait()
+
+		if row := harness.lastSync(); row.Outcome != "stopped_by_user" {
+			t.Errorf("sync = %+v, want stopped_by_user", row)
+		}
+		harness.wantState("throttled")
+		if got := harness.worker.Status().RetryAt; !got.Equal(retryAt) {
+			t.Errorf("RetryAt = %v, want %v", got, retryAt)
+		}
+		harness.fake.resetCalls()
+		rows := len(harness.syncRows())
+		advance(time.Minute)
+		harness.worker.Sync(garminsync.TriggerRefresh)
+		synctest.Wait()
+		if calls := harness.fake.callsTo(mActivities); len(calls) != 0 {
+			t.Errorf("activity requests = %+v, want none before retryAt", calls)
+		}
+		if got := len(harness.syncRows()); got != rows {
+			t.Errorf("syncs = %d, want %d (no new sync before retryAt)", got, rows)
+		}
+
+		advance(4 * time.Minute)
+		harness.worker.Sync(garminsync.TriggerTimer)
+		synctest.Wait()
+		if got := len(harness.syncRows()); got != rows+1 {
+			t.Errorf("syncs = %d, want %d (a sync after retryAt)", got, rows+1)
+		}
+		harness.wantState("up_to_date")
 	})
 }
 
