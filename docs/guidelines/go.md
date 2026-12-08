@@ -14,7 +14,7 @@ These rules apply to everything under `cmd/` and `internal/`. Reviewers check ev
 - **Formatting:** `gofmt` is the formatter. `go vet` and `staticcheck` must pass with no warnings. Don't silence a warning without a comment saying why.
 - **Modern Go:** use the language and standard library of the Go version in `go.mod` (`for i := range n`, `min`/`max`, `slices`/`maps`, iterators, `sync.WaitGroup.Go`). `go fix -diff ./...` (the built-in modernizers) must report nothing.
 - **Routing:** the standard `net/http.ServeMux` with method and path patterns (`mux.HandleFunc("POST /api/login", …)`, `r.PathValue("id")`). No third-party router.
-- **Logging:** `log/slog` only, with structured key/value fields (`slog.Info("sync done", "activities", n)`). JSON handler on Fly, text handler locally. Never `fmt.Println` or the old `log` package for app logs.
+- **Logging:** `log/slog` only, with structured key/value fields (`slog.Info("sync done", "activities", n)`). Text handler. Never `fmt.Println` or the old `log` package for app logs.
 - **Naming:** follow [Effective Go](https://go.dev/doc/effective_go) and [Go Code Review Comments](https://go.dev/wiki/CodeReviewComments). Every variable, parameter, receiver and loop variable has a descriptive name (`worker`, `chunk`, `day`, `index`), never a single letter, even in small scopes. The one exception is `t *testing.T` in tests, which Go tooling expects. No stutter (`auth.AuthSessions` → `auth.Sessions`).
 - **Small interfaces,** defined by the package that uses them, not the one that implements them. An interface only exists when there are two implementations (a real one and a test fake counts) or a package boundary needs it.
 - **Doc comments:** every exported name has one, starting with the name. Comments explain *why*, not *what*. Delete comments that repeat the code.
@@ -34,7 +34,7 @@ These rules apply to everything under `cmd/` and `internal/`. Reviewers check ev
 - Every request body is size-limited (`http.MaxBytesReader`) and validated before use.
 - **Cross-site requests:** the whole handler is wrapped in `http.NewCrossOriginProtection()`, so another website can't make the browser send logged-in POSTs (CSRF). Cookies are `HttpOnly`, `SameSite=Lax`, and `Secure` outside localhost.
 - **Server timeouts:** `http.Server` always sets `ReadHeaderTimeout`, `ReadTimeout`, `WriteTimeout` and `IdleTimeout`. A zero timeout lets a slow client hold a connection forever. Long-running responses (LLM streaming, later) get their own per-request deadline via `http.ResponseController`.
-- **Shutdown:** `main` uses `signal.NotifyContext` for SIGINT/SIGTERM and `Server.Shutdown`, so Fly stopping an idle machine never cuts a request or a database write in half.
+- **Shutdown:** `main` uses `signal.NotifyContext` for SIGINT/SIGTERM and `Server.Shutdown`, so stopping the app never cuts a request or a database write in half.
 - `govulncheck ./...` runs in `make lint` and must report no reachable vulnerabilities.
 - Constant-time comparison for anything secret (`hmac.Equal`, bcrypt).
 - SQL (from stage 2) always uses parameters, never string concatenation.

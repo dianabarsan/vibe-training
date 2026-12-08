@@ -12,15 +12,15 @@ training I already do across both. This app will plan my running from my
 recovery and total training load, and watch my strength training without
 planning it.
 
-It is open source and self-hosted: you run your own copy (on Fly.io or your own
-computer) with your own password and keys. Each copy has one user.
+It is open source and self-hosted: you run your own copy (on your own
+computer for now) with your own password and keys. Each copy has one user.
 
 ## Status
 
 Stages 1 and 2 of 8 are done: login, and Garmin data in (a Data page showing the
 sync). The stages:
 
-1. Bare app: Go server and React page in one program, with login, deployable to Fly.
+1. Bare app: Go server and React page in one program, with login.
 2. Garmin data in: 12-month backfill and ongoing sync, stored in SQLite.
 3. Dashboards: training history and health status.
 4. Strength load: load per muscle group, "days since X".
@@ -29,15 +29,13 @@ sync). The stages:
 7. Suggest a workout (information only).
 8. Context improvements (ongoing).
 
-The app now stores your Garmin data in a SQLite file. The Fly deploy does not
-have a volume for it yet, so deploy to Fly only after the deploy stage; for now
-run it on your own computer.
+The app now stores your Garmin data in a SQLite file. It runs on your own
+computer for now; hosting comes later.
 
 ## What you need
 
 - Go 1.27 and Node 22 (to run locally).
-- Docker (optional, to try the same image Fly runs).
-- A [Fly.io](https://fly.io) account and `flyctl` (to deploy).
+- Docker (optional, to run the app as an image).
 
 ## Setup
 
@@ -122,52 +120,9 @@ of the database. To see the latest errors:
 sqlite3 data/vibe-training.db 'select * from errors order by at desc limit 20'
 ```
 
-## Deploy to Fly.io
+## Run with Docker
 
-Wait for the deploy stage before deploying: the Fly app has no volume for the
-database yet, so data would be lost whenever the machine is replaced.
-
-Fly builds the `Dockerfile` for you, so Go and Node are not needed on the
-deploy machine. Do the [Setup](#setup) steps first, so you have a password hash
-and a session secret. Deploying creates a Fly app, which can cost money.
-
-1. Log in: `fly auth login`.
-2. Create your app without deploying. Choose your own app name and region when
-   asked. `--copy-config` keeps `fly.toml` and writes your choices into it:
-
-   ```sh
-   fly launch --no-deploy --copy-config
-   ```
-
-3. Set the two required secrets. Here, unlike in `.env`, use single quotes,
-   because a bcrypt hash contains `$`, which the shell would otherwise expand:
-
-   ```sh
-   fly secrets set APP_PASSWORD_HASH='<your hash>' SESSION_SECRET='<your secret>'
-   ```
-
-   Do not set `COOKIE_SECURE` on Fly (it defaults to `true`, which is right for
-   HTTPS), and do not set `FLY_APP_NAME` (Fly does).
-
-4. Deploy with one machine. Fly makes two by default, but this app must run as
-   one: the login attempt limit lives in memory (two machines would each allow
-   their own attempts), and from stage 2 the SQLite database is on a single
-   volume.
-
-   ```sh
-   fly deploy --ha=false
-   fly scale count 1   # check: makes sure exactly one machine exists
-   ```
-
-5. Open `https://<your-app>.fly.dev` and log in. `/healthz` returns `ok` without
-   a login.
-
-Machines stop when idle to save money (`auto_stop_machines`). The first page
-load after a quiet spell takes a few seconds while the machine starts; that is
-normal. See what the app is doing with `fly logs`, and the machine state with
-`fly status`.
-
-To try the image on your computer first:
+The image runs on your computer too. Do the [Setup](#setup) steps first.
 
 ```sh
 docker build -t vibe-training .
@@ -188,19 +143,17 @@ and exits with status 1.
 
 ## Configuration reference
 
-Settings are environment variables. Locally they live in `.env`; on Fly they are
-secrets. `.env.example` lists them all.
+Settings are environment variables. They live in `.env`. `.env.example` lists them all.
 
 | Setting             | Required | What it does                                                                                                                                                                                                |
 | ------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `PORT`              | no       | Port the server listens on. Default `47813`.                                                                                                                                                                |
 | `APP_PASSWORD_HASH` | yes      | bcrypt hash of your password, from `hash-password` above.                                                                                                                                                   |
 | `SESSION_SECRET`    | yes      | Secret that signs login cookies. At least 32 bytes; generate it with `openssl rand -base64 48`. Keep it private.                                                                                            |
-| `COOKIE_SECURE`     | no       | Default `true`, so the login cookie is sent only over HTTPS. Set `false` only when you run on `http://localhost`, where browsers would otherwise drop the cookie. Never copy `false` into your Fly secrets. |
+| `COOKIE_SECURE`     | no       | Default `true`, so the login cookie is sent only over HTTPS. Set `false` only when you run on `http://localhost`, where browsers would otherwise drop the cookie. |
 | `GARMIN_API_KEY`    | no       | Garmin Personal API key from https://connect.garmin.com/app/settings/personalApiToken. Empty means not connected. Keep it private.                                                                          |
 | `DATABASE_PATH`     | no       | Where the SQLite file lives. Default `data/vibe-training.db`; the Docker image sets `/data/vibe-training.db`.                                                                                               |
 | `TZ`                | no       | Time zone for your calendar days, an IANA name such as `Europe/Bucharest`. Default: the server's zone (UTC in Docker).                                                                                      |
-| `FLY_APP_NAME`      | no       | Fly sets this automatically. When it is present, logs are JSON and the login limit uses the client address Fly reports. Do not set it yourself.                                                             |
 
 ## Running the tests
 
@@ -212,7 +165,7 @@ make lint   # gofmt, go vet, staticcheck, govulncheck, ESLint, Prettier, TypeScr
 ## License
 
 AGPL-3.0 (see `LICENSE`). If you change this program and let other people use it
-over a network, for example on your own Fly app, you must offer them the source
+over a network, for example on a server, you must offer them the source
 of your changed version.
 
 ## Developer notes
