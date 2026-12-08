@@ -36,7 +36,7 @@ const (
 )
 
 // dateRule is the part of every ranged tool's description about dates.
-const dateRule = "`from` and `to` are local dates YYYY-MM-DD, both required and inclusive, at most 366 days apart."
+const dateRule = "`from` and `to` are local dates YYYY-MM-DD, both required and inclusive, at most 366 days, counting both ends."
 
 // ToolResult is one tool call's outcome. Content is the JSON text sent to the
 // model; ErrCode is empty on success. A cut result carries both its data and
@@ -111,7 +111,8 @@ var toolSpecs = []toolSpec{
 			"HR zones, training effect, cadence, stride, power (W), fastest 1k/mile/5k, elevation (m), " +
 			"temperature (°C), body battery change, run/walk parts; `full: true` adds per-km splits. " +
 			"Strength: exercises with sets, reps, max_weight_kg, volume_kg. Other types: Garmin's fields in " +
-			"snake_case, distance in km, durations h:mm:ss, speeds as pace (m:ss per km). Missing values are left out.",
+			"snake_case, distance in km, durations h:mm:ss, speeds as pace (m:ss per km) (vertical speed stays in m/s). " +
+			"Missing values are left out.",
 		parameters: `{"type": "object", "properties": {
 			"id": {"type": "integer", "description": "activity id"},
 			"full": {"type": "boolean", "description": "runs: add per-km splits; default false"}},
@@ -232,8 +233,9 @@ func encodeResult(body any) ToolResult {
 		return errorResult(err)
 	}
 	if len(content) > maxResultChars {
-		return errorResult(failed(codeTruncated, "the result is %d characters, over the %d limit",
-			len(content), maxResultChars))
+		message := fmt.Sprintf("the result is %d characters, over the %d limit", len(content), maxResultChars)
+		cut, _ := json.Marshal(map[string]string{"error": message, "note": cutNote}) // a string map always encodes
+		return ToolResult{Content: string(cut), ErrCode: codeTruncated, ErrMessage: message}
 	}
 	return ToolResult{Content: string(content)}
 }

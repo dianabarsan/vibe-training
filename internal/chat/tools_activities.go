@@ -128,9 +128,6 @@ var runWalkFields = []field{
 	{"pace_min_km", "averageSpeed", asPace},
 }
 
-// centimetresPerMetre converts poolLength.
-const centimetresPerMetre = 100
-
 // bookkeeping are the Garmin activity keys the default rule drops: they say
 // nothing about the training.
 var bookkeeping = map[string]bool{
@@ -361,7 +358,7 @@ func renameActivityKey(key string, value any) (string, any, bool) {
 	case key == "distance":
 		return "distance_km", asKm(value), true
 	case key == "poolLength":
-		return "pool_length_m", asMetresFromCm(value), true
+		return "pool_length_m", asMetresCm(value), true
 	case key == "activityType":
 		return "type", activityTypeKey(value), true
 	case strings.HasSuffix(key, "InMeters"):
@@ -374,15 +371,6 @@ func renameActivityKey(key string, value any) (string, any, bool) {
 	default:
 		return snakeCase(key), value, false
 	}
-}
-
-// asMetresFromCm converts Garmin's pool length, stored in centimetres.
-func asMetresFromCm(value any) any {
-	number, ok := value.(float64)
-	if !ok {
-		return nil
-	}
-	return round2(number / centimetresPerMetre)
 }
 
 // activityTypeKey replaces Garmin's activityType object with its type key.

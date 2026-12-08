@@ -32,7 +32,13 @@ func TestDefinitions(t *testing.T) {
 	if !slices.Equal(names, want) {
 		t.Errorf("names = %v, want %v", names, want)
 	}
-	for _, part := range []string{"mobility (1)", "running (1)", "trail_running (1)", "strength_training (1)"} {
+	for index, part := range map[int]string{0: "mobility (1)", 2: "at most 366 days, counting both ends",
+		1: "(vertical speed stays in m/s)"} {
+		if !strings.Contains(definitions[index].Description, part) {
+			t.Errorf("%s description lacks %q:\n%s", definitions[index].Name, part, definitions[index].Description)
+		}
+	}
+	for _, part := range []string{"running (1)", "trail_running (1)", "strength_training (1)"} {
 		if !strings.Contains(definitions[0].Description, part) {
 			t.Errorf("list_activities description lacks %q:\n%s", part, definitions[0].Description)
 		}
@@ -114,6 +120,18 @@ func TestToolActivityTooLong(t *testing.T) {
 	addActivity(t, db, store.Activity{ID: 501, StartLocal: at("2026-12-01", "08:00:00"), TypeKey: "yoga", TypeID: 43},
 		fmt.Sprintf(`{"activityId": 501, "locationName": %q}`, place))
 	runFailing(t, tools, "get_activity", `{"id": 501}`, "truncated")
+	result := tools.Run(t.Context(), "get_activity", `{"id": 501}`)
+	if body := decode(t, result.Content); body["note"] != "result cut; narrow the range" {
+		t.Errorf("note = %v, want the cut note", body["note"])
+	}
+	list := tools.Run(t.Context(), "list_activities", `{"from": "2026-12-01", "to": "2026-12-01"}`)
+	body := decode(t, list.Content)
+	if list.ErrCode != "truncated" || len(items(t, body, "activities")) != 0 || len(list.Content) > 20000 {
+		t.Errorf("list of one oversized item: code %q, %s; want truncated, empty list", list.ErrCode, list.Content)
+	}
+	if body["note"] != "result cut; narrow the range" {
+		t.Errorf("list note = %v, want the cut note", body["note"])
+	}
 }
 
 func TestToolBadRange(t *testing.T) {
