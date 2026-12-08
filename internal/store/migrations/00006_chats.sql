@@ -35,7 +35,6 @@ CREATE TABLE messages (
     created_at   TEXT NOT NULL,
     UNIQUE (chat_id, seq)
 );
-CREATE INDEX messages_chat_seq ON messages (chat_id, seq);
 
 ALTER TABLE activities ADD COLUMN type_id INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE activities ADD COLUMN parent_type_id INTEGER NOT NULL DEFAULT 0;

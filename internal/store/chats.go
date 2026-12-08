@@ -68,7 +68,8 @@ func (store *Store) CreateChat(ctx context.Context, title string, first Message)
 	if err != nil {
 		return Chat{}, Message{}, fmt.Errorf("create chat: %w", err)
 	}
-	chat.Title, chat.StartedAt, chat.LastMessageAt = title, first.CreatedAt.UTC(), first.CreatedAt.UTC()
+	first.CreatedAt = first.CreatedAt.UTC()
+	chat.Title, chat.StartedAt, chat.LastMessageAt = title, first.CreatedAt, first.CreatedAt
 	return chat, first, nil
 }
 

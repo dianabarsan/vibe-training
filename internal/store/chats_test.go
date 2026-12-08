@@ -9,7 +9,7 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/store"
 )
 
-var chatStart = time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC)
+var chatStart = time.Date(2026, 12, 8, 9, 0, 0, 0, time.FixedZone("east", 2*3600))
 
 func userMessage(content string, at time.Time) store.Message {
 	return store.Message{Role: "user", Content: content, CreatedAt: at}
@@ -28,6 +28,9 @@ func TestCreateChatSavesFirstMessage(t *testing.T) {
 	db := openStore(t)
 	chat, first := mustCreateChat(t, db, "hello")
 
+	if first.CreatedAt.Location() != time.UTC {
+		t.Errorf("first.CreatedAt location = %v, want UTC", first.CreatedAt.Location())
+	}
 	if first.Seq != 1 || first.Turn != 1 || first.ChatID != chat.ID || first.ID == 0 {
 		t.Errorf("first message = %+v", first)
 	}
