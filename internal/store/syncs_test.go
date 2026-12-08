@@ -1,0 +1,97 @@
+package store_test
+
+import (
+	"testing"
+	"time"
+
+	"github.com/dianabarsan/vibe-training/internal/store"
+)
+
+func startSync(t *testing.T, db *store.Store, trigger string, at time.Time) int64 {
+	t.Helper()
+	id, err := db.StartSync(t.Context(), trigger, at)
+	if err != nil {
+		t.Fatalf("StartSync: %v", err)
+	}
+	return id
+}
+
+func listSyncs(t *testing.T, db *store.Store, limit int) []store.Sync {
+	t.Helper()
+	got, err := db.Syncs(t.Context(), limit)
+	if err != nil {
+		t.Fatalf("Syncs(%d): %v", limit, err)
+	}
+	return got
+}
+
+func TestStartAndFinishSync(t *testing.T) {
+	db := openStore(t)
+	started := time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC)
+	id := startSync(t, db, "timer", started)
+
+	open, err := db.OpenSyncs(t.Context())
+	if err != nil || len(open) != 1 || open[0] != id {
+		t.Fatalf("OpenSyncs = %v, %v; want [%d]", open, err, id)
+	}
+	errorID := recordError(t, db, store.Error{At: started, Type: "sync", Code: "failed"})
+	end := store.SyncEnd{
+		EndedAt: started.Add(1500 * time.Millisecond), FromDay: "2026-12-01", ToDay: "2026-12-08",
+		Outcome: "failed", Activities: 3, HealthDays: 14, Splits: 2, ErrorID: errorID,
+	}
+	if err := db.FinishSync(t.Context(), id, end); err != nil {
+		t.Fatalf("FinishSync: %v", err)
+	}
+
+	if open, err := db.OpenSyncs(t.Context()); err != nil || len(open) != 0 {
+		t.Errorf("OpenSyncs after finish = %v, %v; want none", open, err)
+	}
+	got := listSyncs(t, db, 10)
+	if len(got) != 1 {
+		t.Fatalf("Syncs = %+v, want one", got)
+	}
+	want := store.Sync{
+		ID: id, StartedAt: started, EndedAt: end.EndedAt, Trigger: "timer", FromDay: end.FromDay, ToDay: end.ToDay,
+		Outcome: end.Outcome, Activities: 3, HealthDays: 14, Splits: 2, ErrorID: errorID,
+	}
+	if !got[0].StartedAt.Equal(started) || !got[0].EndedAt.Equal(end.EndedAt) {
+		t.Errorf("times = %v..%v, want %v..%v", got[0].StartedAt, got[0].EndedAt, started, end.EndedAt)
+	}
+	got[0].StartedAt, got[0].EndedAt = want.StartedAt, want.EndedAt
+	if got[0] != want {
+		t.Errorf("Sync = %+v, want %+v", got[0], want)
+	}
+}
+
+func TestOpenSyncReadsWithoutEnd(t *testing.T) {
+	db := openStore(t)
+	startSync(t, db, "manual", time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC))
+	got := listSyncs(t, db, 10)
+	if len(got) != 1 || !got[0].EndedAt.IsZero() || got[0].ErrorID != 0 || got[0].Trigger != "manual" {
+		t.Errorf("Syncs = %+v, want one open sync with no end and no error", got)
+	}
+}
+
+func TestSyncsNewestFirst(t *testing.T) {
+	db := openStore(t)
+	base := time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC)
+	first := startSync(t, db, "timer", base)
+	second := startSync(t, db, "manual", base.Add(time.Hour))
+	got := listSyncs(t, db, 10)
+	if len(got) != 2 || got[0].ID != second || got[1].ID != first {
+		t.Fatalf("Syncs = %+v, want ids [%d %d]", got, second, first)
+	}
+	if got := listSyncs(t, db, 1); len(got) != 1 || got[0].ID != second {
+		t.Errorf("Syncs(1) = %+v, want only the newest", got)
+	}
+	if _, err := db.Syncs(t.Context(), 0); err == nil {
+		t.Error("Syncs with limit 0 succeeded, want error")
+	}
+}
+
+func TestFinishUnknownSyncFails(t *testing.T) {
+	db := openStore(t)
+	if err := db.FinishSync(t.Context(), 99, store.SyncEnd{EndedAt: time.Now()}); err == nil {
+		t.Error("FinishSync of unknown id succeeded, want error")
+	}
+}

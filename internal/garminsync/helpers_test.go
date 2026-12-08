@@ -3,6 +3,7 @@ package garminsync_test
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -305,6 +306,7 @@ func (buffer *lockedBuffer) String() string {
 type harness struct {
 	t       *testing.T
 	db      *store.Store
+	path    string // the store's file
 	fake    *fakeGarmin
 	counter *garminsync.RequestCounter
 	logs    *lockedBuffer
@@ -314,7 +316,8 @@ type harness struct {
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
-	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
+	path := filepath.Join(t.TempDir(), "test.db")
+	db, err := store.Open(t.Context(), path)
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
@@ -327,6 +330,7 @@ func newHarness(t *testing.T) *harness {
 	built := &harness{
 		t:       t,
 		db:      db,
+		path:    path,
 		counter: &garminsync.RequestCounter{},
 		logs:    &lockedBuffer{},
 		now:     func() time.Time { return base.Add(time.Since(start)) },
@@ -423,13 +427,92 @@ func (harness *harness) splits(id int64) []store.Split {
 	return splits
 }
 
-func (harness *harness) events() []store.Event {
+// syncRows returns the recorded syncs, newest first.
+func (harness *harness) syncRows() []store.Sync {
 	harness.t.Helper()
-	events, err := harness.db.Events(harness.t.Context(), 100)
+	rows, err := harness.db.Syncs(harness.t.Context(), 100)
 	if err != nil {
-		harness.t.Fatalf("Events: %v", err)
+		harness.t.Fatalf("Syncs: %v", err)
 	}
-	return events
+	return rows
+}
+
+// durationOf reads the duration_ms of syncs row id; Valid is false when NULL.
+func (harness *harness) durationOf(id int64) sql.NullInt64 {
+	harness.t.Helper()
+	conn, err := sql.Open("sqlite", harness.path)
+	if err != nil {
+		harness.t.Fatalf("sql.Open: %v", err)
+	}
+	defer conn.Close()
+	var duration sql.NullInt64
+	if err := conn.QueryRowContext(harness.t.Context(), `SELECT duration_ms FROM syncs WHERE id = ?`, id).Scan(&duration); err != nil {
+		harness.t.Fatalf("read duration of sync %d: %v", id, err)
+	}
+	return duration
+}
+
+// lastSync returns the newest recorded sync.
+func (harness *harness) lastSync() store.Sync {
+	harness.t.Helper()
+	rows := harness.syncRows()
+	if len(rows) == 0 {
+		harness.t.Fatal("no sync recorded")
+	}
+	return rows[0]
+}
+
+// syncErrors returns the recorded sync errors, newest first.
+func (harness *harness) syncErrors() []store.Error {
+	harness.t.Helper()
+	found, err := harness.db.Errors(harness.t.Context(), "sync", 100)
+	if err != nil {
+		harness.t.Fatalf("Errors: %v", err)
+	}
+	return found
+}
+
+// errorByID returns the recorded sync error with id.
+func (harness *harness) errorByID(id int64) store.Error {
+	harness.t.Helper()
+	for _, found := range harness.syncErrors() {
+		if found.ID == id {
+			return found
+		}
+	}
+	harness.t.Fatalf("no sync error %d in %+v", id, harness.syncErrors())
+	return store.Error{}
+}
+
+// errorDetail is the detail JSON of a sync error about an item.
+type errorDetail struct {
+	Phase         string `json:"phase"`
+	Item          string `json:"item"`
+	Attempt       int    `json:"attempt"`
+	RequestsSoFar int    `json:"requests_so_far"`
+}
+
+// detailOf decodes the detail JSON of recorded.
+func detailOf(t *testing.T, recorded store.Error) errorDetail {
+	t.Helper()
+	var detail errorDetail
+	if err := json.Unmarshal([]byte(recorded.Detail), &detail); err != nil {
+		t.Fatalf("detail %q: %v", recorded.Detail, err)
+	}
+	return detail
+}
+
+// wantFailedWith checks that row failed with an error of code and returns it.
+func (harness *harness) wantFailedWith(row store.Sync, code string) store.Error {
+	harness.t.Helper()
+	if row.Outcome != "failed" || row.ErrorID == 0 {
+		harness.t.Fatalf("sync = %+v, want failed with an error", row)
+	}
+	recorded := harness.errorByID(row.ErrorID)
+	if recorded.Code != code || recorded.LinkID != row.ID {
+		harness.t.Errorf("error = %+v, want code %s linked to sync %d", recorded, code, row.ID)
+	}
+	return recorded
 }
 
 func (harness *harness) healthCounts() map[string]int {
@@ -472,7 +555,7 @@ func failSeries(harness *harness, failing *bool) {
 // syncAgain triggers a sync an hour later and waits for it.
 func (harness *harness) syncAgain() {
 	advance(time.Hour)
-	harness.worker.Trigger()
+	harness.worker.Sync(garminsync.TriggerTimer)
 	synctest.Wait()
 }
 
@@ -505,13 +588,6 @@ func (harness *harness) wantBackfillFrom(want string) {
 	}
 }
 
-// refreshLater presses Refresh an hour on and waits for the worker to settle.
-func (harness *harness) refreshLater() {
-	advance(time.Hour)
-	harness.worker.Refresh()
-	synctest.Wait()
-}
-
 // restart replaces the worker with a fresh one over the same store, as after
 // an app restart, and runs it until it settles.
 func (harness *harness) restart() {
@@ -521,10 +597,62 @@ func (harness *harness) restart() {
 	harness.run(harness.worker)
 }
 
+// restartLater starts a new worker an hour on, as after a restart, keeping
+// the fake's hook and calls.
+func (harness *harness) restartLater() {
+	advance(time.Hour)
+	harness.worker = harness.newWorker()
+	harness.run(harness.worker)
+}
+
+// failSyncStarts makes recording a sync start fail while failing is true,
+// through a trigger on the syncs table; the store works otherwise.
+func (harness *harness) failSyncStarts(failing bool) {
+	harness.t.Helper()
+	statement := `DROP TRIGGER IF EXISTS fail_sync_start`
+	if failing {
+		statement = `CREATE TRIGGER fail_sync_start BEFORE INSERT ON syncs BEGIN SELECT RAISE(ABORT, 'no syncs'); END`
+	}
+	conn, err := sql.Open("sqlite", harness.path)
+	if err != nil {
+		harness.t.Fatalf("sql.Open: %v", err)
+	}
+	if _, err := conn.ExecContext(harness.t.Context(), statement); err != nil {
+		harness.t.Fatalf("%s: %v", statement, err)
+	}
+	if err := conn.Close(); err != nil {
+		harness.t.Fatalf("close: %v", err)
+	}
+}
+
 // wantSkipped checks the skipped items shown by Status.
 func (harness *harness) wantSkipped(want int) {
 	harness.t.Helper()
 	if got := harness.worker.Status().SkippedItems; got != want {
 		harness.t.Errorf("SkippedItems = %d, want %d", got, want)
 	}
+}
+
+// throttleOnce makes the first call to method fail with ErrRateLimited.
+func throttleOnce(harness *harness, method string) {
+	throttled := false
+	harness.fake.setHook(func(_ context.Context, call call) error {
+		if call.Method == method && !throttled {
+			throttled = true
+			return fmt.Errorf("garmin: daily summaries: %w", garminconnect.ErrRateLimited)
+		}
+		return nil
+	})
+}
+
+// holdActivitiesFrom makes activity requests from day from wait until their
+// context ends.
+func holdActivitiesFrom(harness *harness, from string) {
+	harness.fake.setHook(func(ctx context.Context, call call) error {
+		if call.Method == mActivities && call.From == from {
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		return nil
+	})
 }

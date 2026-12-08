@@ -99,11 +99,27 @@ the page updates by itself. Splits are computed by the app from the run's
 data, so they can differ slightly from the laps your watch records in Garmin
 Connect.
 
-The sync log is in two places: the server log, and the `sync_log` table in the
-database. To see the latest entries:
+A sync runs when the server starts, when you open the app, every 15 minutes
+while the app is open, and when you press Refresh. A failed item gets 3
+attempts before it is skipped.
+
+To fetch one more year of history, call `POST /api/data/fetch-year` once by
+hand, when no sync is running (the Data page doesn't show that); a request
+while a sync runs is skipped. It needs your session cookie: log in in the browser, copy the `session`
+cookie value from the browser's developer tools, then run:
 
 ```sh
-sqlite3 data/vibe-training.db 'select * from sync_log order by at desc limit 20'
+curl -X POST -b 'session=PASTE_COOKIE_VALUE' http://localhost:47813/api/data/fetch-year
+```
+
+For a deployed copy, use its `https` URL instead, since the app serves its
+session cookie as `Secure` over HTTPS.
+
+The sync history is in the server log and in the `syncs` and `errors` tables
+of the database. To see the latest errors:
+
+```sh
+sqlite3 data/vibe-training.db 'select * from errors order by at desc limit 20'
 ```
 
 ## Deploy to Fly.io

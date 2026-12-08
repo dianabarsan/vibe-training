@@ -141,12 +141,6 @@ func TestRunsNeedingSplitsSkipsFailedRuns(t *testing.T) {
 	if ids, err := db.RunsNeedingSplits(ctx, 10); err != nil || len(ids) != 0 {
 		t.Errorf("after skip: RunsNeedingSplits = %v, %v; want none", ids, err)
 	}
-	if err := db.ResetSkipped(ctx); err != nil {
-		t.Fatalf("ResetSkipped: %v", err)
-	}
-	if ids, err := db.RunsNeedingSplits(ctx, 10); err != nil || len(ids) != 1 {
-		t.Errorf("after reset: RunsNeedingSplits = %v, %v; want [1]", ids, err)
-	}
 }
 
 func TestChangedRunGetsSplitsRetried(t *testing.T) {
@@ -199,7 +193,6 @@ func TestLimitMustBePositive(t *testing.T) {
 	calls := map[string]func(limit int) error{
 		"LatestActivities":  func(count int) error { _, err := db.LatestActivities(ctx, count); return err },
 		"RunsNeedingSplits": func(count int) error { _, err := db.RunsNeedingSplits(ctx, count); return err },
-		"Events":            func(count int) error { _, err := db.Events(ctx, count); return err },
 	}
 	for name, call := range calls {
 		for _, limit := range []int{0, -1} {

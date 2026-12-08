@@ -3,8 +3,10 @@ package server_test
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -70,6 +72,7 @@ func findCookie(rec *httptest.ResponseRecorder, name string) *http.Cookie {
 type fakeData struct {
 	mu         sync.Mutex
 	calls      map[string]int
+	triggers   []string
 	status     garminsync.Status
 	summary    server.DataSummary
 	summaryErr error
@@ -98,9 +101,21 @@ func (fake *fakeData) count(name string) int {
 
 func (fake *fakeData) Status() garminsync.Status { return fake.status }
 
-func (fake *fakeData) Refresh() { fake.call("Refresh") }
+func (fake *fakeData) Sync(trigger string) {
+	fake.mu.Lock()
+	fake.triggers = append(fake.triggers, trigger)
+	fake.mu.Unlock()
+	fake.call("Sync")
+}
 
-func (fake *fakeData) TriggerIfStale() { fake.call("TriggerIfStale") }
+func (fake *fakeData) Stop() { fake.call("Stop") }
+
+// syncTriggers returns the triggers Sync was called with, in order.
+func (fake *fakeData) syncTriggers() []string {
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	return slices.Clone(fake.triggers)
+}
 
 func (fake *fakeData) FetchAnotherYear() { fake.call("FetchAnotherYear") }
 
@@ -131,6 +146,12 @@ func dataRequest(method, path string, cookie *http.Cookie) *http.Request {
 	if cookie != nil {
 		req.AddCookie(cookie)
 	}
+	return req
+}
+
+func dataRequestWithBody(method, path string, cookie *http.Cookie, body string) *http.Request {
+	req := dataRequest(method, path, cookie)
+	req.Body = io.NopCloser(strings.NewReader(body))
 	return req
 }
 

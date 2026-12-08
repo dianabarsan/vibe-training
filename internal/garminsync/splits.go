@@ -50,6 +50,7 @@ func (run *syncRun) runSplits(ctx context.Context, id int64) error {
 		if err := run.store.ReplaceSplits(ctx, id, toSplits(splits)); err != nil {
 			return err
 		}
+		run.savedSplits++
 	}
 	return run.store.ClearFailure(ctx, item)
 }

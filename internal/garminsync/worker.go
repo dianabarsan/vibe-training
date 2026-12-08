@@ -17,8 +17,6 @@ import (
 const (
 	// throttleWait is how long the worker waits after Garmin throttles it.
 	throttleWait = 5 * time.Minute
-	// staleAfter is how old the last sync must be for TriggerIfStale to sync.
-	staleAfter = 15 * time.Minute
 	// splitMeters is the length of a run's computed splits.
 	splitMeters = 1000
 )
@@ -33,17 +31,20 @@ const (
 	StateIdle         = "idle" // not started yet, or the last sync left work for the next
 )
 
-// Sync phases, as recorded in the sync log.
+// Sync triggers, as recorded in the syncs table.
+const (
+	TriggerServerStart = "server_start"
+	TriggerAppOpen     = "app_open"
+	TriggerTimer       = "timer"
+	TriggerRefresh     = "refresh"
+	TriggerFetchYear   = "fetch_year"
+)
+
+// Sync phases, as recorded in sync error details.
 const (
 	phaseActivities = "activities"
 	phaseHealth     = "health"
 	phaseSplits     = "splits"
-)
-
-// Sync log event kinds.
-const (
-	eventThrottled = "throttled"
-	eventFailed    = "failed"
 )
 
 var (
@@ -78,14 +79,13 @@ type Worker struct {
 	location *time.Location
 	log      *slog.Logger
 	now      func() time.Time
-	// trigger holds at most one pending sync request.
-	trigger chan struct{}
+	// trigger holds the trigger of the sync asked for, if any.
+	trigger chan string
 
 	mu          sync.Mutex
 	state       string
 	retryAt     time.Time
 	lastSyncAt  time.Time
-	lastRunEnd  time.Time // when the last sync ended, complete or not
 	skipped     int
 	unavailable []string
 	// extend is set by FetchAnotherYear and cleared once a sync has saved the
@@ -93,9 +93,8 @@ type Worker struct {
 	extend bool
 	// retryRefused makes the next sync ask again for the kinds in unavailable.
 	retryRefused bool
-	// retryingStart marks the sync queued because the last one failed to
-	// start; if it fails to start too, it waits for the next trigger.
-	retryingStart bool
+	// stopSync ends the running sync; nil when none runs.
+	stopSync context.CancelFunc
 }
 
 // New returns a worker that syncs garmin into db, with "today" and the sync
@@ -108,24 +107,27 @@ func New(db *store.Store, garmin Garmin, counter *RequestCounter, location *time
 	}
 	return &Worker{
 		store: db, garmin: garmin, counter: counter, location: location, log: log, now: now,
-		trigger: make(chan struct{}, 1),
+		trigger: make(chan string, 1),
 		state:   state,
 	}
 }
 
-// Run syncs straight away (which starts or resumes the backfill), then once
-// per Trigger, until ctx ends. It returns when ctx ends.
+// Run closes the syncs a crash left open, syncs straight away (which starts
+// or resumes the backfill), then once per accepted Sync, until ctx ends. It
+// returns when ctx ends.
 func (worker *Worker) Run(ctx context.Context) {
+	worker.closeCrashedSyncs(ctx)
 	if worker.garmin == nil {
 		<-ctx.Done()
 		return
 	}
 	worker.loadRefused(ctx)
-	for worker.sync(ctx) {
+	trigger := TriggerServerStart
+	for worker.sync(ctx, trigger) {
 		select {
 		case <-ctx.Done():
 			return
-		case <-worker.trigger:
+		case trigger = <-worker.trigger:
 		}
 	}
 	<-ctx.Done()
@@ -136,7 +138,7 @@ func (worker *Worker) Run(ctx context.Context) {
 func (worker *Worker) loadRefused(ctx context.Context) {
 	missing, err := worker.store.RefusedKinds(ctx)
 	if err != nil {
-		worker.log.Error("garmin sync: read refused kinds", "err", err)
+		worker.logUnlessStopped(ctx, "garmin sync: read refused kinds", err)
 		return
 	}
 	worker.mu.Lock()
@@ -149,71 +151,51 @@ func (worker *Worker) loadRefused(ctx context.Context) {
 	worker.retryRefused = true
 }
 
-// Trigger asks for a sync. During a sync it queues one more (further requests
-// are dropped); while throttled, not connected or rejected it does nothing.
-func (worker *Worker) Trigger() {
+// Sync asks for a sync, recorded with trigger (one of the Trigger
+// constants). It does nothing while a sync runs or is already asked for, while
+// throttled, not connected or rejected: nothing is queued.
+func (worker *Worker) Sync(trigger string) {
 	worker.mu.Lock()
 	defer worker.mu.Unlock()
-	worker.triggerLocked()
+	worker.askLocked(trigger)
 }
 
-// triggerLocked queues a sync if the state allows one, and reports whether it
-// did. worker.mu must be held.
-func (worker *Worker) triggerLocked() bool {
+// askLocked asks for a sync with trigger if the state allows one and none is
+// asked for yet, and reports whether it did. worker.mu must be held.
+func (worker *Worker) askLocked(trigger string) bool {
 	if !worker.canSyncLocked() {
 		return false
 	}
 	select {
-	case worker.trigger <- struct{}{}:
-	default: // one is already pending
+	case worker.trigger <- trigger:
+		return true
+	default: // one is already asked for
+		return false
 	}
-	return true
 }
 
 // canSyncLocked reports whether the state allows a new sync request. worker.mu
 // must be held.
 func (worker *Worker) canSyncLocked() bool {
 	switch worker.state {
-	case StateNotConnected, StateKeyRejected, StateThrottled:
+	case StateNotConnected, StateKeyRejected, StateSyncing:
 		return false
+	case StateThrottled:
+		// A running sync waiting out its throttle is not asked again. A throttle
+		// kept after a Stop ends at its retry time.
+		return worker.stopSync == nil && !worker.now().Before(worker.retryAt)
 	}
 	return true
 }
 
-// TriggerIfStale asks for a sync when none is running and the last one ended
-// at least staleAfter ago.
-func (worker *Worker) TriggerIfStale() {
+// Stop ends the running sync, if any; its progress so far is kept. It is
+// safe to call from any goroutine.
+func (worker *Worker) Stop() {
 	worker.mu.Lock()
 	defer worker.mu.Unlock()
-	if worker.state != StateIdle && worker.state != StateUpToDate {
-		return
+	if worker.stopSync != nil {
+		worker.stopSync()
 	}
-	if worker.now().Sub(worker.lastRunEnd) < staleAfter {
-		return
-	}
-	worker.triggerLocked()
-}
-
-// Refresh gives skipped items another attempt and asks for a sync. Like
-// Trigger, it does nothing while throttled, not connected or rejected.
-func (worker *Worker) Refresh() {
-	worker.mu.Lock()
-	canSync := worker.canSyncLocked()
-	worker.mu.Unlock()
-	if !canSync {
-		return
-	}
-	// Reset before triggering, so the sync sees the reset.
-	ctx := context.Background()
-	if err := worker.store.ResetSkipped(ctx); err != nil {
-		worker.log.Error("garmin sync: reset skipped items", "err", err)
-		return
-	}
-	worker.updateSkipped(ctx)
-	worker.mu.Lock()
-	worker.retryRefused = true
-	worker.mu.Unlock()
-	worker.Trigger()
 }
 
 // FetchAnotherYear extends the history 12 months further back and asks for a
@@ -235,7 +217,7 @@ func (worker *Worker) FetchAnotherYear() {
 	if progress.LastSyncAt.IsZero() || progress.ActivitiesResumeAt != "" || progress.HealthResumeAt != "" {
 		return
 	}
-	if worker.triggerLocked() {
+	if worker.askLocked(TriggerFetchYear) {
 		worker.extend = true
 	}
 }
@@ -253,37 +235,44 @@ func (worker *Worker) Status() Status {
 	}
 }
 
-// sync runs one sync to its end, waiting out throttles. It reports whether
-// the worker should keep going: false once ctx ends or the key is rejected.
-func (worker *Worker) sync(ctx context.Context) bool {
-	request := worker.beginSync()
-	worker.counter.Reset()
+// sync runs one sync, recorded with trigger, to its end, waiting out
+// throttles. It reports whether the worker should keep going: false once ctx
+// ends or the key is rejected.
+func (worker *Worker) sync(ctx context.Context, trigger string) bool {
+	syncCtx, request, previous := worker.beginSync(ctx)
+	defer worker.endSync()
 	run := newSyncRun(worker)
+	if !worker.recordStart(ctx, run, trigger, request) {
+		worker.setState(previous, time.Time{})
+		return ctx.Err() == nil
+	}
+	worker.counter.Reset()
 	if !request.retryRefused {
 		for _, kind := range request.refused {
 			run.refused[kind] = true
 		}
 	}
-	err := worker.startRun(ctx, run, request)
+	err := worker.startRun(syncCtx, run, request)
 	for err == nil {
-		err = run.pass(ctx)
+		err = run.pass(syncCtx)
 		if !errors.Is(err, errThrottled) {
 			break
 		}
-		err = worker.waitOutThrottle(ctx)
+		err = worker.waitOutThrottle(syncCtx)
 	}
-	return worker.finish(ctx, run, err)
+	return worker.finish(ctx, syncCtx, run, err)
 }
 
 // syncRequest is what a sync was asked to do when it started.
 type syncRequest struct {
-	extend, retryRefused, retrying bool
+	extend, retryRefused bool
 	// refused holds the kinds Garmin refused before this sync.
 	refused []string
 }
 
-// beginSync takes the pending request and marks the worker as syncing.
-func (worker *Worker) beginSync() syncRequest {
+// beginSync takes the pending request, marks the worker as syncing and
+// returns the context that Stop ends and the state from before.
+func (worker *Worker) beginSync(ctx context.Context) (context.Context, syncRequest, string) {
 	worker.mu.Lock()
 	defer worker.mu.Unlock()
 	select {
@@ -291,39 +280,55 @@ func (worker *Worker) beginSync() syncRequest {
 	default:
 	}
 	request := syncRequest{
-		extend: worker.extend, retryRefused: worker.retryRefused, retrying: worker.retryingStart,
-		refused: slices.Clone(worker.unavailable),
+		extend: worker.extend, retryRefused: worker.retryRefused, refused: slices.Clone(worker.unavailable),
 	}
-	worker.retryRefused, worker.retryingStart = false, false
+	worker.retryRefused = false
+	previous := worker.state
 	worker.state = StateSyncing
-	return request
+	syncCtx, cancel := context.WithCancel(ctx)
+	worker.stopSync = cancel
+	return syncCtx, request, previous
 }
 
-// startRun starts run. A failed start is retried; a saved extension clears
-// the request for it.
+// endSync releases the running sync's context.
+func (worker *Worker) endSync() {
+	worker.mu.Lock()
+	defer worker.mu.Unlock()
+	worker.stopSync()
+	worker.stopSync = nil
+}
+
+// startRun starts run. A failed start keeps the request for the next sync; a
+// saved extension clears the request for it.
 func (worker *Worker) startRun(ctx context.Context, run *syncRun, request syncRequest) error {
 	err := run.start(ctx, request.extend)
-	switch {
-	case err != nil:
-		worker.retryStart(request.retryRefused, request.retrying)
-	case request.extend:
+	if err != nil {
+		worker.keepRequest(request)
+		return err
+	}
+	if request.extend {
 		worker.mu.Lock()
 		worker.extend = false // saved by start
 		worker.mu.Unlock()
 	}
-	return err
+	return nil
 }
 
-// retryStart keeps what a sync that failed to start was asked to do (the
-// extension stays in worker.extend) and queues one more sync for it, unless that
-// sync was itself the retry: a store that keeps failing waits for a trigger.
-func (worker *Worker) retryStart(retryRefused, retrying bool) {
+// keepRequest keeps what a sync that didn't run was asked to do for the next
+// one. The extension is still in worker.extend: only a saved one clears it.
+func (worker *Worker) keepRequest(request syncRequest) {
 	worker.mu.Lock()
 	defer worker.mu.Unlock()
-	worker.retryRefused = worker.retryRefused || retryRefused
-	if !retrying && worker.triggerLocked() {
-		worker.retryingStart = true
+	worker.retryRefused = worker.retryRefused || request.retryRefused
+}
+
+// logUnlessStopped logs err as an error, unless ctx has ended: then the
+// server is stopping and the failure is expected.
+func (worker *Worker) logUnlessStopped(ctx context.Context, message string, err error) {
+	if ctx.Err() != nil {
+		return
 	}
+	worker.log.Error(message, "err", err)
 }
 
 // waitOutThrottle waits throttleWait, or until ctx ends.
@@ -341,29 +346,69 @@ func (worker *Worker) waitOutThrottle(ctx context.Context) error {
 }
 
 // finish records how the sync ended and reports whether to keep going.
-func (worker *Worker) finish(ctx context.Context, run *syncRun, err error) bool {
-	if ctx.Err() != nil {
-		return false // shutting down; progress is saved
+func (worker *Worker) finish(ctx, syncCtx context.Context, run *syncRun, err error) bool {
+	stopped := ctx.Err() != nil
+	// Shutting down: progress is saved, the row is closed regardless.
+	ctx = context.WithoutCancel(ctx)
+	if stopped && err != nil {
+		errorID := run.recordError(ctx, codeInterrupted, "server stopped during sync", "")
+		worker.closeSync(ctx, run.syncID, run.end(outcomeFailed, errorID))
+		return false
 	}
-	state, keepGoing := StateIdle, true
-	switch {
-	case errors.Is(err, errKeyRejected):
-		state, keepGoing = StateKeyRejected, false
-	case err != nil:
-		worker.log.Error("garmin sync: stopped", "err", err)
-	case run.complete():
-		if err := run.markSynced(ctx); err != nil {
-			worker.log.Error("garmin sync: save sync time", "err", err)
-		} else {
-			state = StateUpToDate
-		}
-	}
+	retryAt := worker.throttleEnd()
+	state, end := worker.outcome(ctx, syncCtx, run, err)
+	worker.closeSync(ctx, run.syncID, end)
 	worker.updateSkipped(ctx)
+	if state == StateIdle && end.Outcome == outcomeStopped && !retryAt.IsZero() {
+		// Stopped while waiting out a throttle: Garmin's wait still holds.
+		state = StateThrottled
+	} else {
+		retryAt = time.Time{}
+	}
+	worker.setState(state, retryAt)
+	return !stopped && state != StateKeyRejected
+}
+
+// outcome returns the state and the syncs row that the run's end err leads to.
+func (worker *Worker) outcome(ctx, syncCtx context.Context, run *syncRun, err error) (string, store.SyncEnd) {
+	switch {
+	case err == nil:
+		return worker.ranToEnd(ctx, run)
+	case errors.Is(err, errKeyRejected):
+		// Before the stop case: a Stop landing after the rejection must not hide it.
+		return StateKeyRejected, run.end(outcomeFailed, run.stopErrorID)
+	case syncCtx.Err() != nil:
+		return StateIdle, run.end(outcomeStopped, 0)
+	}
+	worker.log.Error("garmin sync: stopped", "err", err)
+	return StateIdle, run.end(outcomeFailed, run.recordError(ctx, codeStore, "sync stopped: "+err.Error(), ""))
+}
+
+// ranToEnd saves a sync that went through every phase as synced when it
+// reached today, and returns the state and syncs row: done when nothing was
+// left for the next sync.
+func (worker *Worker) ranToEnd(ctx context.Context, run *syncRun) (string, store.SyncEnd) {
+	if !run.complete() {
+		return StateIdle, run.end(outcomeFailed, run.stopErrorID)
+	}
+	if err := run.markSynced(ctx); err != nil {
+		worker.log.Error("garmin sync: save sync time", "err", err)
+		return StateIdle, run.end(outcomeFailed, run.recordError(ctx, codeStore, "save sync time: "+err.Error(), ""))
+	}
+	if run.stopErrorID != 0 {
+		return StateUpToDate, run.end(outcomeFailed, run.stopErrorID)
+	}
+	return StateUpToDate, run.end(outcomeDone, 0)
+}
+
+// throttleEnd returns the retry time while the worker is throttled, else zero.
+func (worker *Worker) throttleEnd() time.Time {
 	worker.mu.Lock()
 	defer worker.mu.Unlock()
-	worker.state, worker.retryAt = state, time.Time{}
-	worker.lastRunEnd = worker.now()
-	return keepGoing
+	if worker.state != StateThrottled {
+		return time.Time{}
+	}
+	return worker.retryAt
 }
 
 func (worker *Worker) setState(state string, retryAt time.Time) {

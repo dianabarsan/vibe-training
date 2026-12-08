@@ -39,8 +39,22 @@ type syncRun struct {
 	// tried holds the runs whose splits this sync already attempted.
 	tried map[int64]bool
 	// refused holds the health kinds not to request in this sync: refused by
-	// Garmin in it, or in an earlier sync unless Refresh asked to retry them.
+	// Garmin in it, or in an earlier sync unless this is the first since a
+	// restart.
 	refused map[string]bool
+
+	// syncID is the run's row in the syncs table.
+	syncID int64
+	// stopErrorID is the error that left work for the next sync (the first
+	// item failure before its last attempt, or the rejected key); 0 if none.
+	stopErrorID int64
+	// fromDay and toDay are the window the run fetches, set by start.
+	fromDay, toDay string
+	// savedActivities, savedDays and savedSplits count what the run stored:
+	// activity ids, health days and runs with splits.
+	savedActivities map[int64]bool
+	savedDays       map[string]bool
+	savedSplits     int
 }
 
 // phase is one chunked phase: its saved progress and how to fetch its items.
@@ -67,6 +81,7 @@ func newSyncRun(worker *Worker) *syncRun {
 		worker: worker, store: worker.store, garmin: worker.garmin, counter: worker.counter,
 		location: worker.location, log: worker.log, now: worker.now,
 		attempted: map[string]bool{}, tried: map[int64]bool{}, refused: map[string]bool{},
+		savedActivities: map[int64]bool{}, savedDays: map[string]bool{},
 	}
 	progress := &run.progress
 	run.activities = &phase{
@@ -105,6 +120,7 @@ func (run *syncRun) start(ctx context.Context, extend bool) error {
 	if !run.progress.LastSyncAt.IsZero() {
 		run.moveMarksToWindow()
 	}
+	run.setWindow()
 	run.worker.setLastSyncAt(run.progress.LastSyncEnd)
 	return run.store.SetProgress(ctx, run.progress)
 }
@@ -356,6 +372,7 @@ func (run *syncRun) activityChunk(ctx context.Context, item string, chunk span) 
 		if _, err := run.store.UpsertActivity(ctx, toActivity(activity, run.location)); err != nil {
 			return err
 		}
+		run.savedActivities[activity.ID] = true
 		keep = append(keep, activity.ID)
 	}
 	// Only the chunk itself: the extra days at each end belong to the chunks
@@ -375,43 +392,9 @@ func (run *syncRun) failed(ctx context.Context, phaseName, item string, err erro
 	case ctx.Err() != nil:
 		return ctx.Err()
 	case errors.Is(err, auth.ErrInvalidKey):
-		run.log.Error("garmin sync: Garmin rejected the API key; fix GARMIN_API_KEY and restart", "err", err)
-		return errKeyRejected
+		return run.keyRejected(ctx, phaseName, item, err)
 	case errors.Is(err, garminconnect.ErrRateLimited):
 		return run.throttled(ctx, phaseName, item, err)
 	}
 	return run.recordFailure(ctx, phaseName, item, err)
-}
-
-// throttled logs a throttle by Garmin and returns errThrottled.
-func (run *syncRun) throttled(ctx context.Context, phaseName, item string, err error) error {
-	requests := run.counter.Count()
-	run.log.Warn("garmin sync: throttled by Garmin; retrying later",
-		"phase", phaseName, "item", item, "requests", requests, "retry_in", throttleWait)
-	if err := run.store.LogEvent(ctx, store.Event{
-		At: run.now(), Kind: eventThrottled, Phase: phaseName, Item: item, RequestsSoFar: requests, Reason: err.Error(),
-	}); err != nil {
-		return err
-	}
-	return errThrottled
-}
-
-// recordFailure counts a failed attempt at item and logs it. It returns
-// errRetryLater until the item has failed store.MaxAttempts times, then nil.
-func (run *syncRun) recordFailure(ctx context.Context, phaseName, item string, err error) error {
-	attempts, storeErr := run.store.RecordFailure(ctx, item, err.Error())
-	if storeErr != nil {
-		return storeErr
-	}
-	run.log.Warn("garmin sync: item failed", "phase", phaseName, "item", item, "attempt", attempts, "err", err)
-	if storeErr := run.store.LogEvent(ctx, store.Event{
-		At: run.now(), Kind: eventFailed, Phase: phaseName, Item: item, Attempt: attempts,
-		RequestsSoFar: run.counter.Count(), Reason: err.Error(),
-	}); storeErr != nil {
-		return storeErr
-	}
-	if attempts >= store.MaxAttempts {
-		return nil
-	}
-	return errRetryLater
 }

@@ -2,6 +2,8 @@
 
 Status: approved · 2026-12-04
 
+Stage 3's design is `docs/designs/2026-12-08-stage-3-chat-context-design.md`. It changes the stage list below.
+
 ## Why
 
 I train with a mix of running and strength training and track my health with a Garmin watch. No app I've found adapts training to my sleep, HRV and the training I'm already doing across both kinds of training. Running apps ignore strength work, and strength apps ignore running.
@@ -15,7 +17,7 @@ Me first, and anyone like me. The project is open source and **self-hosted**: ea
 
 ## Goals
 
-- **Suggest today's run:** type, duration, and target pace or heart rate per part. The suggestion is based on recovery (sleep, HRV), recent running and strength load, my goal, and my "about me" notes.
+- **Suggest today's run:** type, duration, and target pace or heart rate per part. The suggestion is based on recovery (sleep, HRV), recent running and strength load, and my "about me" text (which includes my goal).
 - **Discuss every suggestion** in a chat built into the suggestion screen. Changes the chat proposes replace the card once I accept them.
 - **Show dashboards** for past training (running volume, strength sessions) and health status (sleep, HRV, resting heart rate, VO2 max, and the app's own load numbers).
 - **Estimate strength load per muscle group** from Garmin strength sessions, and answer questions like "has it been long enough since I trained glutes?"
@@ -29,12 +31,11 @@ Me first, and anyone like me. The project is open source and **self-hosted**: ea
 - Full multi-week training plans. The app looks about a week ahead (see "Suggest a run"), but doesn't draw up a whole plan to race day.
 - Sending workouts to the watch. The Garmin Personal API is read-only.
 - Multiple users, sign-up, or sharing.
-- Polished long-term context management. It's a later, ongoing stage.
 
 ## Anti-goals (it would be a failure if…)
 
 - …the numbers on the dashboard and the numbers the LLM reasons with disagree.
-- …a casual chat message changes my goal or settings.
+- …the model changes about-me (including my goal) without me asking. In stage 3 the model can't change about-me at all. Changing it from chat is Todo.
 - …opening the app on my phone feels slow or unreliable because the server was asleep.
 - …my Garmin key or LLM key could leak to the browser or to the LLM.
 - …someone following the README can't get their own copy running without asking me.
@@ -101,7 +102,7 @@ Me first, and anyone like me. The project is open source and **self-hosted**: ea
  │      ── calculations (volume, load, trends, muscle load)                    │
  │      ── suggestions + chat ──▶ LLM provider (configurable)                  │
  │                         └── tool calls ──▶ garmin-mcp (separate Fly app)    │
- │  SQLite on Fly volume (cache, suggestions, chats, goal, about-me)           │
+ │  SQLite on Fly volume (cache, suggestions, chats, about-me)                 │
  └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -128,21 +129,18 @@ Me first, and anyone like me. The project is open source and **self-hosted**: ea
 - **Running performance:**
   - **Best efforts** for 1 km, 5 km, 10 km and half marathon, found as the fastest stretch of consecutive km splits in any stored run. This gives personal records over the stored history (the Personal API doesn't provide Garmin's own records), plus bests over the last ~8 weeks.
   - **Current fitness estimate** from the recent bests (a standard race-equivalence model, such as Daniels' VDOT or Riegel), cross-checked with Garmin's VO2 max.
-  - **Training paces** derived from it (easy, tempo, threshold, interval), plus predicted race times for the goal distance.
+  - **Training paces** derived from it (easy, tempo, threshold, interval), plus predicted race times for 5 km, 10 km, half and full marathon.
   - Suggested runs use these paces, so targets fit current fitness, not an old record. When fitness changes, the paces follow.
 - Strength load per muscle group: each Garmin exercise is mapped to the muscles it works, weighted by volume. This also gives "days since muscle X was trained."
 
 ### Goal
 
-- One active goal, set only in settings:
-  - **Race:** date, distance, optional target time.
-  - **Distance:** for example 15 km, with an optional target date.
-  - **General fitness:** no end date.
-- The chat can't change the goal.
+- Not a separate setting. My goal is text in about-me.
+- The app predicts times for 5 km, 10 km, half and full marathon.
 
 ### About me
 
-- A free-text page for injuries, limits and preferences. It's sent with every suggestion and chat.
+- Part of memory: a block of text I write (goal, injuries, limits, preferences). The model splits it into entries. It's used as context in every suggestion and chat.
 
 ### Training history summary
 
@@ -181,8 +179,8 @@ Me first, and anyone like me. The project is open source and **self-hosted**: ea
 
 ### LLM context
 
-- Every suggestion and chat starts with: the calculated summary, the goal, the about-me text, the history summary, and the current suggestion and look-ahead (if any).
-- The LLM can call `garmin-mcp` tools for more detail. The app connects to `garmin-mcp`, lists its tools for the LLM, runs any tool the LLM calls, and passes back the result.
+- Every suggestion and chat starts with: the calculated summary, the about-me text (with my goal), the history summary, and the current suggestion and look-ahead (if any).
+- The LLM gets memory and tools over our own database. `garmin-mcp` comes only later, for per-second detail. When it does, the app connects to it, lists its tools for the LLM, runs any tool the LLM calls, and passes back the result.
 - Keys stay on the server. The browser never sees the Garmin, LLM or MCP keys.
 
 ### Database and future Postgres
@@ -193,14 +191,18 @@ Me first, and anyone like me. The project is open source and **self-hosted**: ea
 
 ### Stages (built in this order)
 
-1. **Bare app.** Go server and React page in one program, running locally, with login. Deployable to Fly.
-2. **Garmin data in.** 12-month backfill and ongoing sync through `garmin-connect`, stored in SQLite.
-3. **Dashboards.** Training history and health status, with the calculations above.
-4. **Strength load.** Exercise-to-muscle mapping, load per muscle, "days since X."
-5. **LLM connection and general chat.** Configurable provider, summary context, `garmin-mcp` tools, and the training history summary.
-6. **Goal, about me, and Suggest a run** with its built-in chat. This is the first headline feature.
-7. **Suggest a workout.** Information only: points out muscle groups not trained in a while. It doesn't prescribe a strength session (see Non-goals), so it reuses the stage 4 numbers and doesn't need a second suggestion type.
-8. **Context improvements.** Ongoing.
+1. **Bare app.** Go server and React page in one program, running locally, with login. Deployable to Fly. Done.
+2. **Garmin data in.** 12-month backfill and ongoing sync through `garmin-connect`, stored in SQLite. Done.
+3. **Chat with context.** See the stage 3 design.
+4. **Model evals.** Compare models on my data and set the default model.
+5. **Dashboards and calculations.** Training history and health status, with the calculations above.
+6. **Strength load, basic.** Exercise-to-muscle mapping, load per muscle, "days since X." We come back to it later.
+7. **Suggest a run.** Adds suggestions and corrections to past search.
+8. **Context improvements.** Summaries, other context options if needed, and `garmin-mcp` detail.
+9. **Strength load, full.**
+10. **Suggest a workout.** Information only: points out muscle groups not trained in a while. It doesn't prescribe a strength session (see Non-goals), so it reuses the strength load numbers and doesn't need a second suggestion type.
+
+The order of stages 5 to 10 is decided.
 
 ## Later ideas (not in the first version)
 
@@ -215,7 +217,7 @@ Me first, and anyone like me. The project is open source and **self-hosted**: ea
 
 ## Open
 
-- **Which OpenRouter model** to start with (it must support tool calling), and a rough monthly budget. Decide before stage 5.
+Nothing open. Decided: the budget is under about $10 a month. Stage 3 uses one cheap model with good tool calling, chosen with me at build time. Evals (stage 4) set the real default model.
 
 ## Calls I made (check these)
 
