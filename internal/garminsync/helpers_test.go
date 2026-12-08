@@ -232,17 +232,19 @@ func decodeActivities(t *testing.T, entries ...string) []garminconnect.Activity 
 }
 
 // seriesJSON is a steady activity covering distanceM metres in Garmin's
-// per-second details format, one sample every 100 m at 5:00/km.
+// per-second details format, one sample every 100 m at 5:00/km,
+// climbing 2 m per 100 m.
 func seriesJSON(distanceM float64) string {
 	rows := []string{}
 	for distance := 0.0; distance <= distanceM; distance += 100 {
-		rows = append(rows, fmt.Sprintf(`{"metrics":[%g,%g,150]}`, distance*0.3, distance))
+		rows = append(rows, fmt.Sprintf(`{"metrics":[%g,%g,150,%g]}`, distance*0.3, distance, distance*0.02))
 	}
 	if distanceM == 0 {
-		rows = append(rows, `{"metrics":[600,0,90]}`)
+		rows = append(rows, `{"metrics":[600,0,90,0]}`)
 	}
 	return fmt.Sprintf(`{"metricDescriptors":[{"key":"sumDuration","metricsIndex":0},
-		{"key":"sumDistance","metricsIndex":1},{"key":"directHeartRate","metricsIndex":2}],
+		{"key":"sumDistance","metricsIndex":1},{"key":"directHeartRate","metricsIndex":2},
+		{"key":"directElevation","metricsIndex":3}],
 		"activityDetailMetrics":[%s],"metricsCount":%d,"totalMetricsCount":%d}`,
 		strings.Join(rows, ","), len(rows), len(rows))
 }

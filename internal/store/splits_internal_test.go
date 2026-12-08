@@ -15,7 +15,7 @@ func TestSplitWriteFailuresAreReported(t *testing.T) {
 
 func TestCorruptSplitRowsAreReported(t *testing.T) {
 	checkCorruptRows(t, []corruptRow{
-		{"non-numeric split", "INSERT INTO splits VALUES (1, 0, 'far', 0, 0, FALSE)", func(t *testing.T, store *Store) error {
+		{"non-numeric split", "INSERT INTO splits (activity_id, idx, distance_m, duration_s, avg_hr, partial) VALUES (1, 0, 'far', 0, 0, FALSE)", func(t *testing.T, store *Store) error {
 			_, err := store.Splits(t.Context(), 1)
 			return err
 		}},

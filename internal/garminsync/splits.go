@@ -2,6 +2,7 @@ package garminsync
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"slices"
 
@@ -64,6 +65,7 @@ func toSplits(computed []garminconnect.Split) []store.Split {
 			DistanceM: split.Distance,
 			DurationS: split.Duration,
 			AvgHR:     split.AvgHeartRate,
+			ElevGainM: sql.Null[float64]{V: split.ElevationGain, Valid: true},
 			Partial:   split.Partial,
 		})
 	}

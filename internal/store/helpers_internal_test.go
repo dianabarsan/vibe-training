@@ -70,7 +70,7 @@ func checkWriteFaults(t *testing.T, tests []writeFault) {
 			store := openTestStore(t)
 			mustUpsertRun(t, store, testRun(1))
 			// Delete triggers fire only on existing rows.
-			execSQL(t, store, "INSERT INTO splits VALUES (1, 0, 1000, 300, 0, FALSE)")
+			execSQL(t, store, "INSERT INTO splits (activity_id, idx, distance_m, duration_s, avg_hr, partial) VALUES (1, 0, 1000, 300, 0, FALSE)")
 			execSQL(t, store, "INSERT INTO sync_failures VALUES ('"+SplitsItem(1)+"', 1, 'HTTP 500')")
 			failOn(t, store, test.event, test.table)
 			if err := test.act(t, store); err == nil {

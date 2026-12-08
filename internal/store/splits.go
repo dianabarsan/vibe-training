@@ -22,11 +22,13 @@ func SplitsItem(activityID int64) string {
 var errUnknownActivity = errors.New("unknown activity")
 
 // Split is one computed split of a run. Partial marks the last, shorter one.
+// ElevGainM is not Valid for splits stored before elevation was kept.
 type Split struct {
 	Index     int
 	DistanceM float64
 	DurationS float64
 	AvgHR     float64
+	ElevGainM sql.Null[float64]
 	Partial   bool
 }
 
@@ -40,9 +42,9 @@ func (store *Store) ReplaceSplits(ctx context.Context, activityID int64, splits 
 		}
 		for _, split := range splits {
 			if _, err := tx.ExecContext(ctx, `
-				INSERT INTO splits (activity_id, idx, distance_m, duration_s, avg_hr, partial)
-				VALUES (?, ?, ?, ?, ?, ?)`,
-				activityID, split.Index, split.DistanceM, split.DurationS, split.AvgHR, split.Partial); err != nil {
+				INSERT INTO splits (activity_id, idx, distance_m, duration_s, avg_hr, elev_gain_m, partial)
+				VALUES (?, ?, ?, ?, ?, ?, ?)`,
+				activityID, split.Index, split.DistanceM, split.DurationS, split.AvgHR, split.ElevGainM, split.Partial); err != nil {
 				return err
 			}
 		}
@@ -94,7 +96,7 @@ func (store *Store) Splits(ctx context.Context, activityID int64) ([]Split, erro
 
 func (store *Store) splits(ctx context.Context, activityID int64) ([]Split, error) {
 	rows, err := store.db.QueryContext(ctx, `
-		SELECT idx, distance_m, duration_s, avg_hr, partial
+		SELECT idx, distance_m, duration_s, avg_hr, elev_gain_m, partial
 		FROM splits WHERE activity_id = ? ORDER BY idx`, activityID)
 	if err != nil {
 		return nil, err
@@ -103,7 +105,7 @@ func (store *Store) splits(ctx context.Context, activityID int64) ([]Split, erro
 	var splits []Split
 	for rows.Next() {
 		var split Split
-		if err := rows.Scan(&split.Index, &split.DistanceM, &split.DurationS, &split.AvgHR, &split.Partial); err != nil {
+		if err := rows.Scan(&split.Index, &split.DistanceM, &split.DurationS, &split.AvgHR, &split.ElevGainM, &split.Partial); err != nil {
 			return nil, err
 		}
 		splits = append(splits, split)
