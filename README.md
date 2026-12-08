@@ -128,11 +128,14 @@ Run the image on your computer. Do the [Setup](#setup) steps first.
 ```sh
 docker build -t vibe-training .
 mkdir -p data
-docker run --rm --stop-timeout 15 --user "$(id -u):$(id -g)" -p 47813:47813 -v "$PWD/data:/data" --env-file .env vibe-training
+docker run --rm --stop-timeout 15 --user "$(id -u):$(id -g)" -p 127.0.0.1:47813:47813 -v "$PWD/data:/data" --env-file .env vibe-training
 ```
 
 `--stop-timeout 15` gives the app up to 15 s to finish requests and database writes when
 the container stops; Docker's default is 10 s and the app can need up to 10 s.
+
+The app is reachable only from this computer: other devices on the network can't
+reach it, which keeps the login limit per client.
 
 The `-v` keeps the database in `./data` on your computer. Without it the
 database lives inside the container and is lost when the container is removed.
