@@ -31,6 +31,7 @@ func (run *syncRun) healthChunk(ctx context.Context, kind, item string, chunk sp
 		if err := run.store.UpsertHealthDay(ctx, kind, day.day, day.raw); err != nil {
 			return err
 		}
+		run.savedDays[day.day] = true
 	}
 	run.worker.markAvailable(kind)
 	return run.store.ClearFailure(ctx, item)

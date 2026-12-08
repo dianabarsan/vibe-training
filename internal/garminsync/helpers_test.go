@@ -423,13 +423,77 @@ func (harness *harness) splits(id int64) []store.Split {
 	return splits
 }
 
-func (harness *harness) events() []store.Event {
+// syncRows returns the recorded syncs, newest first.
+func (harness *harness) syncRows() []store.Sync {
 	harness.t.Helper()
-	events, err := harness.db.Events(harness.t.Context(), 100)
+	rows, err := harness.db.Syncs(harness.t.Context(), 100)
 	if err != nil {
-		harness.t.Fatalf("Events: %v", err)
+		harness.t.Fatalf("Syncs: %v", err)
 	}
-	return events
+	return rows
+}
+
+// lastSync returns the newest recorded sync.
+func (harness *harness) lastSync() store.Sync {
+	harness.t.Helper()
+	rows := harness.syncRows()
+	if len(rows) == 0 {
+		harness.t.Fatal("no sync recorded")
+	}
+	return rows[0]
+}
+
+// syncErrors returns the recorded sync errors, newest first.
+func (harness *harness) syncErrors() []store.Error {
+	harness.t.Helper()
+	found, err := harness.db.Errors(harness.t.Context(), "sync", 100)
+	if err != nil {
+		harness.t.Fatalf("Errors: %v", err)
+	}
+	return found
+}
+
+// errorByID returns the recorded sync error with id.
+func (harness *harness) errorByID(id int64) store.Error {
+	harness.t.Helper()
+	for _, found := range harness.syncErrors() {
+		if found.ID == id {
+			return found
+		}
+	}
+	harness.t.Fatalf("no sync error %d in %+v", id, harness.syncErrors())
+	return store.Error{}
+}
+
+// errorDetail is the detail JSON of a sync error about an item.
+type errorDetail struct {
+	Phase         string `json:"phase"`
+	Item          string `json:"item"`
+	Attempt       int    `json:"attempt"`
+	RequestsSoFar int    `json:"requests_so_far"`
+}
+
+// detailOf decodes the detail JSON of recorded.
+func detailOf(t *testing.T, recorded store.Error) errorDetail {
+	t.Helper()
+	var detail errorDetail
+	if err := json.Unmarshal([]byte(recorded.Detail), &detail); err != nil {
+		t.Fatalf("detail %q: %v", recorded.Detail, err)
+	}
+	return detail
+}
+
+// wantFailedWith checks that row failed with an error of code and returns it.
+func (harness *harness) wantFailedWith(row store.Sync, code string) store.Error {
+	harness.t.Helper()
+	if row.Outcome != "failed" || row.ErrorID == 0 {
+		harness.t.Fatalf("sync = %+v, want failed with an error", row)
+	}
+	recorded := harness.errorByID(row.ErrorID)
+	if recorded.Code != code || recorded.LinkID != row.ID {
+		harness.t.Errorf("error = %+v, want code %s linked to sync %d", recorded, code, row.ID)
+	}
+	return recorded
 }
 
 func (harness *harness) healthCounts() map[string]int {
@@ -472,7 +536,7 @@ func failSeries(harness *harness, failing *bool) {
 // syncAgain triggers a sync an hour later and waits for it.
 func (harness *harness) syncAgain() {
 	advance(time.Hour)
-	harness.worker.Trigger()
+	harness.worker.Sync(garminsync.TriggerTimer)
 	synctest.Wait()
 }
 
@@ -505,18 +569,19 @@ func (harness *harness) wantBackfillFrom(want string) {
 	}
 }
 
-// refreshLater presses Refresh an hour on and waits for the worker to settle.
-func (harness *harness) refreshLater() {
-	advance(time.Hour)
-	harness.worker.Refresh()
-	synctest.Wait()
-}
-
 // restart replaces the worker with a fresh one over the same store, as after
 // an app restart, and runs it until it settles.
 func (harness *harness) restart() {
 	harness.fake.setHook(nil)
 	harness.fake.resetCalls()
+	harness.worker = harness.newWorker()
+	harness.run(harness.worker)
+}
+
+// restartLater starts a new worker an hour on, as after a restart, keeping
+// the fake's hook and calls.
+func (harness *harness) restartLater() {
+	advance(time.Hour)
 	harness.worker = harness.newWorker()
 	harness.run(harness.worker)
 }

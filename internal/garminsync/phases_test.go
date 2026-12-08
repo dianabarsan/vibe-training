@@ -11,6 +11,7 @@ import (
 
 	garminconnect "github.com/dianabarsan/garmin-training/garmin-connect"
 
+	"github.com/dianabarsan/vibe-training/internal/garminsync"
 	"github.com/dianabarsan/vibe-training/internal/store"
 )
 
@@ -97,8 +98,10 @@ func TestBackfillResumesAfterStop(t *testing.T) {
 		if got := harness.progress().ActivitiesDoneTo; got != day(-308) {
 			t.Fatalf("ActivitiesDoneTo after stop = %s, want %s (end of chunk 2)", got, day(-308))
 		}
-		if len(harness.events()) != 0 {
-			t.Errorf("a shutdown was logged as a failure: %+v", harness.events())
+		for _, recorded := range harness.syncErrors() {
+			if recorded.Code != "interrupted" {
+				t.Errorf("a shutdown was recorded as %+v", recorded)
+			}
 		}
 
 		harness.restart()
@@ -132,7 +135,7 @@ func TestDeletedInGarminRemovedWithinWindow(t *testing.T) {
 		harness.fake.removeActivity(1)
 		harness.fake.removeActivity(2)
 		advance(time.Hour)
-		harness.worker.Trigger()
+		harness.worker.Sync(garminsync.TriggerTimer)
 		synctest.Wait()
 
 		if got := harness.activityIDs(); !slices.Equal(got, []int64{2}) {
@@ -176,15 +179,16 @@ func TestFailedItemSkippedAfterThreeAttempts(t *testing.T) {
 		failing := true
 		failRunSplitsThreeSyncs(harness, &failing)
 
-		events := harness.events()
-		if len(events) != 3 {
-			t.Fatalf("events = %+v, want 3 failures", events)
+		recorded := harness.syncErrors()
+		if len(recorded) != 3 {
+			t.Fatalf("errors = %+v, want 3 failures", recorded)
 		}
-		for index, event := range events {
+		for index, failure := range recorded {
 			wantAttempt := 3 - index // newest first
-			if event.Kind != "failed" || event.Phase != "splits" || event.Item != store.SplitsItem(7) ||
-				event.Attempt != wantAttempt || !strings.Contains(event.Reason, "server error") {
-				t.Errorf("event %d = %+v", index, event)
+			detail := detailOf(t, failure)
+			if failure.Code != "failed" || detail.Phase != "splits" || detail.Item != store.SplitsItem(7) ||
+				detail.Attempt != wantAttempt || !strings.Contains(failure.Message, "server error") {
+				t.Errorf("error %d = %+v", index, failure)
 			}
 		}
 		harness.wantSkipped(1)
@@ -196,27 +200,6 @@ func TestFailedItemSkippedAfterThreeAttempts(t *testing.T) {
 		if count := len(harness.fake.callsTo(mSeries)); count != 3 {
 			t.Errorf("series requests = %d, want 3 (skipped on the 4th sync)", count)
 		}
-	})
-}
-
-func TestSkippedItemRetriedAfterResetSkipped(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		harness := newHarness(t)
-		failing := true
-		failRunSplitsThreeSyncs(harness, &failing)
-
-		failing = false
-		if err := harness.db.ResetSkipped(t.Context()); err != nil {
-			t.Fatal(err)
-		}
-		harness.syncAgain()
-		if count := len(harness.fake.callsTo(mSeries)); count != 4 {
-			t.Errorf("series requests = %d, want 4 (retried after ResetSkipped)", count)
-		}
-		if len(harness.splits(7)) != 1 {
-			t.Error("splits not stored after the retry")
-		}
-		harness.wantSkipped(0)
 	})
 }
 
@@ -260,9 +243,9 @@ func checkChunkRetriedThenSkipped(t *testing.T, method, item string) {
 	harness.wantState("idle")
 	harness.syncAgain()
 
-	events := harness.events()
-	if len(events) != 3 || events[0].Item != item || events[0].Attempt != 3 {
-		t.Fatalf("events = %+v, want 3 failures of %s", events, item)
+	recorded := harness.syncErrors()
+	if len(recorded) != 3 || detailOf(t, recorded[0]).Item != item || detailOf(t, recorded[0]).Attempt != 3 {
+		t.Fatalf("errors = %+v, want 3 failures of %s", recorded, item)
 	}
 	harness.wantState("up_to_date")
 	harness.wantSkipped(1)
@@ -294,95 +277,23 @@ func requestsBesidesWindow(fake *fakeGarmin, method string) []call {
 	return others
 }
 
-func TestSkippedChunkRetriedAfterRefresh(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		harness := newHarness(t)
-		harness.fake.addActivity(fakeActivity{ID: 1, TypeKey: "strength_training", Day: day(-330)})
-		// The second chunk, day(-336) to day(-308), is fetched from a day earlier.
-		skipChunk(harness, mActivities)
-		if count := harness.worker.Status().SkippedItems; count != 1 {
-			t.Fatalf("SkippedItems = %d, want 1", count)
-		}
-
-		harness.refreshLater()
-
-		if retries := requestsBesidesWindow(harness.fake, mActivities); len(retries) != 1 || retries[0].From != day(-337) {
-			t.Errorf("activity requests besides the window = %+v, want one for the skipped chunk", retries)
-		}
-		if got := harness.activityIDs(); !slices.Equal(got, []int64{1}) {
-			t.Errorf("stored activities = %v, want [1]", got)
-		}
-		harness.wantSkipped(0)
-		harness.wantState("up_to_date")
-	})
-}
-
-func TestSkippedChunkRetriedOnlyOnce(t *testing.T) {
+func TestSkippedChunkNeverRetried(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
 		harness.fake.addActivity(fakeActivity{ID: 1, TypeKey: "strength_training", Day: day(-330)})
 		skipChunk(harness, mActivities)
-		harness.refreshLater()
-
-		// Retried once is enough: the next sync fetches only its window.
-		harness.fake.resetCalls()
-		harness.syncAgain()
-		if calls := harness.fake.callsTo(mActivities); len(calls) != 1 {
-			t.Errorf("activity requests on the next sync = %+v, want only the window", calls)
-		}
-	})
-}
-
-func TestSkippedHealthChunkRetriedAfterRefresh(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		harness := newHarness(t)
-		harness.fake.addHealthDays(day(-330))
-		failChunk(harness, mSleep, day(-337))
-		harness.run(harness.worker)
-		harness.syncAgain()
-		harness.syncAgain()
-		harness.fake.setHook(nil)
-		harness.fake.resetCalls()
 
 		advance(time.Hour)
-		harness.worker.Refresh()
+		harness.worker.Sync(garminsync.TriggerRefresh)
 		synctest.Wait()
 
-		if calls := harness.fake.callsTo(mSleep); len(calls) != 2 || calls[0].From != day(-337) && calls[1].From != day(-337) {
-			t.Errorf("sleep requests = %+v, want the window and the skipped chunk", calls)
+		if retries := requestsBesidesWindow(harness.fake, mActivities); len(retries) != 0 {
+			t.Errorf("activity requests besides the window = %+v, want none (dumped)", retries)
 		}
-		if calls := harness.fake.callsTo(mDailies); len(calls) != 1 {
-			t.Errorf("daily requests = %+v, want only the window (the other kinds weren't skipped)", calls)
+		harness.wantSkipped(1)
+		if row := harness.lastSync(); row.Trigger != "refresh" || row.Outcome != "done" {
+			t.Errorf("sync = %+v, want a done refresh sync", row)
 		}
-		if got := harness.healthCounts()[store.KindSleep]; got != 1 {
-			t.Errorf("sleep days = %d, want 1", got)
-		}
-		if count := harness.worker.Status().SkippedItems; count != 0 {
-			t.Errorf("SkippedItems = %d, want 0", count)
-		}
-	})
-}
-
-func TestRetryOfSkippedChunkFailsAgain(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		harness := newHarness(t)
-		failChunk(harness, mActivities, day(-337))
-		harness.run(harness.worker)
-		harness.syncAgain()
-		harness.syncAgain()
-		harness.fake.resetCalls()
-
-		advance(time.Hour)
-		harness.worker.Refresh()
-		synctest.Wait()
-
-		if count := len(harness.fake.callsTo(mActivities)); count != 2 {
-			t.Errorf("activity requests = %d, want 2 (window and one retry)", count)
-		}
-		if count := harness.worker.Status().SkippedItems; count != 1 {
-			t.Errorf("SkippedItems = %d, want 1 (skipped again)", count)
-		}
-		harness.wantState("up_to_date")
 	})
 }
 
@@ -646,13 +557,11 @@ func TestCorruptFailedItemEndsSync(t *testing.T) {
 	})
 }
 
-func TestThrottleDuringRetryOfSkippedChunk(t *testing.T) {
+func TestThrottleDuringRetryOfFailedChunk(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
 		failChunk(harness, mActivities, day(-337))
 		harness.run(harness.worker)
-		harness.syncAgain()
-		harness.syncAgain()
 		throttled := false
 		harness.fake.setHook(func(_ context.Context, call call) error {
 			if call.Method == mActivities && call.From == day(-337) && !throttled {
@@ -664,7 +573,7 @@ func TestThrottleDuringRetryOfSkippedChunk(t *testing.T) {
 		harness.fake.resetCalls()
 
 		advance(time.Hour)
-		harness.worker.Refresh()
+		harness.worker.Sync(garminsync.TriggerTimer)
 		synctest.Wait()
 		harness.wantState("throttled")
 		advance(5 * time.Minute)
@@ -676,7 +585,7 @@ func TestThrottleDuringRetryOfSkippedChunk(t *testing.T) {
 			}
 		}
 		if retries != 2 {
-			t.Errorf("requests for the skipped chunk = %d, want 2 (throttled, then fetched)", retries)
+			t.Errorf("requests for the failed chunk = %d, want 2 (throttled, then fetched)", retries)
 		}
 		if count := harness.worker.Status().SkippedItems; count != 0 {
 			t.Errorf("SkippedItems = %d, want 0", count)

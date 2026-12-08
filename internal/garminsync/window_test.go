@@ -29,7 +29,7 @@ func TestSyncWindowMinimumTwoDays(t *testing.T) {
 		harness.fake.resetCalls()
 
 		advance(time.Hour)
-		harness.worker.Trigger()
+		harness.worker.Sync(garminsync.TriggerTimer)
 		synctest.Wait()
 
 		// Two days back from today, plus one extra day at each end.

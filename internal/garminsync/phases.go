@@ -2,6 +2,7 @@ package garminsync
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -39,8 +40,22 @@ type syncRun struct {
 	// tried holds the runs whose splits this sync already attempted.
 	tried map[int64]bool
 	// refused holds the health kinds not to request in this sync: refused by
-	// Garmin in it, or in an earlier sync unless Refresh asked to retry them.
+	// Garmin in it, or in an earlier sync unless this is the first since a
+	// restart.
 	refused map[string]bool
+
+	// syncID is the run's row in the syncs table.
+	syncID int64
+	// stopErrorID is the error that left work for the next sync (the first
+	// item failure before its last attempt, or the rejected key); 0 if none.
+	stopErrorID int64
+	// fromDay and toDay are the window the run fetches, set by start.
+	fromDay, toDay string
+	// savedActivities, savedDays and savedSplits count what the run stored:
+	// activity ids, health days and runs with splits.
+	savedActivities map[int64]bool
+	savedDays       map[string]bool
+	savedSplits     int
 }
 
 // phase is one chunked phase: its saved progress and how to fetch its items.
@@ -67,6 +82,7 @@ func newSyncRun(worker *Worker) *syncRun {
 		worker: worker, store: worker.store, garmin: worker.garmin, counter: worker.counter,
 		location: worker.location, log: worker.log, now: worker.now,
 		attempted: map[string]bool{}, tried: map[int64]bool{}, refused: map[string]bool{},
+		savedActivities: map[int64]bool{}, savedDays: map[string]bool{},
 	}
 	progress := &run.progress
 	run.activities = &phase{
@@ -105,8 +121,33 @@ func (run *syncRun) start(ctx context.Context, extend bool) error {
 	if !run.progress.LastSyncAt.IsZero() {
 		run.moveMarksToWindow()
 	}
+	run.setWindow()
 	run.worker.setLastSyncAt(run.progress.LastSyncEnd)
 	return run.store.SetProgress(ctx, run.progress)
+}
+
+// setWindow sets the days the run fetches: from the earlier phase's first day
+// to today. A corrupt mark leaves the window unset; the pass reports it.
+func (run *syncRun) setWindow() {
+	from := run.today
+	for _, phase := range []*phase{run.activities, run.health} {
+		first, err := run.firstDay(*phase.mark)
+		if err != nil {
+			return
+		}
+		if first.Before(from) {
+			from = first
+		}
+	}
+	run.fromDay, run.toDay = formatDay(from), formatDay(run.today)
+}
+
+// end returns the run's syncs row end with outcome and errorID.
+func (run *syncRun) end(outcome string, errorID int64) store.SyncEnd {
+	return store.SyncEnd{
+		FromDay: run.fromDay, ToDay: run.toDay, Outcome: outcome, ErrorID: errorID,
+		Activities: len(run.savedActivities), HealthDays: len(run.savedDays), Splits: run.savedSplits,
+	}
 }
 
 // moveMarksToWindow moves each phase's mark, and the mark a pending extension
@@ -356,6 +397,7 @@ func (run *syncRun) activityChunk(ctx context.Context, item string, chunk span) 
 		if _, err := run.store.UpsertActivity(ctx, toActivity(activity, run.location)); err != nil {
 			return err
 		}
+		run.savedActivities[activity.ID] = true
 		keep = append(keep, activity.ID)
 	}
 	// Only the chunk itself: the extra days at each end belong to the chunks
@@ -375,43 +417,81 @@ func (run *syncRun) failed(ctx context.Context, phaseName, item string, err erro
 	case ctx.Err() != nil:
 		return ctx.Err()
 	case errors.Is(err, auth.ErrInvalidKey):
-		run.log.Error("garmin sync: Garmin rejected the API key; fix GARMIN_API_KEY and restart", "err", err)
-		return errKeyRejected
+		return run.keyRejected(ctx, phaseName, item, err)
 	case errors.Is(err, garminconnect.ErrRateLimited):
 		return run.throttled(ctx, phaseName, item, err)
 	}
 	return run.recordFailure(ctx, phaseName, item, err)
 }
 
-// throttled logs a throttle by Garmin and returns errThrottled.
+// keyRejected logs and records a rejected key and returns errKeyRejected.
+func (run *syncRun) keyRejected(ctx context.Context, phaseName, item string, err error) error {
+	run.log.Error("garmin sync: Garmin rejected the API key; fix GARMIN_API_KEY and restart", "err", err)
+	detail := itemDetail{Phase: phaseName, Item: item, RequestsSoFar: run.counter.Count()}
+	run.stopErrorID = run.recordError(ctx, codeKeyRejected,
+		"Garmin rejected the API key; fix GARMIN_API_KEY and restart", detail.String())
+	return errKeyRejected
+}
+
+// throttled logs and records a throttle by Garmin and returns errThrottled.
 func (run *syncRun) throttled(ctx context.Context, phaseName, item string, err error) error {
 	requests := run.counter.Count()
 	run.log.Warn("garmin sync: throttled by Garmin; retrying later",
 		"phase", phaseName, "item", item, "requests", requests, "retry_in", throttleWait)
-	if err := run.store.LogEvent(ctx, store.Event{
-		At: run.now(), Kind: eventThrottled, Phase: phaseName, Item: item, RequestsSoFar: requests, Reason: err.Error(),
-	}); err != nil {
+	detail := itemDetail{Phase: phaseName, Item: item, RequestsSoFar: requests}
+	if _, err := run.store.RecordError(ctx, run.syncError(codeThrottled, err.Error(), detail.String())); err != nil {
 		return err
 	}
 	return errThrottled
 }
 
-// recordFailure counts a failed attempt at item and logs it. It returns
-// errRetryLater until the item has failed store.MaxAttempts times, then nil.
+// recordFailure counts a failed attempt at item, logs and records it. It
+// returns errRetryLater until the item has failed store.MaxAttempts times,
+// then nil.
 func (run *syncRun) recordFailure(ctx context.Context, phaseName, item string, err error) error {
 	attempts, storeErr := run.store.RecordFailure(ctx, item, err.Error())
 	if storeErr != nil {
 		return storeErr
 	}
 	run.log.Warn("garmin sync: item failed", "phase", phaseName, "item", item, "attempt", attempts, "err", err)
-	if storeErr := run.store.LogEvent(ctx, store.Event{
-		At: run.now(), Kind: eventFailed, Phase: phaseName, Item: item, Attempt: attempts,
-		RequestsSoFar: run.counter.Count(), Reason: err.Error(),
-	}); storeErr != nil {
+	detail := itemDetail{Phase: phaseName, Item: item, Attempt: attempts, RequestsSoFar: run.counter.Count()}
+	id, storeErr := run.store.RecordError(ctx, run.syncError(codeFailed, err.Error(), detail.String()))
+	if storeErr != nil {
 		return storeErr
 	}
 	if attempts >= store.MaxAttempts {
 		return nil
 	}
+	if run.stopErrorID == 0 {
+		run.stopErrorID = id
+	}
 	return errRetryLater
+}
+
+// syncError returns an error of the run, stamped now.
+func (run *syncRun) syncError(code, message, detail string) store.Error {
+	return store.Error{
+		At: run.now(), Type: errorTypeSync, Code: code, Message: message, Detail: detail, LinkID: run.syncID,
+	}
+}
+
+// recordError stores an error of the run and returns its id, or 0 if it could
+// not be stored.
+func (run *syncRun) recordError(ctx context.Context, code, message, detail string) int64 {
+	return run.worker.recordError(ctx, run.syncError(code, message, detail))
+}
+
+// itemDetail is the detail of a sync error about one item, stored as JSON.
+type itemDetail struct {
+	Phase         string `json:"phase"`
+	Item          string `json:"item"`
+	Attempt       int    `json:"attempt"`
+	RequestsSoFar int    `json:"requests_so_far"`
+}
+
+// String returns detail as JSON.
+func (detail itemDetail) String() string {
+	// The error is ignored: a struct of strings and ints always encodes.
+	encoded, _ := json.Marshal(detail)
+	return string(encoded)
 }

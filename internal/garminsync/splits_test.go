@@ -4,6 +4,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/dianabarsan/vibe-training/internal/garminsync"
 )
 
 func TestSplitsComputedForRuns(t *testing.T) {
@@ -36,7 +38,7 @@ func TestTreadmillRunWithoutDistance(t *testing.T) {
 		harness.fake.addActivity(fakeActivity{ID: 1, TypeKey: "treadmill_running", Day: day(-1)})
 
 		harness.run(harness.worker)
-		harness.worker.Trigger()
+		harness.worker.Sync(garminsync.TriggerTimer)
 		synctest.Wait()
 
 		if splits := harness.splits(1); len(splits) != 0 {
@@ -45,8 +47,8 @@ func TestTreadmillRunWithoutDistance(t *testing.T) {
 		if count := len(harness.fake.callsTo(mSeries)); count != 1 {
 			t.Errorf("series requests = %d, want 1 (not retried)", count)
 		}
-		if events := harness.events(); len(events) != 0 {
-			t.Errorf("events = %+v, want none", events)
+		if recorded := harness.syncErrors(); len(recorded) != 0 {
+			t.Errorf("errors = %+v, want none", recorded)
 		}
 		done, total, err := harness.db.SplitCounts(t.Context())
 		if err != nil || done != 1 || total != 1 {
@@ -68,7 +70,7 @@ func TestChangedRunGetsNewSplits(t *testing.T) {
 
 		harness.fake.addActivity(fakeActivity{ID: 1, TypeKey: "running", Day: day(-1), DistanceM: 2000})
 		advance(time.Hour)
-		harness.worker.Trigger()
+		harness.worker.Sync(garminsync.TriggerTimer)
 		synctest.Wait()
 
 		if calls := harness.fake.callsTo(mSeries); len(calls) != 1 || calls[0].ID != 1 {
@@ -92,7 +94,7 @@ func TestRunThatStopsBeingARunLosesSplits(t *testing.T) {
 
 		harness.fake.addActivity(fakeActivity{ID: 1, TypeKey: "walking", Day: day(-1), DistanceM: 1000})
 		advance(time.Hour)
-		harness.worker.Trigger()
+		harness.worker.Sync(garminsync.TriggerTimer)
 		synctest.Wait()
 
 		if splits := harness.splits(1); len(splits) != 0 {

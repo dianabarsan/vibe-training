@@ -42,14 +42,14 @@ func TestThrottleIsShownAndLogged(t *testing.T) {
 		if got, want := harness.worker.Status().RetryAt, base.Add(5*time.Minute); !got.Equal(want) {
 			t.Errorf("RetryAt = %v, want %v", got, want)
 		}
-		events := harness.events()
-		if len(events) != 1 {
-			t.Fatalf("events = %+v, want one throttle", events)
+		recorded := harness.syncErrors()
+		if len(recorded) != 1 {
+			t.Fatalf("errors = %+v, want one throttle", recorded)
 		}
-		event := events[0]
 		// 13 activity chunks, then the throttled daily summaries request.
-		if event.Kind != "throttled" || event.Phase != "health" || event.RequestsSoFar != 14 || !event.At.Equal(base) {
-			t.Errorf("event = %+v", event)
+		want := errorDetail{Phase: "health", Item: "daily:" + day(-365), RequestsSoFar: 14}
+		if got := detailOf(t, recorded[0]); got != want || !recorded[0].At.Equal(base) {
+			t.Errorf("error = %+v, detail %+v; want detail %+v at %v", recorded[0], got, want, base)
 		}
 		if !strings.Contains(harness.logs.String(), "level=WARN") {
 			t.Errorf("no warning logged: %s", harness.logs.String())
@@ -77,23 +77,6 @@ func TestThrottleWaitsFiveMinutesThenResumes(t *testing.T) {
 		}
 		if count := len(harness.fake.callsTo(mActivities)); count != 13 {
 			t.Errorf("activity requests = %d, want 13 (resumed, not restarted)", count)
-		}
-	})
-}
-
-func TestTriggerDuringThrottleWaitIsDropped(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		harness := newHarness(t)
-		harness.setProgress(syncedProgress(time.Hour))
-		throttleOnce(harness, mDailies)
-		harness.run(harness.worker)
-
-		harness.worker.Trigger()
-		advance(5 * time.Minute)
-
-		harness.wantState("up_to_date")
-		if count := len(harness.fake.callsTo(mActivities)); count != 1 {
-			t.Errorf("activity requests = %d, want 1 (no extra sync)", count)
 		}
 	})
 }
@@ -129,16 +112,19 @@ func TestKeyRejectedStops(t *testing.T) {
 
 		harness.run(harness.worker)
 		harness.wantState("key_rejected")
-		harness.worker.Trigger()
-		harness.worker.Refresh()
+		harness.worker.Sync(garminsync.TriggerRefresh)
 		advance(time.Hour)
 
 		if count := harness.fake.totalCalls(); count != 1 {
 			t.Errorf("Garmin calls = %d, want 1", count)
 		}
 		harness.wantState("key_rejected")
-		if len(harness.events()) != 0 {
-			t.Errorf("a rejected key was logged as an item failure: %+v", harness.events())
+		if rows := harness.syncRows(); len(rows) != 1 {
+			t.Fatalf("syncs = %+v, want only the first", rows)
+		}
+		recorded := harness.wantFailedWith(harness.lastSync(), "key_rejected")
+		if detail := detailOf(t, recorded); detail.Phase != "activities" || detail.Attempt != 0 {
+			t.Errorf("detail = %+v, want the activities phase and no attempt counted", detail)
 		}
 	})
 }
@@ -161,80 +147,6 @@ func TestUnavailableIsACopy(t *testing.T) {
 		got[0] = "changed"
 		if again := harness.worker.Status().Unavailable; again[0] != store.KindDaily {
 			t.Errorf("Status shares its Unavailable slice: %v", again)
-		}
-	})
-}
-
-func TestRefreshRetriesSkipped(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		harness := newHarness(t)
-		harness.fake.addActivity(fakeActivity{ID: 7, TypeKey: "running", Day: day(-1), DistanceM: 1000})
-		failing := true
-		failSeries(harness, &failing)
-		harness.run(harness.worker)
-		harness.syncAgain()
-		harness.syncAgain()
-		if count := harness.worker.Status().SkippedItems; count != 1 {
-			t.Fatalf("SkippedItems = %d, want 1", count)
-		}
-
-		failing = false
-		advance(time.Hour)
-		harness.worker.Refresh()
-		synctest.Wait()
-
-		if count := len(harness.fake.callsTo(mSeries)); count != 4 {
-			t.Errorf("series requests = %d, want 4", count)
-		}
-		if count := harness.worker.Status().SkippedItems; count != 0 {
-			t.Errorf("SkippedItems = %d, want 0", count)
-		}
-	})
-}
-
-func TestTriggerWhileBusyIsDropped(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		harness := newHarness(t)
-		harness.setProgress(syncedProgress(time.Hour))
-		release := make(chan struct{})
-		harness.fake.setHook(func(_ context.Context, call call) error {
-			if call.Method == mActivities && len(harness.fake.callsTo(mActivities)) == 1 {
-				<-release
-			}
-			return nil
-		})
-
-		harness.run(harness.worker)
-		harness.wantState("syncing")
-		harness.worker.Trigger()
-		harness.worker.Trigger()
-		close(release)
-		synctest.Wait()
-
-		if count := len(harness.fake.callsTo(mActivities)); count != 2 {
-			t.Errorf("syncs = %d, want 2 (the first and one extra)", count)
-		}
-	})
-}
-
-func TestTriggerIfStale(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		harness := newHarness(t)
-		harness.setProgress(syncedProgress(time.Hour))
-		harness.run(harness.worker)
-
-		advance(15*time.Minute - time.Second)
-		harness.worker.TriggerIfStale()
-		synctest.Wait()
-		if count := len(harness.fake.callsTo(mActivities)); count != 1 {
-			t.Errorf("syncs within 15 minutes = %d, want 1", count)
-		}
-
-		advance(time.Second)
-		harness.worker.TriggerIfStale()
-		synctest.Wait()
-		if count := len(harness.fake.callsTo(mActivities)); count != 2 {
-			t.Errorf("syncs after 15 minutes = %d, want 2", count)
 		}
 	})
 }
@@ -355,7 +267,7 @@ func TestRefusedKindsShownAfterRestart(t *testing.T) {
 		close(release)
 		synctest.Wait()
 
-		// Asked once per restart: one request, then none until Refresh.
+		// Asked once per restart: one request, then none until the next restart.
 		if count := len(harness.fake.callsTo(mHRV)); count != 1 {
 			t.Errorf("HRV requests in the first sync = %d, want 1", count)
 		}
@@ -404,15 +316,7 @@ func TestFailedExtensionIsRetried(t *testing.T) {
 	})
 }
 
-// onLog is a log writer that calls the function with each line, as the worker logs it.
-type onLog func(line string)
-
-func (logLine onLog) Write(data []byte) (int, error) {
-	logLine(string(data))
-	return len(data), nil
-}
-
-func TestFailedStartRetriedOnceWithoutPress(t *testing.T) {
+func TestFailedStartKeepsItsRequest(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
 		good := syncedProgress(time.Hour)
@@ -421,57 +325,25 @@ func TestFailedStartRetriedOnceWithoutPress(t *testing.T) {
 		if err := harness.db.SetRefusedFrom(t.Context(), store.KindHRV, day(-30)); err != nil {
 			t.Fatal(err)
 		}
-		bad := good
-		bad.BackfillFrom = "bad"
-		stops := 0
-		// The store recovers as soon as the failed start is logged.
-		recoverStore := onLog(func(line string) {
-			if strings.Contains(line, "garmin sync: stopped") {
-				stops++
-				harness.setProgress(good)
-			}
-		})
-		worker := garminsync.New(harness.db, harness.fake, harness.counter, time.UTC, slog.New(slog.NewTextHandler(recoverStore, nil)), harness.now)
-		worker.FetchAnotherYear()
-		harness.setProgress(bad)
-
-		harness.run(worker)
-
-		if stops != 1 {
-			t.Errorf("failed starts = %d, want 1", stops)
-		}
-		if got := harness.progress().BackfillFrom; got != monthsAgo(24) {
-			t.Errorf("BackfillFrom = %s, want %s (the extension retried without a press)", got, monthsAgo(24))
-		}
-		if len(harness.fake.callsTo(mHRV)) == 0 {
-			t.Error("HRV not asked again after the failed start")
-		}
-	})
-}
-
-func TestFailedStartDoesNotSpin(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		harness := newHarness(t)
-		harness.setProgress(syncedProgress(time.Hour))
 		harness.worker.FetchAnotherYear()
-		bad := syncedProgress(time.Hour)
+		bad := good
 		bad.BackfillFrom = "bad"
 		harness.setProgress(bad)
 
 		harness.run(harness.worker)
 		advance(time.Hour)
-
-		stops := func() int { return strings.Count(harness.logs.String(), "garmin sync: stopped") }
-		if count := stops(); count != 2 {
-			t.Errorf("failed starts = %d, want 2 (the sync and one retry)", count)
+		if rows := harness.syncRows(); len(rows) != 1 {
+			t.Fatalf("syncs = %+v, want one: a failed start is not retried on its own", rows)
 		}
-		harness.wantState("idle")
+		harness.wantFailedWith(harness.lastSync(), "store")
 
-		harness.worker.TriggerIfStale()
-		synctest.Wait()
-		advance(time.Hour)
-		if count := stops(); count != 4 {
-			t.Errorf("failed starts after a stale trigger = %d, want 4 (one more retry)", count)
+		harness.setProgress(good)
+		harness.syncAgain()
+		if got := harness.progress().BackfillFrom; got != monthsAgo(24) {
+			t.Errorf("BackfillFrom = %s, want %s (the extension kept for the next sync)", got, monthsAgo(24))
+		}
+		if len(harness.fake.callsTo(mHRV)) == 0 {
+			t.Error("HRV not asked again after the failed start")
 		}
 	})
 }
@@ -485,10 +357,9 @@ func TestNotConnected(t *testing.T) {
 		}
 
 		stop := harness.run(worker)
-		worker.Trigger()
-		worker.TriggerIfStale()
+		worker.Sync(garminsync.TriggerAppOpen)
 		worker.FetchAnotherYear()
-		worker.Refresh()
+		worker.Stop()
 		synctest.Wait()
 		if got := worker.Status().State; got != "not_connected" {
 			t.Errorf("State = %q, want not_connected", got)
@@ -593,15 +464,325 @@ func TestStoreUnreadableAtStart(t *testing.T) {
 			t.Errorf("FetchAnotherYear failure not logged: %s", harness.logs.String())
 		}
 
-		// Refresh can't reset the skipped items either, so it doesn't sync.
+		// A sync can't be recorded either, so it doesn't ask Garmin.
 		advance(time.Hour)
-		harness.worker.Refresh()
+		harness.worker.Sync(garminsync.TriggerRefresh)
 		synctest.Wait()
 		if count := harness.fake.totalCalls(); count != 0 {
-			t.Errorf("Garmin requests after Refresh = %d, want 0", count)
+			t.Errorf("Garmin requests after Sync = %d, want 0", count)
 		}
-		if !strings.Contains(harness.logs.String(), "reset skipped items") {
-			t.Errorf("Refresh failure not logged: %s", harness.logs.String())
+		if !strings.Contains(harness.logs.String(), "record sync start") {
+			t.Errorf("unrecorded sync not logged: %s", harness.logs.String())
 		}
+	})
+}
+
+func TestSyncRecordsRow(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t)
+		harness.run(harness.worker)
+		harness.fake.addActivity(fakeActivity{ID: 1, TypeKey: "running", Day: day(-1), DistanceM: 1000})
+		harness.fake.addHealthDays(day(-1))
+
+		advance(time.Hour)
+		harness.worker.Sync(garminsync.TriggerAppOpen)
+		synctest.Wait()
+
+		if rows := harness.syncRows(); len(rows) != 2 {
+			t.Fatalf("syncs = %+v, want the server start's and the app open's", rows)
+		}
+		got := harness.lastSync()
+		at := base.Add(time.Hour)
+		if !got.StartedAt.Equal(at) || !got.EndedAt.Equal(at) {
+			t.Errorf("sync ran %v to %v, want %v", got.StartedAt, got.EndedAt, at)
+		}
+		got.StartedAt, got.EndedAt = time.Time{}, time.Time{}
+		want := store.Sync{
+			ID: got.ID, Trigger: "app_open", FromDay: day(-2), ToDay: day(0),
+			Outcome: "done", Activities: 1, HealthDays: 1, Splits: 1,
+		}
+		if got != want {
+			t.Errorf("sync = %+v, want %+v", got, want)
+		}
+	})
+}
+
+func TestServerStartSyncIsRecorded(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t)
+		harness.run(harness.worker)
+
+		rows := harness.syncRows()
+		if len(rows) != 1 || rows[0].Trigger != "server_start" || rows[0].Outcome != "done" {
+			t.Errorf("syncs = %+v, want one done server_start sync", rows)
+		}
+		if rows[0].FromDay != day(-365) || rows[0].ToDay != day(0) {
+			t.Errorf("window = %s to %s, want the backfill %s to %s", rows[0].FromDay, rows[0].ToDay, day(-365), day(0))
+		}
+	})
+}
+
+func TestTriggerDuringSyncIsSkipped(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t)
+		harness.setProgress(syncedProgress(time.Hour))
+		release := make(chan struct{})
+		harness.fake.setHook(func(_ context.Context, call call) error {
+			if call.Method == mActivities {
+				<-release
+			}
+			return nil
+		})
+
+		harness.run(harness.worker)
+		harness.wantState("syncing")
+		harness.worker.Sync(garminsync.TriggerAppOpen)
+		harness.worker.Sync(garminsync.TriggerTimer)
+		close(release)
+		synctest.Wait()
+
+		if rows := harness.syncRows(); len(rows) != 1 {
+			t.Errorf("syncs = %+v, want only the running one", rows)
+		}
+		if count := len(harness.fake.callsTo(mActivities)); count != 1 {
+			t.Errorf("activity requests = %d, want 1 (no queued sync)", count)
+		}
+	})
+}
+
+func TestTriggerWhileThrottledIsSkipped(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t)
+		harness.setProgress(syncedProgress(time.Hour))
+		throttleOnce(harness, mDailies)
+		harness.run(harness.worker)
+		harness.wantState("throttled")
+
+		harness.worker.Sync(garminsync.TriggerAppOpen)
+		advance(5 * time.Minute)
+
+		harness.wantState("up_to_date")
+		if rows := harness.syncRows(); len(rows) != 1 || rows[0].Outcome != "done" {
+			t.Errorf("syncs = %+v, want only the throttled one, done", rows)
+		}
+		if count := len(harness.fake.callsTo(mActivities)); count != 1 {
+			t.Errorf("activity requests = %d, want 1 (no extra sync)", count)
+		}
+	})
+}
+
+func TestThrottleIsAnError(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t)
+		harness.setProgress(syncedProgress(time.Hour))
+		throttleOnce(harness, mDailies)
+		harness.run(harness.worker)
+		advance(5 * time.Minute)
+
+		row := harness.lastSync()
+		if row.Outcome != "done" || row.ErrorID != 0 {
+			t.Errorf("sync = %+v, want done without an error", row)
+		}
+		recorded := harness.syncErrors()
+		if len(recorded) != 1 || recorded[0].Type != "sync" || recorded[0].Code != "throttled" ||
+			recorded[0].LinkID != row.ID || !strings.Contains(recorded[0].Message, "rate limit") {
+			t.Fatalf("errors = %+v, want one throttle linked to sync %d", recorded, row.ID)
+		}
+		want := errorDetail{Phase: "health", Item: "daily:" + day(-2), RequestsSoFar: 2}
+		if got := detailOf(t, recorded[0]); got != want {
+			t.Errorf("detail = %+v, want %+v", got, want)
+		}
+	})
+}
+
+func TestItemFailureFailsTheSync(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t)
+		harness.fake.addActivity(fakeActivity{ID: 7, TypeKey: "running", Day: day(-1), DistanceM: 1000})
+		failing := true
+		failSeries(harness, &failing)
+
+		harness.run(harness.worker)
+
+		recorded := harness.wantFailedWith(harness.lastSync(), "failed")
+		want := errorDetail{Phase: "splits", Item: store.SplitsItem(7), Attempt: 1, RequestsSoFar: 66}
+		if got := detailOf(t, recorded); got != want || !strings.Contains(recorded.Message, "server error") {
+			t.Errorf("error = %+v, detail %+v; want detail %+v", recorded, got, want)
+		}
+		harness.wantState("up_to_date") // every day was fetched; only the splits wait
+	})
+}
+
+func TestItemDumpedAfterThreeAttempts(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t)
+		failing := true
+		failRunSplitsThreeSyncs(harness, &failing)
+
+		rows := harness.syncRows()
+		if len(rows) != 3 || rows[0].Outcome != "done" || rows[1].Outcome != "failed" || rows[2].Outcome != "failed" {
+			t.Fatalf("syncs = %+v, want failed, failed, then done", rows)
+		}
+		if detail := detailOf(t, harness.syncErrors()[0]); detail.Attempt != 3 {
+			t.Errorf("last error detail = %+v, want attempt 3", detail)
+		}
+		harness.syncAgain()
+		if count := len(harness.fake.callsTo(mSeries)); count != 3 {
+			t.Errorf("series requests = %d, want 3 (dumped after the third)", count)
+		}
+		if row := harness.lastSync(); row.Outcome != "done" {
+			t.Errorf("sync after the dump = %+v, want done", row)
+		}
+	})
+}
+
+func TestEverySyncRetriesFailedItems(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t)
+		harness.fake.addActivity(fakeActivity{ID: 7, TypeKey: "running", Day: day(-1), DistanceM: 1000})
+		failing := true
+		failSeries(harness, &failing)
+		harness.run(harness.worker)
+
+		failing = false
+		advance(time.Hour)
+		harness.worker.Sync(garminsync.TriggerTimer)
+		synctest.Wait()
+
+		if count := len(harness.fake.callsTo(mSeries)); count != 2 {
+			t.Errorf("series requests = %d, want 2", count)
+		}
+		if len(harness.splits(7)) != 1 {
+			t.Error("splits not stored on the retry")
+		}
+		if row := harness.lastSync(); row.Trigger != "timer" || row.Outcome != "done" || row.Splits != 1 {
+			t.Errorf("sync = %+v, want a done timer sync that saved the splits", row)
+		}
+	})
+}
+
+// holdActivitiesFrom makes activity requests from day from wait until their
+// context ends.
+func holdActivitiesFrom(harness *harness, from string) {
+	harness.fake.setHook(func(ctx context.Context, call call) error {
+		if call.Method == mActivities && call.From == from {
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		return nil
+	})
+}
+
+func TestStopEndsSync(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t)
+		holdActivitiesFrom(harness, day(-308)) // the third chunk
+		harness.run(harness.worker)
+		harness.wantState("syncing")
+
+		harness.worker.Stop()
+		synctest.Wait()
+
+		row := harness.lastSync()
+		if row.Outcome != "stopped_by_user" || row.ErrorID != 0 || row.EndedAt.IsZero() {
+			t.Errorf("sync = %+v, want stopped_by_user without an error", row)
+		}
+		harness.wantState("idle")
+		harness.fake.setHook(nil)
+		harness.fake.resetCalls()
+		harness.syncAgain()
+		if calls := harness.fake.callsTo(mActivities); len(calls) == 0 || calls[0].From != day(-308) {
+			t.Errorf("activity requests = %+v, want resumed from %s", calls, day(-308))
+		}
+		if row := harness.lastSync(); row.Outcome != "done" {
+			t.Errorf("sync after the stop = %+v, want done", row)
+		}
+	})
+}
+
+func TestStopWhileThrottled(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t)
+		throttleOnce(harness, mDailies)
+		harness.run(harness.worker)
+		harness.wantState("throttled")
+
+		harness.worker.Stop()
+		synctest.Wait()
+
+		if row := harness.lastSync(); row.Outcome != "stopped_by_user" || !row.EndedAt.Equal(base) {
+			t.Errorf("sync = %+v, want stopped_by_user at once", row)
+		}
+		harness.wantState("idle")
+		if got := harness.progress().ActivitiesDoneTo; got != day(0) {
+			t.Errorf("ActivitiesDoneTo = %s, want %s (progress kept)", got, day(0))
+		}
+		harness.worker.Stop() // nothing running: no effect
+	})
+}
+
+func TestShutdownFailsSync(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t)
+		holdActivitiesFrom(harness, day(-308))
+		stop := harness.run(harness.worker)
+
+		stop()
+
+		recorded := harness.wantFailedWith(harness.lastSync(), "interrupted")
+		if recorded.Message != "server stopped during sync" {
+			t.Errorf("message = %q", recorded.Message)
+		}
+	})
+}
+
+func TestCrashedSyncFailedAtNextStart(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t)
+		crashed, err := harness.db.StartSync(t.Context(), "timer", base.Add(-time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		harness.run(harness.worker)
+
+		rows := harness.syncRows()
+		if len(rows) != 2 || rows[1].ID != crashed || rows[0].Outcome != "done" {
+			t.Fatalf("syncs = %+v, want the crashed one, then a done sync", rows)
+		}
+		recorded := harness.wantFailedWith(rows[1], "interrupted")
+		if recorded.Message != "server crashed during sync" || !rows[1].EndedAt.Equal(base) {
+			t.Errorf("crashed sync = %+v, error %+v", rows[1], recorded)
+		}
+	})
+}
+
+func TestFetchAnotherYearTrigger(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t)
+		harness.run(harness.worker)
+
+		harness.fetchAnotherYearLater()
+
+		if row := harness.lastSync(); row.Trigger != "fetch_year" || row.Outcome != "done" {
+			t.Errorf("sync = %+v, want a done fetch_year sync", row)
+		}
+		harness.wantBackfillFrom(monthsAgo(24))
+	})
+}
+
+func TestSyncAskedBeforeStartIsAnsweredByIt(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t)
+		harness.setProgress(syncedProgress(time.Hour))
+		harness.worker.Sync(garminsync.TriggerAppOpen)
+		harness.worker.FetchAnotherYear() // a sync is already asked for: ignored
+
+		harness.run(harness.worker)
+
+		if rows := harness.syncRows(); len(rows) != 1 || rows[0].Trigger != "server_start" {
+			t.Errorf("syncs = %+v, want only the server start's", rows)
+		}
+		harness.wantBackfillFrom(monthsAgo(12))
 	})
 }
