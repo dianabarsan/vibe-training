@@ -29,16 +29,21 @@ func (store *Store) ActivityTypes(ctx context.Context) ([]TypeCount, error) {
 }
 
 // ActivitiesBetween returns the activities from fromDay to toDay (inclusive),
-// oldest first, without Raw. An empty typeKey returns every type; otherwise
+// oldest first, with Raw. An empty typeKey returns every type; otherwise
 // activities whose type key or parent type key is typeKey, so "running" also
 // returns trail and treadmill runs.
 func (store *Store) ActivitiesBetween(ctx context.Context, fromDay, toDay, typeKey string) ([]Activity, error) {
 	rows, err := store.db.QueryContext(ctx, `
-		SELECT `+activityColumns+`
+		SELECT `+activityColumns+`, raw
 		FROM activities
 		WHERE day BETWEEN ? AND ? AND (? = '' OR type_key = ? OR parent_type_key = ?)
 		ORDER BY day, start_local, id`, fromDay, toDay, typeKey, typeKey, typeKey)
-	found, err := scanAll(rows, err, scanActivity)
+	found, err := scanAll(rows, err, func(rows *sql.Rows) (Activity, error) {
+		var raw string
+		activity, err := readActivity(rows, &raw)
+		activity.Raw = []byte(raw)
+		return activity, err
+	})
 	if err != nil {
 		return nil, fmt.Errorf("activities %s to %s: %w", fromDay, toDay, err)
 	}

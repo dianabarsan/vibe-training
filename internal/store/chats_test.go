@@ -183,6 +183,11 @@ func TestActivitiesBetweenParentKey(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", test.name, err)
 		}
+		for _, activity := range got {
+			if len(activity.Raw) == 0 {
+				t.Errorf("%s: activity %d has no Raw", test.name, activity.ID)
+			}
+		}
 		ids := activityIDs(got)
 		if len(ids) != len(test.want) {
 			t.Errorf("%s: ids = %v, want %v", test.name, ids, test.want)
