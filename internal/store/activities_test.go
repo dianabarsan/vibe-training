@@ -224,3 +224,20 @@ func TestIsRun(t *testing.T) {
 		}
 	}
 }
+
+func TestUpsertKeepsParentType(t *testing.T) {
+	db := openStore(t)
+	activity := run(1, "2026-12-01")
+	activity.TypeID, activity.ParentTypeID, activity.ParentTypeKey = 6, 1, "running"
+	mustUpsert(t, db, activity)
+	activity.ParentTypeID, activity.ParentTypeKey = 2, "other"
+	mustUpsert(t, db, activity)
+
+	got, err := db.Activity(t.Context(), 1)
+	if err != nil {
+		t.Fatalf("Activity: %v", err)
+	}
+	if got.TypeID != 6 || got.ParentTypeID != 2 || got.ParentTypeKey != "other" {
+		t.Errorf("type = %d, parent = %d %q", got.TypeID, got.ParentTypeID, got.ParentTypeKey)
+	}
+}

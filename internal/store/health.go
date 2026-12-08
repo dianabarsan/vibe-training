@@ -90,3 +90,27 @@ func (store *Store) ClearRefused(ctx context.Context, kind string) error {
 	}
 	return nil
 }
+
+// HealthDay is one stored day of one kind of health data.
+type HealthDay struct {
+	Day string
+	Raw json.RawMessage
+}
+
+// HealthDays returns the stored days of kind from fromDay to toDay
+// (inclusive), oldest first.
+func (store *Store) HealthDays(ctx context.Context, kind, fromDay, toDay string) ([]HealthDay, error) {
+	rows, err := store.db.QueryContext(ctx, `
+		SELECT day, raw FROM health_days WHERE kind = ? AND day BETWEEN ? AND ? ORDER BY day`,
+		kind, fromDay, toDay)
+	days, err := scanAll(rows, err, func(rows *sql.Rows) (day HealthDay, err error) {
+		var raw string
+		err = rows.Scan(&day.Day, &raw)
+		day.Raw = json.RawMessage(raw)
+		return day, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("health days %s %s to %s: %w", kind, fromDay, toDay, err)
+	}
+	return days, nil
+}
