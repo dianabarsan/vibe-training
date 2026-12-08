@@ -31,6 +31,9 @@ type SyncEnd struct {
 	HealthDays     int
 	Splits         int
 	ErrorID        int64
+	// DurationUnknown leaves the duration empty, for a run whose real end
+	// is not known: EndedAt is then only when the end was noticed.
+	DurationUnknown bool
 }
 
 // StartSync opens a sync row started at at and returns its id.
@@ -44,7 +47,7 @@ func (store *Store) StartSync(ctx context.Context, trigger string, at time.Time)
 	return id, nil
 }
 
-// FinishSync closes sync id with end and sets its duration from its start.
+// FinishSync closes sync id with end and sets its duration from its start, unless end.DurationUnknown.
 func (store *Store) FinishSync(ctx context.Context, id int64, end SyncEnd) error {
 	err := store.inTx(ctx, func(tx *sql.Tx) error {
 		var startedAt string
@@ -59,11 +62,15 @@ func (store *Store) FinishSync(ctx context.Context, id int64, end SyncEnd) error
 		if end.ErrorID != 0 {
 			errorID = sql.NullInt64{Int64: end.ErrorID, Valid: true}
 		}
+		var duration sql.NullInt64
+		if !end.DurationUnknown {
+			duration = sql.NullInt64{Int64: end.EndedAt.Sub(started).Milliseconds(), Valid: true}
+		}
 		_, err = tx.ExecContext(ctx, `
 			UPDATE syncs SET ended_at = ?, duration_ms = ?, from_day = ?, to_day = ?,
 				activities = ?, health_days = ?, splits = ?, outcome = ?, error_id = ?
 			WHERE id = ?`,
-			formatTime(end.EndedAt), end.EndedAt.Sub(started).Milliseconds(), end.FromDay, end.ToDay,
+			formatTime(end.EndedAt), duration, end.FromDay, end.ToDay,
 			end.Activities, end.HealthDays, end.Splits, end.Outcome, errorID, id)
 		return err
 	})

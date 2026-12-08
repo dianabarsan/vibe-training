@@ -437,6 +437,21 @@ func (harness *harness) syncRows() []store.Sync {
 	return rows
 }
 
+// durationOf reads the duration_ms of syncs row id; Valid is false when NULL.
+func (harness *harness) durationOf(id int64) sql.NullInt64 {
+	harness.t.Helper()
+	conn, err := sql.Open("sqlite", harness.path)
+	if err != nil {
+		harness.t.Fatalf("sql.Open: %v", err)
+	}
+	defer conn.Close()
+	var duration sql.NullInt64
+	if err := conn.QueryRowContext(harness.t.Context(), `SELECT duration_ms FROM syncs WHERE id = ?`, id).Scan(&duration); err != nil {
+		harness.t.Fatalf("read duration of sync %d: %v", id, err)
+	}
+	return duration
+}
+
 // lastSync returns the newest recorded sync.
 func (harness *harness) lastSync() store.Sync {
 	harness.t.Helper()

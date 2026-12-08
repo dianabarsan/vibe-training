@@ -235,11 +235,11 @@ func (worker *Worker) Status() Status {
 // throttles. It reports whether the worker should keep going: false once ctx
 // ends or the key is rejected.
 func (worker *Worker) sync(ctx context.Context, trigger string) bool {
-	syncCtx, request := worker.beginSync(ctx)
+	syncCtx, request, previous := worker.beginSync(ctx)
 	defer worker.endSync()
 	run := newSyncRun(worker)
 	if !worker.recordStart(ctx, run, trigger, request) {
-		worker.setState(StateIdle, time.Time{})
+		worker.setState(previous, time.Time{})
 		return ctx.Err() == nil
 	}
 	worker.counter.Reset()
@@ -267,8 +267,8 @@ type syncRequest struct {
 }
 
 // beginSync takes the pending request, marks the worker as syncing and
-// returns the context that Stop ends.
-func (worker *Worker) beginSync(ctx context.Context) (context.Context, syncRequest) {
+// returns the context that Stop ends and the state from before.
+func (worker *Worker) beginSync(ctx context.Context) (context.Context, syncRequest, string) {
 	worker.mu.Lock()
 	defer worker.mu.Unlock()
 	select {
@@ -279,10 +279,11 @@ func (worker *Worker) beginSync(ctx context.Context) (context.Context, syncReque
 		extend: worker.extend, retryRefused: worker.retryRefused, refused: slices.Clone(worker.unavailable),
 	}
 	worker.retryRefused = false
+	previous := worker.state
 	worker.state = StateSyncing
 	syncCtx, cancel := context.WithCancel(ctx)
 	worker.stopSync = cancel
-	return syncCtx, request
+	return syncCtx, request, previous
 }
 
 // endSync releases the running sync's context.
@@ -342,9 +343,10 @@ func (worker *Worker) waitOutThrottle(ctx context.Context) error {
 
 // finish records how the sync ended and reports whether to keep going.
 func (worker *Worker) finish(ctx, syncCtx context.Context, run *syncRun, err error) bool {
-	if ctx.Err() != nil {
-		// Shutting down: progress is saved, the row is closed regardless.
-		ctx = context.WithoutCancel(ctx)
+	stopped := ctx.Err() != nil
+	// Shutting down: progress is saved, the row is closed regardless.
+	ctx = context.WithoutCancel(ctx)
+	if stopped && err != nil {
 		errorID := run.recordError(ctx, codeInterrupted, "server stopped during sync", "")
 		worker.closeSync(ctx, run.syncID, run.end(outcomeFailed, errorID))
 		return false
@@ -353,7 +355,7 @@ func (worker *Worker) finish(ctx, syncCtx context.Context, run *syncRun, err err
 	worker.closeSync(ctx, run.syncID, end)
 	worker.updateSkipped(ctx)
 	worker.setState(state, time.Time{})
-	return state != StateKeyRejected
+	return !stopped && state != StateKeyRejected
 }
 
 // outcome returns the state and the syncs row that the run's end err leads to.

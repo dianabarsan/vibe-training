@@ -1,6 +1,7 @@
 package garminsync_test
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -153,6 +154,12 @@ func TestCrashedSyncFailedAtNextStart(t *testing.T) {
 		if recorded.Message != "server crashed during sync" || !rows[1].EndedAt.Equal(base) {
 			t.Errorf("crashed sync = %+v, error %+v", rows[1], recorded)
 		}
+		if got := harness.durationOf(crashed); got.Valid {
+			t.Errorf("crashed sync duration_ms = %+v, want NULL (unknown)", got)
+		}
+		if got := harness.durationOf(rows[0].ID); !got.Valid {
+			t.Error("done sync has no duration, want one")
+		}
 	})
 }
 
@@ -167,5 +174,41 @@ func TestFetchAnotherYearTrigger(t *testing.T) {
 			t.Errorf("sync = %+v, want a done fetch_year sync", row)
 		}
 		harness.wantBackfillFrom(monthsAgo(24))
+	})
+}
+
+func TestShutdownAfterLastPhaseKeepsCompletedSync(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t)
+		harness.fake.addActivity(fakeActivity{ID: 1, TypeKey: "running", Day: day(-1), DistanceM: 1000})
+		harness.fake.addHealthDays(day(-1))
+		ctx, cancel := context.WithCancel(t.Context())
+
+		harness.worker.SyncCancelledAtEnd(ctx, cancel)
+
+		row := harness.lastSync()
+		if row.Outcome != "done" || row.ErrorID != 0 {
+			t.Errorf("sync = %+v, want done without an error", row)
+		}
+		if errors := harness.syncErrors(); len(errors) != 0 {
+			t.Errorf("sync errors = %+v, want none", errors)
+		}
+		if got := harness.progress().LastSyncEnd; got.IsZero() {
+			t.Error("LastSyncEnd not saved for the completed sync")
+		}
+		harness.wantState("up_to_date")
+	})
+}
+
+func TestFailedStartKeepsPreviousState(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t)
+		harness.run(harness.worker)
+		harness.wantState("up_to_date")
+
+		harness.failSyncStarts(true)
+		harness.syncAgain()
+
+		harness.wantState("up_to_date")
 	})
 }

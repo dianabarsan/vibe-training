@@ -38,7 +38,7 @@ func (worker *Worker) closeCrashedSyncs(ctx context.Context) {
 		errorID := worker.recordError(ctx, store.Error{
 			At: worker.now(), Type: errorTypeSync, Code: codeInterrupted, Message: "server crashed during sync", LinkID: id,
 		})
-		worker.closeSync(ctx, id, store.SyncEnd{Outcome: outcomeFailed, ErrorID: errorID})
+		worker.closeSync(ctx, id, store.SyncEnd{Outcome: outcomeFailed, ErrorID: errorID, DurationUnknown: true})
 	}
 }
 

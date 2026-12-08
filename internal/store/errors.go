@@ -24,19 +24,19 @@ type Error struct {
 	LinkID int64
 }
 
-// RecordError stores e and returns its id. e.ID is ignored.
-func (store *Store) RecordError(ctx context.Context, e Error) (int64, error) {
+// RecordError stores record and returns its id. record.ID is ignored.
+func (store *Store) RecordError(ctx context.Context, record Error) (int64, error) {
 	var link sql.NullInt64
-	if e.LinkID != 0 {
-		link = sql.NullInt64{Int64: e.LinkID, Valid: true}
+	if record.LinkID != 0 {
+		link = sql.NullInt64{Int64: record.LinkID, Valid: true}
 	}
 	var id int64
 	err := store.db.QueryRowContext(ctx, `
 		INSERT INTO errors (at, type, link_id, tool_name, code, message, detail)
 		VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-		formatTime(e.At), e.Type, link, e.ToolName, e.Code, e.Message, e.Detail).Scan(&id)
+		formatTime(record.At), record.Type, link, record.ToolName, record.Code, record.Message, record.Detail).Scan(&id)
 	if err != nil {
-		return 0, fmt.Errorf("record %s error: %w", e.Type, err)
+		return 0, fmt.Errorf("record %s error: %w", record.Type, err)
 	}
 	return id, nil
 }
@@ -58,16 +58,16 @@ func (store *Store) Errors(ctx context.Context, errorType string, limit int) ([]
 }
 
 func scanError(rows *sql.Rows) (Error, error) {
-	var e Error
+	var row Error
 	var at string
 	var link sql.NullInt64
-	if err := rows.Scan(&e.ID, &at, &e.Type, &link, &e.ToolName, &e.Code, &e.Message, &e.Detail); err != nil {
+	if err := rows.Scan(&row.ID, &at, &row.Type, &link, &row.ToolName, &row.Code, &row.Message, &row.Detail); err != nil {
 		return Error{}, err
 	}
-	e.LinkID = link.Int64
+	row.LinkID = link.Int64
 	var err error
-	if e.At, err = parseTime(at); err != nil {
+	if row.At, err = parseTime(at); err != nil {
 		return Error{}, fmt.Errorf("error time: %w", err)
 	}
-	return e, nil
+	return row, nil
 }
