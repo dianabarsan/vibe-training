@@ -102,7 +102,7 @@ Me first, and anyone like me. The project is open source and **self-hosted**: ea
  │      ── calculations (volume, load, trends, muscle load)                    │
  │      ── suggestions + chat ──▶ LLM provider (configurable)                  │
  │                         └── tool calls ──▶ garmin-mcp (separate Fly app)    │
- │  SQLite on Fly volume (cache, suggestions, chats, about-me)           │
+ │  SQLite on Fly volume (cache, suggestions, chats, about-me)                 │
  └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
