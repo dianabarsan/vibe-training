@@ -58,6 +58,8 @@ type fakeGarmin struct {
 type fakeActivity struct {
 	ID        int64
 	TypeKey   string
+	TypeID    int64  // Garmin's typeId; 0 leaves it out
+	ParentID  int64  // Garmin's parentTypeId; 0 leaves it out
 	Day       string // local start day, YYYY-MM-DD
 	DistanceM float64
 }
@@ -213,9 +215,9 @@ func (fake *fakeGarmin) VO2Max(ctx context.Context, from, to time.Time) ([]garmi
 // activityJSON is a in Garmin's activity list format, starting at 07:00 local
 // time in UTC+2.
 func activityJSON(activity fakeActivity) string {
-	return fmt.Sprintf(`{"activityId":%d,"activityName":"Activity %d","activityType":{"typeKey":%q},
+	return fmt.Sprintf(`{"activityId":%d,"activityName":"Activity %d","activityType":{"typeId":%d,"typeKey":%q,"parentTypeId":%d},
 		"startTimeLocal":"%s 07:00:00","startTimeGMT":"%s 05:00:00","distance":%g,"duration":1800,"averageHR":140}`,
-		activity.ID, activity.ID, activity.TypeKey, activity.Day, activity.Day, activity.DistanceM)
+		activity.ID, activity.ID, activity.TypeID, activity.TypeKey, activity.ParentID, activity.Day, activity.Day, activity.DistanceM)
 }
 
 // decodeActivities decodes activity list entries the way the library decodes
@@ -402,6 +404,16 @@ func (harness *harness) activityDays() []string {
 	}
 	slices.Sort(days)
 	return days
+}
+
+// activities returns the stored activities, newest first.
+func (harness *harness) activities() []store.Activity {
+	harness.t.Helper()
+	acts, err := harness.db.LatestActivities(harness.t.Context(), 1000)
+	if err != nil {
+		harness.t.Fatalf("LatestActivities: %v", err)
+	}
+	return acts
 }
 
 func (harness *harness) activityIDs() []int64 {

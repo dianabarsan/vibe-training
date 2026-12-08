@@ -146,7 +146,7 @@ func TestChatUnknown(t *testing.T) {
 func typedActivity(id int64, day, typeKey string, typeID, parentID int64, parentKey string) store.Activity {
 	activity := run(id, day)
 	activity.TypeKey, activity.TypeID = typeKey, typeID
-	activity.ParentTypeID, activity.ParentTypeKey = parentID, parentKey
+	activity.ParentTypeID = parentID
 	return activity
 }
 

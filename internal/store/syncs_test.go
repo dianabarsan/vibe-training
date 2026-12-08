@@ -95,3 +95,21 @@ func TestFinishUnknownSyncFails(t *testing.T) {
 		t.Error("FinishSync of unknown id succeeded, want error")
 	}
 }
+
+func TestLastSyncIsTheNewestAndOpenHasNoOutcome(t *testing.T) {
+	db := openStore(t)
+	if last, err := db.LastSync(t.Context()); err != nil || last.ID != 0 {
+		t.Fatalf("LastSync with no syncs = %+v, %v; want zero", last, err)
+	}
+	at := time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC)
+	first := startSync(t, db, "timer", at)
+	if err := db.FinishSync(t.Context(), first, store.SyncEnd{EndedAt: at.Add(time.Second), Outcome: "done"}); err != nil {
+		t.Fatalf("FinishSync: %v", err)
+	}
+	second := startSync(t, db, "refresh", at.Add(time.Hour))
+
+	last, err := db.LastSync(t.Context())
+	if err != nil || last.ID != second || last.Outcome != "" {
+		t.Errorf("LastSync = %+v, %v; want the open sync %d without an outcome", last, err, second)
+	}
+}

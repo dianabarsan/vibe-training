@@ -702,3 +702,33 @@ func TestSyncAskedBeforeStartIsAnsweredByIt(t *testing.T) {
 		harness.wantBackfillFrom(monthsAgo(12))
 	})
 }
+
+func TestStatusReportsLastSync(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t)
+		if status := harness.worker.Status(); status.LastSyncID != 0 || status.LastSyncDone {
+			t.Errorf("before any sync: id %d done %v, want 0 false", status.LastSyncID, status.LastSyncDone)
+		}
+
+		harness.run(harness.worker)
+		status := harness.worker.Status()
+		if last := harness.lastSync(); status.LastSyncID != last.ID || last.Outcome != "done" || !status.LastSyncDone {
+			t.Errorf("after a complete sync: id %d done %v, want id %d done true", status.LastSyncID, status.LastSyncDone, last.ID)
+		}
+	})
+}
+
+func TestStatusReportsFailedLastSyncNotDone(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t)
+		harness.fake.setHook(func(context.Context, call) error {
+			return fmt.Errorf("garmin: obtaining access token: %w", auth.ErrInvalidKey)
+		})
+		harness.run(harness.worker)
+
+		status := harness.worker.Status()
+		if last := harness.lastSync(); status.LastSyncID != last.ID || status.LastSyncDone {
+			t.Errorf("after a failed sync: id %d done %v, want id %d done false", status.LastSyncID, status.LastSyncDone, last.ID)
+		}
+	})
+}

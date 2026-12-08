@@ -155,6 +155,7 @@ var clientTriggers = []string{
 	garminsync.TriggerAppOpen,
 	garminsync.TriggerTimer,
 	garminsync.TriggerRefresh,
+	garminsync.TriggerNewChat,
 }
 
 func (handlers *dataHandlers) sync(writer http.ResponseWriter, request *http.Request) {

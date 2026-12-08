@@ -53,3 +53,40 @@ type listGarmin struct {
 func (fake listGarmin) Activities(context.Context, time.Time, time.Time) ([]garminconnect.Activity, error) {
 	return fake.list, nil
 }
+
+func TestSyncFillsParentType(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t)
+		harness.fake.addActivity(fakeActivity{ID: 1, TypeKey: "running", TypeID: 1, ParentID: 17, Day: day(-3)})
+		harness.fake.addActivity(fakeActivity{ID: 2, TypeKey: "trail_running", TypeID: 6, ParentID: 1, Day: day(-2)})
+		harness.fake.addActivity(fakeActivity{ID: 3, TypeKey: "indoor_rowing", TypeID: 15, ParentID: 29, Day: day(-1)})
+		harness.run(harness.worker)
+
+		got := map[int64]store.Activity{}
+		for _, activity := range harness.activities() {
+			got[activity.ID] = activity
+		}
+		if trail := got[2]; trail.TypeID != 6 || trail.ParentTypeID != 1 || trail.ParentTypeKey != "running" {
+			t.Errorf("trail run = %+v, want type 6, parent 1 key running", trail)
+		}
+		if rowing := got[3]; rowing.ParentTypeID != 29 || rowing.ParentTypeKey != "" {
+			t.Errorf("rowing = %+v, want parent id 29 and no parent key", rowing)
+		}
+	})
+}
+
+func TestSyncFillsParentKeyWhenParentArrivesLater(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t)
+		harness.fake.addActivity(fakeActivity{ID: 2, TypeKey: "trail_running", TypeID: 6, ParentID: 1, Day: day(-2)})
+		harness.run(harness.worker)
+		harness.fake.addActivity(fakeActivity{ID: 1, TypeKey: "running", TypeID: 1, ParentID: 17, Day: day(-1)})
+		harness.syncAgain()
+
+		for _, activity := range harness.activities() {
+			if activity.ID == 2 && activity.ParentTypeKey != "running" {
+				t.Errorf("trail run parent key = %q, want running", activity.ParentTypeKey)
+			}
+		}
+	})
+}

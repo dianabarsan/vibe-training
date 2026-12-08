@@ -85,7 +85,7 @@ func TestDataStatusStartsNoSync(t *testing.T) {
 }
 
 func TestDataSyncPassesTrigger(t *testing.T) {
-	for _, trigger := range []string{"app_open", "timer", "refresh"} {
+	for _, trigger := range []string{"app_open", "timer", "refresh", "new_chat"} {
 		t.Run(trigger, func(t *testing.T) {
 			fake := &fakeData{}
 			handler, cookie := dataServer(t, fake)

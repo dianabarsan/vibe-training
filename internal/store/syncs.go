@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 )
@@ -125,4 +126,21 @@ func scanSync(rows *sql.Rows) (Sync, error) {
 		return Sync{}, fmt.Errorf("sync end: %w", err)
 	}
 	return run, nil
+}
+
+// LastSync returns the newest sync row, or the zero Sync when there is none.
+// Only its ID and Outcome are read; Outcome is empty while the sync runs.
+func (store *Store) LastSync(ctx context.Context) (Sync, error) {
+	var last Sync
+	var outcome sql.NullString
+	err := store.db.QueryRowContext(ctx,
+		`SELECT id, outcome FROM syncs ORDER BY id DESC LIMIT 1`).Scan(&last.ID, &outcome)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Sync{}, nil
+	}
+	if err != nil {
+		return Sync{}, fmt.Errorf("last sync: %w", err)
+	}
+	last.Outcome = outcome.String
+	return last, nil
 }

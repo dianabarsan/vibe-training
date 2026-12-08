@@ -34,6 +34,7 @@ type Activity struct {
 	// TypeID is Garmin's id for TypeKey; ParentTypeID is its parent type's id.
 	// ParentTypeKey is the key of the stored activity whose TypeID is
 	// ParentTypeID, empty when none is stored (strength_training's parent 29).
+	// The store fills it when writing; a value passed to UpsertActivity is ignored.
 	TypeID        int64
 	ParentTypeID  int64
 	ParentTypeKey string
@@ -102,7 +103,9 @@ func writeActivity(ctx context.Context, tx *sql.Tx, activity Activity) error {
 	_, err := tx.ExecContext(ctx, `
 		INSERT INTO activities (id, start_local, day, type_key, type_id, parent_type_id, parent_type_key,
 			name, distance_m, duration_s, avg_hr, raw)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?,
+			COALESCE((SELECT type_key FROM activities WHERE type_id = ? AND type_id <> 0 LIMIT 1), ''),
+			?, ?, ?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET
 			start_local = excluded.start_local,
 			day = excluded.day,
@@ -116,8 +119,30 @@ func writeActivity(ctx context.Context, tx *sql.Tx, activity Activity) error {
 			avg_hr = excluded.avg_hr,
 			raw = excluded.raw`,
 		activity.ID, activity.StartLocal.Format(localLayout), activity.Day, activity.TypeKey,
-		activity.TypeID, activity.ParentTypeID, activity.ParentTypeKey, activity.Name,
+		activity.TypeID, activity.ParentTypeID, activity.ParentTypeID, activity.Name,
 		activity.DistanceM, activity.DurationS, activity.AvgHR, string(activity.Raw))
+	if err != nil {
+		return err
+	}
+	return fillParentTypeKey(ctx, tx, activity.TypeID, activity.TypeKey)
+}
+
+// FillParentTypeKey sets parent_type_key to key on the activities whose parent
+// type is typeID and that have none yet.
+func (store *Store) FillParentTypeKey(ctx context.Context, typeID int64, key string) error {
+	err := store.inTx(ctx, func(tx *sql.Tx) error { return fillParentTypeKey(ctx, tx, typeID, key) })
+	if err != nil {
+		return fmt.Errorf("fill parent type key of %d: %w", typeID, err)
+	}
+	return nil
+}
+
+func fillParentTypeKey(ctx context.Context, tx *sql.Tx, typeID int64, key string) error {
+	if typeID == 0 || key == "" {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx,
+		`UPDATE activities SET parent_type_key = ? WHERE parent_type_id = ? AND parent_type_key = ''`, key, typeID)
 	return err
 }
 

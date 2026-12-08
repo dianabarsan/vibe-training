@@ -38,6 +38,7 @@ const (
 	TriggerTimer       = "timer"
 	TriggerRefresh     = "refresh"
 	TriggerFetchYear   = "fetch_year"
+	TriggerNewChat     = "new_chat" // the page opened a new chat
 )
 
 // Sync phases, as recorded in sync error details.
@@ -65,6 +66,11 @@ type Status struct {
 	RetryAt time.Time
 	// LastSyncAt is when the last complete sync ended; zero if never.
 	LastSyncAt time.Time
+	// LastSyncID is the id of the most recent syncs row, 0 when there is none.
+	LastSyncID int64
+	// LastSyncDone is true when that sync ended with outcome done; false while
+	// it runs or when it did not complete.
+	LastSyncDone bool
 	// SkippedItems counts items that failed store.MaxAttempts times.
 	SkippedItems int
 	// Unavailable lists the health kinds Garmin refuses to provide.
@@ -224,12 +230,18 @@ func (worker *Worker) FetchAnotherYear() {
 
 // Status returns the worker's current state.
 func (worker *Worker) Status() Status {
+	lastSync, err := worker.store.LastSync(context.Background())
+	if err != nil {
+		worker.log.Error("garmin sync: read last sync", "err", err)
+	}
 	worker.mu.Lock()
 	defer worker.mu.Unlock()
 	return Status{
 		State:        worker.state,
 		RetryAt:      worker.retryAt,
 		LastSyncAt:   worker.lastSyncAt,
+		LastSyncID:   lastSync.ID,
+		LastSyncDone: lastSync.Outcome == outcomeDone,
 		SkippedItems: worker.skipped,
 		Unavailable:  slices.Clone(worker.unavailable),
 	}
