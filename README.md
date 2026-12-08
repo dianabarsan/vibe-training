@@ -77,6 +77,8 @@ computer for now; hosting comes later.
 
 After the setup above, `make run` builds the web app and starts the server on
 http://localhost:47813.
+`make run` listens on every network interface, so other devices on your network
+can reach it over plain HTTP (handy for testing from your phone).
 
 For frontend work with live reload, run `make run` in one terminal and
 `cd web && npm run dev` in another, then open http://localhost:47814. The dev
@@ -131,11 +133,15 @@ mkdir -p data
 docker run --rm --stop-timeout 15 --user "$(id -u):$(id -g)" -p 127.0.0.1:47813:47813 -v "$PWD/data:/data" --env-file .env vibe-training
 ```
 
-`--stop-timeout 15` gives the app up to 15 s to finish requests and database writes when
-the container stops; Docker's default is 10 s and the app can need up to 10 s.
+`--stop-timeout 15` gives the app 15 s to stop when the container stops. The
+server waits up to 10 s for open requests, then stops the sync worker and closes
+the database; 15 s leaves a few seconds for that. Docker's default is 10 s.
 
-The app is reachable only from this computer: other devices on the network can't
+With this Docker command the app is reachable only from this computer: other devices on the network can't
 reach it, which keeps the login limit per client.
+
+Run only one copy at a time against a database: the login limit is kept in
+memory, and only one program may write to the SQLite file.
 
 The `-v` keeps the database in `./data` on your computer. Without it the
 database lives inside the container and is lost when the container is removed.

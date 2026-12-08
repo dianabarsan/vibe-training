@@ -38,3 +38,9 @@ This is pure cleanup with one sensible way to do it: remove everything Fly-speci
 ## Risk
 
 If the app later runs behind a proxy, the login limit has to learn the real client IP again. That is decided together with hosting.
+
+## Decided during review
+
+- Docker publishes on `127.0.0.1` only (owner decision).
+- `make run` keeps listening on all interfaces (owner decision).
+- `docker run --stop-timeout 15` restores the 15 s from `fly.toml`: the server's shutdown waits up to 10 s for requests, then stops the worker and closes the database.
