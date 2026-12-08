@@ -54,8 +54,8 @@ type Reply struct {
 	TokensOut int
 }
 
-// ProviderError is a non-2xx answer from the provider. Body is the raw
-// response, kept for the stored error detail.
+// ProviderError is a non-2xx answer from the provider, or a 2xx whose body
+// carries an error. Body is the raw response, kept for the stored error detail.
 type ProviderError struct {
 	Status        int
 	Code, Message string
@@ -181,7 +181,7 @@ func (client *Client) buildRequest(messages []Message, tools []Tool) wireRequest
 		request.Messages = append(request.Messages, toWireMessage(message))
 	}
 	for _, tool := range tools {
-		if len(tool.Parameters) == 0 {
+		if len(tool.Parameters) == 0 || string(tool.Parameters) == "null" {
 			tool.Parameters = emptyParameters
 		}
 		request.Tools = append(request.Tools, wireTool{Type: "function", Function: wireFunction(tool)})
@@ -242,26 +242,44 @@ func parseReply(body []byte) (Reply, error) {
 }
 
 // newProviderError reads the {"error": {"code", "message"}} shape when the
-// body has it; OpenRouter's code may be a number or a string.
+// body has it, or {"error": "text"}; OpenRouter's code may be a number or a
+// string.
 func newProviderError(status int, body []byte) *ProviderError {
-	providerErr := &ProviderError{Status: status, Body: string(body), Message: http.StatusText(status)}
-	var parsed struct {
-		Error struct {
-			Code    json.RawMessage `json:"code"`
-			Message string          `json:"message"`
-		} `json:"error"`
+	providerErr := &ProviderError{Status: status, Body: string(body), Message: defaultErrorMessage(status)}
+	var envelope struct {
+		Error json.RawMessage `json:"error"`
 	}
-	if json.Unmarshal(body, &parsed) != nil {
+	if json.Unmarshal(body, &envelope) != nil {
 		return providerErr
 	}
-	if parsed.Error.Message != "" {
-		providerErr.Message = parsed.Error.Message
-	}
 	var text string
-	if json.Unmarshal(parsed.Error.Code, &text) == nil {
+	if json.Unmarshal(envelope.Error, &text) == nil && text != "" {
+		providerErr.Message = text
+		return providerErr
+	}
+	var detail struct {
+		Code    json.RawMessage `json:"code"`
+		Message string          `json:"message"`
+	}
+	if json.Unmarshal(envelope.Error, &detail) != nil {
+		return providerErr
+	}
+	if detail.Message != "" {
+		providerErr.Message = detail.Message
+	}
+	if json.Unmarshal(detail.Code, &text) == nil {
 		providerErr.Code = text
-	} else if parsed.Error.Code != nil && string(parsed.Error.Code) != "null" {
-		providerErr.Code = string(parsed.Error.Code)
+	} else if detail.Code != nil && string(detail.Code) != "null" {
+		providerErr.Code = string(detail.Code)
 	}
 	return providerErr
+}
+
+// defaultErrorMessage is used when the body gives no message; a 2xx status
+// text such as "OK" would be misleading.
+func defaultErrorMessage(status int) string {
+	if status >= 200 && status <= 299 {
+		return "model provider returned an error"
+	}
+	return http.StatusText(status)
 }

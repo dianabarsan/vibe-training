@@ -260,3 +260,42 @@ func TestChatNilParametersSendEmptySchema(t *testing.T) {
 		t.Errorf("parameters = %s", got)
 	}
 }
+
+func TestChatErrorInside200Shapes(t *testing.T) {
+	tests := []struct {
+		name, body, wantMsg string
+	}{
+		{"string error", `{"error":"rate limited"}`, "rate limited"},
+		{"object without message", `{"error":{"code":1}}`, "model provider returned an error"},
+		{"other shape", `{"error":42}`, "model provider returned an error"},
+		{"choices and error", `{"choices":[{"message":{"content":"x"}}],"error":{"message":"boom"}}`, "boom"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			client := newServer(t, func(w http.ResponseWriter, r *http.Request) {
+				io.WriteString(w, tt.body)
+			})
+			_, err := client.Chat(context.Background(), nil, nil)
+			providerErr, ok := errors.AsType[*llm.ProviderError](err)
+			if !ok || providerErr.Status != 200 || providerErr.Message != tt.wantMsg || providerErr.Body != tt.body {
+				t.Errorf("err = %v (%+v)", err, providerErr)
+			}
+		})
+	}
+}
+
+func TestChatNullParametersSendEmptySchema(t *testing.T) {
+	var body string
+	client := newServer(t, func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		body = string(raw)
+		io.WriteString(w, `{"choices":[{"message":{"content":"x"}}]}`)
+	})
+	tools := []llm.Tool{{Name: "now", Parameters: json.RawMessage(`null`)}}
+	if _, err := client.Chat(context.Background(), nil, tools); err != nil {
+		t.Fatalf("Chat: %v", err)
+	}
+	if !strings.Contains(body, `"parameters":{"type":"object","properties":{}}`) {
+		t.Errorf("body = %s", body)
+	}
+}
