@@ -25,7 +25,8 @@ func New(cfg config.Config, files fs.FS, data DataSource) http.Handler {
 		"GET /api/data/status":                 handlers.status,
 		"GET /api/data/activities":             handlers.activities,
 		"GET /api/data/activities/{id}/splits": handlers.splits,
-		"POST /api/data/refresh":               handlers.refresh,
+		"POST /api/data/sync":                  handlers.sync,
+		"POST /api/data/sync/stop":             handlers.stopSync,
 		"POST /api/data/fetch-year":            handlers.fetchYear,
 	} {
 		mux.Handle(pattern, login.requireLogin(handler))

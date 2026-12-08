@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -24,7 +25,8 @@ func TestDataRoutesNeedLogin(t *testing.T) {
 		{"GET", "/api/data/status"},
 		{"GET", "/api/data/activities"},
 		{"GET", "/api/data/activities/1/splits"},
-		{"POST", "/api/data/refresh"},
+		{"POST", "/api/data/sync"},
+		{"POST", "/api/data/sync/stop"},
 		{"POST", "/api/data/fetch-year"},
 	} {
 		rec := do(handler, dataRequest(route.method, route.path, nil))
@@ -66,8 +68,85 @@ func TestDataStatusJSON(t *testing.T) {
 	if string(gotJSON) != want {
 		t.Errorf("body\n got %s\nwant %s", gotJSON, want)
 	}
-	if count := fake.count("TriggerIfStale"); count != 1 {
-		t.Errorf("TriggerIfStale calls = %d, want 1", count)
+}
+
+func TestDataStatusStartsNoSync(t *testing.T) {
+	fake := &fakeData{}
+	handler, cookie := dataServer(t, fake)
+
+	rec := do(handler, dataRequest("GET", "/api/data/status", cookie))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	if count := fake.count("Sync"); count != 0 {
+		t.Errorf("Sync calls = %d, want 0", count)
+	}
+}
+
+func TestDataSyncPassesTrigger(t *testing.T) {
+	for _, trigger := range []string{"app_open", "timer", "refresh"} {
+		t.Run(trigger, func(t *testing.T) {
+			fake := &fakeData{}
+			handler, cookie := dataServer(t, fake)
+
+			rec := do(handler, dataRequestWithBody("POST", "/api/data/sync", cookie, `{"trigger":"`+trigger+`"}`))
+
+			if rec.Code != http.StatusNoContent {
+				t.Errorf("status = %d, want 204", rec.Code)
+			}
+			if got := fake.syncTriggers(); !slices.Equal(got, []string{trigger}) {
+				t.Errorf("Sync triggers = %v, want [%s]", got, trigger)
+			}
+		})
+	}
+}
+
+func TestDataSyncRejectsBadTrigger(t *testing.T) {
+	for _, test := range []struct{ name, body string }{
+		{"missing body", ""},
+		{"malformed JSON", "{"},
+		{"empty trigger", `{"trigger":""}`},
+		{"server-only server_start", `{"trigger":"server_start"}`},
+		{"server-only fetch_year", `{"trigger":"fetch_year"}`},
+		{"unknown trigger", `{"trigger":"bogus"}`},
+		{"oversized body", `{"trigger":"` + strings.Repeat("a", 2000) + `"}`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fake := &fakeData{}
+			handler, cookie := dataServer(t, fake)
+
+			rec := do(handler, dataRequestWithBody("POST", "/api/data/sync", cookie, test.body))
+
+			if rec.Code != http.StatusBadRequest {
+				t.Errorf("status = %d, want 400", rec.Code)
+			}
+			if count := fake.count("Sync"); count != 0 {
+				t.Errorf("Sync calls = %d, want 0", count)
+			}
+		})
+	}
+}
+
+func TestDataSyncStop(t *testing.T) {
+	fake := &fakeData{}
+	handler, cookie := dataServer(t, fake)
+
+	rec := do(handler, dataRequest("POST", "/api/data/sync/stop", cookie))
+
+	if rec.Code != http.StatusNoContent {
+		t.Errorf("status = %d, want 204", rec.Code)
+	}
+	if fake.count("Stop") != 1 {
+		t.Errorf("Stop calls = %d, want 1", fake.count("Stop"))
+	}
+}
+
+func TestDataRefreshRouteGone(t *testing.T) {
+	handler, cookie := dataServer(t, &fakeData{})
+	rec := do(handler, dataRequest("POST", "/api/data/refresh", cookie))
+	if rec.Code != http.StatusNotFound && rec.Code != http.StatusMethodNotAllowed {
+		t.Errorf("status = %d, want 404 or 405", rec.Code)
 	}
 }
 
@@ -199,7 +278,6 @@ func TestDataSplitsError(t *testing.T) {
 
 func TestDataActions(t *testing.T) {
 	for _, test := range []struct{ path, method string }{
-		{"/api/data/refresh", "Refresh"},
 		{"/api/data/fetch-year", "FetchAnotherYear"},
 	} {
 		t.Run(test.method, func(t *testing.T) {
@@ -231,7 +309,8 @@ func TestDataResponsesNeverContainGarminKey(t *testing.T) {
 		{"GET", "/api/data/status"},
 		{"GET", "/api/data/activities"},
 		{"GET", "/api/data/activities/1/splits"},
-		{"POST", "/api/data/refresh"},
+		{"POST", "/api/data/sync"},
+		{"POST", "/api/data/sync/stop"},
 		{"POST", "/api/data/fetch-year"},
 	} {
 		rec := do(handler, dataRequest(route.method, route.path, cookie))
@@ -271,8 +350,8 @@ func TestDataSourceEmptyStore(t *testing.T) {
 		t.Errorf("Splits(unknown) = %v, %v; want empty, nil", splits, err)
 	}
 	// Without a Garmin key these only have to be safe to call.
-	data.TriggerIfStale()
-	data.Refresh()
+	data.Sync(garminsync.TriggerAppOpen)
+	data.Stop()
 	data.FetchAnotherYear()
 }
 

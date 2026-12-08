@@ -2,9 +2,11 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -14,6 +16,9 @@ import (
 
 // latestActivitiesLimit is how many activities the Data page lists.
 const latestActivitiesLimit = 20
+
+// maxSyncBodyBytes limits the sync request body; it holds one short word.
+const maxSyncBodyBytes = 1 << 10
 
 // DataSummary is what is stored so far, for the Data page.
 type DataSummary struct {
@@ -32,8 +37,8 @@ type DataSummary struct {
 // worker they steer.
 type DataSource interface {
 	Status() garminsync.Status
-	Refresh()
-	TriggerIfStale()
+	Sync(trigger string)
+	Stop()
 	FetchAnotherYear()
 	Summary(ctx context.Context) (DataSummary, error)
 	Latest(ctx context.Context, limit int) ([]store.Activity, error)
@@ -79,9 +84,8 @@ type splitJSON struct {
 	Partial   bool    `json:"partial"`
 }
 
-// status also nudges a stale sync, so opening the Data page refreshes it.
+// status only reads: the web app asks for a sync through POST /api/data/sync.
 func (handlers *dataHandlers) status(writer http.ResponseWriter, request *http.Request) {
-	handlers.data.TriggerIfStale()
 	summary, err := handlers.data.Summary(request.Context())
 	if err != nil {
 		internalError(writer, "read data summary", err)
@@ -140,9 +144,37 @@ func (handlers *dataHandlers) splits(writer http.ResponseWriter, request *http.R
 	writeJSON(writer, http.StatusOK, out)
 }
 
-func (handlers *dataHandlers) refresh(writer http.ResponseWriter, _ *http.Request) {
-	handlers.data.Refresh()
-	writer.WriteHeader(http.StatusAccepted)
+// syncRequest is the body of POST /api/data/sync.
+type syncRequest struct {
+	Trigger string `json:"trigger"`
+}
+
+// clientTriggers are the triggers a browser may send. server_start and
+// fetch_year are set by the server itself.
+var clientTriggers = []string{
+	garminsync.TriggerAppOpen,
+	garminsync.TriggerTimer,
+	garminsync.TriggerRefresh,
+}
+
+func (handlers *dataHandlers) sync(writer http.ResponseWriter, request *http.Request) {
+	request.Body = http.MaxBytesReader(writer, request.Body, maxSyncBodyBytes)
+	var body syncRequest
+	if err := json.NewDecoder(request.Body).Decode(&body); err != nil {
+		writeError(writer, http.StatusBadRequest, "bad request")
+		return
+	}
+	if !slices.Contains(clientTriggers, body.Trigger) {
+		writeError(writer, http.StatusBadRequest, "unknown trigger")
+		return
+	}
+	handlers.data.Sync(body.Trigger)
+	writer.WriteHeader(http.StatusNoContent)
+}
+
+func (handlers *dataHandlers) stopSync(writer http.ResponseWriter, _ *http.Request) {
+	handlers.data.Stop()
+	writer.WriteHeader(http.StatusNoContent)
 }
 
 func (handlers *dataHandlers) fetchYear(writer http.ResponseWriter, _ *http.Request) {
