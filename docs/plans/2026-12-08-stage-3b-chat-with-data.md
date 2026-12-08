@@ -28,6 +28,7 @@
 13. **Sync state for the model** (agreed): one prompt line, `data: fresh` or `data: stale`, set for each model call from the same value as that row's `data_fresh` (fresh = the last sync finished; stale = stopped, failed or still running).
 14. **Starting model class** (agreed): a small flash/mini model from a big lab, set by `LLM_MODEL`; evals in stage 4 pick the real default.
 15. **Starting model** (agreed): `google/gemini-3.8-flash` on OpenRouter ($0.83 in / $4.13 out per 1M tokens, checked 2026-12-08; estimate $5–9 a month at one chat a day of ~10 turns with full replay). Evals check cost and quality.
+16. **`activities.type_id`** (agreed): a new column with Garmin's own type id, filled from raw for existing rows and by the sync from then on, so the parent's key is found with plain SQL (`SELECT type_key FROM activities WHERE type_id = ?`).
 
 ## Picked with Diana while reading the plan (N1–N11)
 
@@ -125,7 +126,7 @@ The types line is the `list_activities` description addition the design asks for
 
 **Files:**
 - Create: `internal/store/migrations/00006_chats.sql`, `internal/store/chats.go`, `internal/store/chats_test.go`
-- Modify: `internal/store/activities.go` (`Activity` gains `ParentTypeID int64`, `ParentTypeKey string`; written by `writeActivity`), `internal/store/activities_test.go`
+- Modify: `internal/store/activities.go` (`Activity` gains `TypeID`, `ParentTypeID int64` and `ParentTypeKey string`; written by `writeActivity`), `internal/store/activities_test.go`
 
 **Interfaces:**
 - Produces:
@@ -143,14 +144,14 @@ The types line is the `list_activities` description addition the design asks for
 
 - [ ] **Step 1: Write failing tests** in `chats_test.go`: `TestCreateChatSavesFirstMessage` (seq 1, turn 1, `Chats` returns it), `TestAddMessageNumbersSeq` (seq 2, 3; `last_message_at` moves), `TestMessagesAfterSeq` (afterSeq 1 → rows 2..n), `TestChatUnknown` (`ErrNotFound`), `TestActivitiesBetweenParentKey` (`running` returns running + trail_running + treadmill_running; `trail_running` returns only itself), `TestActivityTypesCounts`; in `activities_test.go` `TestUpsertKeepsParentType`. In the migration test file: `TestMigrationFillsParentType` — rows inserted at version 5 with raw `activityType.parentTypeId` get `parent_type_id`, and `parent_type_key` when an activity with that `typeId` exists (running typeId 1 → trail's parent key `running`); none → key empty.
 - [ ] **Step 2:** `go test ./internal/store/` → FAIL (undefined).
-- [ ] **Step 3:** Migration `00006_chats.sql`: tables `chats` (`id`, `title`, `started_at`, `last_message_at`) and `messages` (columns as `Message`, `chat_id` → `chats`, unique `(chat_id, seq)`, index on `(chat_id, seq)`), `activities` gains `parent_type_id INTEGER` and `parent_type_key TEXT`. Backfill in Go (goose Go migration or a store step run once after migrate) because standard SQL can't read JSON: read every activity's raw `activityType.typeId` / `parentTypeId`, set `parent_type_id`, then `parent_type_key` from the activity whose `typeId` equals it. Down drops the tables and columns.
+- [ ] **Step 3:** Migration `00006_chats.sql`: tables `chats` (`id`, `title`, `started_at`, `last_message_at`) and `messages` (columns as `Message`, `chat_id` → `chats`, unique `(chat_id, seq)`, index on `(chat_id, seq)`), `activities` gains `type_id INTEGER`, `parent_type_id INTEGER` and `parent_type_key TEXT`. Backfill in a separate goose **Go** migration `00007_activity_types.go` (a goose version is SQL or Go, not both), because standard SQL can't read JSON: read every activity's raw `activityType.typeId` / `parentTypeId`, set `type_id` and `parent_type_id`, then `parent_type_key = (SELECT type_key FROM activities WHERE type_id = parent_type_id LIMIT 1)`. Down drops the tables and columns.
 - [ ] **Step 4:** Implement the functions; `go test ./internal/store/` → PASS.
 - [ ] **Step 5:** `make lint`; commit `feat(store): chats and messages tables; activity parent type`.
 
 ### Task 2: Sync fills the parent type; `new_chat` trigger
 
 **Files:**
-- Modify: `internal/garminsync/convert.go` (`toActivity` fills `ParentTypeID` from `activityType.parentTypeId` and `ParentTypeKey` by looking up the parent's key among stored activities or the same batch), `internal/garminsync/worker.go` (`TriggerNewChat = "new_chat"`), `internal/server/data.go` (`clientTriggers` gains `new_chat`), their tests.
+- Modify: `internal/garminsync/convert.go` (`toActivity` fills `TypeID` and `ParentTypeID` from `activityType`; the store's `writeActivity` fills `parent_type_key` with `SELECT type_key FROM activities WHERE type_id = ?`, and when a new type id arrives it fills `parent_type_key` on existing rows whose `parent_type_id` equals it), `internal/garminsync/worker.go` (`TriggerNewChat = "new_chat"`), `internal/server/data.go` (`clientTriggers` gains `new_chat`), their tests.
 
 **Interfaces:**
 - Consumes: `store.Activity.ParentTypeID/ParentTypeKey` (Task 1).
