@@ -111,6 +111,9 @@ cookie value from the browser's developer tools, then run:
 curl -X POST -b 'session=PASTE_COOKIE_VALUE' http://localhost:47813/api/data/fetch-year
 ```
 
+For a deployed copy, use its `https` URL instead (the session cookie is
+`Secure` there, so `curl` won't send it over plain HTTP).
+
 The sync history is in the server log and in the `syncs` and `errors` tables
 of the database. To see the latest errors:
 

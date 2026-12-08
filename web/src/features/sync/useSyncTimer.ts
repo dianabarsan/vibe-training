@@ -6,10 +6,10 @@ import { statusKey } from "../data/queryKeys";
 export const syncIntervalMs = 15 * 60_000;
 
 /**
- * Returns a function that starts a sync (the promise rejects if the request
- * fails) and restarts the 15-minute timer, so
+ * Returns a function that starts a sync and restarts the 15-minute timer, so
  * the next timer sync comes 15 minutes after the last one this page started.
- * The timer stops when the component using it unmounts.
+ * The returned promise rejects if the request fails. The timer stops when the
+ * component using it unmounts.
  */
 export function useSyncTimer(): (trigger: SyncTrigger) => Promise<void> {
   const queryClient = useQueryClient();
