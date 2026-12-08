@@ -196,3 +196,33 @@ func TestLoadTimeZoneLeadingColon(t *testing.T) {
 		t.Errorf("Location = %v, want Europe/Bucharest", cfg.Location)
 	}
 }
+
+func TestLoadLLMDefaults(t *testing.T) {
+	cfg, err := config.Load(env(validEnv()))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.LLMBaseURL != "https://openrouter.ai/api/v1" {
+		t.Errorf("LLMBaseURL = %q", cfg.LLMBaseURL)
+	}
+	if cfg.LLMModel != "google/gemini-3.8-flash" {
+		t.Errorf("LLMModel = %q", cfg.LLMModel)
+	}
+	if cfg.LLMAPIKey != "" {
+		t.Errorf("LLMAPIKey = %q, want empty (not connected)", cfg.LLMAPIKey)
+	}
+}
+
+func TestLoadLLMOverrides(t *testing.T) {
+	values := validEnv()
+	values["LLM_BASE_URL"] = "http://localhost:1234/v1"
+	values["LLM_API_KEY"] = "k"
+	values["LLM_MODEL"] = "m"
+	cfg, err := config.Load(env(values))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.LLMBaseURL != "http://localhost:1234/v1" || cfg.LLMAPIKey != "k" || cfg.LLMModel != "m" {
+		t.Errorf("LLM settings not read: %q %q %q", cfg.LLMBaseURL, cfg.LLMAPIKey, cfg.LLMModel)
+	}
+}

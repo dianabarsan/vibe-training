@@ -15,6 +15,8 @@ const (
 	defaultPort          = "47813"
 	defaultDatabasePath  = "data/vibe-training.db"
 	minSessionSecretSize = 32
+	defaultLLMBaseURL    = "https://openrouter.ai/api/v1"
+	defaultLLMModel      = "google/gemini-3.8-flash"
 )
 
 // Config holds every per-copy setting. Its secret fields must never be logged
@@ -27,6 +29,10 @@ type Config struct {
 	// GarminAPIKey is a secret. Empty means Garmin is not connected.
 	GarminAPIKey string
 	DatabasePath string
+	LLMBaseURL   string
+	// LLMAPIKey is a secret. Empty means the chat model is not connected.
+	LLMAPIKey string
+	LLMModel  string
 	// Location is the zone used for calendar days; the server's local zone
 	// unless TZ names another one.
 	Location *time.Location
@@ -41,6 +47,9 @@ func Load(getenv func(string) string) (Config, error) {
 		SessionSecret: []byte(getenv("SESSION_SECRET")),
 		GarminAPIKey:  getenv("GARMIN_API_KEY"),
 		DatabasePath:  withDefault(getenv("DATABASE_PATH"), defaultDatabasePath),
+		LLMBaseURL:    withDefault(getenv("LLM_BASE_URL"), defaultLLMBaseURL),
+		LLMAPIKey:     getenv("LLM_API_KEY"),
+		LLMModel:      withDefault(getenv("LLM_MODEL"), defaultLLMModel),
 	}
 	var locErr, cookieErr error
 	cfg.Location, locErr = location(getenv("TZ"))

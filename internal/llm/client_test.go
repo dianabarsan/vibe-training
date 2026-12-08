@@ -1,0 +1,200 @@
+package llm_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/dianabarsan/vibe-training/internal/llm"
+)
+
+const testKey = "sk-secret-key-123"
+
+func newServer(t *testing.T, handler http.HandlerFunc) *llm.Client {
+	t.Helper()
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+	return llm.New(server.URL, testKey, "test/model", server.Client())
+}
+
+func TestChatSendsModelToolsAndKey(t *testing.T) {
+	var gotPath, gotAuth string
+	var body map[string]any
+	client := newServer(t, func(w http.ResponseWriter, r *http.Request) {
+		gotPath, gotAuth = r.URL.Path, r.Header.Get("Authorization")
+		if r.Method != http.MethodPost {
+			t.Errorf("method = %s", r.Method)
+		}
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &body)
+		io.WriteString(w, `{"model":"m","choices":[{"message":{"role":"assistant","content":"hi"}}]}`)
+	})
+	tools := []llm.Tool{{Name: "get_sleep", Description: "sleep", Parameters: json.RawMessage(`{"type":"object"}`)}}
+	messages := []llm.Message{
+		{Role: "user", Content: "hello"},
+		{Role: "assistant", ToolCalls: []llm.ToolCall{{ID: "c1", Name: "get_sleep", Arguments: `{"day":"x"}`}}},
+		{Role: "tool", Content: "result", ToolCallID: "c1"},
+	}
+
+	if _, err := client.Chat(context.Background(), messages, tools); err != nil {
+		t.Fatalf("Chat: %v", err)
+	}
+
+	if gotPath != "/chat/completions" {
+		t.Errorf("path = %q", gotPath)
+	}
+	if gotAuth != "Bearer "+testKey {
+		t.Errorf("Authorization = %q", gotAuth)
+	}
+	if body["model"] != "test/model" {
+		t.Errorf("model = %v", body["model"])
+	}
+	sent := body["messages"].([]any)
+	if len(sent) != 3 {
+		t.Fatalf("messages = %v", sent)
+	}
+	call := sent[1].(map[string]any)["tool_calls"].([]any)[0].(map[string]any)
+	function := call["function"].(map[string]any)
+	if call["id"] != "c1" || call["type"] != "function" || function["name"] != "get_sleep" || function["arguments"] != `{"day":"x"}` {
+		t.Errorf("tool call = %v", call)
+	}
+	if sent[2].(map[string]any)["tool_call_id"] != "c1" {
+		t.Errorf("tool message = %v", sent[2])
+	}
+	tool := body["tools"].([]any)[0].(map[string]any)
+	if tool["type"] != "function" || tool["function"].(map[string]any)["name"] != "get_sleep" {
+		t.Errorf("tool = %v", tool)
+	}
+}
+
+func TestChatOmitsToolsWhenNone(t *testing.T) {
+	var body map[string]any
+	client := newServer(t, func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &body)
+		io.WriteString(w, `{"choices":[{"message":{"content":"x"}}]}`)
+	})
+	if _, err := client.Chat(context.Background(), []llm.Message{{Role: "user", Content: "q"}}, nil); err != nil {
+		t.Fatalf("Chat: %v", err)
+	}
+	if _, ok := body["tools"]; ok {
+		t.Errorf("tools sent without any: %v", body["tools"])
+	}
+}
+
+func TestChatParsesToolCalls(t *testing.T) {
+	client := newServer(t, func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"model":"m","choices":[{"message":{"role":"assistant","content":null,"tool_calls":[
+			{"id":"c1","type":"function","function":{"name":"get_sleep","arguments":"{\"day\":\"2026-12-01\"}"}}]}}]}`)
+	})
+	reply, err := client.Chat(context.Background(), []llm.Message{{Role: "user", Content: "q"}}, nil)
+	if err != nil {
+		t.Fatalf("Chat: %v", err)
+	}
+	want := llm.ToolCall{ID: "c1", Name: "get_sleep", Arguments: `{"day":"2026-12-01"}`}
+	if len(reply.ToolCalls) != 1 || reply.ToolCalls[0] != want || reply.Content != "" {
+		t.Errorf("reply = %+v", reply)
+	}
+}
+
+func TestChatParsesReplyAndUsage(t *testing.T) {
+	client := newServer(t, func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"model":"provider/model-v2","choices":[{"message":{"content":"hello"}}],"usage":{"prompt_tokens":11,"completion_tokens":7}}`)
+	})
+	reply, err := client.Chat(context.Background(), []llm.Message{{Role: "user", Content: "q"}}, nil)
+	if err != nil {
+		t.Fatalf("Chat: %v", err)
+	}
+	if reply.Content != "hello" || reply.Model != "provider/model-v2" || reply.TokensIn != 11 || reply.TokensOut != 7 {
+		t.Errorf("reply = %+v", reply)
+	}
+}
+
+func TestChatNoChoices(t *testing.T) {
+	client := newServer(t, func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"choices":[]}`)
+	})
+	if _, err := client.Chat(context.Background(), nil, nil); err == nil {
+		t.Fatal("want error for empty choices")
+	}
+}
+
+func TestChatBadJSON(t *testing.T) {
+	client := newServer(t, func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `not json`)
+	})
+	if _, err := client.Chat(context.Background(), nil, nil); err == nil {
+		t.Fatal("want error for bad JSON")
+	}
+}
+
+func TestChatProviderError(t *testing.T) {
+	tests := []struct {
+		name     string
+		body     string
+		wantCode string
+		wantMsg  string
+	}{
+		{"string code", `{"error":{"code":"invalid_request","message":"bad model"}}`, "invalid_request", "bad model"},
+		{"numeric code", `{"error":{"code":402,"message":"no credits"}}`, "402", "no credits"},
+		{"non-JSON body", `upstream exploded`, "", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			client := newServer(t, func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusBadRequest)
+				io.WriteString(w, tt.body)
+			})
+			_, err := client.Chat(context.Background(), nil, nil)
+			providerErr, ok := errors.AsType[*llm.ProviderError](err)
+			if !ok {
+				t.Fatalf("err = %v, want *ProviderError", err)
+			}
+			if providerErr.Status != 400 || providerErr.Code != tt.wantCode || providerErr.Message != tt.wantMsg || providerErr.Body != tt.body {
+				t.Errorf("ProviderError = %+v", providerErr)
+			}
+		})
+	}
+}
+
+func TestChatTimeout(t *testing.T) {
+	release := make(chan struct{})
+	client := newServer(t, func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	})
+	t.Cleanup(func() { close(release) })
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+
+	_, err := client.Chat(ctx, nil, nil)
+
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("err = %v, want DeadlineExceeded", err)
+	}
+}
+
+func TestChatKeyNeverInError(t *testing.T) {
+	failing := newServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		io.WriteString(w, `{"error":{"code":401,"message":"bad key"}}`)
+	})
+	_, providerErr := failing.Chat(context.Background(), nil, nil)
+
+	unreachable := llm.New("http://127.0.0.1:1", testKey, "m", http.DefaultClient)
+	_, dialErr := unreachable.Chat(context.Background(), nil, nil)
+
+	for _, err := range []error{providerErr, dialErr} {
+		if err == nil || strings.Contains(err.Error(), testKey) {
+			t.Errorf("error missing or leaks key: %v", err)
+		}
+	}
+}

@@ -1,0 +1,240 @@
+// Package llm is a small client for OpenAI-compatible chat-completions APIs
+// with tool calling.
+package llm
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+)
+
+const (
+	// callTimeout bounds one model call; the caller's context can cancel sooner.
+	callTimeout = 120 * time.Second
+	// maxResponseBytes caps how much of a provider response is read.
+	maxResponseBytes = 4 << 20
+)
+
+// Message is one chat message. Arguments of tool calls are raw JSON text.
+type Message struct {
+	Role       string
+	Content    string
+	ToolCalls  []ToolCall
+	ToolCallID string
+}
+
+// ToolCall is a model request to run a tool. Arguments is raw JSON text.
+type ToolCall struct {
+	ID, Name, Arguments string
+}
+
+// Tool describes a function the model may call. Parameters is a JSON Schema.
+type Tool struct {
+	Name, Description string
+	Parameters        json.RawMessage
+}
+
+// Reply is the model's answer: text, tool calls, or both.
+type Reply struct {
+	Content   string
+	ToolCalls []ToolCall
+	Model     string
+	TokensIn  int
+	TokensOut int
+}
+
+// ProviderError is a non-2xx answer from the provider. Body is the raw
+// response, kept for the stored error detail.
+type ProviderError struct {
+	Status        int
+	Code, Message string
+	Body          string
+}
+
+func (err *ProviderError) Error() string {
+	text := fmt.Sprintf("model provider returned status %d", err.Status)
+	if err.Message != "" {
+		text += ": " + err.Message
+	}
+	return text
+}
+
+// Client calls one provider with one model. The API key is only ever sent in
+// the Authorization header.
+type Client struct {
+	baseURL    string
+	apiKey     string
+	model      string
+	httpClient *http.Client
+}
+
+// New returns a client for baseURL (without a trailing /chat/completions).
+func New(baseURL, apiKey, model string, httpClient *http.Client) *Client {
+	return &Client{baseURL: strings.TrimRight(baseURL, "/"), apiKey: apiKey, model: model, httpClient: httpClient}
+}
+
+// Chat sends the conversation and returns the model's reply. It does not
+// retry. A timeout or cancellation wraps the context error.
+func (client *Client) Chat(ctx context.Context, messages []Message, tools []Tool) (Reply, error) {
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+
+	payload, err := json.Marshal(client.buildRequest(messages, tools))
+	if err != nil {
+		return Reply{}, fmt.Errorf("encode chat request: %w", err)
+	}
+	body, status, err := client.post(ctx, payload)
+	if err != nil {
+		return Reply{}, err
+	}
+	if status < 200 || status > 299 {
+		return Reply{}, newProviderError(status, body)
+	}
+	return parseReply(body)
+}
+
+func (client *Client) post(ctx context.Context, payload []byte) ([]byte, int, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, client.baseURL+"/chat/completions", bytes.NewReader(payload))
+	if err != nil {
+		return nil, 0, fmt.Errorf("build chat request: %w", err)
+	}
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Authorization", "Bearer "+client.apiKey)
+	response, err := client.httpClient.Do(request)
+	if err != nil {
+		return nil, 0, fmt.Errorf("call model provider: %w", err)
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(response.Body, maxResponseBytes))
+	if err != nil {
+		return nil, 0, fmt.Errorf("read model response: %w", err)
+	}
+	return body, response.StatusCode, nil
+}
+
+type wireRequest struct {
+	Model    string        `json:"model"`
+	Messages []wireMessage `json:"messages"`
+	Tools    []wireTool    `json:"tools,omitempty"`
+}
+
+type wireMessage struct {
+	Role       string         `json:"role"`
+	Content    *string        `json:"content"`
+	ToolCalls  []wireToolCall `json:"tool_calls,omitempty"`
+	ToolCallID string         `json:"tool_call_id,omitempty"`
+}
+
+type wireToolCall struct {
+	ID       string           `json:"id"`
+	Type     string           `json:"type"`
+	Function wireFunctionCall `json:"function"`
+}
+
+type wireFunctionCall struct {
+	Name      string `json:"name"`
+	Arguments string `json:"arguments"`
+}
+
+type wireTool struct {
+	Type     string       `json:"type"`
+	Function wireFunction `json:"function"`
+}
+
+type wireFunction struct {
+	Name        string          `json:"name"`
+	Description string          `json:"description"`
+	Parameters  json.RawMessage `json:"parameters"`
+}
+
+func (client *Client) buildRequest(messages []Message, tools []Tool) wireRequest {
+	request := wireRequest{Model: client.model, Messages: make([]wireMessage, 0, len(messages))}
+	for _, message := range messages {
+		request.Messages = append(request.Messages, toWireMessage(message))
+	}
+	for _, tool := range tools {
+		request.Tools = append(request.Tools, wireTool{Type: "function", Function: wireFunction(tool)})
+	}
+	return request
+}
+
+// toWireMessage sends null content for an assistant message that only calls
+// tools, which providers expect.
+func toWireMessage(message Message) wireMessage {
+	wire := wireMessage{Role: message.Role, ToolCallID: message.ToolCallID}
+	if message.Content != "" || len(message.ToolCalls) == 0 {
+		wire.Content = &message.Content
+	}
+	for _, call := range message.ToolCalls {
+		wire.ToolCalls = append(wire.ToolCalls, wireToolCall{
+			ID: call.ID, Type: "function", Function: wireFunctionCall{Name: call.Name, Arguments: call.Arguments},
+		})
+	}
+	return wire
+}
+
+type wireResponse struct {
+	Model   string `json:"model"`
+	Choices []struct {
+		Message struct {
+			Content   *string        `json:"content"`
+			ToolCalls []wireToolCall `json:"tool_calls"`
+		} `json:"message"`
+	} `json:"choices"`
+	Usage struct {
+		PromptTokens     int `json:"prompt_tokens"`
+		CompletionTokens int `json:"completion_tokens"`
+	} `json:"usage"`
+}
+
+func parseReply(body []byte) (Reply, error) {
+	var response wireResponse
+	if err := json.Unmarshal(body, &response); err != nil {
+		return Reply{}, fmt.Errorf("decode model response: %w", err)
+	}
+	if len(response.Choices) == 0 {
+		return Reply{}, errors.New("model response has no choices")
+	}
+	message := response.Choices[0].Message
+	reply := Reply{
+		Model:     response.Model,
+		TokensIn:  response.Usage.PromptTokens,
+		TokensOut: response.Usage.CompletionTokens,
+	}
+	if message.Content != nil {
+		reply.Content = *message.Content
+	}
+	for _, call := range message.ToolCalls {
+		reply.ToolCalls = append(reply.ToolCalls, ToolCall{ID: call.ID, Name: call.Function.Name, Arguments: call.Function.Arguments})
+	}
+	return reply, nil
+}
+
+// newProviderError reads the {"error": {"code", "message"}} shape when the
+// body has it; OpenRouter's code may be a number or a string.
+func newProviderError(status int, body []byte) *ProviderError {
+	providerErr := &ProviderError{Status: status, Body: string(body)}
+	var parsed struct {
+		Error struct {
+			Code    json.RawMessage `json:"code"`
+			Message string          `json:"message"`
+		} `json:"error"`
+	}
+	if json.Unmarshal(body, &parsed) != nil {
+		return providerErr
+	}
+	providerErr.Message = parsed.Error.Message
+	var text string
+	if json.Unmarshal(parsed.Error.Code, &text) == nil {
+		providerErr.Code = text
+	} else if parsed.Error.Code != nil && string(parsed.Error.Code) != "null" {
+		providerErr.Code = string(parsed.Error.Code)
+	}
+	return providerErr
+}
