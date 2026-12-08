@@ -24,7 +24,6 @@ type Config struct {
 	PasswordHash  string
 	SessionSecret []byte
 	CookieSecure  bool
-	OnFly         bool
 	// GarminAPIKey is a secret. Empty means Garmin is not connected.
 	GarminAPIKey string
 	DatabasePath string
@@ -40,7 +39,6 @@ func Load(getenv func(string) string) (Config, error) {
 		Port:          withDefault(getenv("PORT"), defaultPort),
 		PasswordHash:  getenv("APP_PASSWORD_HASH"),
 		SessionSecret: []byte(getenv("SESSION_SECRET")),
-		OnFly:         getenv("FLY_APP_NAME") != "",
 		GarminAPIKey:  getenv("GARMIN_API_KEY"),
 		DatabasePath:  withDefault(getenv("DATABASE_PATH"), defaultDatabasePath),
 	}

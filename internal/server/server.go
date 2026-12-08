@@ -41,7 +41,8 @@ func New(cfg config.Config, files fs.FS, data DataSource) http.Handler {
 	return http.NewCrossOriginProtection().Handler(mux)
 }
 
-// healthz needs no login: Fly polls it to check the machine.
+// healthz is a liveness check that needs no login, for a host's health check
+// once hosting is chosen.
 func healthz(writer http.ResponseWriter, _ *http.Request) {
 	_, _ = writer.Write([]byte("ok")) // a failed write to the client has nothing to recover
 }

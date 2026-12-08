@@ -12,7 +12,7 @@ This app plans my **running** based on my recovery and total training load. It *
 
 ## Who it's for
 
-Me first, and anyone like me. The project is open source and **self-hosted**: each person runs their own copy (their own Fly app or computer) with their own Garmin and LLM keys. Each copy is single-user. Garmin's terms allow the Personal API only for your own data, not multi-user apps, so there's no shared hosted version. This is the same model as `garmin-training`.
+Me first, and anyone like me. The project is open source and **self-hosted**: each person runs their own copy (their own computer for now) with their own Garmin and LLM keys. Each copy is single-user. Garmin's terms allow the Personal API only for your own data, not multi-user apps, so there's no shared hosted version. This is the same model as `garmin-training`.
 
 
 ## Goals
@@ -23,7 +23,7 @@ Me first, and anyone like me. The project is open source and **self-hosted**: ea
 - **Estimate strength load per muscle group** from Garmin strength sessions, and answer questions like "has it been long enough since I trained glutes?"
 - **Provide a general chat** with an LLM that sees my data.
 - **Be usable from my phone, anywhere.**
-- **Be easy for someone like me to set up.** The README files explain everything step by step: what the app does, getting a Garmin Personal API key and an LLM key, running it locally, deploying to Fly, and configuring it.
+- **Be easy for someone like me to set up.** The README files explain everything step by step: what the app does, getting a Garmin Personal API key and an LLM key, running it locally, and configuring it.
 
 ## Non-goals (for now)
 
@@ -44,16 +44,16 @@ Me first, and anyone like me. The project is open source and **self-hosted**: ea
 ## Constraints
 
 - **Backend:** Go. **Frontend:** React.
-- **Hosting:** Fly.io in production, with machines that **stop when unused** and start on the next request. During development it runs locally. It's the same build everywhere, with no special local-only version.
+- **Hosting:** local only for now. Options are in `2026-12-08-hosting-options.md`. It's the same build everywhere, with no special local-only version.
 - **Garmin data:** comes from my existing `garmin-connect` Go library (module `github.com/dianabarsan/garmin-training/garmin-connect`, in `~/projects/garmin-training`). What the Personal API gives:
   - **Strength sessions:** totals per exercise (category, specific movement, sets, reps, heaviest weight, total weight lifted, time under load). No individual sets.
   - **Health data:** HRV (nightly, baseline, status), sleep, resting heart rate, Body Battery, stress, VO2 max, heart-rate zones.
   - **Not available:** laps, and as far as the documented tools show, Garmin's own "training status" and "training readiness."
-- **How this app gets the library:** as a normal Go dependency on a tagged release (`garmin-connect/vX.Y.Z`), so the Fly build doesn't need my local folders. Improvements needed by this app are made in `garmin-training` and released as a new tag.
-- **MCP server:** my `garmin-mcp` server (same repo) runs on its own Fly app. Starting it costs a cold start, so the app only calls it when the LLM actually needs more data.
+- **How this app gets the library:** as a normal Go dependency on a tagged release (`garmin-connect/vX.Y.Z`), so a build elsewhere doesn't need my local folders. Improvements needed by this app are made in `garmin-training` and released as a new tag.
+- **MCP server:** my `garmin-mcp` server (same repo) runs as a separate app. The app only calls it when the LLM actually needs more data.
 - **LLM:** any provider with an **OpenAI-compatible chat API with tool calling**. The first one used is **OpenRouter**. The same adapter also covers OpenAI, Ollama (local, free) and others, so other people can bring their own. Base URL, key and model are set in configuration.
 - **License:** AGPL-3.0, for this repo and for `garmin-training`. Anyone who runs a changed copy online must share their code. (It doesn't forbid commercial use. That was weighed against PolyForm Noncommercial, and open source won.)
-- **Configuration:** everything specific to one person (keys, password, LLM settings) comes from environment variables or Fly secrets, never from the code. An example file lists every setting.
+- **Configuration:** everything specific to one person (keys, password, LLM settings) comes from environment variables, never from the code. An example file lists every setting.
 - **Database:** must be movable to Postgres later.
 
 ## Approaches considered
@@ -85,7 +85,7 @@ Me first, and anyone like me. The project is open source and **self-hosted**: ea
 
 | Option | Trade-off | Decision |
 |---|---|---|
-| **SQLite file on a Fly storage volume, backed up to object storage** | No database server, sleeps with the app, nearly free. | **Chosen** |
+| **SQLite file, backed up to object storage** | No database server, nearly free. | **Chosen** |
 | Hosted Postgres | Another always-on, paid service for one person's data. | Not chosen. Migration later is kept easy (see below). |
 
 ## Decided
@@ -96,13 +96,13 @@ Me first, and anyone like me. The project is open source and **self-hosted**: ea
  Phone / browser
       │  HTTPS, logged-in session
       ▼
- ┌─────────────── Go app (one program, Fly.io, stops when idle) ───────────────┐
+ ┌─────────────── Go app (one program) ────────────────────────────────────────┐
  │  React UI (built files packed into the program)                             │
  │  API ── Garmin sync ──▶ garmin-connect library ──▶ Garmin Personal API      │
  │      ── calculations (volume, load, trends, muscle load)                    │
  │      ── suggestions + chat ──▶ LLM provider (configurable)                  │
- │                         └── tool calls ──▶ garmin-mcp (separate Fly app)    │
- │  SQLite on Fly volume (cache, suggestions, chats, about-me)                 │
+ │                         └── tool calls ──▶ garmin-mcp (separate app)        │
+ │  SQLite file (cache, suggestions, chats, about-me)                          │
  └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -191,7 +191,7 @@ Me first, and anyone like me. The project is open source and **self-hosted**: ea
 
 ### Stages (built in this order)
 
-1. **Bare app.** Go server and React page in one program, running locally, with login. Deployable to Fly. Done.
+1. **Bare app.** Go server and React page in one program, running locally, with login. Done.
 2. **Garmin data in.** 12-month backfill and ongoing sync through `garmin-connect`, stored in SQLite. Done.
 3. **Chat with context.** See the stage 3 design.
 4. **Model evals.** Compare models on my data and set the default model.

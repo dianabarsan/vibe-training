@@ -47,8 +47,8 @@ After a design is approved, use `superpowers:writing-plans` to turn it into step
 - Frontend: React with Vite.
 - Garmin: `github.com/dianabarsan/garmin-training/garmin-connect` (tagged releases); `garmin-mcp` for LLM tool calls.
 - LLM: OpenAI-compatible chat API with tool calling (OpenRouter first).
-- Database: SQLite on a Fly volume, standard SQL only, migrations with a tool that also supports Postgres.
-- Hosting: Fly.io, machines stop when idle. Local development runs the same build.
+- Database: a SQLite file, standard SQL only, migrations with a tool that also supports Postgres.
+- Hosting: local only for now; options in `docs/designs/2026-12-08-hosting-options.md`.
 - Docs: the README must let someone else set up their own copy. Update it in every stage.
 
 ## Project layout
@@ -67,4 +67,3 @@ After a design is approved, use `superpowers:writing-plans` to turn it into step
 - `make build`: build the `vibe-training` binary.
 - `cd web && npm run dev`: Vite dev server with live reload on http://localhost:47814 (needs `make run` too).
 - `docker build -t vibe-training .`: build the production image.
-- `fly deploy --ha=false`: deploy to Fly.io on one machine (changes real resources; only with the user's approval).

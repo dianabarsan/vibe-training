@@ -33,7 +33,7 @@ I want the model to remember things the way a coach would. If I said five weeks 
 - Trimming long chats. If one ever gets too long, we deal with it then. (agreed)
 - Streaming replies token by token (rows stream, item 11). (agreed)
 - Deleting chats. (agreed)
-- Moving hosting off Fly: a separate small task after this design (Fly is gone; the app moves to a VM behind Caddy, like `garmin-mcp`).
+- Hosting: Fly is dropped; see `2026-12-08-drop-fly-design.md` and `2026-12-08-hosting-options.md`.
 
 ## Anti-goals (failure even if it works)
 
@@ -224,4 +224,4 @@ To be made in `docs/designs/2026-12-04-training-app-design.md` when this design 
 - **Anti-goal** "a casual chat message changes my goal or settings" becomes "the model changes about-me (including my goal) without me asking." In this stage the model can't change about-me at all; changing it from chat is Todo.
 - **LLM context:** memory + tools over our DB; `garmin-mcp` only later, for per-second detail.
 - **Open item "which model, what budget"** resolved: under ~$10 a month (agreed); default model: this stage uses one cheap model with good tool calling, chosen with me at build time; evals (stage 4) compare models on my data and set the real default (decided).
-- Fly references are handled by the separate hosting task.
+- Fly references: removed by `2026-12-08-drop-fly-design.md`.
