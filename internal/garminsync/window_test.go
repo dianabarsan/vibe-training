@@ -50,7 +50,7 @@ func TestSyncWindowCoversGap(t *testing.T) {
 		harness.run(harness.worker)
 
 		wantWindow(t, harness.fake, day(-10), day(1))
-		if got := harness.worker.Status().LastSyncAt; !got.Equal(base) {
+		if got := harness.worker.Status(t.Context()).LastSyncAt; !got.Equal(base) {
 			t.Errorf("LastSyncAt = %v, want %v", got, base)
 		}
 	})
@@ -134,8 +134,8 @@ func TestSyncWindowStartsFromLastSyncStart(t *testing.T) {
 		if got := harness.progress().LastSyncEnd; !got.Equal(end) {
 			t.Errorf("LastSyncEnd = %v, want the sync's end %v", got, end)
 		}
-		if got := harness.worker.Status().LastSyncAt; !got.Equal(end) {
-			t.Errorf("Status().LastSyncAt = %v, want the sync's end %v", got, end)
+		if got := harness.worker.Status(t.Context()).LastSyncAt; !got.Equal(end) {
+			t.Errorf("Status(ctx).LastSyncAt = %v, want the sync's end %v", got, end)
 		}
 		harness.fake.resetCalls()
 

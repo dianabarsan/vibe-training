@@ -27,7 +27,7 @@ func TestThrottleIsShownAndLogged(t *testing.T) {
 		harness.run(harness.worker)
 
 		harness.wantState("throttled")
-		if got, want := harness.worker.Status().RetryAt, base.Add(5*time.Minute); !got.Equal(want) {
+		if got, want := harness.worker.Status(t.Context()).RetryAt, base.Add(5*time.Minute); !got.Equal(want) {
 			t.Errorf("RetryAt = %v, want %v", got, want)
 		}
 		recorded := harness.syncErrors()
@@ -57,7 +57,7 @@ func TestThrottleWaitsFiveMinutesThenResumes(t *testing.T) {
 		advance(time.Second)
 
 		harness.wantState("up_to_date")
-		if got := harness.worker.Status().RetryAt; !got.IsZero() {
+		if got := harness.worker.Status(t.Context()).RetryAt; !got.IsZero() {
 			t.Errorf("RetryAt = %v after resuming, want zero", got)
 		}
 		if got := harness.healthCounts()[store.KindDaily]; got != 1 {
@@ -142,12 +142,12 @@ func TestUnavailableIsACopy(t *testing.T) {
 		})
 		harness.run(harness.worker)
 
-		got := harness.worker.Status().Unavailable
+		got := harness.worker.Status(t.Context()).Unavailable
 		if !slices.Equal(got, []string{store.KindDaily, store.KindSleep}) {
 			t.Fatalf("Unavailable = %v, want [daily sleep]", got)
 		}
 		got[0] = "changed"
-		if again := harness.worker.Status().Unavailable; again[0] != store.KindDaily {
+		if again := harness.worker.Status(t.Context()).Unavailable; again[0] != store.KindDaily {
 			t.Errorf("Status shares its Unavailable slice: %v", again)
 		}
 	})
@@ -263,7 +263,7 @@ func TestRefusedKindsShownAfterRestart(t *testing.T) {
 		})
 
 		harness.run(harness.worker)
-		if got := harness.worker.Status().Unavailable; !slices.Equal(got, []string{store.KindHRV}) {
+		if got := harness.worker.Status(t.Context()).Unavailable; !slices.Equal(got, []string{store.KindHRV}) {
 			t.Errorf("Unavailable during the first sync = %v, want [hrv]", got)
 		}
 		close(release)
@@ -277,7 +277,7 @@ func TestRefusedKindsShownAfterRestart(t *testing.T) {
 		if count := len(harness.fake.callsTo(mHRV)); count != 1 {
 			t.Errorf("HRV requests after the next sync = %d, want still 1", count)
 		}
-		if got := harness.worker.Status().Unavailable; !slices.Equal(got, []string{store.KindHRV}) {
+		if got := harness.worker.Status(t.Context()).Unavailable; !slices.Equal(got, []string{store.KindHRV}) {
 			t.Errorf("Unavailable = %v, want [hrv]", got)
 		}
 	})
@@ -399,7 +399,7 @@ func TestNotConnected(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
 		worker := garminsync.New(harness.db, nil, harness.counter, time.UTC, slog.New(slog.DiscardHandler), harness.now)
-		if got := worker.Status().State; got != "not_connected" {
+		if got := worker.Status(t.Context()).State; got != "not_connected" {
 			t.Errorf("State = %q, want not_connected", got)
 		}
 
@@ -408,7 +408,7 @@ func TestNotConnected(t *testing.T) {
 		worker.FetchAnotherYear()
 		worker.Stop()
 		synctest.Wait()
-		if got := worker.Status().State; got != "not_connected" {
+		if got := worker.Status(t.Context()).State; got != "not_connected" {
 			t.Errorf("State = %q, want not_connected", got)
 		}
 		if progress := harness.progress(); progress != (store.Progress{}) {
@@ -662,7 +662,7 @@ func TestStopDuringThrottleKeepsThrottleUntilRetryTime(t *testing.T) {
 			t.Errorf("sync = %+v, want stopped_by_user", row)
 		}
 		harness.wantState("throttled")
-		if got := harness.worker.Status().RetryAt; !got.Equal(retryAt) {
+		if got := harness.worker.Status(t.Context()).RetryAt; !got.Equal(retryAt) {
 			t.Errorf("RetryAt = %v, want %v", got, retryAt)
 		}
 		harness.fake.resetCalls()
@@ -706,12 +706,12 @@ func TestSyncAskedBeforeStartIsAnsweredByIt(t *testing.T) {
 func TestStatusReportsLastSync(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
-		if status := harness.worker.Status(); status.LastSyncID != 0 || status.LastSyncDone {
+		if status := harness.worker.Status(t.Context()); status.LastSyncID != 0 || status.LastSyncDone {
 			t.Errorf("before any sync: id %d done %v, want 0 false", status.LastSyncID, status.LastSyncDone)
 		}
 
 		harness.run(harness.worker)
-		status := harness.worker.Status()
+		status := harness.worker.Status(t.Context())
 		if last := harness.lastSync(); status.LastSyncID != last.ID || last.Outcome != "done" || !status.LastSyncDone {
 			t.Errorf("after a complete sync: id %d done %v, want id %d done true", status.LastSyncID, status.LastSyncDone, last.ID)
 		}
@@ -726,7 +726,7 @@ func TestStatusReportsFailedLastSyncNotDone(t *testing.T) {
 		})
 		harness.run(harness.worker)
 
-		status := harness.worker.Status()
+		status := harness.worker.Status(t.Context())
 		if last := harness.lastSync(); status.LastSyncID != last.ID || status.LastSyncDone {
 			t.Errorf("after a failed sync: id %d done %v, want id %d done false", status.LastSyncID, status.LastSyncDone, last.ID)
 		}

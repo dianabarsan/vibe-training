@@ -538,7 +538,7 @@ func (harness *harness) healthCounts() map[string]int {
 
 func (harness *harness) wantState(want string) {
 	harness.t.Helper()
-	if got := harness.worker.Status().State; got != want {
+	if got := harness.worker.Status(harness.t.Context()).State; got != want {
 		harness.t.Errorf("State = %q, want %q", got, want)
 	}
 }
@@ -640,7 +640,7 @@ func (harness *harness) failSyncStarts(failing bool) {
 // wantSkipped checks the skipped items shown by Status.
 func (harness *harness) wantSkipped(want int) {
 	harness.t.Helper()
-	if got := harness.worker.Status().SkippedItems; got != want {
+	if got := harness.worker.Status(harness.t.Context()).SkippedItems; got != want {
 		harness.t.Errorf("SkippedItems = %d, want %d", got, want)
 	}
 }

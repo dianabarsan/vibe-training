@@ -99,7 +99,7 @@ func (fake *fakeData) count(name string) int {
 	return fake.calls[name]
 }
 
-func (fake *fakeData) Status() garminsync.Status { return fake.status }
+func (fake *fakeData) Status(context.Context) garminsync.Status { return fake.status }
 
 func (fake *fakeData) Sync(trigger string) {
 	fake.mu.Lock()

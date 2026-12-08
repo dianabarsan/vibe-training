@@ -54,7 +54,7 @@ func TestRefusedKindSkippedForRestOfSync(t *testing.T) {
 		if count := len(harness.fake.callsTo(mHRV)); count != 1 {
 			t.Errorf("HRV requests = %d, want 1 (none after the 403)", count)
 		}
-		if got := harness.worker.Status().Unavailable; !slices.Equal(got, []string{store.KindHRV}) {
+		if got := harness.worker.Status(t.Context()).Unavailable; !slices.Equal(got, []string{store.KindHRV}) {
 			t.Errorf("Unavailable = %v, want [hrv]", got)
 		}
 		want := map[string]int{store.KindDaily: 4, store.KindSleep: 4, store.KindVO2Max: 4}
@@ -81,7 +81,7 @@ func TestRefusedKindHistoryFetchedAfterRestart(t *testing.T) {
 		if count := len(harness.fake.callsTo(mSleep)); count != 1 {
 			t.Errorf("sleep requests = %d, want only the window", count)
 		}
-		if got := harness.worker.Status().Unavailable; len(got) != 0 {
+		if got := harness.worker.Status(t.Context()).Unavailable; len(got) != 0 {
 			t.Errorf("Unavailable = %v, want none", got)
 		}
 	})
@@ -116,7 +116,7 @@ func TestRefusedKindRetriedAfterRestart(t *testing.T) {
 		if count := len(harness.fake.callsTo(mHRV)); count != 1 {
 			t.Errorf("HRV requests while refused = %d, want 1", count)
 		}
-		if got := harness.worker.Status().Unavailable; !slices.Equal(got, []string{store.KindHRV}) {
+		if got := harness.worker.Status(t.Context()).Unavailable; !slices.Equal(got, []string{store.KindHRV}) {
 			t.Errorf("Unavailable = %v, want [hrv]", got)
 		}
 
@@ -125,7 +125,7 @@ func TestRefusedKindRetriedAfterRestart(t *testing.T) {
 		if got := harness.healthCounts()[store.KindHRV]; got != 2 {
 			t.Errorf("HRV days = %d, want 2", got)
 		}
-		if got := harness.worker.Status().Unavailable; len(got) != 0 {
+		if got := harness.worker.Status(t.Context()).Unavailable; len(got) != 0 {
 			t.Errorf("Unavailable = %v, want none", got)
 		}
 	})
@@ -174,7 +174,7 @@ func TestRefusedKindForgetsItsFailures(t *testing.T) {
 		harness.run(harness.worker)
 		harness.syncAgain()
 		harness.syncAgain()
-		if count := harness.worker.Status().SkippedItems; count != 1 {
+		if count := harness.worker.Status(t.Context()).SkippedItems; count != 1 {
 			t.Fatalf("SkippedItems = %d, want 1", count)
 		}
 
@@ -183,7 +183,7 @@ func TestRefusedKindForgetsItsFailures(t *testing.T) {
 		advance(time.Hour)
 		harness.worker.Sync(garminsync.TriggerRefresh) // the window's HRV is refused
 		synctest.Wait()
-		if count := harness.worker.Status().SkippedItems; count != 0 {
+		if count := harness.worker.Status(t.Context()).SkippedItems; count != 0 {
 			t.Errorf("SkippedItems after the 403 = %d, want 0 (the refused kind's history is kept for later)", count)
 		}
 
@@ -211,7 +211,7 @@ func TestRefusedKindNotRequestedUntilRestart(t *testing.T) {
 		if count := len(harness.fake.callsTo(mHRV)); count != 0 {
 			t.Errorf("HRV requests = %d, want 0 until a restart", count)
 		}
-		if got := harness.worker.Status().Unavailable; !slices.Equal(got, []string{store.KindHRV}) {
+		if got := harness.worker.Status(t.Context()).Unavailable; !slices.Equal(got, []string{store.KindHRV}) {
 			t.Errorf("Unavailable = %v, want [hrv]", got)
 		}
 	})

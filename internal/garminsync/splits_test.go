@@ -54,7 +54,7 @@ func TestTreadmillRunWithoutDistance(t *testing.T) {
 		if err != nil || done != 1 || total != 1 {
 			t.Errorf("SplitCounts = %d/%d, %v; want 1/1", done, total, err)
 		}
-		if count := harness.worker.Status().SkippedItems; count != 0 {
+		if count := harness.worker.Status(t.Context()).SkippedItems; count != 0 {
 			t.Errorf("SkippedItems = %d, want 0", count)
 		}
 	})

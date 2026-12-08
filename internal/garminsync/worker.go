@@ -229,8 +229,8 @@ func (worker *Worker) FetchAnotherYear() {
 }
 
 // Status returns the worker's current state.
-func (worker *Worker) Status() Status {
-	lastSync, err := worker.store.LastSync(context.Background())
+func (worker *Worker) Status(ctx context.Context) Status {
+	lastSync, err := worker.store.LastSync(ctx)
 	if err != nil {
 		worker.log.Error("garmin sync: read last sync", "err", err)
 	}

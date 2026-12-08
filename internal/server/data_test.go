@@ -342,7 +342,7 @@ func TestDataSourceEmptyStore(t *testing.T) {
 	if sum.HistoryFrom != "" || sum.SplitsDone != 0 || sum.SplitsTotal != 0 {
 		t.Errorf("summary = %+v, want empty", sum)
 	}
-	if got := data.Status().State; got != garminsync.StateNotConnected {
+	if got := data.Status(t.Context()).State; got != garminsync.StateNotConnected {
 		t.Errorf("state = %q, want not_connected", got)
 	}
 	splits, err := data.Splits(t.Context(), 999)

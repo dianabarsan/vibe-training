@@ -36,7 +36,7 @@ type DataSummary struct {
 // DataSource is the Garmin data the /api/data routes read and the sync
 // worker they steer.
 type DataSource interface {
-	Status() garminsync.Status
+	Status(ctx context.Context) garminsync.Status
 	Sync(trigger string)
 	Stop()
 	FetchAnotherYear()
@@ -91,7 +91,7 @@ func (handlers *dataHandlers) status(writer http.ResponseWriter, request *http.R
 		internalError(writer, "read data summary", err)
 		return
 	}
-	status := handlers.data.Status()
+	status := handlers.data.Status(request.Context())
 	writeJSON(writer, http.StatusOK, statusJSON{
 		State:        status.State,
 		RetryAt:      timePtr(status.RetryAt),

@@ -43,8 +43,8 @@ func TestBackfillStoresTwelveMonths(t *testing.T) {
 		if progress.BackfillFrom != day(-365) || progress.ActivitiesDoneTo != day(0) || progress.HealthDoneTo != day(0) {
 			t.Errorf("progress = %+v", progress)
 		}
-		if !progress.LastSyncAt.Equal(base) || !harness.worker.Status().LastSyncAt.Equal(base) {
-			t.Errorf("LastSyncAt = %v (status %v), want %v", progress.LastSyncAt, harness.worker.Status().LastSyncAt, base)
+		if !progress.LastSyncAt.Equal(base) || !harness.worker.Status(t.Context()).LastSyncAt.Equal(base) {
+			t.Errorf("LastSyncAt = %v (status %v), want %v", progress.LastSyncAt, harness.worker.Status(t.Context()).LastSyncAt, base)
 		}
 	})
 }
@@ -496,8 +496,8 @@ func TestStatusShowsLastSyncEndAfterRestart(t *testing.T) {
 
 		stop := harness.run(harness.worker)
 
-		if got := harness.worker.Status().LastSyncAt; !got.Equal(progress.LastSyncEnd) {
-			t.Errorf("Status().LastSyncAt = %v, want the saved end %v", got, progress.LastSyncEnd)
+		if got := harness.worker.Status(t.Context()).LastSyncAt; !got.Equal(progress.LastSyncEnd) {
+			t.Errorf("Status(ctx).LastSyncAt = %v, want the saved end %v", got, progress.LastSyncEnd)
 		}
 		stop()
 	})
@@ -587,7 +587,7 @@ func TestThrottleDuringRetryOfFailedChunk(t *testing.T) {
 		if retries != 2 {
 			t.Errorf("requests for the failed chunk = %d, want 2 (throttled, then fetched)", retries)
 		}
-		if count := harness.worker.Status().SkippedItems; count != 0 {
+		if count := harness.worker.Status(t.Context()).SkippedItems; count != 0 {
 			t.Errorf("SkippedItems = %d, want 0", count)
 		}
 		harness.wantState("up_to_date")
