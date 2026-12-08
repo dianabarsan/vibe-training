@@ -117,6 +117,20 @@ func TestKeyRejectedStops(t *testing.T) {
 	})
 }
 
+func TestKeyRejectionBeatsStop(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t)
+		harness.fake.setHook(func(context.Context, call) error {
+			return fmt.Errorf("garmin: obtaining access token: %w", auth.ErrInvalidKey)
+		})
+
+		harness.worker.SyncStoppedAtEnd(t.Context()) // Stop lands after the rejection, before the row closes
+
+		harness.wantState("key_rejected")
+		harness.wantFailedWith(harness.lastSync(), "key_rejected")
+	})
+}
+
 func TestUnavailableIsACopy(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)

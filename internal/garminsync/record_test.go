@@ -2,6 +2,7 @@ package garminsync_test
 
 import (
 	"context"
+	"log/slog"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -159,6 +160,28 @@ func TestCrashedSyncFailedAtNextStart(t *testing.T) {
 		}
 		if got := harness.durationOf(rows[0].ID); !got.Valid {
 			t.Error("done sync has no duration, want one")
+		}
+	})
+}
+
+func TestCrashedSyncClosedWithoutGarminKey(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t)
+		crashed, err := harness.db.StartSync(t.Context(), "timer", base.Add(-time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		worker := garminsync.New(harness.db, nil, harness.counter, time.UTC, slog.New(slog.NewTextHandler(harness.logs, nil)), harness.now)
+
+		harness.run(worker)
+
+		rows := harness.syncRows()
+		if len(rows) != 1 || rows[0].ID != crashed || rows[0].EndedAt.IsZero() {
+			t.Fatalf("syncs = %+v, want the crashed one closed", rows)
+		}
+		harness.wantFailedWith(rows[0], "interrupted")
+		if got := harness.durationOf(crashed); got.Valid {
+			t.Errorf("duration_ms = %+v, want NULL", got)
 		}
 	})
 }

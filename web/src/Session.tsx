@@ -68,6 +68,8 @@ function LoggedIn({
     // Silent on failure: no new UI for it yet. A 401 still ends the session.
     startSync("app_open").catch(() => {});
   });
+  // In development StrictMode runs this effect twice, so a second app_open is
+  // sent; the server skips it (extra syncs are ignored on purpose).
   useEffect(() => syncOnOpen(), []);
 
   if (isDataOpen) return <DataPage onBack={onBack} onSync={startSync} />;

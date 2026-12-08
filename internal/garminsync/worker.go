@@ -116,11 +116,11 @@ func New(db *store.Store, garmin Garmin, counter *RequestCounter, location *time
 // or resumes the backfill), then once per accepted Sync, until ctx ends. It
 // returns when ctx ends.
 func (worker *Worker) Run(ctx context.Context) {
+	worker.closeCrashedSyncs(ctx)
 	if worker.garmin == nil {
 		<-ctx.Done()
 		return
 	}
-	worker.closeCrashedSyncs(ctx)
 	worker.loadRefused(ctx)
 	trigger := TriggerServerStart
 	for worker.sync(ctx, trigger) {
@@ -363,10 +363,11 @@ func (worker *Worker) outcome(ctx, syncCtx context.Context, run *syncRun, err er
 	switch {
 	case err == nil:
 		return worker.ranToEnd(ctx, run)
+	case errors.Is(err, errKeyRejected):
+		// Before the stop case: a Stop landing after the rejection must not hide it.
+		return StateKeyRejected, run.end(outcomeFailed, run.stopErrorID)
 	case syncCtx.Err() != nil:
 		return StateIdle, run.end(outcomeStopped, 0)
-	case errors.Is(err, errKeyRejected):
-		return StateKeyRejected, run.end(outcomeFailed, run.stopErrorID)
 	}
 	worker.log.Error("garmin sync: stopped", "err", err)
 	return StateIdle, run.end(outcomeFailed, run.recordError(ctx, codeStore, "sync stopped: "+err.Error(), ""))

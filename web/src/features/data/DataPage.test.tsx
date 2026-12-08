@@ -2,8 +2,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
+import { UnauthorizedError } from "../../api/errors";
+import { createQueryClient } from "../../queryClient";
+import { useSyncTimer } from "../sync/useSyncTimer";
 import {
   getActivities,
+  sync,
   getSplits,
   getStatus,
   type Activity,
@@ -325,6 +329,27 @@ test("a failed Refresh shows an alert", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Couldn't start the refresh",
   );
+});
+
+function PageWithSyncTimer() {
+  return <DataPage onBack={vi.fn()} onSync={useSyncTimer()} />;
+}
+
+test("a Refresh that answers 401 reports it once", async () => {
+  givenData();
+  vi.mocked(sync).mockRejectedValue(new UnauthorizedError("/api/data/sync"));
+  const onUnauthorized = vi.fn();
+  render(
+    <QueryClientProvider client={createQueryClient(onUnauthorized)}>
+      <PageWithSyncTimer />
+    </QueryClientProvider>,
+  );
+
+  await userEvent.click(await screen.findByRole("button", { name: "Refresh" }));
+
+  await vi.waitFor(() => expect(onUnauthorized).toHaveBeenCalled());
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  expect(onUnauthorized).toHaveBeenCalledOnce();
 });
 
 test.each(["syncing", "throttled"] as const)(

@@ -93,6 +93,7 @@ func TestMigrationMovesSyncLogIntoErrors(t *testing.T) {
 		"('2026-12-01T10:01:00.000000000Z', 'failed', 'splits', 'splits:1', 2, 12, 'HTTP 500')",
 		"('2026-12-01T10:02:00.000000000Z', 'failed', 'activities', 'activities:2026-12', 1, 3, '')",
 		"('2026-12-01T10:03:00.000000000Z', 'failed', 'health', 'sleep:\"x\"', 1, 5, 'bad')",
+		`('2026-12-01T10:04:00.000000000Z', 'failed', 'health', 'a\b"c\', 1, 6, 'slash')`,
 	} {
 		query := "INSERT INTO sync_log (at, kind, phase, item, attempt, requests_so_far, reason) VALUES " + row
 		if _, err := db.ExecContext(t.Context(), query); err != nil {
@@ -109,6 +110,7 @@ func TestMigrationMovesSyncLogIntoErrors(t *testing.T) {
 		{"2026-12-01T10:01:00.000000000Z", "failed", "HTTP 500", `{"phase":"splits","item":"splits:1","attempt":2,"requests_so_far":12}`, true},
 		{"2026-12-01T10:02:00.000000000Z", "failed", "", `{"phase":"activities","item":"activities:2026-12","attempt":1,"requests_so_far":3}`, true},
 		{"2026-12-01T10:03:00.000000000Z", "failed", "bad", `{"phase":"health","item":"sleep:\"x\"","attempt":1,"requests_so_far":5}`, true},
+		{"2026-12-01T10:04:00.000000000Z", "failed", "slash", `{"phase":"health","item":"a\\b\"c\\","attempt":1,"requests_so_far":6}`, true},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("got %d errors, want %d: %+v", len(got), len(want), got)
@@ -120,6 +122,10 @@ func TestMigrationMovesSyncLogIntoErrors(t *testing.T) {
 		if !json.Valid([]byte(got[index].Detail)) {
 			t.Errorf("error %d detail is not valid JSON: %s", index, got[index].Detail)
 		}
+	}
+	var detail struct{ Item string }
+	if err := json.Unmarshal([]byte(got[4].Detail), &detail); err != nil || detail.Item != `a\b"c\` {
+		t.Errorf("detail item = %q, %v, want the original back", detail.Item, err)
 	}
 	if _, err := db.ExecContext(t.Context(), "SELECT * FROM sync_log"); err == nil {
 		t.Error("sync_log still exists after migration")

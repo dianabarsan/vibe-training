@@ -34,7 +34,8 @@ CREATE INDEX syncs_started_at ON syncs (started_at);
 
 INSERT INTO errors (at, type, code, message, detail)
 SELECT at, 'sync', kind, reason,
-    '{"phase":"' || phase || '","item":"' || REPLACE(item, '"', '\"') ||
+    '{"phase":"' || REPLACE(REPLACE(phase, '\', '\\'), '"', '\"') ||
+    '","item":"' || REPLACE(REPLACE(item, '\', '\\'), '"', '\"') ||
     '","attempt":' || CAST(attempt AS TEXT) ||
     ',"requests_so_far":' || CAST(requests_so_far AS TEXT) || '}'
 FROM sync_log ORDER BY at, id;

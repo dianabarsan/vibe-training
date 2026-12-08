@@ -104,7 +104,8 @@ while the app is open, and when you press Refresh. A failed item gets 3
 attempts before it is skipped.
 
 To fetch one more year of history, call `POST /api/data/fetch-year` once by
-hand. It needs your session cookie: log in in the browser, copy the `session`
+hand, when no sync is running (the Data page doesn't show that); a request
+while a sync runs is skipped. It needs your session cookie: log in in the browser, copy the `session`
 cookie value from the browser's developer tools, then run:
 
 ```sh
