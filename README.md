@@ -81,8 +81,8 @@ For frontend work with live reload, run `make run` in one terminal and
 server sends `/api` and `/healthz` requests to the Go server.
 
 The database is a SQLite file, `data/vibe-training.db` by default (the `data/`
-folder is created by `make run` and is not committed). Set `DATABASE_PATH` to put it
-elsewhere.
+folder is created by `make run` and is not committed). Set `DATABASE_PATH` to put
+it elsewhere.
 
 ## The Data page
 
@@ -110,8 +110,7 @@ cookie value from the browser's developer tools, then run:
 curl -X POST -b 'session=PASTE_COOKIE_VALUE' http://localhost:47813/api/data/fetch-year
 ```
 
-For a deployed copy, use its `https` URL instead, since the app serves its
-session cookie as `Secure` over HTTPS.
+If you serve the app over `https`, use that URL instead.
 
 The sync history is in the server log and in the `syncs` and `errors` tables
 of the database. To see the latest errors:
@@ -122,7 +121,7 @@ sqlite3 data/vibe-training.db 'select * from errors order by at desc limit 20'
 
 ## Run with Docker
 
-The image runs on your computer too. Do the [Setup](#setup) steps first.
+Run the image on your computer. Do the [Setup](#setup) steps first.
 
 ```sh
 docker build -t vibe-training .
@@ -134,6 +133,7 @@ The `-v` keeps the database in `./data` on your computer. Without it the
 database lives inside the container and is lost when the container is removed.
 `--user` makes the container run as you, so it can write to `./data`, the same
 folder `make run` uses.
+
 In Docker the server's time zone is usually UTC, so set `TZ` in `.env` (for
 example `TZ=Europe/Bucharest`) to get your calendar days right.
 

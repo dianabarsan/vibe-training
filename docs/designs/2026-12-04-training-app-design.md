@@ -44,7 +44,7 @@ Me first, and anyone like me. The project is open source and **self-hosted**: ea
 ## Constraints
 
 - **Backend:** Go. **Frontend:** React.
-- **Hosting:** local only for now. Options are in `2026-12-08-hosting-options.md`.
+- **Hosting:** local only for now. Options are in `2026-12-08-hosting-options.md`. It's the same build everywhere, with no special local-only version.
 - **Garmin data:** comes from my existing `garmin-connect` Go library (module `github.com/dianabarsan/garmin-training/garmin-connect`, in `~/projects/garmin-training`). What the Personal API gives:
   - **Strength sessions:** totals per exercise (category, specific movement, sets, reps, heaviest weight, total weight lifted, time under load). No individual sets.
   - **Health data:** HRV (nightly, baseline, status), sleep, resting heart rate, Body Battery, stress, VO2 max, heart-rate zones.
