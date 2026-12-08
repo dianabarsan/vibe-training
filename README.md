@@ -17,17 +17,19 @@ computer for now) with your own password and keys. Each copy has one user.
 
 ## Status
 
-Stages 1 and 2 of 8 are done: login, and Garmin data in (a Data page showing the
+Stages 1 and 2 of 10 are done: login, and Garmin data in (a Data page showing the
 sync). The stages:
 
 1. Bare app: Go server and React page in one program, with login.
 2. Garmin data in: 12-month backfill and ongoing sync, stored in SQLite.
-3. Dashboards: training history and health status.
-4. Strength load: load per muscle group, "days since X".
-5. LLM connection and general chat.
-6. Goal, about me, and Suggest a run, with its own chat.
-7. Suggest a workout (information only).
-8. Context improvements (ongoing).
+3. Chat with context.
+4. Model evals: compare models on my data and set the default model.
+5. Dashboards and calculations: training history and health status.
+6. Strength load, basic: exercise-to-muscle mapping, load per muscle, "days since X".
+7. Suggest a run: suggestions and corrections to past search.
+8. Context improvements: summaries, other context options if needed, and `garmin-mcp` detail.
+9. Strength load, full.
+10. Suggest a workout: information only, points out muscle groups not trained in a while.
 
 The app now stores your Garmin data in a SQLite file. It runs on your own
 computer for now; hosting comes later.
@@ -126,8 +128,11 @@ Run the image on your computer. Do the [Setup](#setup) steps first.
 ```sh
 docker build -t vibe-training .
 mkdir -p data
-docker run --rm --user "$(id -u):$(id -g)" -p 47813:47813 -v "$PWD/data:/data" --env-file .env vibe-training
+docker run --rm --stop-timeout 15 --user "$(id -u):$(id -g)" -p 47813:47813 -v "$PWD/data:/data" --env-file .env vibe-training
 ```
+
+`--stop-timeout 15` gives the app up to 15 s to finish requests and database writes when
+the container stops; Docker's default is 10 s and the app can need up to 10 s.
 
 The `-v` keeps the database in `./data` on your computer. Without it the
 database lives inside the container and is lost when the container is removed.
@@ -145,15 +150,15 @@ and exits with status 1.
 
 Settings are environment variables. They live in `.env`. `.env.example` lists them all.
 
-| Setting             | Required | What it does                                                                                                                                                                                                |
-| ------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PORT`              | no       | Port the server listens on. Default `47813`.                                                                                                                                                                |
-| `APP_PASSWORD_HASH` | yes      | bcrypt hash of your password, from `hash-password` above.                                                                                                                                                   |
-| `SESSION_SECRET`    | yes      | Secret that signs login cookies. At least 32 bytes; generate it with `openssl rand -base64 48`. Keep it private.                                                                                            |
+| Setting             | Required | What it does                                                                                                                                                      |
+| ------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PORT`              | no       | Port the server listens on. Default `47813`.                                                                                                                      |
+| `APP_PASSWORD_HASH` | yes      | bcrypt hash of your password, from `hash-password` above.                                                                                                         |
+| `SESSION_SECRET`    | yes      | Secret that signs login cookies. At least 32 bytes; generate it with `openssl rand -base64 48`. Keep it private.                                                  |
 | `COOKIE_SECURE`     | no       | Default `true`, so the login cookie is sent only over HTTPS. Set `false` only when you run on `http://localhost`, where browsers would otherwise drop the cookie. |
-| `GARMIN_API_KEY`    | no       | Garmin Personal API key from https://connect.garmin.com/app/settings/personalApiToken. Empty means not connected. Keep it private.                                                                          |
-| `DATABASE_PATH`     | no       | Where the SQLite file lives. Default `data/vibe-training.db`; the Docker image sets `/data/vibe-training.db`.                                                                                               |
-| `TZ`                | no       | Time zone for your calendar days, an IANA name such as `Europe/Bucharest`. Default: the server's zone (UTC in Docker).                                                                                      |
+| `GARMIN_API_KEY`    | no       | Garmin Personal API key from https://connect.garmin.com/app/settings/personalApiToken. Empty means not connected. Keep it private.                                |
+| `DATABASE_PATH`     | no       | Where the SQLite file lives. Default `data/vibe-training.db`; the Docker image sets `/data/vibe-training.db`.                                                     |
+| `TZ`                | no       | Time zone for your calendar days, an IANA name such as `Europe/Bucharest`. Default: the server's zone (UTC in Docker).                                            |
 
 ## Running the tests
 
