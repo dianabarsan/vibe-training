@@ -29,6 +29,8 @@
 14. **Starting model class** (agreed): a small flash/mini model from a big lab, set by `LLM_MODEL`; evals in stage 4 pick the real default.
 15. **Starting model** (agreed): `google/gemini-3.8-flash` on OpenRouter ($0.83 in / $4.13 out per 1M tokens, checked 2026-12-08; estimate $5–9 a month at one chat a day of ~10 turns with full replay). Evals check cost and quality.
 16. **`activities.type_id`** (agreed): a new column with Garmin's own type id, filled from raw for existing rows and by the sync from then on, so the parent's key is found with plain SQL (`SELECT type_key FROM activities WHERE type_id = ?`).
+17. **Split elevation gain** (agreed): `splits` gains `elev_gain_m` (nullable), filled by the sync from the library's `Split.ElevationGain` from then on. Splits already stored are **not** fetched again: their `elev_gain_m` stays empty and the tool leaves the field out for them.
+18. **Field mapping details** (agreed): activity `end` = `endTimeGMT` shown in the same UTC offset as the start; run/walk = only Garmin's `RWD_RUN`/`RWD_WALK`/`RWD_STAND` parts, as `run`, `walk`, `stand`; daily stress shares as whole percentages (Garmin's fraction × 100); `body_battery_feedback` = `endOfDayDynamicFeedbackEvent.feedbackLongType`; `cycling_vo2max` from `cycling.vo2MaxPreciseValue`; default rule: nulls dropped, speeds → pace `<key>_min_km` (`maxVerticalSpeed` stays m/s), durations, `hrTimeInZone_*` and `fastestSplit_*` → `h:mm:ss`, `*InMeters` → `<base>_m`, `summarizedExerciseSets` (ms) use the strength exercise mapping. Tool error codes: `bad_range`, `not_found`, `truncated`, `unknown_tool`, `bad_arguments`.
 
 ## Picked with Diana while reading the plan (N1–N11)
 
