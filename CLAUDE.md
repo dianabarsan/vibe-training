@@ -14,6 +14,7 @@ We go through these phases in order. Don't move to the next one until I agree th
 
 - **Ask when something is missing.** If my request or plan has gaps, unclear parts or contradictions, ask me before you assume anything. Ask one question at a time, and give options when that helps.
 - **Point out risks and missing pieces** in my ideas, such as edge cases, scope that is too big, or features that depend on each other.
+- **I decide technical design, data structures and flows.** Never assume, and never treat them as agreed without asking me. Propose options with trade-offs and your pick, then wait for my explicit answer. If I don't answer a point or move on to something else, it is still open: never mark it agreed or write it down as decided. Nothing is "left to the builder." Mark your sketches as not decided.
 - **Keep it simple.** Build only what the current stage needs. No features or setup "for later."
 - **Record decisions.** When we agree on something important, write it down in `docs/` so it survives between sessions.
 - **Never run the app on port 8080 (or other conventional ports) locally.** The app uses 47813, the Vite dev server 47814.
