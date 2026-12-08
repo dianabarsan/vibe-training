@@ -1,0 +1,121 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"time"
+)
+
+// Sync is one row of the syncs table: a run of the Garmin sync.
+type Sync struct {
+	ID int64
+	// StartedAt and EndedAt bound the run; EndedAt is zero while it is open.
+	StartedAt, EndedAt time.Time
+	Trigger            string
+	FromDay, ToDay     string
+	Outcome            string
+	Activities         int
+	HealthDays         int
+	Splits             int
+	// ErrorID is the errors row that ended the run; 0 means none.
+	ErrorID int64
+}
+
+// SyncEnd is what FinishSync records about a run.
+type SyncEnd struct {
+	EndedAt        time.Time
+	FromDay, ToDay string
+	Outcome        string
+	Activities     int
+	HealthDays     int
+	Splits         int
+	ErrorID        int64
+}
+
+// StartSync opens a sync row started at at and returns its id.
+func (store *Store) StartSync(ctx context.Context, trigger string, at time.Time) (int64, error) {
+	var id int64
+	err := store.db.QueryRowContext(ctx,
+		`INSERT INTO syncs (started_at, trigger) VALUES (?, ?) RETURNING id`, formatTime(at), trigger).Scan(&id)
+	if err != nil {
+		return 0, fmt.Errorf("start sync: %w", err)
+	}
+	return id, nil
+}
+
+// FinishSync closes sync id with end and sets its duration from its start.
+func (store *Store) FinishSync(ctx context.Context, id int64, end SyncEnd) error {
+	err := store.inTx(ctx, func(tx *sql.Tx) error {
+		var startedAt string
+		if err := tx.QueryRowContext(ctx, `SELECT started_at FROM syncs WHERE id = ?`, id).Scan(&startedAt); err != nil {
+			return err
+		}
+		started, err := parseTime(startedAt)
+		if err != nil {
+			return err
+		}
+		var errorID sql.NullInt64
+		if end.ErrorID != 0 {
+			errorID = sql.NullInt64{Int64: end.ErrorID, Valid: true}
+		}
+		_, err = tx.ExecContext(ctx, `
+			UPDATE syncs SET ended_at = ?, duration_ms = ?, from_day = ?, to_day = ?,
+				activities = ?, health_days = ?, splits = ?, outcome = ?, error_id = ?
+			WHERE id = ?`,
+			formatTime(end.EndedAt), end.EndedAt.Sub(started).Milliseconds(), end.FromDay, end.ToDay,
+			end.Activities, end.HealthDays, end.Splits, end.Outcome, errorID, id)
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("finish sync %d: %w", id, err)
+	}
+	return nil
+}
+
+// OpenSyncs returns the ids of syncs that never ended, oldest first.
+func (store *Store) OpenSyncs(ctx context.Context) ([]int64, error) {
+	rows, err := store.db.QueryContext(ctx, `SELECT id FROM syncs WHERE ended_at IS NULL ORDER BY id`)
+	ids, err := scanAll(rows, err, func(rows *sql.Rows) (id int64, err error) {
+		return id, rows.Scan(&id)
+	})
+	if err != nil {
+		return nil, fmt.Errorf("open syncs: %w", err)
+	}
+	return ids, nil
+}
+
+// Syncs returns up to limit syncs, newest first. limit must be positive.
+func (store *Store) Syncs(ctx context.Context, limit int) ([]Sync, error) {
+	if err := checkLimit(limit); err != nil {
+		return nil, fmt.Errorf("syncs: %w", err)
+	}
+	rows, err := store.db.QueryContext(ctx, `
+		SELECT id, started_at, ended_at, trigger, from_day, to_day, activities, health_days, splits, outcome, error_id
+		FROM syncs ORDER BY started_at DESC, id DESC LIMIT ?`, limit)
+	found, err := scanAll(rows, err, scanSync)
+	if err != nil {
+		return nil, fmt.Errorf("syncs: %w", err)
+	}
+	return found, nil
+}
+
+func scanSync(rows *sql.Rows) (Sync, error) {
+	var run Sync
+	var startedAt string
+	var endedAt sql.NullString
+	var errorID sql.NullInt64
+	if err := rows.Scan(&run.ID, &startedAt, &endedAt, &run.Trigger, &run.FromDay, &run.ToDay,
+		&run.Activities, &run.HealthDays, &run.Splits, &run.Outcome, &errorID); err != nil {
+		return Sync{}, err
+	}
+	run.ErrorID = errorID.Int64
+	var err error
+	if run.StartedAt, err = parseTime(startedAt); err != nil {
+		return Sync{}, fmt.Errorf("sync start: %w", err)
+	}
+	if run.EndedAt, err = parseTime(endedAt.String); err != nil {
+		return Sync{}, fmt.Errorf("sync end: %w", err)
+	}
+	return run, nil
+}

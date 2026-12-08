@@ -3,7 +3,6 @@ package store_test
 import (
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/store"
 )
@@ -56,19 +55,6 @@ func TestFailuresSkipAfterThree(t *testing.T) {
 	}
 }
 
-func TestResetSkippedGivesOneMoreAttempt(t *testing.T) {
-	db := skippedSplits1(t)
-	if err := db.ResetSkipped(t.Context()); err != nil {
-		t.Fatalf("ResetSkipped: %v", err)
-	}
-	if got := skippedItems(t, db); got != 0 {
-		t.Errorf("after reset: SkippedItems = %d, want 0", got)
-	}
-	if got := recordFailure(t, db, "splits:1"); got != store.MaxAttempts {
-		t.Errorf("one more failure after reset: attempts = %d, want %d (skipped again)", got, store.MaxAttempts)
-	}
-}
-
 func TestClearFailureForgetsAttempts(t *testing.T) {
 	db := skippedSplits1(t)
 	ctx := t.Context()
@@ -83,48 +69,6 @@ func TestClearFailureForgetsAttempts(t *testing.T) {
 	}
 	if err := db.ClearFailure(ctx, "never-failed"); err != nil {
 		t.Errorf("ClearFailure of unknown item: %v", err)
-	}
-}
-
-func TestEventsNewestFirst(t *testing.T) {
-	db := openStore(t)
-	ctx := t.Context()
-	base := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
-	events := []store.Event{
-		{At: base, Kind: "failed", Phase: "splits", Item: "splits:1", Attempt: 1, RequestsSoFar: 12, Reason: "HTTP 500"},
-		{At: base.Add(2 * time.Minute), Kind: "throttled", Phase: "health", RequestsSoFar: 40, Reason: "rate limited"},
-		{At: base.Add(time.Minute + 500*time.Millisecond), Kind: "failed", Phase: "activities", Item: "activities:2026-12", Attempt: 2, RequestsSoFar: 3, Reason: "HTTP 502"},
-	}
-	for _, event := range events {
-		if err := db.LogEvent(ctx, event); err != nil {
-			t.Fatalf("LogEvent: %v", err)
-		}
-	}
-
-	got, err := db.Events(ctx, 2)
-	if err != nil {
-		t.Fatalf("Events: %v", err)
-	}
-	want := []store.Event{events[1], events[2]}
-	if len(got) != len(want) {
-		t.Fatalf("got %d events, want %d", len(got), len(want))
-	}
-	for index := range want {
-		if !got[index].At.Equal(want[index].At) {
-			t.Errorf("event %d At = %v, want %v", index, got[index].At, want[index].At)
-		}
-		got[index].At = want[index].At
-		if got[index] != want[index] {
-			t.Errorf("event %d = %+v, want %+v", index, got[index], want[index])
-		}
-	}
-}
-
-func TestEventsEmpty(t *testing.T) {
-	db := openStore(t)
-	got, err := db.Events(t.Context(), 10)
-	if err != nil || len(got) != 0 {
-		t.Errorf("Events = %v, %v; want none", got, err)
 	}
 }
 
@@ -157,12 +101,6 @@ func TestRetryableItems(t *testing.T) {
 	fail("daily:2026-01-01", 1) // other prefix
 	if got, want := retryable("activities:"), []string{"activities:2026-04-01", "activities:2026-05-01"}; !slices.Equal(got, want) {
 		t.Errorf("got %q, want %q (below MaxAttempts, in order)", got, want)
-	}
-	if err := db.ResetSkipped(ctx); err != nil {
-		t.Fatalf("ResetSkipped: %v", err)
-	}
-	if got := retryable("activities:"); len(got) != 3 || got[0] != "activities:2026-03-01" {
-		t.Errorf("after ResetSkipped: got %q, want the reset item first of 3", got)
 	}
 	if got := retryable("sleep:"); len(got) != 0 {
 		t.Errorf("other kind: got %q, want none", got)

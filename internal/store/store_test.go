@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/store"
 )
@@ -114,15 +115,18 @@ func storeCalls(ctx context.Context, db *store.Store) map[string]func() error {
 		"RecordFailure":     func() error { _, err := db.RecordFailure(ctx, "x", "y"); return err },
 		"ClearFailure":      func() error { return db.ClearFailure(ctx, "x") },
 		"SkippedItems":      func() error { _, err := db.SkippedItems(ctx); return err },
-		"ResetSkipped":      func() error { return db.ResetSkipped(ctx) },
+		"RecordError":       func() error { _, err := db.RecordError(ctx, store.Error{Type: "sync"}); return err },
+		"Errors":            func() error { _, err := db.Errors(ctx, "sync", 1); return err },
+		"StartSync":         func() error { _, err := db.StartSync(ctx, "timer", time.Now()); return err },
+		"FinishSync":        func() error { return db.FinishSync(ctx, 1, store.SyncEnd{}) },
+		"OpenSyncs":         func() error { _, err := db.OpenSyncs(ctx); return err },
+		"Syncs":             func() error { _, err := db.Syncs(ctx, 1); return err },
 		"RetryableItems":    func() error { _, err := db.RetryableItems(ctx, "x:"); return err },
 		"ClearFailures":     func() error { _, err := db.ClearFailures(ctx, "x:"); return err },
 		"RefusedKinds":      func() error { _, err := db.RefusedKinds(ctx); return err },
 		"SetRefusedFrom":    func() error { return db.SetRefusedFrom(ctx, store.KindHRV, "2026-01-01") },
 		"ClearRefused":      func() error { return db.ClearRefused(ctx, store.KindHRV) },
 		"RefuseFrom":        func() error { return db.RefuseFrom(ctx, store.KindHRV, "2026-01-01") },
-		"LogEvent":          func() error { return db.LogEvent(ctx, store.Event{}) },
-		"Events":            func() error { _, err := db.Events(ctx, 1); return err },
 	}
 }
 
