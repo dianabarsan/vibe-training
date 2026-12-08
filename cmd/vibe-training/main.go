@@ -51,7 +51,7 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	logger := newLogger(cfg)
+	logger := newLogger()
 	// Handlers log through the package-level slog functions.
 	slog.SetDefault(logger)
 
@@ -133,9 +133,6 @@ func newWorker(cfg config.Config, db *store.Store, logger *slog.Logger) *garmins
 	return garminsync.New(db, garmin, counter, cfg.Location, logger, time.Now)
 }
 
-func newLogger(cfg config.Config) *slog.Logger {
-	if cfg.OnFly {
-		return slog.New(slog.NewJSONHandler(os.Stderr, nil))
-	}
+func newLogger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(os.Stderr, nil))
 }

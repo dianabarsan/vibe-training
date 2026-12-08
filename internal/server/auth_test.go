@@ -102,63 +102,28 @@ func TestLoginSuccessResetsLimit(t *testing.T) {
 	}
 }
 
-// failWithFlyHeader makes one wrong login that arrives from addr and claims
-// flyIP in the Fly-Client-IP header.
-func failWithFlyHeader(handler http.Handler, addr, flyIP string) *httptest.ResponseRecorder {
+// failWithHeader makes one wrong login that arrives from addr and claims
+// value in the named request header.
+func failWithHeader(handler http.Handler, addr, header, value string) *httptest.ResponseRecorder {
 	req := loginRequest(passwordBody("nope"), addr)
-	req.Header.Set("Fly-Client-IP", flyIP)
+	req.Header.Set(header, value)
 	return do(handler, req)
 }
 
-func TestLoginIgnoresFlyHeaderOffFly(t *testing.T) {
-	handler := server.New(testConfig(t), testFiles(), &fakeData{}) // OnFly is false
-	for index := range loginAttempts {
-		failWithFlyHeader(handler, clientA, fmt.Sprintf("9.0.0.%d", index))
-	}
+func TestLoginIgnoresClientIPHeaders(t *testing.T) {
+	for _, header := range []string{"Fly-Client-IP", "X-Forwarded-For"} {
+		t.Run(header, func(t *testing.T) {
+			handler := server.New(testConfig(t), testFiles(), &fakeData{})
+			for index := range loginAttempts {
+				failWithHeader(handler, clientA, header, fmt.Sprintf("9.0.0.%d", index))
+			}
 
-	rec := failWithFlyHeader(handler, clientA, "9.0.0.99")
+			rec := failWithHeader(handler, clientA, header, "9.0.0.99")
 
-	if rec.Code != http.StatusTooManyRequests {
-		t.Errorf("status = %d, want 429", rec.Code)
-	}
-}
-
-func TestLoginUsesFlyHeaderOnFly(t *testing.T) {
-	cfg := testConfig(t)
-	cfg.OnFly = true
-	handler := server.New(cfg, testFiles(), &fakeData{})
-	for index := range loginAttempts {
-		// Different addresses, same Fly-Client-IP: the header is the key.
-		failWithFlyHeader(handler, fmt.Sprintf("10.0.0.%d:1", index), "9.9.9.9")
-	}
-
-	limited := failWithFlyHeader(handler, "10.0.0.99:1", "9.9.9.9")
-	other := do(handler, func() *http.Request {
-		req := loginRequest(passwordBody(testPassword), clientA)
-		req.Header.Set("Fly-Client-IP", "8.8.8.8")
-		return req
-	}())
-
-	if limited.Code != http.StatusTooManyRequests {
-		t.Errorf("limited status = %d, want 429", limited.Code)
-	}
-	if other.Code != http.StatusNoContent {
-		t.Errorf("other Fly client status = %d, want 204", other.Code)
-	}
-}
-
-func TestLoginOnFlyWithoutHeaderUsesRemoteAddr(t *testing.T) {
-	cfg := testConfig(t)
-	cfg.OnFly = true
-	handler := server.New(cfg, testFiles(), &fakeData{})
-	for range loginAttempts {
-		do(handler, loginRequest(passwordBody("nope"), clientA))
-	}
-
-	rec := do(handler, loginRequest(passwordBody(testPassword), clientA))
-
-	if rec.Code != http.StatusTooManyRequests {
-		t.Errorf("status = %d, want 429", rec.Code)
+			if rec.Code != http.StatusTooManyRequests {
+				t.Errorf("status = %d, want 429", rec.Code)
+			}
+		})
 	}
 }
 
@@ -210,29 +175,6 @@ func TestLoginLimitKey(t *testing.T) {
 				t.Errorf("status = %d, want %d", rec.Code, want)
 			}
 		})
-	}
-}
-
-func TestLoginFlyHeaderIPv6KeyedOnPrefix(t *testing.T) {
-	cfg := testConfig(t)
-	cfg.OnFly = true
-	handler := server.New(cfg, testFiles(), &fakeData{})
-	for index := range loginAttempts {
-		failWithFlyHeader(handler, clientA, fmt.Sprintf("2001:db8:1:2::%x", index+1))
-	}
-
-	limited := failWithFlyHeader(handler, clientA, "2001:db8:1:2:abcd::1")
-	other := do(handler, func() *http.Request {
-		req := loginRequest(passwordBody(testPassword), clientA)
-		req.Header.Set("Fly-Client-IP", "2001:db8:1:3::1")
-		return req
-	}())
-
-	if limited.Code != http.StatusTooManyRequests {
-		t.Errorf("same /64 status = %d, want 429", limited.Code)
-	}
-	if other.Code != http.StatusNoContent {
-		t.Errorf("other /64 status = %d, want 204", other.Code)
 	}
 }
 

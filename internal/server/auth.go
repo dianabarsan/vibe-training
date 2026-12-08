@@ -18,7 +18,6 @@ const (
 	maxLoginAttempts  = 5
 	loginWindow       = 15 * time.Minute
 	maxLoginBodyBytes = 1 << 10
-	flyClientIPHeader = "Fly-Client-IP"
 	// maxConcurrentChecks caps how many bcrypt checks run at once, so a flood
 	// of logins from many addresses cannot pin every CPU.
 	maxConcurrentChecks = 2
@@ -127,15 +126,10 @@ func (handlers *loginHandlers) sessionCookie(value string, expires time.Time, ma
 	}
 }
 
-// clientKey identifies the client for rate limiting. On Fly the real address
-// is in Fly-Client-IP; anywhere else that header is client-controlled and
-// would let an attacker dodge the limit, so it is ignored.
+// clientKey identifies the client for rate limiting by the connection's
+// address. Client headers such as X-Forwarded-For are ignored because the
+// client controls them and could dodge the limit.
 func (handlers *loginHandlers) clientKey(request *http.Request) string {
-	if handlers.cfg.OnFly {
-		if ip := request.Header.Get(flyClientIPHeader); ip != "" {
-			return limitKey(ip)
-		}
-	}
 	host, _, err := net.SplitHostPort(request.RemoteAddr)
 	if err != nil {
 		host = request.RemoteAddr

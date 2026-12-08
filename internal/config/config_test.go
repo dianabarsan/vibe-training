@@ -30,9 +30,6 @@ func TestLoadDefaults(t *testing.T) {
 	if !cfg.CookieSecure {
 		t.Error("CookieSecure = false, want true by default")
 	}
-	if cfg.OnFly {
-		t.Error("OnFly = true, want false")
-	}
 	if cfg.PasswordHash != validEnv()["APP_PASSWORD_HASH"] {
 		t.Error("PasswordHash not read from APP_PASSWORD_HASH")
 	}
@@ -101,16 +98,13 @@ func TestLoadCookieSecureFalse(t *testing.T) {
 	}
 }
 
-func TestLoadOnFly(t *testing.T) {
+func TestLoadIgnoresFlyAppName(t *testing.T) {
 	vars := validEnv()
 	vars["FLY_APP_NAME"] = "x"
 	vars["PORT"] = "9000"
 	cfg, err := config.Load(env(vars))
 	if err != nil {
 		t.Fatalf("Load: %v", err)
-	}
-	if !cfg.OnFly {
-		t.Error("OnFly = false, want true")
 	}
 	if cfg.Port != "9000" {
 		t.Errorf("Port = %q, want 9000", cfg.Port)
