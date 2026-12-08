@@ -101,6 +101,13 @@ func TestLoadCookieSecureFalse(t *testing.T) {
 func TestLoadIgnoresFlyAppName(t *testing.T) {
 	vars := validEnv()
 	vars["FLY_APP_NAME"] = "x"
+	if _, err := config.Load(env(vars)); err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+}
+
+func TestLoadPortOverride(t *testing.T) {
+	vars := validEnv()
 	vars["PORT"] = "9000"
 	cfg, err := config.Load(env(vars))
 	if err != nil {

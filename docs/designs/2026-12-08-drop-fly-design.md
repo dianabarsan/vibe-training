@@ -43,4 +43,4 @@ If the app later runs behind a proxy, the login limit has to learn the real clie
 
 - Docker publishes on `127.0.0.1` only (owner decision).
 - `make run` keeps listening on all interfaces (owner decision).
-- `docker run --stop-timeout 15` restores the 15 s from `fly.toml`: the server's shutdown waits up to 10 s for requests, then stops the worker and closes the database.
+- `docker run --stop-timeout 15` restores the 15 s from `fly.toml`: on stop the sync worker is cancelled at once while the server drains open requests (up to 10 s), and the database closes once both are done; 15 s leaves a few seconds for the worker's last write and the database close (owner decision).

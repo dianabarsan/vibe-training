@@ -78,7 +78,10 @@ computer for now; hosting comes later.
 After the setup above, `make run` builds the web app and starts the server on
 http://localhost:47813.
 `make run` listens on every network interface, so other devices on your network
-can reach it over plain HTTP (handy for testing from your phone).
+can reach it over plain HTTP (handy for testing from your phone). Logging in
+from another device over plain HTTP needs `COOKIE_SECURE=false`, and then your
+password and session cookie cross the network unencrypted: only do it on a
+network you trust.
 
 For frontend work with live reload, run `make run` in one terminal and
 `cd web && npm run dev` in another, then open http://localhost:47814. The dev
@@ -133,12 +136,15 @@ mkdir -p data
 docker run --rm --stop-timeout 15 --user "$(id -u):$(id -g)" -p 127.0.0.1:47813:47813 -v "$PWD/data:/data" --env-file .env vibe-training
 ```
 
-`--stop-timeout 15` gives the app 15 s to stop when the container stops. The
-server waits up to 10 s for open requests, then stops the sync worker and closes
-the database; 15 s leaves a few seconds for that. Docker's default is 10 s.
+`--stop-timeout 15` gives the app 15 s to stop when the container stops. On
+stop, the sync worker is cancelled at once while the server drains open requests
+(up to 10 s); the database closes once both are done. 15 s leaves a few seconds
+for the worker's last write and the database close. Docker's default is 10 s.
 
 With this Docker command the app is reachable only from this computer: other devices on the network can't
-reach it, which keeps the login limit per client.
+reach it, so the login limit, which all connections share inside Docker, only
+covers you. The `-p 127.0.0.1:47813:47813` mapping assumes the default `PORT`;
+if `.env` sets another `PORT`, change both numbers to match.
 
 Run only one copy at a time against a database: the login limit is kept in
 memory, and only one program may write to the SQLite file.
