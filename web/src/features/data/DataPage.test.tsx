@@ -55,7 +55,10 @@ const strength: Activity = {
   durationS: 3725,
 };
 
-function renderPage(onBack = vi.fn(), onSync = vi.fn()) {
+function renderPage(
+  onBack = vi.fn(),
+  onSync = vi.fn().mockResolvedValue(undefined),
+) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -293,6 +296,35 @@ test("Refresh asks for a sync with the refresh trigger", async () => {
   await userEvent.click(await screen.findByRole("button", { name: "Refresh" }));
 
   expect(onSync).toHaveBeenCalledExactlyOnceWith("refresh");
+});
+
+test("Refresh is disabled while its request is pending", async () => {
+  givenData();
+  const pending = Promise.withResolvers<void>();
+  const { onSync } = renderPage(
+    vi.fn(),
+    vi.fn().mockReturnValue(pending.promise),
+  );
+
+  await userEvent.click(await screen.findByRole("button", { name: "Refresh" }));
+  expect(onSync).toHaveBeenCalledOnce();
+  expect(screen.getByRole("button", { name: "Refresh" })).toBeDisabled();
+
+  pending.resolve();
+  await vi.waitFor(() =>
+    expect(screen.getByRole("button", { name: "Refresh" })).toBeEnabled(),
+  );
+});
+
+test("a failed Refresh shows an alert", async () => {
+  givenData();
+  renderPage(vi.fn(), vi.fn().mockRejectedValue(new Error("boom")));
+
+  await userEvent.click(await screen.findByRole("button", { name: "Refresh" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Couldn't start the refresh",
+  );
 });
 
 test.each(["syncing", "throttled"] as const)(

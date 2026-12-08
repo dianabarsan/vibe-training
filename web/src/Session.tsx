@@ -64,7 +64,10 @@ function LoggedIn({
   onBack,
 }: LoggedInProps) {
   const startSync = useSyncTimer();
-  const syncOnOpen = useEffectEvent(() => startSync("app_open"));
+  const syncOnOpen = useEffectEvent(() => {
+    // Silent on failure: no new UI for it yet. A 401 still ends the session.
+    startSync("app_open").catch(() => {});
+  });
   useEffect(() => syncOnOpen(), []);
 
   if (isDataOpen) return <DataPage onBack={onBack} onSync={startSync} />;

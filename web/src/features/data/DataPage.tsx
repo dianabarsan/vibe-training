@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { getStatus, type SyncTrigger } from "../../api/data";
 import { ActivityList } from "./ActivityList";
 import { statusKey } from "./queryKeys";
@@ -6,7 +6,7 @@ import { StatusPanel } from "./StatusPanel";
 
 type DataPageProps = {
   onBack: () => void;
-  onSync: (trigger: SyncTrigger) => void;
+  onSync: (trigger: SyncTrigger) => Promise<void>;
 };
 
 // Faster while a sync runs so progress looks live.
@@ -22,6 +22,7 @@ export function DataPage({ onBack, onSync }: DataPageProps) {
     refetchInterval: (query) =>
       query.state.data?.state === "syncing" ? pollSyncingMs : pollIdleMs,
   });
+  const refresh = useMutation({ mutationFn: () => onSync("refresh") });
   const isWorking =
     status.data?.state === "syncing" || status.data?.state === "throttled";
 
@@ -46,12 +47,15 @@ export function DataPage({ onBack, onSync }: DataPageProps) {
           <div className="actions">
             <button
               type="button"
-              disabled={isWorking}
-              onClick={() => onSync("refresh")}
+              disabled={isWorking || refresh.isPending}
+              onClick={() => refresh.mutate()}
             >
               Refresh
             </button>
           </div>
+          {refresh.isError && (
+            <p role="alert">Couldn't start the refresh. Try again.</p>
+          )}
           <h2>Latest activities</h2>
           <ActivityList
             lastSyncAt={status.data.lastSyncAt}

@@ -6,13 +6,14 @@ import { statusKey } from "../data/queryKeys";
 export const syncIntervalMs = 15 * 60_000;
 
 /**
- * Returns a function that starts a sync and restarts the 15-minute timer, so
+ * Returns a function that starts a sync (the promise rejects if the request
+ * fails) and restarts the 15-minute timer, so
  * the next timer sync comes 15 minutes after the last one this page started.
  * The timer stops when the component using it unmounts.
  */
-export function useSyncTimer(): (trigger: SyncTrigger) => void {
+export function useSyncTimer(): (trigger: SyncTrigger) => Promise<void> {
   const queryClient = useQueryClient();
-  const { mutate } = useMutation({
+  const { mutateAsync } = useMutation({
     mutationFn: (trigger: SyncTrigger) => sync(trigger),
     // Show the new state on the Data page without waiting for the next poll.
     onSuccess: () => queryClient.invalidateQueries({ queryKey: statusKey }),
@@ -21,10 +22,13 @@ export function useSyncTimer(): (trigger: SyncTrigger) => void {
 
   useEffect(() => () => clearTimeout(timer.current), []);
 
-  function start(trigger: SyncTrigger) {
-    mutate(trigger);
+  function start(trigger: SyncTrigger): Promise<void> {
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => start("timer"), syncIntervalMs);
+    // Timer syncs stay silent on failure; a 401 is handled by the query client.
+    timer.current = setTimeout(() => {
+      start("timer").catch(() => {});
+    }, syncIntervalMs);
+    return mutateAsync(trigger);
   }
   return start;
 }

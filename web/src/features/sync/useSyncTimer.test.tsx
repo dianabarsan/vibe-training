@@ -29,12 +29,11 @@ function renderTimer() {
 }
 
 async function start(
-  run: (trigger: SyncTrigger) => void,
+  run: (trigger: SyncTrigger) => Promise<void>,
   trigger: SyncTrigger,
 ) {
   await act(async () => {
-    run(trigger);
-    await Promise.resolve();
+    await run(trigger);
   });
 }
 
@@ -57,6 +56,18 @@ test("a started sync reloads the status", async () => {
   await start(result.current, "refresh");
 
   expect(invalidate).toHaveBeenCalledWith({ queryKey: statusKey });
+});
+
+test("a failed sync rejects for the caller and the timer keeps going", async () => {
+  vi.mocked(sync).mockRejectedValueOnce(new Error("boom"));
+  const { result } = renderTimer();
+
+  await act(async () => {
+    await expect(result.current("refresh")).rejects.toThrow("boom");
+  });
+  await act(() => vi.advanceTimersByTimeAsync(15 * minute));
+
+  expect(sync).toHaveBeenLastCalledWith("timer");
 });
 
 test("syncs every 15 minutes after the last page sync", async () => {
