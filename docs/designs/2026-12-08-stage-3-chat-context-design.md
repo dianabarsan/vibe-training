@@ -213,6 +213,9 @@ Nothing is left to the builder: data structures and flows are decided together a
 
 - **Changing about-me (including my goal) from chat**: a tool or a `remember` kind, and how "only when I ask" is checked.
 - **Undo** on a save line in the chat. Open when we pick it up: what happens if the entry changed since that save, and whether the model is told about an undo.
+- **Sync status in the app header**, on every page (decided in principle; details designed with the screens; not in 3b).
+- **Running knowledge for the model** (types of runs and such), so it uses my training vocabulary rather than its own idea of it. Options when we pick it up: a short run-types section in the system prompt, or a searchable coaching knowledge base. Evals show whether the model's own knowledge is enough.
+
 ## Changes to the main design
 
 To be made in `docs/designs/2026-12-04-training-app-design.md` when this design is approved:
