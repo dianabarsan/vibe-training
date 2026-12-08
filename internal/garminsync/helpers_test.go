@@ -3,6 +3,7 @@ package garminsync_test
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -305,6 +306,7 @@ func (buffer *lockedBuffer) String() string {
 type harness struct {
 	t       *testing.T
 	db      *store.Store
+	path    string // the store's file
 	fake    *fakeGarmin
 	counter *garminsync.RequestCounter
 	logs    *lockedBuffer
@@ -314,7 +316,8 @@ type harness struct {
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
-	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
+	path := filepath.Join(t.TempDir(), "test.db")
+	db, err := store.Open(t.Context(), path)
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
@@ -327,6 +330,7 @@ func newHarness(t *testing.T) *harness {
 	built := &harness{
 		t:       t,
 		db:      db,
+		path:    path,
 		counter: &garminsync.RequestCounter{},
 		logs:    &lockedBuffer{},
 		now:     func() time.Time { return base.Add(time.Since(start)) },
@@ -586,10 +590,54 @@ func (harness *harness) restartLater() {
 	harness.run(harness.worker)
 }
 
+// failSyncStarts makes recording a sync start fail while failing is true,
+// through a trigger on the syncs table; the store works otherwise.
+func (harness *harness) failSyncStarts(failing bool) {
+	harness.t.Helper()
+	statement := `DROP TRIGGER IF EXISTS fail_sync_start`
+	if failing {
+		statement = `CREATE TRIGGER fail_sync_start BEFORE INSERT ON syncs BEGIN SELECT RAISE(ABORT, 'no syncs'); END`
+	}
+	conn, err := sql.Open("sqlite", harness.path)
+	if err != nil {
+		harness.t.Fatalf("sql.Open: %v", err)
+	}
+	if _, err := conn.ExecContext(harness.t.Context(), statement); err != nil {
+		harness.t.Fatalf("%s: %v", statement, err)
+	}
+	if err := conn.Close(); err != nil {
+		harness.t.Fatalf("close: %v", err)
+	}
+}
+
 // wantSkipped checks the skipped items shown by Status.
 func (harness *harness) wantSkipped(want int) {
 	harness.t.Helper()
 	if got := harness.worker.Status().SkippedItems; got != want {
 		harness.t.Errorf("SkippedItems = %d, want %d", got, want)
 	}
+}
+
+// throttleOnce makes the first call to method fail with ErrRateLimited.
+func throttleOnce(harness *harness, method string) {
+	throttled := false
+	harness.fake.setHook(func(_ context.Context, call call) error {
+		if call.Method == method && !throttled {
+			throttled = true
+			return fmt.Errorf("garmin: daily summaries: %w", garminconnect.ErrRateLimited)
+		}
+		return nil
+	})
+}
+
+// holdActivitiesFrom makes activity requests from day from wait until their
+// context ends.
+func holdActivitiesFrom(harness *harness, from string) {
+	harness.fake.setHook(func(ctx context.Context, call call) error {
+		if call.Method == mActivities && call.From == from {
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		return nil
+	})
 }

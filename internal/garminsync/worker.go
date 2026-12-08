@@ -40,25 +40,6 @@ const (
 	TriggerFetchYear   = "fetch_year"
 )
 
-// Sync outcomes, as recorded in the syncs table.
-const (
-	outcomeDone    = "done"
-	outcomeStopped = "stopped_by_user"
-	outcomeFailed  = "failed"
-)
-
-// Sync error codes, as recorded in the errors table.
-const (
-	codeThrottled   = "throttled"
-	codeFailed      = "failed"
-	codeKeyRejected = "key_rejected"
-	codeStore       = "store"
-	codeInterrupted = "interrupted"
-)
-
-// errorTypeSync is the errors table type of sync errors.
-const errorTypeSync = "sync"
-
 // Sync phases, as recorded in sync error details.
 const (
 	phaseActivities = "activities"
@@ -152,28 +133,12 @@ func (worker *Worker) Run(ctx context.Context) {
 	<-ctx.Done()
 }
 
-// closeCrashedSyncs marks the syncs still open from before the restart as
-// failed: the server stopped without closing them.
-func (worker *Worker) closeCrashedSyncs(ctx context.Context) {
-	open, err := worker.store.OpenSyncs(ctx)
-	if err != nil {
-		worker.log.Error("garmin sync: read open syncs", "err", err)
-		return
-	}
-	for _, id := range open {
-		errorID := worker.recordError(ctx, store.Error{
-			At: worker.now(), Type: errorTypeSync, Code: codeInterrupted, Message: "server crashed during sync", LinkID: id,
-		})
-		worker.closeSync(ctx, id, store.SyncEnd{Outcome: outcomeFailed, ErrorID: errorID})
-	}
-}
-
 // loadRefused shows the kinds Garmin refused before the restart as
 // unavailable, while the first sync asks for each of them once more.
 func (worker *Worker) loadRefused(ctx context.Context) {
 	missing, err := worker.store.RefusedKinds(ctx)
 	if err != nil {
-		worker.log.Error("garmin sync: read refused kinds", "err", err)
+		worker.logUnlessStopped(ctx, "garmin sync: read refused kinds", err)
 		return
 	}
 	worker.mu.Lock()
@@ -273,20 +238,17 @@ func (worker *Worker) sync(ctx context.Context, trigger string) bool {
 	syncCtx, request := worker.beginSync(ctx)
 	defer worker.endSync()
 	run := newSyncRun(worker)
-	id, err := worker.store.StartSync(ctx, trigger, run.now())
-	if err != nil {
-		worker.log.Error("garmin sync: record sync start", "err", err)
+	if !worker.recordStart(ctx, run, trigger, request) {
 		worker.setState(StateIdle, time.Time{})
 		return ctx.Err() == nil
 	}
-	run.syncID = id
 	worker.counter.Reset()
 	if !request.retryRefused {
 		for _, kind := range request.refused {
 			run.refused[kind] = true
 		}
 	}
-	err = worker.startRun(syncCtx, run, request)
+	err := worker.startRun(syncCtx, run, request)
 	for err == nil {
 		err = run.pass(syncCtx)
 		if !errors.Is(err, errThrottled) {
@@ -335,15 +297,33 @@ func (worker *Worker) endSync() {
 // saved extension clears the request for it.
 func (worker *Worker) startRun(ctx context.Context, run *syncRun, request syncRequest) error {
 	err := run.start(ctx, request.extend)
+	if err != nil {
+		worker.keepRequest(request)
+		return err
+	}
+	if request.extend {
+		worker.mu.Lock()
+		worker.extend = false // saved by start
+		worker.mu.Unlock()
+	}
+	return nil
+}
+
+// keepRequest keeps what a sync that didn't run was asked to do for the next
+// one. The extension is still in worker.extend: only a saved one clears it.
+func (worker *Worker) keepRequest(request syncRequest) {
 	worker.mu.Lock()
 	defer worker.mu.Unlock()
-	switch {
-	case err != nil:
-		worker.retryRefused = worker.retryRefused || request.retryRefused // the extension stays in worker.extend
-	case request.extend:
-		worker.extend = false // saved by start
+	worker.retryRefused = worker.retryRefused || request.retryRefused
+}
+
+// logUnlessStopped logs err as an error, unless ctx has ended: then the
+// server is stopping and the failure is expected.
+func (worker *Worker) logUnlessStopped(ctx context.Context, message string, err error) {
+	if ctx.Err() != nil {
+		return
 	}
-	return err
+	worker.log.Error(message, "err", err)
 }
 
 // waitOutThrottle waits throttleWait, or until ctx ends.
@@ -405,25 +385,6 @@ func (worker *Worker) ranToEnd(ctx context.Context, run *syncRun) (string, store
 		return StateUpToDate, run.end(outcomeFailed, run.stopErrorID)
 	}
 	return StateUpToDate, run.end(outcomeDone, 0)
-}
-
-// closeSync closes the syncs row id with end, stamped now.
-func (worker *Worker) closeSync(ctx context.Context, id int64, end store.SyncEnd) {
-	end.EndedAt = worker.now()
-	if err := worker.store.FinishSync(ctx, id, end); err != nil {
-		worker.log.Error("garmin sync: record sync end", "sync", id, "err", err)
-	}
-}
-
-// recordError stores syncError and returns its id, or 0 if it could not be
-// stored.
-func (worker *Worker) recordError(ctx context.Context, syncError store.Error) int64 {
-	id, err := worker.store.RecordError(ctx, syncError)
-	if err != nil {
-		worker.log.Error("garmin sync: record error", "code", syncError.Code, "err", err)
-		return 0
-	}
-	return id
 }
 
 func (worker *Worker) setState(state string, retryAt time.Time) {

@@ -2,7 +2,6 @@ package garminsync
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -124,30 +123,6 @@ func (run *syncRun) start(ctx context.Context, extend bool) error {
 	run.setWindow()
 	run.worker.setLastSyncAt(run.progress.LastSyncEnd)
 	return run.store.SetProgress(ctx, run.progress)
-}
-
-// setWindow sets the days the run fetches: from the earlier phase's first day
-// to today. A corrupt mark leaves the window unset; the pass reports it.
-func (run *syncRun) setWindow() {
-	from := run.today
-	for _, phase := range []*phase{run.activities, run.health} {
-		first, err := run.firstDay(*phase.mark)
-		if err != nil {
-			return
-		}
-		if first.Before(from) {
-			from = first
-		}
-	}
-	run.fromDay, run.toDay = formatDay(from), formatDay(run.today)
-}
-
-// end returns the run's syncs row end with outcome and errorID.
-func (run *syncRun) end(outcome string, errorID int64) store.SyncEnd {
-	return store.SyncEnd{
-		FromDay: run.fromDay, ToDay: run.toDay, Outcome: outcome, ErrorID: errorID,
-		Activities: len(run.savedActivities), HealthDays: len(run.savedDays), Splits: run.savedSplits,
-	}
 }
 
 // moveMarksToWindow moves each phase's mark, and the mark a pending extension
@@ -422,76 +397,4 @@ func (run *syncRun) failed(ctx context.Context, phaseName, item string, err erro
 		return run.throttled(ctx, phaseName, item, err)
 	}
 	return run.recordFailure(ctx, phaseName, item, err)
-}
-
-// keyRejected logs and records a rejected key and returns errKeyRejected.
-func (run *syncRun) keyRejected(ctx context.Context, phaseName, item string, err error) error {
-	run.log.Error("garmin sync: Garmin rejected the API key; fix GARMIN_API_KEY and restart", "err", err)
-	detail := itemDetail{Phase: phaseName, Item: item, RequestsSoFar: run.counter.Count()}
-	run.stopErrorID = run.recordError(ctx, codeKeyRejected,
-		"Garmin rejected the API key; fix GARMIN_API_KEY and restart", detail.String())
-	return errKeyRejected
-}
-
-// throttled logs and records a throttle by Garmin and returns errThrottled.
-func (run *syncRun) throttled(ctx context.Context, phaseName, item string, err error) error {
-	requests := run.counter.Count()
-	run.log.Warn("garmin sync: throttled by Garmin; retrying later",
-		"phase", phaseName, "item", item, "requests", requests, "retry_in", throttleWait)
-	detail := itemDetail{Phase: phaseName, Item: item, RequestsSoFar: requests}
-	if _, err := run.store.RecordError(ctx, run.syncError(codeThrottled, err.Error(), detail.String())); err != nil {
-		return err
-	}
-	return errThrottled
-}
-
-// recordFailure counts a failed attempt at item, logs and records it. It
-// returns errRetryLater until the item has failed store.MaxAttempts times,
-// then nil.
-func (run *syncRun) recordFailure(ctx context.Context, phaseName, item string, err error) error {
-	attempts, storeErr := run.store.RecordFailure(ctx, item, err.Error())
-	if storeErr != nil {
-		return storeErr
-	}
-	run.log.Warn("garmin sync: item failed", "phase", phaseName, "item", item, "attempt", attempts, "err", err)
-	detail := itemDetail{Phase: phaseName, Item: item, Attempt: attempts, RequestsSoFar: run.counter.Count()}
-	id, storeErr := run.store.RecordError(ctx, run.syncError(codeFailed, err.Error(), detail.String()))
-	if storeErr != nil {
-		return storeErr
-	}
-	if attempts >= store.MaxAttempts {
-		return nil
-	}
-	if run.stopErrorID == 0 {
-		run.stopErrorID = id
-	}
-	return errRetryLater
-}
-
-// syncError returns an error of the run, stamped now.
-func (run *syncRun) syncError(code, message, detail string) store.Error {
-	return store.Error{
-		At: run.now(), Type: errorTypeSync, Code: code, Message: message, Detail: detail, LinkID: run.syncID,
-	}
-}
-
-// recordError stores an error of the run and returns its id, or 0 if it could
-// not be stored.
-func (run *syncRun) recordError(ctx context.Context, code, message, detail string) int64 {
-	return run.worker.recordError(ctx, run.syncError(code, message, detail))
-}
-
-// itemDetail is the detail of a sync error about one item, stored as JSON.
-type itemDetail struct {
-	Phase         string `json:"phase"`
-	Item          string `json:"item"`
-	Attempt       int    `json:"attempt"`
-	RequestsSoFar int    `json:"requests_so_far"`
-}
-
-// String returns detail as JSON.
-func (detail itemDetail) String() string {
-	// The error is ignored: a struct of strings and ints always encodes.
-	encoded, _ := json.Marshal(detail)
-	return string(encoded)
 }
