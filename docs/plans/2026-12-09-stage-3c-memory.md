@@ -30,23 +30,23 @@
 4. Two `remember` calls on the same key in one round: the second replaces the first, and the archive holds the first, linked to the second's tool row. Test in Task 4.
 5. Non-ASCII text at the limits: 300 characters of "ă" passes, 301 fails (runes, not bytes). Test in Task 2.
 
-## Open points (not decided — Diana picks while reading)
+## Picked with Diana while reading the plan (N1–N8)
 
-Each has my pick. Answer "all picks" or name the ones to change.
+All agreed (2026-12-09): the picks below.
 
-- **N1. Memory tool writes:** the tool reads current memory to build its result; the change is applied in the same transaction as its tool row (`store.AddMessageWithMemory`), so `message_id` is set at once (decision 28). *Pick.* Other: write the memory first with no message id and fill it in after the row is saved (two writes).
-- **N2. Package:** a new `internal/memory` package for the entry checks and the split worker, used by `chat` and `server`. *Pick.* Other: put both in `internal/chat`.
-- **N3. Forced tool in the LLM client:** a new method `ForceTool(ctx, messages, tool)` that sends `tool_choice: {"type": "function", "function": {"name": ...}}`. *Pick.* Other: an options argument on `Chat`.
-- **N4. Page edit of a chat entry:** updates the row in place (same id); `message_id` becomes empty, since no message saved this version. *Pick.* Other: keep the original `message_id`.
+- **N1. Memory tool writes:** the tool reads current memory to build its result; the change is applied in the same transaction as its tool row (`store.AddMessageWithMemory`), so `message_id` is set at once (decision 28). **Agreed.** Not chosen: write the memory first with no message id and fill it in after the row is saved (two writes).
+- **N2. Package:** a new `internal/memory` package for the entry checks and the split worker, used by `chat` and `server`. **Agreed.** Not chosen: put both in `internal/chat`.
+- **N3. Forced tool in the LLM client:** a new method `ForceTool(ctx, messages, tool)` that sends `tool_choice: {"type": "function", "function": {"name": ...}}`. **Agreed.** Not chosen: an options argument on `Chat`.
+- **N4. Page edit of a chat entry:** updates the row in place (same id); `message_id` becomes empty, since no message saved this version. **Agreed.** Not chosen: keep the original `message_id`.
 - **N5. Memory API answers:**
   - `PUT /api/memory/me` body `{"text": "..."}`, 16 KB body limit (like chat), text trimmed, empty after trimming = empty block (decision 18) → 204.
   - `PUT /api/memory/{id}` (decision 24 body) → 204; failed check → 400 `{"error": "<message>"}`; unknown id or a block entry → 404.
   - `DELETE /api/memory/{id}` → 204; unknown id or block entry → 404.
   - `POST /api/memory/me/split` → 204; 409 unless the newest version is `failed`.
-  *Pick.*
-- **N6. "LLM not connected" on the Memory page:** read from the existing `GET /api/chats/status` (`llm_connected`); Split again is hidden without a key. *Pick.* Other: add a field to `GET /api/memory`.
-- **N7. Split failure details:** provider failures are `split_failed` with `message` = the error text and `detail` = the provider's body. `bad_split` messages: "the model did not call save_entries", "arguments are not valid JSON", "no entries for a non-empty block", "entry 3: <check message>". A failure is recorded only while its version is the newest (like a success, decision 13). *Pick.*
-- **N8. Reason in the prompt:** shown as ". Reason: ..." for any chat entry that has one, facts included (facts may have an optional reason). *Pick.* Other: coach notes only.
+  **Agreed.**
+- **N6. "LLM not connected" on the Memory page:** read from the existing `GET /api/chats/status` (`llm_connected`); Split again is hidden without a key. **Agreed.** Not chosen: add a field to `GET /api/memory`.
+- **N7. Split failure details:** provider failures are `split_failed` with `message` = the error text and `detail` = the provider's body. `bad_split` messages: "the model did not call save_entries", "arguments are not valid JSON", "no entries for a non-empty block", "entry 3: <check message>". A failure is recorded only while its version is the newest (like a success, decision 13). **Agreed.**
+- **N8. Reason in the prompt:** shown as ". Reason: ..." for any chat entry that has one, facts included (facts may have an optional reason). **Agreed.** Not chosen: coach notes only.
 
 ## File Structure
 
