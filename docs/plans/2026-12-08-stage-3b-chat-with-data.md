@@ -217,7 +217,7 @@ The types line is the `list_activities` description addition the design asks for
 - Create: `internal/chat/service.go` (start/send, one turn per chat, background goroutines), `internal/chat/turn.go` (round loop), `internal/chat/prompt.go`, `internal/chat/replay.go` (rows → `llm.Message`, N5 fill), `internal/chat/hub.go` (N10), tests.
 
 **Interfaces:**
-- Consumes: `llm.Client.Chat` (Task 3), `Tools` (Task 4), store chats (Task 1), worker status/stop (Task 2).
+- Consumes: `llm.Client.Chat` (Task 3), `Tools` (Task 4), store chats (Task 1), worker status (Task 2; read only, decision 23).
 - Produces:
   - `type Model interface { Chat(ctx, []llm.Message, []llm.Tool) (llm.Reply, error) }` (the `*llm.Client` satisfies it; tests use a fake).
   - `type SyncState interface { Status(ctx context.Context) garminsync.Status }` (decision 23: read only)
