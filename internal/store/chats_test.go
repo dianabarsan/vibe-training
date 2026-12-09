@@ -105,6 +105,8 @@ func TestAddMessageKeepsEveryColumn(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Messages: %v", err)
 	}
+	// AddMessage does not look the error up; Messages joins its message in.
+	saved.ErrorMessage = "boom"
 	if len(got) != 1 || got[0] != saved {
 		t.Errorf("Messages = %+v, want [%+v]", got, saved)
 	}
@@ -277,6 +279,9 @@ func TestAddErrorMessageLinksBothWays(t *testing.T) {
 	rows, err := db.Messages(t.Context(), chat.ID, 1)
 	if err != nil {
 		t.Fatalf("Messages: %v", err)
+	}
+	if saved.ErrorMessage != "rate limited" {
+		t.Errorf("saved.ErrorMessage = %q, want the failure's message", saved.ErrorMessage)
 	}
 	if len(rows) != 1 || rows[0] != saved || saved.Seq != 2 || saved.ErrorID == 0 {
 		t.Fatalf("Messages = %+v, want [%+v] with seq 2 and an error id", rows, saved)

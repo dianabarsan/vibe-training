@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"strconv"
 	"sync"
@@ -15,11 +14,15 @@ import (
 )
 
 const (
-	// maxChatBodyBytes limits the chat POST bodies: the 8,000-character text
-	// limit at up to 4 bytes a character fits, escapes included.
+	// maxChatBodyBytes limits the chat POST bodies. 16 KB fits 8,000
+	// characters of normal English text; heavy multi-byte text may be refused
+	// before the length check (accepted by the owner, decision 26).
 	maxChatBodyBytes = 16 << 10
 	// heartbeatEvery keeps an idle stream from being closed by proxies.
 	heartbeatEvery = 25 * time.Second
+	// streamWriteTimeout bounds each frame's write; a client that stops reading
+	// is dropped after it.
+	streamWriteTimeout = 10 * time.Second
 	// lastEventIDHeader is what EventSource resends after a reconnect.
 	lastEventIDHeader = "Last-Event-ID"
 )
@@ -30,14 +33,13 @@ type ChatService interface {
 	Start(ctx context.Context, text string) (store.Chat, error)
 	Send(ctx context.Context, chatID int64, text string) error
 	Running(chatID int64) bool
-	Subscribe(chatID int64, afterSeq int) (<-chan chat.Event, func())
+	// Subscribe fails when the chat or its backlog can't be read.
+	Subscribe(chatID int64, afterSeq int) (<-chan chat.Event, func(), error)
 	// Closing is closed when the server shuts down, to end open streams.
 	Closing() <-chan struct{}
 	Chats(ctx context.Context) ([]store.Chat, error)
 	Chat(ctx context.Context, id int64) (store.Chat, error)
 	Messages(ctx context.Context, chatID int64, afterSeq int) ([]store.Message, error)
-	// ErrorMessage returns the one-line message of an errors row.
-	ErrorMessage(ctx context.Context, id int64) (string, error)
 }
 
 // LiveChats joins the chat service and the store behind ChatService.
@@ -75,11 +77,6 @@ func (live *LiveChats) Chat(ctx context.Context, id int64) (store.Chat, error) {
 // Messages returns the rows of a chat after afterSeq.
 func (live *LiveChats) Messages(ctx context.Context, chatID int64, afterSeq int) ([]store.Message, error) {
 	return live.db.Messages(ctx, chatID, afterSeq)
-}
-
-// ErrorMessage returns the message of an errors row.
-func (live *LiveChats) ErrorMessage(ctx context.Context, id int64) (string, error) {
-	return live.db.ErrorMessage(ctx, id)
 }
 
 type chatHandlers struct {
@@ -129,29 +126,23 @@ func toChatJSON(found store.Chat) chatJSON {
 	}
 }
 
-func (handlers *chatHandlers) toRowJSON(ctx context.Context, row store.Message) (rowJSON, error) {
+func toRowJSON(row store.Message) rowJSON {
 	out := rowJSON{
-		ID:        row.ID,
-		Seq:       row.Seq,
-		Turn:      row.Turn,
-		Role:      row.Role,
-		CreatedAt: row.CreatedAt,
-		IsError:   row.IsError,
-		DataFresh: row.DataFresh,
+		ID:           row.ID,
+		Seq:          row.Seq,
+		Turn:         row.Turn,
+		Role:         row.Role,
+		CreatedAt:    row.CreatedAt,
+		IsError:      row.IsError,
+		ErrorMessage: row.ErrorMessage,
+		DataFresh:    row.DataFresh,
 	}
 	if row.Role == "tool" {
 		out.ToolName, out.ToolArgs = row.ToolName, row.ToolArgs
 	} else {
 		out.Content = &row.Content
 	}
-	if row.ErrorID != 0 {
-		message, err := handlers.chat.ErrorMessage(ctx, row.ErrorID)
-		if err != nil {
-			return rowJSON{}, fmt.Errorf("message of error %d: %w", row.ErrorID, err)
-		}
-		out.ErrorMessage = message
-	}
-	return out, nil
+	return out
 }
 
 func (handlers *chatHandlers) list(writer http.ResponseWriter, request *http.Request) {
@@ -218,12 +209,7 @@ func (handlers *chatHandlers) get(writer http.ResponseWriter, request *http.Requ
 	}
 	rows := make([]rowJSON, 0, len(stored))
 	for _, row := range stored {
-		out, err := handlers.toRowJSON(ctx, row)
-		if err != nil {
-			internalError(writer, "build chat row", err)
-			return
-		}
-		rows = append(rows, out)
+		rows = append(rows, toRowJSON(row))
 	}
 	writeJSON(
 		writer,

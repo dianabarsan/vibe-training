@@ -148,26 +148,30 @@ func (service *Service) Running(chatID int64) bool {
 
 // Subscribe returns chatID's stream: the stored rows after afterSeq, the
 // current turn state, then live events. The stream closes when the listener
-// falls behind (N10), on Shutdown, or when the chat can't be read. The
-// returned function unsubscribes; it may be called more than once.
-func (service *Service) Subscribe(chatID int64, afterSeq int) (<-chan Event, func()) {
+// falls behind (N10) or on Shutdown. An unknown chat or a failed read of the
+// chat or its backlog is an error and no stream (decision 25). The returned
+// function unsubscribes; it may be called more than once.
+func (service *Service) Subscribe(chatID int64, afterSeq int) (<-chan Event, func(), error) {
+	if service.isClosed() {
+		return closedStream(), func() {}, nil
+	}
 	state, err := service.state(service.ctx, chatID)
 	if err != nil {
 		service.logUnlessStopped("open chat stream", chatID, err)
-		return closedStream(), func() {}
+		return nil, nil, fmt.Errorf("open chat %d stream: %w", chatID, err)
 	}
 	state.mu.Lock()
 	defer state.mu.Unlock()
 	if service.isClosed() {
-		return closedStream(), func() {}
+		return closedStream(), func() {}, nil
 	}
 	backlog, err := service.store.Messages(service.ctx, chatID, afterSeq)
 	if err != nil {
 		service.logUnlessStopped("read chat stream backlog", chatID, err)
-		return closedStream(), func() {}
+		return nil, nil, fmt.Errorf("read chat %d stream backlog: %w", chatID, err)
 	}
 	listener := state.listenLocked(backlog)
-	return listener, func() { state.remove(listener) }
+	return listener, func() { state.remove(listener) }, nil
 }
 
 // Shutdown cancels running turns, waits for them to end and closes every

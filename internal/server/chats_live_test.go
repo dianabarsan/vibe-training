@@ -112,10 +112,6 @@ func TestLiveChatsReads(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateChat: %v", err)
 	}
-	failureID, err := db.RecordError(t.Context(), store.Error{At: chatStart, Type: "tool", Message: "boom"})
-	if err != nil {
-		t.Fatalf("RecordError: %v", err)
-	}
 
 	if chats, err := live.Chats(t.Context()); err != nil || len(chats) != 1 {
 		t.Errorf("Chats = %v, %v", chats, err)
@@ -125,9 +121,6 @@ func TestLiveChatsReads(t *testing.T) {
 	}
 	if rows, err := live.Messages(t.Context(), first.ID, 0); err != nil || len(rows) != 1 {
 		t.Errorf("Messages = %v, %v", rows, err)
-	}
-	if got, err := live.ErrorMessage(t.Context(), failureID); err != nil || got != "boom" {
-		t.Errorf("ErrorMessage = %q, %v", got, err)
 	}
 	if _, err := live.Start(t.Context(), "hi"); !errors.Is(err, chat.ErrNotConnected) {
 		t.Errorf("Start without a model = %v, want ErrNotConnected", err)

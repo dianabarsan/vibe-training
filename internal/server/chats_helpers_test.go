@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/chat"
 	"github.com/dianabarsan/vibe-training/internal/server"
@@ -22,10 +23,9 @@ type fakeChat struct {
 	chats     []store.Chat
 	rows      []store.Message
 	running   bool
-	errorText map[int64]string
 
-	startErr, sendErr                     error
-	chatsErr, chatErr, rowsErr, errMsgErr error
+	startErr, sendErr                        error
+	chatsErr, chatErr, rowsErr, subscribeErr error
 
 	// events is what Subscribe hands out; closing is what Closing returns.
 	events  chan chat.Event
@@ -59,16 +59,19 @@ func (fake *fakeChat) Send(_ context.Context, chatID int64, text string) error {
 
 func (fake *fakeChat) Running(int64) bool { return fake.running }
 
-func (fake *fakeChat) Subscribe(chatID int64, afterSeq int) (<-chan chat.Event, func()) {
+func (fake *fakeChat) Subscribe(chatID int64, afterSeq int) (<-chan chat.Event, func(), error) {
 	fake.mu.Lock()
 	defer fake.mu.Unlock()
+	if fake.subscribeErr != nil {
+		return nil, nil, fake.subscribeErr
+	}
 	fake.gotChatID, fake.gotAfter = chatID, afterSeq
 	fake.subscribed++
 	return fake.events, func() {
 		fake.mu.Lock()
 		defer fake.mu.Unlock()
 		fake.unsubscribed++
-	}
+	}, nil
 }
 
 func (fake *fakeChat) Closing() <-chan struct{} { return fake.closing }
@@ -99,10 +102,6 @@ func (fake *fakeChat) Messages(_ context.Context, _ int64, afterSeq int) ([]stor
 	return rows, fake.rowsErr
 }
 
-func (fake *fakeChat) ErrorMessage(_ context.Context, id int64) (string, error) {
-	return fake.errorText[id], fake.errMsgErr
-}
-
 // chatHandler returns the app over fake, and a logged-in cookie.
 func chatHandler(t *testing.T, fake *fakeChat) (http.Handler, *http.Cookie) {
 	t.Helper()
@@ -122,6 +121,8 @@ type sseWriter struct {
 	status  int
 	body    bytes.Buffer
 	flushes int
+	// deadlines are the write deadlines the handler set, in order.
+	deadlines []time.Time
 }
 
 func newSSEWriter() *sseWriter { return &sseWriter{header: http.Header{}} }
@@ -141,6 +142,13 @@ func (writer *sseWriter) Write(data []byte) (int, error) {
 		writer.status = http.StatusOK
 	}
 	return writer.body.Write(data)
+}
+
+func (writer *sseWriter) SetWriteDeadline(deadline time.Time) error {
+	writer.mu.Lock()
+	defer writer.mu.Unlock()
+	writer.deadlines = append(writer.deadlines, deadline)
+	return nil
 }
 
 func (writer *sseWriter) Flush() {

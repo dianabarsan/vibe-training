@@ -32,9 +32,15 @@ func TestHubTwoListeners(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
 		started := harness.start(t, "hi")
-		first, unsubscribeFirst := harness.service.Subscribe(started.ID, 2)
+		first, unsubscribeFirst, err := harness.service.Subscribe(started.ID, 2)
+		if err != nil {
+			t.Fatalf("Subscribe: %v", err)
+		}
 		defer unsubscribeFirst()
-		second, unsubscribeSecond := harness.service.Subscribe(started.ID, 2)
+		second, unsubscribeSecond, err := harness.service.Subscribe(started.ID, 2)
+		if err != nil {
+			t.Fatalf("Subscribe: %v", err)
+		}
 		defer unsubscribeSecond()
 
 		harness.send(t, started.ID, "again")
@@ -53,7 +59,10 @@ func TestHubAfterSeq(t *testing.T) {
 		harness := newHarness(t)
 		started := harness.start(t, "hi")
 		harness.send(t, started.ID, "again")
-		events, unsubscribe := harness.service.Subscribe(started.ID, 2)
+		events, unsubscribe, err := harness.service.Subscribe(started.ID, 2)
+		if err != nil {
+			t.Fatalf("Subscribe: %v", err)
+		}
 		defer unsubscribe()
 
 		harness.send(t, started.ID, "third")
@@ -74,7 +83,10 @@ func TestSubscribeDuringTurn(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Start: %v", err)
 		}
-		events, unsubscribe := harness.service.Subscribe(started.ID, 0)
+		events, unsubscribe, err := harness.service.Subscribe(started.ID, 0)
+		if err != nil {
+			t.Fatalf("Subscribe: %v", err)
+		}
 		defer unsubscribe()
 
 		close(release)
@@ -95,7 +107,10 @@ func TestHubSlowListenerDropped(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Start: %v", err)
 		}
-		slow, unsubscribe := harness.service.Subscribe(started.ID, 0)
+		slow, unsubscribe, err := harness.service.Subscribe(started.ID, 0)
+		if err != nil {
+			t.Fatalf("Subscribe: %v", err)
+		}
 		defer unsubscribe()
 
 		const sent = 70
@@ -118,7 +133,10 @@ func TestUnsubscribeClosesStream(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
 		started := harness.start(t, "hi")
-		events, unsubscribe := harness.service.Subscribe(started.ID, 2)
+		events, unsubscribe, err := harness.service.Subscribe(started.ID, 2)
+		if err != nil {
+			t.Fatalf("Subscribe: %v", err)
+		}
 
 		unsubscribe()
 		unsubscribe()
@@ -134,7 +152,10 @@ func TestSubscribeAfterShutdown(t *testing.T) {
 		harness := newHarness(t)
 		harness.service.Shutdown()
 
-		events, unsubscribe := harness.service.Subscribe(1, 0)
+		events, unsubscribe, err := harness.service.Subscribe(1, 0)
+		if err != nil {
+			t.Fatalf("Subscribe: %v", err)
+		}
 		defer unsubscribe()
 
 		if got := drain(t, events); len(got) != 0 {
@@ -148,11 +169,8 @@ func TestSubscribeStoreFailure(t *testing.T) {
 		harness := newHarness(t)
 		closeStore(t, harness.db)
 
-		events, unsubscribe := harness.service.Subscribe(1, 0)
-		defer unsubscribe()
-
-		if got := drain(t, events); len(got) != 0 {
-			t.Errorf("events = %v, want a closed stream", got)
+		if _, _, err := harness.service.Subscribe(1, 0); err == nil {
+			t.Error("Subscribe on a failing store = nil error, want an error and no stream")
 		}
 	})
 }

@@ -3,7 +3,6 @@ package server
 import (
 	"encoding/json"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"strconv"
 	"time"
@@ -27,21 +26,39 @@ func (handlers *chatHandlers) stream(writer http.ResponseWriter, request *http.R
 		chatFailure(writer, "open chat stream", err)
 		return
 	}
-	events, unsubscribe := handlers.chat.Subscribe(chatID, afterSeq)
+	// A failure here is a database failure: answer 500, not 200 and a close,
+	// so the page's EventSource stops instead of reconnecting (decision 25).
+	events, unsubscribe, err := handlers.chat.Subscribe(chatID, afterSeq)
+	if err != nil {
+		internalError(writer, "open chat stream", err)
+		return
+	}
 	defer unsubscribe()
 
 	controller := http.NewResponseController(writer)
-	// The server's write timeout would cut a stream that is quiet for a while.
-	// A writer without deadlines (a test's) has nothing to clear.
-	_ = controller.SetWriteDeadline(time.Time{})
 	header := writer.Header()
 	header.Set("Content-Type", "text/event-stream")
 	header.Set("Cache-Control", "no-cache")
 	header.Set("X-Accel-Buffering", "no")
 	writer.WriteHeader(http.StatusOK)
-	_ = controller.Flush() // the page's EventSource opens when the headers arrive
-
+	// The page's EventSource opens when the headers arrive.
+	if !writeFrame(writer, controller, "") {
+		return
+	}
 	handlers.relay(writer, controller, request, events)
+}
+
+// writeFrame writes frame and flushes, with a fresh write deadline for this
+// frame alone (the server's write timeout would cut a quiet stream; none at
+// all would let a client that stops reading hold Shutdown). A writer without
+// deadlines (a test's) ignores the deadline. It reports whether the stream
+// is still writable.
+func writeFrame(writer http.ResponseWriter, controller *http.ResponseController, frame string) bool {
+	_ = controller.SetWriteDeadline(time.Now().Add(streamWriteTimeout))
+	if _, err := fmt.Fprint(writer, frame); err != nil {
+		return false
+	}
+	return controller.Flush() == nil
 }
 
 // relay writes events and heartbeats until the stream ends.
@@ -66,36 +83,23 @@ func (handlers *chatHandlers) relay(
 			if !open {
 				return
 			}
-			var err error
-			if frame, err = handlers.frame(request, event); err != nil {
-				slog.Error("build chat stream frame", "err", err)
-				return
-			}
+			frame = eventFrame(event)
 		}
-		if _, err := fmt.Fprint(writer, frame); err != nil {
-			return
-		}
-		if err := controller.Flush(); err != nil {
+		if !writeFrame(writer, controller, frame) {
 			return
 		}
 	}
 }
 
-// frame renders event as one SSE frame. A row's event id is its seq, so the
-// browser resends it as Last-Event-ID after a reconnect.
-func (handlers *chatHandlers) frame(request *http.Request, event chat.Event) (string, error) {
+// eventFrame renders event as one SSE frame. A row's event id is its seq, so
+// the browser resends it as Last-Event-ID after a reconnect.
+func eventFrame(event chat.Event) string {
 	if event.Kind == chat.EventTurn {
-		return fmt.Sprintf("event: turn\ndata: {\"running\":%t}\n\n", event.Running), nil
+		return fmt.Sprintf("event: turn\ndata: {\"running\":%t}\n\n", event.Running)
 	}
-	row, err := handlers.toRowJSON(request.Context(), *event.Row)
-	if err != nil {
-		return "", err
-	}
-	data, err := json.Marshal(row)
-	if err != nil {
-		return "", fmt.Errorf("encode row %d: %w", row.ID, err)
-	}
-	return fmt.Sprintf("id: %d\nevent: row\ndata: %s\n\n", row.Seq, data), nil
+	row := toRowJSON(*event.Row)
+	data, _ := json.Marshal(row) // rowJSON holds only strings, numbers, bools and times: it always encodes
+	return fmt.Sprintf("id: %d\nevent: row\ndata: %s\n\n", row.Seq, data)
 }
 
 // resumeSeq returns the seq after which to send rows: Last-Event-ID on a

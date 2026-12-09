@@ -17,7 +17,10 @@ func TestTurnAnswersWithoutTools(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t, step{reply: answer("hi")}, step{reply: answer("fine")})
 		started := harness.start(t, "hello")
-		events, unsubscribe := harness.service.Subscribe(started.ID, 2)
+		events, unsubscribe, err := harness.service.Subscribe(started.ID, 2)
+		if err != nil {
+			t.Fatalf("Subscribe: %v", err)
+		}
 		defer unsubscribe()
 		if event := nextEvent(t, events); event.Kind != chat.EventTurn || event.Running {
 			t.Fatalf("first event = %+v, want turn not running", event)

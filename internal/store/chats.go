@@ -36,6 +36,9 @@ type Message struct {
 	DurationMS  int
 	IsError     bool
 	ErrorID     int64
+	// ErrorMessage is the one-line message of the errors row ErrorID points to;
+	// empty when there is none. Messages fills it; it is never stored here.
+	ErrorMessage string
 	// SyncID is the last sync when the message was saved; DataFresh is true
 	// when that sync was done.
 	SyncID    int64
@@ -44,8 +47,10 @@ type Message struct {
 }
 
 const (
-	messageColumns = `id, chat_id, seq, turn, round, role, content, tool_calls, tool_call_id, tool_name,
-		tool_args, model, tokens_in, tokens_out, duration_ms, is_error, error_id, sync_id, data_fresh, created_at`
+	messageColumns = `messages.id, messages.chat_id, messages.seq, messages.turn, messages.round, messages.role,
+		messages.content, messages.tool_calls, messages.tool_call_id, messages.tool_name, messages.tool_args,
+		messages.model, messages.tokens_in, messages.tokens_out, messages.duration_ms, messages.is_error,
+		messages.error_id, messages.sync_id, messages.data_fresh, messages.created_at, COALESCE(errors.message, '')`
 	chatColumns = `id, title, started_at, last_message_at`
 )
 
@@ -113,6 +118,7 @@ func (store *Store) AddErrorMessage(ctx context.Context, message Message, failur
 		return Message{}, fmt.Errorf("add error message to chat %d: %w", message.ChatID, err)
 	}
 	message.CreatedAt = message.CreatedAt.UTC()
+	message.ErrorMessage = failure.Message
 	return message, nil
 }
 
@@ -221,7 +227,10 @@ func scanChat(rows *sql.Rows) (Chat, error) {
 func (store *Store) Messages(ctx context.Context, chatID int64, afterSeq int) ([]Message, error) {
 	rows, err := store.db.QueryContext(
 		ctx,
-		`SELECT `+messageColumns+` FROM messages WHERE chat_id = ? AND seq > ? ORDER BY seq`,
+		`SELECT `+messageColumns+`
+		FROM messages LEFT JOIN errors ON errors.id = messages.error_id
+		WHERE messages.chat_id = ? AND messages.seq > ?
+		ORDER BY messages.seq`,
 		chatID,
 		afterSeq,
 	)
@@ -257,6 +266,7 @@ func scanMessage(rows *sql.Rows) (Message, error) {
 		&syncID,
 		&message.DataFresh,
 		&created,
+		&message.ErrorMessage,
 	)
 	if err != nil {
 		return Message{}, err

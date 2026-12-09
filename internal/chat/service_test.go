@@ -160,7 +160,10 @@ func TestShutdownStopsTurn(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Start: %v", err)
 		}
-		events, unsubscribe := harness.service.Subscribe(started.ID, 0)
+		events, unsubscribe, err := harness.service.Subscribe(started.ID, 0)
+		if err != nil {
+			t.Fatalf("Subscribe: %v", err)
+		}
 		defer unsubscribe()
 		<-called
 

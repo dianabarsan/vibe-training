@@ -50,41 +50,44 @@ func TestStreamEvents(t *testing.T) {
 		open.cancel()
 		<-open.done
 
-		if got := open.writer.header.Get("Content-Type"); got != "text/event-stream" {
-			t.Errorf("Content-Type = %q", got)
+		if open.writer.header.Get("Content-Type") != "text/event-stream" ||
+			open.writer.header.Get("Cache-Control") != "no-cache" {
+			t.Errorf("headers = %v", open.writer.header)
 		}
-		if got := open.writer.header.Get("Cache-Control"); got != "no-cache" {
-			t.Errorf("Cache-Control = %q", got)
-		}
-		frames := sseFrames(open.writer.text())
-		if len(frames) != 4 {
-			t.Fatalf("frames = %q, want 4", frames)
-		}
-		wantStart := []string{
-			"id: 4\nevent: row\ndata: {",
-			"event: turn\ndata: {\"running\":true}",
-			"id: 5\nevent: row\ndata: {",
-			"event: turn\ndata: {\"running\":false}",
-		}
-		for index, want := range wantStart {
-			if !strings.HasPrefix(frames[index], want) {
-				t.Errorf("frame %d = %q, want prefix %q", index, frames[index], want)
-			}
-		}
-		if !strings.Contains(frames[2], `"content":"hello"`) || strings.Contains(open.writer.text(), "waiting") {
-			t.Errorf("row frame = %q", frames[2])
-		}
+		checkFrames(t, sseFrames(open.writer.text()))
 		if fake.gotChatID != 1 || fake.gotAfter != 0 || fake.subscribed != 1 || fake.unsubscribed != 1 {
 			t.Errorf("subscribe chat %d after %d, %d subscribed, %d unsubscribed", fake.gotChatID, fake.gotAfter, fake.subscribed, fake.unsubscribed)
 		}
 	})
 }
 
+// checkFrames checks the four frames of TestStreamEvents: rows carry their seq
+// as the event id, turns carry running, and nothing else (no waiting event).
+func checkFrames(t *testing.T, frames []string) {
+	t.Helper()
+	wantStart := []string{
+		"id: 4\nevent: row\ndata: {",
+		"event: turn\ndata: {\"running\":true}",
+		"id: 5\nevent: row\ndata: {",
+		"event: turn\ndata: {\"running\":false}",
+	}
+	if len(frames) != len(wantStart) {
+		t.Fatalf("frames = %q, want %d", frames, len(wantStart))
+	}
+	for index, want := range wantStart {
+		if !strings.HasPrefix(frames[index], want) {
+			t.Errorf("frame %d = %q, want prefix %q", index, frames[index], want)
+		}
+	}
+	if !strings.Contains(frames[2], `"content":"hello"`) {
+		t.Errorf("row frame = %q", frames[2])
+	}
+}
+
 func TestStreamRowCarriesErrorMessage(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		event := chat.Event{Kind: chat.EventRow, Row: &chatRows()[2]}
 		fake := streamFake(event)
-		fake.errorText = map[int64]string{99: "bad range"}
 		handler, cookie := chatHandler(t, fake)
 
 		open := openStream(handler, cookie, "/api/chats/1/stream")
@@ -156,20 +159,16 @@ func TestStreamRefusals(t *testing.T) {
 	}
 }
 
-func TestStreamErrorMessageFailureEndsStream(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		fake := streamFake(chat.Event{Kind: chat.EventRow, Row: &chatRows()[2]})
-		fake.errMsgErr = errors.New("disk")
-		handler, cookie := chatHandler(t, fake)
+func TestStreamSubscribeFailureAnswers500(t *testing.T) {
+	fake := streamFake()
+	fake.subscribeErr = errors.New("disk")
+	handler, cookie := chatHandler(t, fake)
 
-		open := openStream(handler, cookie, "/api/chats/1/stream")
-		synctest.Wait()
-		<-open.done
+	rec := do(handler, dataRequest("GET", "/api/chats/1/stream", cookie))
 
-		if fake.unsubscribed != 1 || strings.Contains(open.writer.text(), "event: row") {
-			t.Errorf("unsubscribed %d, stream %q", fake.unsubscribed, open.writer.text())
-		}
-	})
+	if rec.Code != http.StatusInternalServerError || rec.Header().Get("Content-Type") == "text/event-stream" {
+		t.Errorf("stream = %d %s, want 500 and no event stream", rec.Code, rec.Header().Get("Content-Type"))
+	}
 }
 
 func TestStreamHeartbeat(t *testing.T) {
@@ -253,6 +252,31 @@ func TestStreamFrameShape(t *testing.T) {
 		}
 		if !slices.Contains(strings.Split(frames[0], "\n"), "event: row") {
 			t.Errorf("frame = %q", frames[0])
+		}
+	})
+}
+
+func TestStreamSetsDeadlinePerFrame(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		fake := streamFake(rowEvent(1, "user", "a"))
+		handler, cookie := chatHandler(t, fake)
+		open := openStream(handler, cookie, "/api/chats/1/stream")
+		synctest.Wait()
+		time.Sleep(heartbeatEvery)
+		synctest.Wait()
+		open.cancel()
+		<-open.done
+
+		open.writer.mu.Lock()
+		defer open.writer.mu.Unlock()
+		// One for the headers, one for the row, one for the heartbeat.
+		if len(open.writer.deadlines) != 3 {
+			t.Fatalf("deadlines = %v, want 3", open.writer.deadlines)
+		}
+		for _, deadline := range open.writer.deadlines {
+			if deadline.IsZero() {
+				t.Errorf("a frame was written with no deadline")
+			}
 		}
 	})
 }

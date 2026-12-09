@@ -115,7 +115,7 @@ func TestStartChatChecks(t *testing.T) {
 		{"empty", `{"text":""}`, chat.ErrTextEmpty, http.StatusBadRequest, "text is required"},
 		{"too long", `{"text":"x"}`, chat.ErrTextTooLong, http.StatusBadRequest, "over"},
 		{"bad json", `{"text":`, nil, http.StatusBadRequest, "bad request"},
-		{"unknown field", `{"text":"a","x":1}`, nil, http.StatusBadRequest, "bad request"},
+		{"unknown field", `{"x":1}`, nil, http.StatusBadRequest, "bad request"},
 		{"body over 16 KB", `{"text":"` + strings.Repeat("a", 16<<10) + `"}`, nil, http.StatusBadRequest, "bad request"},
 		{"not connected", `{"text":"hi"}`, chat.ErrNotConnected, http.StatusServiceUnavailable, "LLM not connected: set LLM_API_KEY"},
 		{"store failure", `{"text":"hi"}`, errors.New("disk"), http.StatusInternalServerError, "internal error"},
@@ -174,20 +174,14 @@ func chatRows() []store.Message {
 		},
 		{
 			ID: 12, Seq: 3, Turn: 1, Round: 1, Role: "tool", Content: `{"nights":[]}`, ToolCallID: "c1",
-			ToolName: "get_sleep", ToolArgs: `{"from":"2026-12-01"}`, IsError: true, ErrorID: 99,
+			ToolName: "get_sleep", ToolArgs: `{"from":"2026-12-01"}`, IsError: true, ErrorID: 99, ErrorMessage: "bad range",
 			CreatedAt: chatStart.Add(2 * time.Second),
 		},
 	}
 }
 
 func TestGetChatRows(t *testing.T) {
-	fake := &fakeChat{
-		chats:     sampleChats(),
-		rows:      chatRows(),
-		running:   true,
-		errorText: map[int64]string{99: "bad range"},
-	}
-	handler, cookie := chatHandler(t, fake)
+	handler, cookie := chatHandler(t, &fakeChat{chats: sampleChats(), rows: chatRows(), running: true})
 
 	rec := do(handler, dataRequest("GET", "/api/chats/1", cookie))
 	var got struct {
@@ -200,7 +194,14 @@ func TestGetChatRows(t *testing.T) {
 	if rec.Code != http.StatusOK || got.ID != 1 || got.Title != "Older" || !got.TurnRunning || len(got.Rows) != 3 {
 		t.Fatalf("GET chat = %d %s", rec.Code, rec.Body)
 	}
-	user, assistant, tool := got.Rows[0], got.Rows[1], got.Rows[2]
+	checkRows(t, got.Rows)
+}
+
+// checkRows checks the page's view of chatRows: content on user and assistant
+// rows only, tool name, args and error message on the tool row, no internals.
+func checkRows(t *testing.T, rows []map[string]any) {
+	t.Helper()
+	user, assistant, tool := rows[0], rows[1], rows[2]
 	if user["content"] != "hi" || user["data_fresh"] != true || user["role"] != "user" || user["seq"] != float64(1) {
 		t.Errorf("user row = %v", user)
 	}
@@ -214,7 +215,7 @@ func TestGetChatRows(t *testing.T) {
 		tool["error_message"] != "bad range" {
 		t.Errorf("tool row = %v", tool)
 	}
-	for _, row := range got.Rows {
+	for _, row := range rows {
 		for _, hidden := range []string{"round", "tool_calls", "tool_call_id", "model", "tokens_in", "sync_id", "chat_id"} {
 			if _, found := row[hidden]; found {
 				t.Errorf("row %v has %q", row["seq"], hidden)
@@ -232,7 +233,6 @@ func TestGetChatNoRowsIsArray(t *testing.T) {
 
 func TestGetChatErrors(t *testing.T) {
 	disk := errors.New("disk")
-	rows := chatRows()
 	for _, test := range []struct {
 		name string
 		path string
@@ -243,7 +243,6 @@ func TestGetChatErrors(t *testing.T) {
 		{"bad id", "/api/chats/x", &fakeChat{}, http.StatusBadRequest},
 		{"chat read", "/api/chats/1", &fakeChat{chatErr: disk}, http.StatusInternalServerError},
 		{"rows read", "/api/chats/1", &fakeChat{chats: sampleChats(), rowsErr: disk}, http.StatusInternalServerError},
-		{"error message read", "/api/chats/1", &fakeChat{chats: sampleChats(), rows: rows, errMsgErr: disk}, http.StatusInternalServerError},
 	} {
 		handler, cookie := chatHandler(t, test.fake)
 		if rec := do(handler, dataRequest("GET", test.path, cookie)); rec.Code != test.want {
@@ -256,11 +255,10 @@ func TestChatResponsesNeverLeakKeys(t *testing.T) {
 	const secret = "sk-secret-llm-key"
 	leaky := errors.New("provider said " + secret)
 	handler, cookie := chatHandler(t, &fakeChat{
-		chats:     sampleChats(),
-		rows:      chatRows(),
-		startErr:  leaky,
-		sendErr:   leaky,
-		errMsgErr: leaky,
+		chats:    sampleChats(),
+		rows:     chatRows(),
+		startErr: leaky,
+		sendErr:  leaky,
 	})
 	for _, route := range []struct{ method, path string }{
 		{"GET", "/api/chats"},

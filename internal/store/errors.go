@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"time"
 )
@@ -92,17 +91,4 @@ func scanError(rows *sql.Rows) (Error, error) {
 		return Error{}, fmt.Errorf("error time: %w", err)
 	}
 	return row, nil
-}
-
-// ErrorMessage returns the one-line message of error id, or ErrNotFound.
-func (store *Store) ErrorMessage(ctx context.Context, id int64) (string, error) {
-	var message string
-	err := store.db.QueryRowContext(ctx, `SELECT message FROM errors WHERE id = ?`, id).Scan(&message)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", fmt.Errorf("error %d: %w", id, ErrNotFound)
-	}
-	if err != nil {
-		return "", fmt.Errorf("error %d message: %w", id, err)
-	}
-	return message, nil
 }
