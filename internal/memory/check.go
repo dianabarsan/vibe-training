@@ -4,6 +4,7 @@ package memory
 import (
 	"fmt"
 	"regexp"
+	"strings"
 	"time"
 	"unicode/utf8"
 )
@@ -28,7 +29,7 @@ func CheckEntry(key, text, date string, approx bool) (string, error) {
 		return "", fmt.Errorf("key is %d characters, over %d", count, MaxKeyChars)
 	}
 	count := utf8.RuneCountInString(text)
-	if count == 0 {
+	if strings.TrimSpace(text) == "" {
 		return "", fmt.Errorf("text is empty")
 	}
 	if count > MaxTextChars {

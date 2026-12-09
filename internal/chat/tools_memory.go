@@ -216,7 +216,11 @@ func (tools *Tools) getAboutMeHistory(ctx context.Context, arguments string) (an
 	if err != nil {
 		return nil, err
 	}
-	list := listResult{key: "versions", items: make([]map[string]any, 0, len(versions))}
+	list := listResult{
+		key:     "versions",
+		items:   make([]map[string]any, 0, len(versions)),
+		cutHint: "older versions left out",
+	}
 	for _, version := range versions {
 		list.items = append(list.items, map[string]any{
 			"date": version.CreatedAt.In(tools.location).Format(time.DateTime),

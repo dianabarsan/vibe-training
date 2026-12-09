@@ -29,12 +29,18 @@ const memoryLineArgs: Record<string, { verb: string; detail: string }> = {
 /**
  * One line naming a tool call: the tool, then its id, date range, type and
  * "(full)", e.g. "get_sleep 2026-12-01 – 2026-12-08" or "get_activity 123 (full)".
- * The memory tools read "Saved <key>: <text>" and "Forgot <key>: <reason>".
+ * The memory tools read "Saved <key>: <text>" and "Forgot <key>: <reason>",
+ * unless the call failed.
  */
-export function actionLine(toolName: string, toolArgs: string): string {
+export function actionLine(
+  toolName: string,
+  toolArgs: string,
+  failed = false,
+): string {
   const args = parseArgs(toolArgs);
   const memoryLine = memoryLineArgs[toolName];
-  if (memoryLine !== undefined) {
+  // A failed call saved or removed nothing, so it gets the plain tool line.
+  if (memoryLine !== undefined && !failed) {
     const key = stringArg(args, "key");
     const detail = stringArg(args, memoryLine.detail);
     if (key !== "" && detail !== "")

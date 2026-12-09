@@ -89,6 +89,22 @@ test("a failed tool row shows the action line and the error", () => {
   );
 });
 
+test("a failed remember row does not claim the entry was saved", () => {
+  renderRow(
+    testRow({
+      role: "tool",
+      toolName: "remember",
+      toolArgs: JSON.stringify({ key: "easy_target", text: "Easy pace" }),
+      isError: true,
+      errorMessage: "text is empty",
+    }),
+  );
+
+  const row = screen.getByRole("listitem");
+  expect(row).toHaveTextContent(/remember.*text is empty/);
+  expect(row).not.toHaveTextContent("Saved");
+});
+
 test("a row saved without fresh data carries a stale mark", () => {
   renderRow(testRow({ role: "user", content: "Hi", dataFresh: false }));
 

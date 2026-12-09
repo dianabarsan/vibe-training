@@ -1,6 +1,7 @@
 package chat_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -229,6 +230,34 @@ func TestAboutMeHistoryOldestFirst(t *testing.T) {
 	wantKeys(t, versions[0], "date", "text")
 	wantValues(t, versions[0], map[string]any{"date": "2026-11-01 10:30:00", "text": "First"})
 	wantValues(t, versions[1], map[string]any{"date": "2026-12-02 01:30:00", "text": ""})
+}
+
+func TestAboutMeHistoryCutNote(t *testing.T) {
+	tools, db := newTools(t)
+	const stored = 20
+	for index := range stored {
+		moment := time.Date(2026, 1, 1+index, 8, 0, 0, 0, time.UTC)
+		if _, err := db.AddAboutMe(t.Context(), strings.Repeat("about me ", 200), moment); err != nil {
+			t.Fatalf("AddAboutMe: %v", err)
+		}
+	}
+
+	result := tools.Run(t.Context(), "get_about_me_history", `{}`)
+
+	if result.ErrCode != "truncated" {
+		t.Fatalf("code = %q, want truncated", result.ErrCode)
+	}
+	if body := decode(t, result.Content); body["note"] != "result cut; older versions left out" {
+		t.Errorf("note = %v", body["note"])
+	}
+	wantMessage := fmt.Sprintf(
+		"result cut to the newest %d of %d items; older versions left out",
+		len(items(t, decode(t, result.Content), "versions")),
+		stored,
+	)
+	if result.ErrMessage != wantMessage {
+		t.Errorf("message = %q, want %q", result.ErrMessage, wantMessage)
+	}
 }
 
 func TestMemoryToolsOffered(t *testing.T) {

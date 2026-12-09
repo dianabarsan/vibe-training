@@ -57,6 +57,7 @@ After a design is approved, use `superpowers:writing-plans` to turn it into step
 - `internal/auth/`, `internal/config/`, `internal/server/`: Go packages, one per area.
 - `internal/llm/`: OpenAI-compatible chat client.
 - `internal/chat/`: chat turns, data tools, live stream hub.
+- `internal/memory/`: memory entry checks and the about-me split.
 - `internal/store/`: SQLite database, migrations and queries.
 - `internal/garminsync/`: backfill and ongoing sync of Garmin data into the store.
 - `web/`: the React app; `web/embed.go` embeds the built files with `go:embed`.

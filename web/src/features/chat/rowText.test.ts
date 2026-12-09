@@ -3,6 +3,19 @@ import type { Row } from "../../api/chats";
 import { actionLine, isInBetween } from "./rowText";
 
 test.each([
+  ["remember", true, "remember"],
+  ["forget", true, "forget"],
+])("a failed %s call shows the plain tool line", (name, failed, line) => {
+  const args = JSON.stringify({
+    key: "easy_target",
+    text: "Easy pace",
+    reason: "gone",
+  });
+
+  expect(actionLine(name, args, failed)).toBe(line);
+});
+
+test.each([
   [
     "get_sleep",
     JSON.stringify({ from: "2026-12-01", to: "2026-12-08" }),

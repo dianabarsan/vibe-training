@@ -324,6 +324,16 @@ func errorContent(message string) string {
 type listResult struct {
 	key   string
 	items []map[string]any
+	// cutHint ends the cut texts; "" means the ranged tools' "narrow the range".
+	cutHint string
+}
+
+// hint returns what the cut texts tell the model to do.
+func (list listResult) hint() string {
+	if list.cutHint == "" {
+		return "narrow the range"
+	}
+	return list.cutHint
 }
 
 // encodeResult encodes body as JSON, cutting a list that doesn't fit.
@@ -362,18 +372,20 @@ func encodeList(list listResult) ToolResult {
 	if len(whole) <= maxResultBytes {
 		return ToolResult{Content: string(whole)}
 	}
-	first := newestThatFit(list.key, encoded)
+	note := "result cut; " + list.hint()
+	first := newestThatFit(list.key, note, encoded)
 	cut, err := json.Marshal(map[string]any{
 		list.key: encoded[first:],
-		"note":   cutNote,
+		"note":   note,
 	})
 	if err != nil {
 		return errorResult(err)
 	}
 	message := fmt.Sprintf(
-		"result cut to the newest %d of %d items; narrow the range",
+		"result cut to the newest %d of %d items; %s",
 		len(encoded)-first,
 		len(encoded),
+		list.hint(),
 	)
 	return ToolResult{
 		Content:    string(cut),
@@ -384,8 +396,8 @@ func encodeList(list listResult) ToolResult {
 
 // newestThatFit returns the index of the oldest item that still fits when the
 // newest items are kept with the cut note, within maxResultBytes.
-func newestThatFit(key string, encoded []json.RawMessage) int {
-	empty, _ := json.Marshal(map[string]any{key: []any{}, "note": cutNote}) // strings and an empty list always encode
+func newestThatFit(key, note string, encoded []json.RawMessage) int {
+	empty, _ := json.Marshal(map[string]any{key: []any{}, "note": note}) // strings and an empty list always encode
 	size, first := len(empty), len(encoded)
 	for first > 0 {
 		next := size + len(encoded[first-1])

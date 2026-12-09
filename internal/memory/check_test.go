@@ -67,6 +67,7 @@ func TestCheckEntryRejects(t *testing.T) {
 			want: "key is 41 characters, over 40",
 		},
 		{name: "empty text", key: "goal", text: "", want: "text is empty"},
+		{name: "whitespace text", key: "goal", text: "   ", want: "text is empty"},
 		{
 			name: "long text",
 			key:  "goal",
