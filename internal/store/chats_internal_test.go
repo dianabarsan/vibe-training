@@ -100,6 +100,14 @@ func TestCorruptChatRowsAreReported(t *testing.T) {
 				},
 			},
 			{
+				"bad about-me time",
+				"INSERT INTO about_me (text, created_at, split_status) VALUES ('t', 'then', 'done')",
+				func(t *testing.T, store *Store) error {
+					_, err := store.AboutMeVersions(t.Context())
+					return err
+				},
+			},
+			{
 				"bad activity start",
 				"UPDATE activities SET start_local = 'then'",
 				func(t *testing.T, store *Store) error {
