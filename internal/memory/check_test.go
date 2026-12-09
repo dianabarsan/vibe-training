@@ -17,6 +17,7 @@ func TestCheckEntryValid(t *testing.T) {
 	}{
 		{name: "day-only date gets midnight", key: "goal", date: "2026-03-01", want: "2026-03-01 00:00:00"},
 		{name: "full date is kept", key: "goal_2", date: "2026-03-01 07:30:15", approx: true, want: "2026-03-01 07:30:15"},
+		{name: "fractional seconds are dropped", key: "goal", date: "2026-03-01 07:30:15.5", want: "2026-03-01 07:30:15"},
 		{name: "no date gives empty", key: "goal", want: ""},
 	}
 	for _, test := range tests {

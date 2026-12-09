@@ -48,8 +48,8 @@ func checkDate(date string) (string, error) {
 	if date == "" {
 		return "", nil
 	}
-	if _, err := time.Parse(time.DateTime, date); err == nil {
-		return date, nil
+	if moment, err := time.Parse(time.DateTime, date); err == nil {
+		return moment.Format(time.DateTime), nil
 	}
 	if day, err := time.Parse(time.DateOnly, date); err == nil {
 		return day.Format(time.DateTime), nil
