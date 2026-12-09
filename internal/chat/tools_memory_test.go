@@ -78,7 +78,11 @@ func TestRememberSavesEntry(t *testing.T) {
 
 func TestRememberReplaced(t *testing.T) {
 	tools, db := newTools(t)
-	addChatEntry(t, db, store.Memory{Key: "easy_target", Kind: store.KindCoachNote, Text: "Easy pace 6:10/km", Reason: "old"})
+	addChatEntry(
+		t,
+		db,
+		store.Memory{Key: "easy_target", Kind: store.KindCoachNote, Text: "Easy pace 6:10/km", Reason: "old"},
+	)
 
 	result := runMemoryTool(t, tools, "remember", coachArguments)
 
@@ -88,7 +92,12 @@ func TestRememberReplaced(t *testing.T) {
 func TestRememberKeepsGivenDate(t *testing.T) {
 	tools, _ := newTools(t)
 
-	result := runMemoryTool(t, tools, "remember", `{"kind":"fact","key":"injury","text":"Sore ankle","date":"2026-03-01","approx":true}`)
+	result := runMemoryTool(
+		t,
+		tools,
+		"remember",
+		`{"kind":"fact","key":"injury","text":"Sore ankle","date":"2026-03-01","approx":true}`,
+	)
 
 	if got := result.Memory.Remember; got.Date != "2026-03-01 00:00:00" || !got.Approx {
 		t.Errorf("entry = %+v, want 2026-03-01 00:00:00 approx", got)
@@ -101,14 +110,20 @@ func TestRememberDefaultDateIsNow(t *testing.T) {
 	result := runMemoryTool(t, tools, "remember", `{"kind":"fact","key":"bench_default","text":"Bench 40 kg"}`)
 
 	if got := result.Memory.Remember; got.Date != testNow.In(testZone).Format(time.DateTime) || got.Approx {
-		t.Errorf("entry = %+v, want %s, not approx", got, testNow.Format(time.DateTime))
+		t.Errorf("entry = %+v, want %s, not approx", got, testNow.In(testZone).Format(time.DateTime))
 	}
 }
 
 func TestRememberCoachNoteNeedsReason(t *testing.T) {
 	tools, _ := newTools(t)
 
-	runFailing(t, tools, "remember", `{"kind":"coach_note","key":"easy_target","text":"Easy pace 6:00/km"}`, "bad_arguments")
+	runFailing(
+		t,
+		tools,
+		"remember",
+		`{"kind":"coach_note","key":"easy_target","text":"Easy pace 6:00/km"}`,
+		"bad_arguments",
+	)
 
 	result := tools.Run(t.Context(), "remember", `{"kind":"coach_note","key":"easy_target","text":"x"}`)
 	if result.ErrMessage != "a coach_note needs a reason" || result.Memory != nil {
@@ -160,7 +175,12 @@ func TestForgetBlockKey(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewestAboutMe: %v", err)
 	}
-	if _, err := db.WriteSplit(t.Context(), newest.ID, []store.Memory{{Key: "goal", Kind: store.KindFact, Text: "Half marathon"}}); err != nil {
+	entries := []store.Memory{{Key: "goal", Kind: store.KindFact, Text: "Half marathon"}}
+	if _, err := db.WriteSplit(
+		t.Context(),
+		newest.ID,
+		entries,
+	); err != nil {
 		t.Fatalf("WriteSplit: %v", err)
 	}
 
@@ -229,7 +249,11 @@ func TestMemoryToolsOffered(t *testing.T) {
 
 func TestRememberRowLinksEntry(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		harness := newHarness(t, step{reply: toolCall("call_1", "remember", coachArguments)}, step{reply: answer("saved")})
+		harness := newHarness(
+			t,
+			step{reply: toolCall("call_1", "remember", coachArguments)},
+			step{reply: answer("saved")},
+		)
 
 		started := harness.start(t, "my easy pace is 6:00")
 
@@ -254,7 +278,11 @@ func TestRememberRowLinksEntry(t *testing.T) {
 
 func TestFailedRememberSavesNothing(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		harness := newHarness(t, step{reply: toolCall("call_1", "remember", `{"kind":"coach_note","key":"easy_target","text":"x"}`)}, step{reply: answer("sorry")})
+		harness := newHarness(
+			t,
+			step{reply: toolCall("call_1", "remember", `{"kind":"coach_note","key":"easy_target","text":"x"}`)},
+			step{reply: answer("sorry")},
+		)
 
 		started := harness.start(t, "remember this")
 
@@ -275,7 +303,11 @@ func TestFailedRememberSavesNothing(t *testing.T) {
 
 func TestForgetArchivesWithToolRow(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		harness := newHarness(t, step{reply: toolCall("call_1", "forget", `{"key":"bench_default","reason":"changed gyms"}`)}, step{reply: answer("done")})
+		harness := newHarness(
+			t,
+			step{reply: toolCall("call_1", "forget", `{"key":"bench_default","reason":"changed gyms"}`)},
+			step{reply: answer("done")},
+		)
 		addChatEntry(t, harness.db, store.Memory{Key: "bench_default", Text: "Bench 40 kg"})
 
 		harness.start(t, "forget my bench")
@@ -296,7 +328,11 @@ func TestTwoRemembersOnOneKeyInOneRound(t *testing.T) {
 			},
 			Model: "test-model",
 		}
-		harness := newHarness(t, step{reply: twice}, step{reply: answer("ok")})
+		harness := newHarness(
+			t,
+			step{reply: twice},
+			step{reply: answer("ok")},
+		)
 
 		started := harness.start(t, "shoes")
 
@@ -322,7 +358,11 @@ func TestTwoRemembersOnOneKeyInOneRound(t *testing.T) {
 
 func TestMemoryReadAgainEachCall(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		harness := newHarness(t, step{reply: toolCall("call_1", "remember", factArguments)}, step{reply: answer("saved")})
+		harness := newHarness(
+			t,
+			step{reply: toolCall("call_1", "remember", factArguments)},
+			step{reply: answer("saved")},
+		)
 
 		harness.start(t, "bench is 40")
 
@@ -331,7 +371,11 @@ func TestMemoryReadAgainEachCall(t *testing.T) {
 			t.Fatalf("model calls = %d, want 2", len(calls))
 		}
 		if strings.Contains(calls[0][0].Content, "bench_default") || !strings.Contains(calls[1][0].Content, "- bench_default (fact): Bench press default 40 kg (since 2026-11-02 18:20:11)") {
-			t.Errorf("prompts: first has the entry, or second lacks it:\n%s\n---\n%s", calls[0][0].Content, calls[1][0].Content)
+			t.Errorf(
+				"prompts: first has the entry, or second lacks it:\n%s\n---\n%s",
+				calls[0][0].Content,
+				calls[1][0].Content,
+			)
 		}
 	})
 }

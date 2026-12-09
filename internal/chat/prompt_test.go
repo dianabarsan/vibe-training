@@ -49,7 +49,9 @@ func TestPromptDataLine(t *testing.T) {
 			{
 				reply: toolCall("call_1", "get_sleep", sleepRange),
 				before: func(context.Context) {
-					harness.sync.set(garminsync.Status{State: garminsync.StateUpToDate, LastSyncID: done, LastSyncDone: true})
+					harness.sync.set(
+						garminsync.Status{State: garminsync.StateUpToDate, LastSyncID: done, LastSyncDone: true},
+					)
 				},
 			},
 			{reply: answer("ok")},
@@ -97,7 +99,9 @@ func TestTurnRowsCarrySyncState(t *testing.T) {
 			{
 				reply: toolCall("call_1", "get_sleep", sleepRange),
 				before: func(context.Context) {
-					harness.sync.set(garminsync.Status{State: garminsync.StateUpToDate, LastSyncID: done, LastSyncDone: true})
+					harness.sync.set(
+						garminsync.Status{State: garminsync.StateUpToDate, LastSyncID: done, LastSyncDone: true},
+					)
 				},
 			},
 			{reply: answer("ok")},
@@ -168,10 +172,20 @@ func TestPromptMemorySection(t *testing.T) {
 		storeBlockEntries(
 			t,
 			harness.db,
-			store.Memory{Key: "injury_ankle", Kind: store.KindFact, Text: "Left ankle sore since March, no hills", Date: "2026-03-01 00:00:00", Approx: true},
+			store.Memory{
+				Key:    "injury_ankle",
+				Kind:   store.KindFact,
+				Text:   "Left ankle sore since March, no hills",
+				Date:   "2026-03-01 00:00:00",
+				Approx: true,
+			},
 			store.Memory{Key: "goal", Kind: store.KindFact, Text: "Half marathon on 12 April, under 1:50"},
 		)
-		addChatEntry(t, harness.db, store.Memory{Key: "bench_default", Text: "Bench press default 40 kg", Date: "2026-11-02 18:20:11"})
+		addChatEntry(
+			t,
+			harness.db,
+			store.Memory{Key: "bench_default", Text: "Bench press default 40 kg", Date: "2026-11-02 18:20:11"},
+		)
 		addChatEntry(t, harness.db, store.Memory{
 			Key:    "easy_target",
 			Kind:   store.KindCoachNote,

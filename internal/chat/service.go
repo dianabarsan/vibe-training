@@ -121,7 +121,13 @@ func (service *Service) Send(ctx context.Context, chatID int64, text string) err
 	state.mu.Lock()
 	defer state.mu.Unlock()
 	message := service.userMessage(chatID, state.turn+1, text, status)
-	if _, err := service.saveLocked(ctx, state, message, nil); err != nil {
+	if _, err := service.saveLocked(
+		ctx,
+		state,
+		message,
+		nil,
+		nil,
+	); err != nil {
 		return fmt.Errorf("send to chat %d: %w", chatID, err)
 	}
 	state.turn = message.Turn
@@ -272,19 +278,24 @@ func (service *Service) launchLocked(chatID int64, state *chatState) {
 	service.turns.Go(func() { service.runTurns(chatID, state) })
 }
 
-// saveLocked saves message, with failure linked to it when not nil, and
-// publishes the saved row. state.mu must be held.
+// saveLocked saves message and publishes the saved row. failure, when not nil,
+// is linked to it; change, when not nil, is applied in the same transaction.
+// state.mu must be held.
 func (service *Service) saveLocked(
 	ctx context.Context,
 	state *chatState,
 	message store.Message,
 	failure *store.Error,
+	change *store.MemoryChange,
 ) (store.Message, error) {
 	var saved store.Message
 	var err error
-	if failure != nil {
+	switch {
+	case failure != nil:
 		saved, err = service.store.AddErrorMessage(ctx, message, *failure)
-	} else {
+	case change != nil:
+		saved, err = service.store.AddMessageWithMemory(ctx, message, *change)
+	default:
 		saved, err = service.store.AddMessage(ctx, message)
 	}
 	if err != nil {
@@ -300,28 +311,11 @@ func (service *Service) save(
 	state *chatState,
 	message store.Message,
 	failure *store.Error,
+	change *store.MemoryChange,
 ) (store.Message, error) {
 	state.mu.Lock()
 	defer state.mu.Unlock()
-	return service.saveLocked(ctx, state, message, failure)
-}
-
-// saveWithMemory saves a tool row and its memory change in one transaction,
-// and publishes the row.
-func (service *Service) saveWithMemory(
-	ctx context.Context,
-	state *chatState,
-	message store.Message,
-	change store.MemoryChange,
-) (store.Message, error) {
-	state.mu.Lock()
-	defer state.mu.Unlock()
-	saved, err := service.store.AddMessageWithMemory(ctx, message, change)
-	if err != nil {
-		return store.Message{}, err
-	}
-	state.publishLocked(Event{Kind: EventRow, Row: &saved})
-	return saved, nil
+	return service.saveLocked(ctx, state, message, failure, change)
 }
 
 // logUnlessStopped logs err, unless Shutdown caused it.

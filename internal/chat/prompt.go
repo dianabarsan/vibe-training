@@ -36,7 +36,13 @@ const roundCapMessage = "You have used the 8 tool rounds this turn allows. Answe
 
 // systemPrompt builds the prompt for one model call: now in location, the
 // data state (decision 13) and the stored activity types with counts.
-func systemPrompt(now time.Time, location *time.Location, fresh bool, typeList string, memories []store.Memory) string {
+func systemPrompt(
+	now time.Time,
+	location *time.Location,
+	fresh bool,
+	typeList string,
+	memories []store.Memory,
+) string {
 	today := now.In(location).Format("Monday, 2006-01-02, 15:04") + " (" + location.String() + ")"
 	prompt := fmt.Sprintf(promptTemplate, today, dataState(fresh), typeList) + "\n" + memoryRules
 	if lines := memoryLines(memories); lines != "" {

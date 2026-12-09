@@ -98,17 +98,35 @@ func (service *Service) callModel(
 	applyStatus(&row, status)
 	if callErr != nil {
 		row.IsError = true
-		_, err := service.save(ctx, state, row, modelError(callErr, finished))
+		_, err := service.save(
+			ctx,
+			state,
+			row,
+			modelError(callErr, finished),
+			nil,
+		)
 		return store.Message{}, nil, err
 	}
 	if strings.TrimSpace(reply.Content) == "" && len(reply.ToolCalls) == 0 {
 		row.IsError = true
-		_, err := service.save(ctx, state, row, emptyReplyError(finished))
+		_, err := service.save(
+			ctx,
+			state,
+			row,
+			emptyReplyError(finished),
+			nil,
+		)
 		return store.Message{}, nil, err
 	}
 	row.Content, row.ToolCalls, row.Model = reply.Content, encodeCalls(reply.ToolCalls), reply.Model
 	row.TokensIn, row.TokensOut = reply.TokensIn, reply.TokensOut
-	saved, err := service.save(ctx, state, row, nil)
+	saved, err := service.save(
+		ctx,
+		state,
+		row,
+		nil,
+		nil,
+	)
 	if err != nil {
 		return store.Message{}, nil, err
 	}
@@ -139,7 +157,13 @@ func (service *Service) conversation(
 	if err != nil {
 		return nil, nil, err
 	}
-	prompt := systemPrompt(service.now(), service.location, status.LastSyncDone, typeList, memories)
+	prompt := systemPrompt(
+		service.now(),
+		service.location,
+		status.LastSyncDone,
+		typeList,
+		memories,
+	)
 	messages := append([]llm.Message{{Role: roleSystem, Content: prompt}}, replayed...)
 	if round > roundCap {
 		messages = append(messages, llm.Message{Role: roleSystem, Content: roundCapMessage})
@@ -186,13 +210,13 @@ func (service *Service) runTools(
 				Message:  result.ErrMessage,
 			}
 		}
-		if result.Memory != nil {
-			if _, err := service.saveWithMemory(ctx, state, row, *result.Memory); err != nil {
-				return err
-			}
-			continue
-		}
-		if _, err := service.save(ctx, state, row, failure); err != nil {
+		if _, err := service.save(
+			ctx,
+			state,
+			row,
+			failure,
+			result.Memory,
+		); err != nil {
 			return err
 		}
 	}
