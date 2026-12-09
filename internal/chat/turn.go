@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
@@ -98,6 +99,11 @@ func (service *Service) callModel(
 	if callErr != nil {
 		row.IsError = true
 		_, err := service.save(ctx, state, row, modelError(callErr, finished))
+		return store.Message{}, nil, err
+	}
+	if strings.TrimSpace(reply.Content) == "" && len(reply.ToolCalls) == 0 {
+		row.IsError = true
+		_, err := service.save(ctx, state, row, emptyReplyError(finished))
 		return store.Message{}, nil, err
 	}
 	row.Content, row.ToolCalls, row.Model = reply.Content, encodeCalls(reply.ToolCalls), reply.Model
@@ -197,6 +203,17 @@ func (service *Service) recordRoundCap(ctx context.Context, assistant store.Mess
 		},
 	)
 	return err
+}
+
+// emptyReplyError is the errors row of a reply with no text and no tool
+// calls (decision 29).
+func emptyReplyError(at time.Time) *store.Error {
+	return &store.Error{
+		At:      at,
+		Type:    errorTypeModel,
+		Code:    "empty_reply",
+		Message: "The model sent an empty reply",
+	}
 }
 
 // modelError is the errors row of a failed model call: code http_<status>

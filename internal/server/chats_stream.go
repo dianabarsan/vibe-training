@@ -28,7 +28,7 @@ func (handlers *chatHandlers) stream(writer http.ResponseWriter, request *http.R
 	}
 	// A failure here is a database failure: answer 500, not 200 and a close,
 	// so the page's EventSource stops instead of reconnecting (decision 25).
-	events, unsubscribe, err := handlers.chat.Subscribe(chatID, afterSeq)
+	events, unsubscribe, err := handlers.chat.Subscribe(request.Context(), chatID, afterSeq)
 	if err != nil {
 		internalError(writer, "open chat stream", err)
 		return

@@ -17,7 +17,7 @@ func TestTurnAnswersWithoutTools(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t, step{reply: answer("hi")}, step{reply: answer("fine")})
 		started := harness.start(t, "hello")
-		events, unsubscribe, err := harness.service.Subscribe(started.ID, 2)
+		events, unsubscribe, err := harness.service.Subscribe(t.Context(), started.ID, 2)
 		if err != nil {
 			t.Fatalf("Subscribe: %v", err)
 		}
@@ -334,6 +334,29 @@ func TestModelErrorSavesErrorRow(t *testing.T) {
 					t.Errorf("model calls = %d, want 1 (no retry)", calls)
 				}
 			})
+		})
+	}
+}
+
+func TestEmptyReplySavesErrorRow(t *testing.T) {
+	for _, content := range []string{"", " \n\t"} {
+		synctest.Test(t, func(t *testing.T) {
+			harness := newHarness(t, step{reply: answer(content)})
+
+			started := harness.start(t, "hi")
+
+			rows := harness.rows(t, started.ID)
+			if len(rows) != 2 || !rows[1].IsError || rows[1].Role != "assistant" || rows[1].ErrorID == 0 {
+				t.Fatalf("rows = %+v, want user and an error assistant row", rows)
+			}
+			recorded := harness.errorsOf(t, "model")
+			if len(recorded) != 1 || recorded[0].LinkID != rows[1].ID || recorded[0].Code != "empty_reply" ||
+				recorded[0].Message != "The model sent an empty reply" {
+				t.Errorf("errors = %+v, want empty_reply linked to %d", recorded, rows[1].ID)
+			}
+			if calls := len(harness.model.calls()); calls != 1 {
+				t.Errorf("model calls = %d, want 1 (turn ends)", calls)
+			}
 		})
 	}
 }

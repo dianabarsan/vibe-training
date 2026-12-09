@@ -59,7 +59,7 @@ func (fake *fakeChat) Send(_ context.Context, chatID int64, text string) error {
 
 func (fake *fakeChat) Running(int64) bool { return fake.running }
 
-func (fake *fakeChat) Subscribe(chatID int64, afterSeq int) (<-chan chat.Event, func(), error) {
+func (fake *fakeChat) Subscribe(_ context.Context, chatID int64, afterSeq int) (<-chan chat.Event, func(), error) {
 	fake.mu.Lock()
 	defer fake.mu.Unlock()
 	if fake.subscribeErr != nil {

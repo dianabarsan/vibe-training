@@ -146,16 +146,16 @@ func (service *Service) Running(chatID int64) bool {
 	return state.running
 }
 
-// Subscribe returns chatID's stream: the stored rows after afterSeq, the
-// current turn state, then live events. The stream closes when the listener
+// Subscribe returns chatID's stream: the stored rows after afterSeq (read
+// with ctx, the request's), the current turn state, then live events. The stream closes when the listener
 // falls behind (N10) or on Shutdown. An unknown chat or a failed read of the
 // chat or its backlog is an error and no stream (decision 25). The returned
 // function unsubscribes; it may be called more than once.
-func (service *Service) Subscribe(chatID int64, afterSeq int) (<-chan Event, func(), error) {
+func (service *Service) Subscribe(ctx context.Context, chatID int64, afterSeq int) (<-chan Event, func(), error) {
 	if service.isClosed() {
 		return closedStream(), func() {}, nil
 	}
-	state, err := service.state(service.ctx, chatID)
+	state, err := service.state(ctx, chatID)
 	if err != nil {
 		service.logUnlessStopped("open chat stream", chatID, err)
 		return nil, nil, fmt.Errorf("open chat %d stream: %w", chatID, err)
@@ -165,7 +165,7 @@ func (service *Service) Subscribe(chatID int64, afterSeq int) (<-chan Event, fun
 	if service.isClosed() {
 		return closedStream(), func() {}, nil
 	}
-	backlog, err := service.store.Messages(service.ctx, chatID, afterSeq)
+	backlog, err := service.store.Messages(ctx, chatID, afterSeq)
 	if err != nil {
 		service.logUnlessStopped("read chat stream backlog", chatID, err)
 		return nil, nil, fmt.Errorf("read chat %d stream backlog: %w", chatID, err)

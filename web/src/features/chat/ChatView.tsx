@@ -25,7 +25,9 @@ export function ChatView({ chatId }: ChatViewProps) {
       />
     );
   }
-  if (chat.isError) return <p role="alert">{texts.chatFailed}</p>;
+  // A failed background refetch keeps its data: don't drop the open chat.
+  if (chat.isError && chat.data === undefined)
+    return <p role="alert">{texts.chatFailed}</p>;
   if (chat.isPending) return <p>{texts.loading}</p>;
   return (
     <Conversation

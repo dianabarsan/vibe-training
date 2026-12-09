@@ -128,6 +128,23 @@ test("a saved chat shows its rows and follows the stream after them", async () =
   expect(FakeEventSource.last().url).toBe("/api/chats/7/stream?after=1");
 });
 
+test("a failed background refetch keeps the open chat", async () => {
+  givenChat();
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  renderView(7, client);
+  await screen.findByText("Sleep last week?");
+  const stream = FakeEventSource.last();
+
+  vi.mocked(getChat).mockRejectedValue(new Error("offline"));
+  await act(() => client.invalidateQueries());
+
+  expect(screen.getByText("Sleep last week?")).toBeVisible();
+  expect(FakeEventSource.last()).toBe(stream);
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
 test("rows from the stream appear", async () => {
   givenChat();
   renderView(7);

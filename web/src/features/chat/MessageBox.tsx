@@ -19,12 +19,14 @@ export function MessageBox({ onSend, isDisabled, canSend }: MessageBoxProps) {
   const [failure, send, isPending] = useActionState(async () => {
     // The server refuses blank text anyway; don't send it.
     if (text.trim() === "") return null;
+    const sent = text;
     try {
-      await onSend(text);
+      await onSend(sent);
     } catch (error) {
       return error instanceof RefusedError ? error.reason : texts.sendFailed;
     }
-    setText("");
+    // Keep anything typed while the send was in flight.
+    setText((current) => (current === sent ? "" : current));
     return null;
   }, null);
 

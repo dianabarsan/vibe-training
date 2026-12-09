@@ -77,6 +77,25 @@ test("Send stays disabled while sending", async () => {
   expect(await screen.findByRole("button", { name: "Send" })).toBeEnabled();
 });
 
+test("text typed while the send runs is kept", async () => {
+  let finish = () => {};
+  const onSend = vi.fn(
+    () =>
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  renderBox({ onSend });
+  await userEvent.type(box(), "Hi");
+  await userEvent.click(sendButton());
+
+  await userEvent.type(box(), " there");
+  finish();
+
+  expect(await screen.findByRole("button", { name: "Send" })).toBeEnabled();
+  expect(box()).toHaveValue("Hi there");
+});
+
 test("a disabled box can't be typed in or sent", () => {
   renderBox({ isDisabled: true });
 

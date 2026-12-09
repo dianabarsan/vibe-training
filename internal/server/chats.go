@@ -34,7 +34,7 @@ type ChatService interface {
 	Send(ctx context.Context, chatID int64, text string) error
 	Running(chatID int64) bool
 	// Subscribe fails when the chat or its backlog can't be read.
-	Subscribe(chatID int64, afterSeq int) (<-chan chat.Event, func(), error)
+	Subscribe(ctx context.Context, chatID int64, afterSeq int) (<-chan chat.Event, func(), error)
 	// Closing is closed when the server shuts down, to end open streams.
 	Closing() <-chan struct{}
 	Chats(ctx context.Context) ([]store.Chat, error)
