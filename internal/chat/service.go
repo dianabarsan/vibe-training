@@ -245,14 +245,12 @@ func (service *Service) isClosed() bool {
 // down. state.mu must be held.
 func (service *Service) launchLocked(chatID int64, state *chatState) {
 	service.mu.Lock()
+	defer service.mu.Unlock()
 	if service.closed {
-		service.mu.Unlock()
 		return
 	}
-	service.turns.Add(1)
-	service.mu.Unlock()
 	state.setRunningLocked(true)
-	go service.runTurns(chatID, state)
+	service.turns.Go(func() { service.runTurns(chatID, state) })
 }
 
 // saveLocked saves message, with failure linked to it when not nil, and

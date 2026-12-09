@@ -5,18 +5,20 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
 	"github.com/dianabarsan/vibe-training/internal/store"
 )
 
 func TestPromptHasDateAndTypes(t *testing.T) {
-	harness := newHarness(t)
-	storeAll(t, harness.db)
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t)
+		storeAll(t, harness.db)
 
-	harness.start(t, "hi")
+		harness.start(t, "hi")
 
-	want := `You are a running and strength coach for one person. Answer briefly and plainly.
+		want := `You are a running and strength coach for one person. Answer briefly and plainly.
 
 Today: Wednesday, 2026-12-09, 07:44 (test).
 Units: km, min/km, kg.
@@ -28,32 +30,35 @@ Rules:
 - If your own calculation disagrees with a number the app gives, say so plainly: it means a fault somewhere.
 - When data is stale or a tool says something is missing, say that the newest data may be missing.
 - Activity types: use these keys for list_activities' type filter: mobility (1), running (1), strength_training (1), trail_running (1).`
-	if got := harness.model.calls()[0][0]; got.Role != "system" || got.Content != want {
-		t.Errorf("system prompt =\n%s\nwant\n%s", got.Content, want)
-	}
-	if tools := harness.model.toolsOf(0); len(tools) != 6 {
-		t.Errorf("tools sent = %d, want 6", len(tools))
-	}
+		if got := harness.model.calls()[0][0]; got.Role != "system" || got.Content != want {
+			t.Errorf("system prompt =\n%s\nwant\n%s", got.Content, want)
+		}
+		if tools := harness.model.toolsOf(0); len(tools) != 6 {
+			t.Errorf("tools sent = %d, want 6", len(tools))
+		}
+	})
 }
 
 func TestPromptDataLine(t *testing.T) {
-	harness := newHarness(t)
-	failed := mustStartSync(t, harness.db)
-	done := mustStartSync(t, harness.db)
-	harness.sync.set(garminsync.Status{State: garminsync.StateIdle, LastSyncID: failed, LastSyncDone: false})
-	harness.model.script = []step{{reply: toolCall("call_1", "get_sleep", sleepRange), before: func(context.Context) {
-		harness.sync.set(garminsync.Status{State: garminsync.StateUpToDate, LastSyncID: done, LastSyncDone: true})
-	}}, {reply: answer("ok")}}
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t)
+		failed := mustStartSync(t, harness.db)
+		done := mustStartSync(t, harness.db)
+		harness.sync.set(garminsync.Status{State: garminsync.StateIdle, LastSyncID: failed, LastSyncDone: false})
+		harness.model.script = []step{{reply: toolCall("call_1", "get_sleep", sleepRange), before: func(context.Context) {
+			harness.sync.set(garminsync.Status{State: garminsync.StateUpToDate, LastSyncID: done, LastSyncDone: true})
+		}}, {reply: answer("ok")}}
 
-	harness.start(t, "hi")
+		harness.start(t, "hi")
 
-	var lines []string
-	for _, call := range harness.model.calls() {
-		lines = append(lines, dataLine(call[0].Content))
-	}
-	if !slices.Equal(lines, []string{"data: stale", "data: fresh"}) {
-		t.Errorf("data lines per call = %v, want stale then fresh", lines)
-	}
+		var lines []string
+		for _, call := range harness.model.calls() {
+			lines = append(lines, dataLine(call[0].Content))
+		}
+		if !slices.Equal(lines, []string{"data: stale", "data: fresh"}) {
+			t.Errorf("data lines per call = %v, want stale then fresh", lines)
+		}
+	})
 }
 
 // dataLine returns the prompt's "data: ..." line.
@@ -77,38 +82,42 @@ func mustStartSync(t *testing.T, db *store.Store) int64 {
 }
 
 func TestTurnRowsCarrySyncState(t *testing.T) {
-	harness := newHarness(t)
-	running := mustStartSync(t, harness.db)
-	done := mustStartSync(t, harness.db)
-	harness.sync.set(garminsync.Status{State: garminsync.StateSyncing, LastSyncID: running})
-	harness.model.script = []step{{reply: toolCall("call_1", "get_sleep", sleepRange), before: func(context.Context) {
-		harness.sync.set(garminsync.Status{State: garminsync.StateUpToDate, LastSyncID: done, LastSyncDone: true})
-	}}, {reply: answer("ok")}}
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t)
+		running := mustStartSync(t, harness.db)
+		done := mustStartSync(t, harness.db)
+		harness.sync.set(garminsync.Status{State: garminsync.StateSyncing, LastSyncID: running})
+		harness.model.script = []step{{reply: toolCall("call_1", "get_sleep", sleepRange), before: func(context.Context) {
+			harness.sync.set(garminsync.Status{State: garminsync.StateUpToDate, LastSyncID: done, LastSyncDone: true})
+		}}, {reply: answer("ok")}}
 
-	started := harness.start(t, "hi")
+		started := harness.start(t, "hi")
 
-	type seen struct {
-		syncID int64
-		fresh  bool
-	}
-	var got []seen
-	for _, row := range harness.rows(t, started.ID) {
-		got = append(got, seen{row.SyncID, row.DataFresh})
-	}
-	want := []seen{{running, false}, {running, false}, {done, true}, {done, true}}
-	if !slices.Equal(got, want) {
-		t.Errorf("rows' sync state = %v, want %v (the turn never waits for the sync)", got, want)
-	}
+		type seen struct {
+			syncID int64
+			fresh  bool
+		}
+		var got []seen
+		for _, row := range harness.rows(t, started.ID) {
+			got = append(got, seen{row.SyncID, row.DataFresh})
+		}
+		want := []seen{{running, false}, {running, false}, {done, true}, {done, true}}
+		if !slices.Equal(got, want) {
+			t.Errorf("rows' sync state = %v, want %v (the turn never waits for the sync)", got, want)
+		}
+	})
 }
 
 func TestTurnRowsWithoutSync(t *testing.T) {
-	harness := newHarness(t, step{reply: answer("ok")})
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t, step{reply: answer("ok")})
 
-	started := harness.start(t, "hi")
+		started := harness.start(t, "hi")
 
-	for _, row := range harness.rows(t, started.ID) {
-		if row.SyncID != 0 || row.DataFresh {
-			t.Errorf("row = %+v, want no sync and stale", row)
+		for _, row := range harness.rows(t, started.ID) {
+			if row.SyncID != 0 || row.DataFresh {
+				t.Errorf("row = %+v, want no sync and stale", row)
+			}
 		}
-	}
+	})
 }

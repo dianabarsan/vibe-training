@@ -70,12 +70,13 @@ type resultKey struct {
 	callID      string
 }
 
-// replay turns a chat's rows into the messages sent to the model. Rows go by
-// turn, so a message sent mid-turn follows the tool results of the turn it
-// interrupted; each tool result follows its call, and a missing one is
-// filled (N5). Failed model calls are left out.
-func replay(rows []store.Message) ([]llm.Message, error) {
-	ordered := slices.Clone(rows)
+// replay turns a chat's rows up to turn into the messages sent to the model.
+// Rows of later turns are left out: a message sent mid-turn waits for its own
+// turn (N4). Rows go by turn, so that message follows the tool results of the
+// turn it interrupted; each tool result follows its call, and a missing one
+// is filled (N5). Failed model calls are left out.
+func replay(rows []store.Message, turn int) ([]llm.Message, error) {
+	ordered := slices.DeleteFunc(slices.Clone(rows), func(row store.Message) bool { return row.Turn > turn })
 	slices.SortStableFunc(ordered, func(first, second store.Message) int { return cmp.Compare(first.Turn, second.Turn) })
 	results := map[resultKey]string{}
 	for _, row := range ordered {

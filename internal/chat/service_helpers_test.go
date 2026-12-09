@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/chat"
@@ -13,7 +14,9 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/store"
 )
 
-// turnTimeout bounds every wait for a turn in these tests.
+// turnTimeout bounds every wait for an event in these tests. The tests run in
+// synctest bubbles, so it is fake time: it passes only when every goroutine
+// is blocked and no event can come.
 const turnTimeout = 5 * time.Second
 
 // testNow is the fixed start of the test clock: a Wednesday morning.
@@ -148,16 +151,13 @@ func (harness *harness) send(t *testing.T, chatID int64, text string) {
 	harness.waitIdle(t, chatID)
 }
 
-// waitIdle waits until chatID has no running turn.
+// waitIdle waits until every goroutine of the bubble is blocked or done,
+// and checks chatID has no running turn then.
 func (harness *harness) waitIdle(t *testing.T, chatID int64) {
 	t.Helper()
-	events, unsubscribe := harness.service.Subscribe(chatID, 0)
-	defer unsubscribe()
-	for {
-		event := nextEvent(t, events)
-		if event.Kind == chat.EventTurn && !event.Running {
-			return
-		}
+	synctest.Wait()
+	if harness.service.Running(chatID) {
+		t.Fatalf("chat %d: turn still running", chatID)
 	}
 }
 
@@ -171,15 +171,10 @@ func nextEvent(t *testing.T, events <-chan chat.Event) chat.Event {
 			t.Fatal("event stream closed")
 		}
 		return event
-	case <-afterTimeout():
+	case <-time.After(turnTimeout):
 		t.Fatal("no event in time")
 	}
 	return chat.Event{}
-}
-
-// afterTimeout fires when a test waited too long.
-func afterTimeout() <-chan time.Time {
-	return time.After(turnTimeout)
 }
 
 // rows returns every stored row of chatID.

@@ -23,7 +23,6 @@ const (
 // runTurns runs chatID's turns until no message is pending, then marks the
 // chat idle. A chained turn sends no turn events (decision 24c).
 func (service *Service) runTurns(chatID int64, state *chatState) {
-	defer service.turns.Done()
 	for {
 		state.mu.Lock()
 		turn := state.turn
@@ -73,7 +72,7 @@ func (service *Service) runTurn(chatID int64, turn int, state *chatState) error 
 func (service *Service) callModel(ctx context.Context, chatID int64, turn, round int,
 	state *chatState) (store.Message, []llm.ToolCall, error) {
 	status := service.sync.Status(ctx)
-	messages, definitions, err := service.conversation(ctx, chatID, status, round)
+	messages, definitions, err := service.conversation(ctx, chatID, turn, round, status)
 	if err != nil {
 		return store.Message{}, nil, err
 	}
@@ -100,15 +99,15 @@ func (service *Service) callModel(ctx context.Context, chatID int64, turn, round
 	return saved, reply.ToolCalls, nil
 }
 
-// conversation builds one model call's input: the prompt, the replayed chat
-// and, past the round cap, the cap message.
-func (service *Service) conversation(ctx context.Context, chatID int64, status garminsync.Status,
-	round int) ([]llm.Message, []llm.Tool, error) {
+// conversation builds the input of turn's model call in round: the prompt,
+// the chat replayed up to turn and, past the round cap, the cap message.
+func (service *Service) conversation(ctx context.Context, chatID int64, turn, round int,
+	status garminsync.Status) ([]llm.Message, []llm.Tool, error) {
 	rows, err := service.store.Messages(ctx, chatID, 0)
 	if err != nil {
 		return nil, nil, err
 	}
-	replayed, err := replay(rows)
+	replayed, err := replay(rows, turn)
 	if err != nil {
 		return nil, nil, err
 	}
