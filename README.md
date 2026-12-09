@@ -18,12 +18,12 @@ computer for now) with your own password and keys. Each copy has one user.
 ## Status
 
 Stages 1 and 2 of 10 are done, and stage 3 is partly done: login, Garmin data in (a Data page showing the
-sync), and chat with your data (a Chat page). Memory and search of past chats
-(3c) are next. The stages:
+sync), chat with your data (a Chat page), and memory (a Memory page). Search of
+past chats is next. The stages:
 
 1. Bare app: Go server and React page in one program, with login.
 2. Garmin data in: 12-month backfill and ongoing sync, stored in SQLite.
-3. Chat with context: 3a design and 3b chat with data are done; 3c memory and past search are next.
+3. Chat with context: 3a design, 3b chat with data and 3c memory are done; past search is next.
 4. Model evals: compare models on my data and set the default model.
 5. Dashboards and calculations: training history and health status.
 6. Strength load, basic: exercise-to-muscle mapping, load per muscle, "days since X".
@@ -158,6 +158,25 @@ not get your data up front. It reads it through tools, when it needs it:
 
 The chat look is provisional and may change.
 
+## The Memory page
+
+Press **Memory** on the Home page to tell the app about yourself: your goal,
+your injuries and your training style. Write it in the **About me** box and
+press Save. Each save stores a new version, and the page lists all versions
+with their dates. The model then splits the text into short entries in the
+background. The page does not refresh by itself: reload it to see the result.
+While the split runs, the page says "Splitting…". If it fails, the page says
+"split failed: <reason>" and shows a **Split again** button. Saving an empty
+box clears About me.
+
+Entries split from your text are read-only. To change them, edit the About me
+box and save. The model can also save entries during chats (facts and coach
+notes, shown in the chat as "Saved <key>: <text>" or "Forgot <key>: <reason>").
+You can edit or delete those on the Memory page.
+
+Without `LLM_API_KEY` the About me text is saved and the page says "not split
+yet: LLM not connected". It is split at the first start with a key.
+
 ## Privacy
 
 The chat sends data to the model provider (OpenRouter by default).
@@ -165,6 +184,8 @@ The chat sends data to the model provider (OpenRouter by default).
 - **Goes to the provider:** your chat messages and the Garmin fields the tools
   return (such as sleep, HRV, activity numbers, activity names and place
   names).
+- **Also goes to the provider:** your About me text, in each split call, and
+  your memory entries, in every chat call.
 - **Never goes:** your name from Garmin's owner fields, GPS data, your Garmin
   key and your app password. The LLM key itself is sent to the provider, as
   your login there. Anything you type, or put in an activity name, does go.
