@@ -1,6 +1,7 @@
 package store_test
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -64,5 +65,18 @@ func TestErrorsFilteredByTypeNewestFirst(t *testing.T) {
 	}
 	if _, err := db.Errors(t.Context(), "sync", 0); err == nil {
 		t.Error("Errors with limit 0 succeeded, want error")
+	}
+}
+
+func TestErrorMessage(t *testing.T) {
+	db := openStore(t)
+	id := recordError(t, db, store.Error{At: time.Now(), Type: "tool", Message: "no sleep"})
+
+	got, err := db.ErrorMessage(t.Context(), id)
+	if err != nil || got != "no sleep" {
+		t.Errorf("ErrorMessage(%d) = %q, %v, want %q", id, got, err, "no sleep")
+	}
+	if _, err := db.ErrorMessage(t.Context(), id+1); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("ErrorMessage(unknown) error = %v, want ErrNotFound", err)
 	}
 }
