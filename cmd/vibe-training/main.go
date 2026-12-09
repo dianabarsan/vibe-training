@@ -97,7 +97,10 @@ func runWithStore(ctx context.Context, cfg config.Config, logger *slog.Logger) e
 	// the worker and the database go.
 	defer chats.Shutdown()
 
-	return serve(ctx, newHTTPServer(cfg, server.NewDataSource(worker, db), chats, server.NewLiveMemory(splitter, db, time.Now)), logger)
+	memories := server.NewLiveMemory(splitter, db, time.Now)
+	data := server.NewDataSource(worker, db)
+
+	return serve(ctx, newHTTPServer(cfg, data, chats, memories), logger)
 }
 
 // llmModel is the one LLM client, serving chat and the about-me split.
