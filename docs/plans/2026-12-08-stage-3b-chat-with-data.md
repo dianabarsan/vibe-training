@@ -36,12 +36,15 @@
 21. **Times in Garmin's format** (agreed; replaces the `HH:MM` part of 20 and of the unit line in the field lists): times go out as `YYYY-MM-DD HH:MM:SS`, Garmin's own format. An activity's `start` is Garmin's `startTimeLocal` value unchanged; values we must build (activity `end`, sleep times from timestamps) use the same format. Our names (`start`, `end`, …) stay.
 22. **Durations as `h:mm:ss` everywhere** (agreed; replaces sleep `h:mm` in the field lists): every duration, sleep included, goes out as `h:mm:ss`; no seconds are cut.
 23. **The page blocks Send while a sync runs** (agreed; replaces N7 and the `waiting` event): the chat page polls `GET /api/data/status`; while the state is `syncing` or `throttled`, Send is disabled and the page shows "Syncing…" (or the throttle retry time) with a Stop button (`POST /api/data/sync/stop`). The server never holds a turn for a sync and has no `waiting` event. The turn still reads the worker status for the `data: fresh|stale` prompt line and the rows' `data_fresh` / `sync_id`. A sync that starts between the page's last check and Send is not waited for.
-24. **Turn behaviour from the Task 5 build** (agreed): (a) after round 8 the model gets one more call with the system message "You have used the 8 tool rounds this turn allows. Answer now with what you have." (not saved as a row); tools are still sent; if it calls tools anyway they run and the turn ends with no reply and a `round_cap` error linked to the round-8 assistant row. (b) On open the stream sends the stored rows after `seq`, then the current `turn {running}`, then live events. (c) `turn` events go out only when "running" changes; a turn chained from a mid-turn message sends none. N4 stays (sending mid-turn is allowed).
+24. **Turn behaviour from the Task 5 build** (agreed): (a) `round_cap` is recorded after round 8 whether the model then answers or not. It gets one more call with the system message "You have used the 8 tool rounds this turn allows. Answer now with what you have." (not saved as a row); tools are still sent; the extra call's row is saved with `round = 9`. If it calls tools anyway they run and the turn ends with no reply; the error is linked to the round-8 assistant row. (b) On open the stream sends the stored rows after `seq`, then the current `turn {running}`, then live events. (c) `turn` events go out only when "running" changes; a turn chained from a mid-turn message sends none. N4 stays (sending mid-turn is allowed).
 25. **Error messages and database failures** (agreed): an error row's one-line message is read together with the rows (`LEFT JOIN errors` on `messages.error_id`, standard SQL) into a new `store.Message.ErrorMessage` field, and set on save so live rows carry it; no per-row lookup. No recovery code for database failures: they are not retried. A stream that hits one ends with an error the browser logs to its console; no special handling for unlikely cases.
 26. **Body limit stays 16 KB** (agreed): messages are normal English, so 8,000 characters fit; text with many multi-byte characters may be refused before the 8,000-character check, and that is accepted.
 27. **Thinking line** (agreed): while a turn runs (from `turn_running` and `turn` events) the page shows a grey "Thinking…" line under the last row; it goes away when the turn ends. No stop-turn button.
 28. **Chat page look is provisional** (agreed): no hard UI rules now; the UI will likely change. The Task 7 builder's picks are used for navigation, list entries, the stale mark, error rows, send failures and small texts. In-between text is told apart on the page (grey when a tool row of the same turn follows it), within decisions 3–5; no server change.
-29. **Empty model reply** (agreed): a reply with no text and no tool calls is saved as an error row (`is_error`, `errors` type `model`, code `empty_reply`, message "The model sent an empty reply") and, like other error rows, left out of later calls.
+29. **Empty model reply** (agreed): a reply with no text and no tool calls is saved as an error row (`is_error`, `errors` type `model`, code `empty_reply`, message "The model sent an empty reply") and, like other failed assistant rows, left out of later calls. Tool error results are kept: every tool call stays answered, so N5 does not replace them with `interrupted`.
+30. **Parent type key stays as is** (agreed): `parent_type_key` is filled from a stored activity of the parent type. A child type (`treadmill_running`) gets run handling only once a plain activity of its parent type is stored; no types table and no fixed list.
+31. **Page order stays by `seq`** (agreed): a message sent mid-turn shows where it was saved, so the old turn's later rows can show under it. No ordering by turn.
+32. **`finish_reason` is not read** (agreed): a reply cut off by the model's output limit (`length`) or a safety filter (`content_filter`) is saved as a normal reply. A blocked reply with no text is already `empty_reply` (decision 29).
 
 ## Picked with Diana while reading the plan (N1–N11)
 
@@ -83,7 +86,7 @@
 
 ## Tool field lists (checked by Diana)
 
-Names are ours (decided: short `snake_case`, unit in the name where it helps). Units converted: pace `m:ss` per km, durations `h:mm:ss`, distance km with 2 decimals, sleep `h:mm`, times local `YYYY-MM-DD HH:MM`. A field missing in Garmin's JSON is left out of the result.
+Names are ours (decided: short `snake_case`, unit in the name where it helps). Units converted: pace `m:ss` per km, durations `h:mm:ss` (sleep included), distance km with 2 decimals, times local `YYYY-MM-DD HH:MM:SS`. A field missing in Garmin's JSON is left out of the result.
 
 **`list_activities(from, to, type?)`** → `{"activities": [...]}`, oldest first:
 `id`, `start`, `type`, `name` (activity name), `distance_km`, `duration`, `avg_hr`, `pace_min_km` (runs), `training_load`, `aerobic_te`, `place`.
@@ -106,7 +109,7 @@ Names are ours (decided: short `snake_case`, unit in the name where it helps). U
 
 **`get_activity` — every other type (default rule)**: every field of Garmin's JSON except my person name, GPS, junk and bookkeeping (`activityName` stays, as `name`), with Garmin's own key names converted to `snake_case` and units converted where the key says the unit (`distance`, `duration`, speeds, `*InMeters`). Bookkeeping dropped: `owner*`, `privacy`, `eventType`, `activityUUID`, `beginTimestamp`, `startTimeGMT`, `endTimeGMT`, `sportTypeId`, `manufacturer`, `isFavorite`/`favorite`, `hasImages`, `hasVideo`, `isParent`/`parent`, `autoCalcCalories`/`isAutoCalcCalories`, `elevationCorrected`/`isElevationCorrected`, `decoDive`/`isDecoDive`, `summarizedDiveInfo`, `qualifyingDive`, `manualActivity`/`isManualActivity`, `pr`/`isPR`, `waterEstimated`, `packWeightCalories`, `minActivityLapDuration`, `userProfileId`, `deviceId`, `timeZoneId`. Junk: `avgElevation` when -500, empty lists. `activityId` stays as `id`.
 
-**`get_sleep(from, to, full?)`** → `{"nights": [...]}`: `date`, `start`, `end`, `sleep` (h:mm), `nap` (h:mm), `score`, `score_label` (qualifier), `avg_hr`, `spo2_avg`, `spo2_low`, `resp_avg`, `resp_low`, `resp_high`, `avg_stress`, `feedback`, `insight`, `personal_insight`. Full: the stored JSON minus bookkeeping (`userProfilePK`, `id`, ids, device ids) and minus the per-minute series lists.
+**`get_sleep(from, to, full?)`** → `{"nights": [...]}`: `date`, `start`, `end`, `sleep` (h:mm:ss), `nap` (h:mm:ss), `score`, `score_label` (qualifier), `avg_hr`, `spo2_avg`, `spo2_low`, `resp_avg`, `resp_low`, `resp_high`, `avg_stress`, `feedback`, `insight`, `personal_insight`. Full: the stored JSON minus bookkeeping (`userProfilePK`, `id`, ids, device ids); keeps `sleepLevels` (the stage timeline) and drops the per-minute series lists.
 
 **`get_daily(from, to, full?)`** → `{"days": [...]}`: `date`, `steps`, `floors_up`, `floors_down`, `calories_total`, `calories_active`, `calories_resting`, `hr_resting`, `hr_min`, `hr_max`, `intensity_min_moderate`, `intensity_min_vigorous`, `resp_avg`, `resp_min`, `resp_max`, `stress_avg`, `stress_max`, `stress_label`, `stress_share` (`rest`, `low`, `medium`, `high`, `activity`, as percentages), `body_battery_min`, `body_battery_max`, `body_battery_charged`, `body_battery_drained`, `body_battery_latest`, `body_battery_feedback` (end-of-day feedback type). Full: stored JSON minus bookkeeping.
 
@@ -144,13 +147,13 @@ The types line is the `list_activities` description addition the design asks for
 **Interfaces:**
 - Produces:
   - `type Chat struct { ID int64; Title string; StartedAt, LastMessageAt time.Time }`
-  - `type Message struct { ID, ChatID int64; Seq, Turn, Round int; Role, Content, ToolCalls, ToolCallID, ToolName, ToolArgs, Model string; TokensIn, TokensOut, DurationMS int; IsError bool; ErrorID, SyncID int64; DataFresh bool; CreatedAt time.Time }`
+  - `type Message struct { ID, ChatID int64; Seq, Turn, Round int; Role, Content, ToolCalls, ToolCallID, ToolName, ToolArgs, Model string; ErrorMessage string; TokensIn, TokensOut, DurationMS int; IsError bool; ErrorID, SyncID int64; DataFresh bool; CreatedAt time.Time }` — `ErrorMessage` is the `errors.message` read with the rows (decision 25).
   - `func (store *Store) CreateChat(ctx, title string, first Message) (Chat, Message, error)` — one transaction; `first.Seq = 1`, `Turn = 1`.
   - `func (store *Store) AddMessage(ctx, message Message) (Message, error)` — sets `Seq` = last + 1 for the chat, updates `chats.last_message_at`.
   - `func (store *Store) Chats(ctx) ([]Chat, error)` — newest `last_message_at` first.
   - `func (store *Store) Chat(ctx, id int64) (Chat, error)` — `ErrNotFound` for an unknown id.
   - `func (store *Store) Messages(ctx, chatID int64, afterSeq int) ([]Message, error)` — ordered by `seq`.
-  - `func (store *Store) ActivityTypes(ctx) ([]TypeCount, error)` — `type TypeCount struct { Key string; Count int }`, most used first.
+  - `func (store *Store) ActivityTypes(ctx) ([]TypeCount, error)` — `type TypeCount struct { Key, ParentKey string; Count int }`, most used first.
   - `func (store *Store) ActivitiesBetween(ctx, fromDay, toDay, typeKey string) ([]Activity, error)` — `typeKey` empty = all; else `type_key = ? OR parent_type_key = ?`; oldest first.
   - `func (store *Store) Activity(ctx, id int64) (Activity, error)`, `func (store *Store) HealthDays(ctx, kind, fromDay, toDay string) ([]HealthDay, error)` — `type HealthDay struct { Day string; Raw json.RawMessage }`.
   - `var ErrNotFound = errors.New("not found")` (reuse if one exists).
@@ -203,7 +206,7 @@ The types line is the `list_activities` description addition the design asks for
 - Produces:
   - `type ToolResult struct { Content string; ErrCode, ErrMessage string }` (Content = JSON text sent to the model; ErrCode empty on success).
   - `type Tools struct{...}`; `func NewTools(store *store.Store, location *time.Location) *Tools`
-  - `func (tools *Tools) Definitions(ctx) ([]llm.Tool, error)` — 6 tools; `list_activities`' description lists my type keys with counts.
+  - `func (tools *Tools) Definitions(ctx) ([]llm.Tool, error)` — 6 tools; `list_activities`' description lists my type keys with counts, a parent as `running (2; 4 incl. children)`.
   - `func (tools *Tools) Run(ctx, name, arguments string) ToolResult`
 
 - [ ] **Step 1: Failing tests**, using the field lists above verbatim:
@@ -211,8 +214,8 @@ The types line is the `list_activities` description addition the design asks for
   - `TestGetActivityRunShallow` / `…RunFull` (full adds `splits`), `TestGetActivityStrength`, `TestGetActivityDefaultRule` (a `mobility` activity: bookkeeping, name fields and GPS gone; `id` kept), `TestGetActivityNeverSendsName` (no `ownerFullName`/`ownerDisplayName` value anywhere in shallow or full, any type).
   - `TestGetSleepShallow`, `TestGetSleepFull`, `TestGetDailyShallow`, `TestGetHRV`, `TestGetVO2Max`.
   - `TestToolMissingFieldsOmitted` (Review Focus 4), `TestToolResultCut` (Review Focus 5: > 20,000 chars → cut to whole items, valid JSON, `note`, `ErrCode = "truncated"`).
-  - `TestToolBadRange` (from > to, > 366 days, bad date → `bad_range`), `TestToolUnknownID` (`not_found`), `TestToolUnknownName`, `TestToolBadArguments` (invalid JSON).
-  - `TestUnits` (pace from m/s `2.9 → "5:45"`, `h:mm:ss`, km 2 decimals, sleep `h:mm`).
+  - `TestToolBadRange` (from > to, > 366 days, bad date → `bad_range`), `TestToolUnknownID` (`not_found`), `TestToolUnknownName`, `TestToolBadArguments` (invalid JSON), `TestToolStoreFailure` (decision 19: a failed store read → `read_failed`, with the cause in the message).
+  - `TestUnits` (pace from m/s `2.9 → "5:45"`, `h:mm:ss`, km 2 decimals, sleep `h:mm:ss`).
 - [ ] **Step 2:** run → FAIL. **Step 3:** implement; the default rule walks the JSON (drop list + snake_case). **Step 4:** PASS, coverage ≥ 95%.
 - [ ] **Step 5:** commit `feat(chat): data tools with picked fields`.
 
@@ -234,12 +237,12 @@ The types line is the `list_activities` description addition the design asks for
 - [ ] **Step 1: Failing tests** (fake model scripted reply by reply, fake sync):
   - `TestTurnAnswersWithoutTools` (rows: user, assistant; `turn` events true then false).
   - `TestTurnRunsTools` (assistant with 2 tool calls → 2 tool rows with `tool_name`, `tool_args`, `duration_ms` → final reply; replay sent to the model in that order).
-  - `TestTurnRoundCap` (model always calls a tool → after round 8 a "answer with what you have" system message; `errors` row `round_cap`).
+  - `TestTurnRoundCap` (model always calls a tool → after round 8 a "answer with what you have" system message; `errors` row `round_cap`); `TestTurnRoundCapAnsweredStillLogged` (the extra call answers normally → reply saved at round 9; `round_cap` still logged, linked to the round-8 assistant row).
   - `TestMessageMidTurnStartsNewTurn` (Review Focus 1: message arrives during round 1's tool run → old turn ends after tool rows; new user row has turn 2; the model's next call sees tool results before the new user message).
   - `TestMessageDuringModelCall` (N4: the call finishes, its tools run, then turn 2 starts with the new message).
   - `TestReplayFillsMissingToolResult` (Review Focus 2 / N5).
   - `TestModelErrorSavesErrorRow` (assistant row `is_error`, `errors` type `model`, `link_id` = row id; turn ends; no retry).
-  - `TestToolErrorSavesErrorRow` (tool row `is_error`, `errors` type `tool`, code from `ToolResult.ErrCode`).
+  - `TestToolErrorSavesErrorRow` (tool row `is_error`, `errors` type `tool`, code from `ToolResult.ErrCode`); `TestErrorRowsLeftOutOfReplay` (decision 29: a failed assistant row is left out of the next replay); `TestToolErrorResultKeptInReplay` (decision 29: a tool error row's result is replayed as saved, not N5's `interrupted`).
   - `TestTurnRowsCarrySyncState` (rows `data_fresh` from `LastSyncDone`, `sync_id` = `LastSyncID`; a turn never waits for a running sync — decision 23).
   - `TestPromptDataLine` (`data: stale` when the last sync failed; `data: fresh` after it turns done mid-turn, per model call).
   - `TestPromptHasDateAndTypes`; `TestStartTitle` (first 60 characters, cut at a word); `TestSendChecks` (empty, whitespace, 8,001 chars, unknown chat, not connected).
