@@ -34,6 +34,7 @@
 19. **Tool details from the build** (agreed): error code `read_failed` when stored data can't be read (the model sees "reading the stored data failed"; the cause is logged); a result over the limit keeps the newest whole items; a last split shorter than 1 km carries `distance_km` and `partial: true`; swim pool length goes out as `pool_length_m` (Garmin's cm ÷ 100); the default rule drops Garmin's `activity_type` object (`type` says it) and keeps `split_summaries`.
 20. **Start and end for every type** (agreed): the default rule sends `start` (and `end`) as `YYYY-MM-DD HH:MM`, the same names and format as runs, strength and the list, instead of Garmin's `start_time_local`.
 21. **Times in Garmin's format** (agreed; replaces the `HH:MM` part of 20 and of the unit line in the field lists): times go out as `YYYY-MM-DD HH:MM:SS`, Garmin's own format. An activity's `start` is Garmin's `startTimeLocal` value unchanged; values we must build (activity `end`, sleep times from timestamps) use the same format. Our names (`start`, `end`, …) stay.
+22. **Durations as `h:mm:ss` everywhere** (agreed; replaces sleep `h:mm` in the field lists): every duration, sleep included, goes out as `h:mm:ss`; no seconds are cut.
 
 ## Picked with Diana while reading the plan (N1–N11)
 
