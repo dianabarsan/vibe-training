@@ -4,14 +4,16 @@ package server
 import (
 	"io/fs"
 	"net/http"
+	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/config"
 )
 
 // New returns the app's handler, protected against cross-site requests.
 // files holds the built web app, served for every path outside /api/. data
-// backs the /api/data routes and chats the /api/chats routes.
-func New(cfg config.Config, files fs.FS, data DataSource, chats ChatService) http.Handler {
+// backs the /api/data routes, chats the /api/chats routes and memory the
+// /api/memory routes.
+func New(cfg config.Config, files fs.FS, data DataSource, chats ChatService, memory MemoryService) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", healthz)
 
@@ -22,6 +24,11 @@ func New(cfg config.Config, files fs.FS, data DataSource, chats ChatService) htt
 
 	handlers := &dataHandlers{data: data}
 	chatRoutes := &chatHandlers{chat: chats}
+	location := cfg.Location
+	if location == nil {
+		location = time.UTC
+	}
+	memoryRoutes := &memoryHandlers{memory: memory, location: location}
 	for pattern, handler := range map[string]http.HandlerFunc{
 		"GET /api/data/status":                 handlers.status,
 		"GET /api/data/activities":             handlers.activities,
@@ -35,6 +42,12 @@ func New(cfg config.Config, files fs.FS, data DataSource, chats ChatService) htt
 		"GET /api/chats/{id}":                  chatRoutes.get,
 		"POST /api/chats/{id}/messages":        chatRoutes.send,
 		"GET /api/chats/{id}/stream":           chatRoutes.stream,
+		"GET /api/memory":                      memoryRoutes.get,
+		"GET /api/memory/me/versions":          memoryRoutes.versions,
+		"PUT /api/memory/me":                   memoryRoutes.putAboutMe,
+		"POST /api/memory/me/split":            memoryRoutes.splitAgain,
+		"PUT /api/memory/{id}":                 memoryRoutes.put,
+		"DELETE /api/memory/{id}":              memoryRoutes.delete,
 	} {
 		mux.Handle(pattern, login.requireLogin(handler))
 	}
