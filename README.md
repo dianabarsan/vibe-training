@@ -81,7 +81,7 @@ computer for now; hosting comes later.
    Garmin key. `LLM_BASE_URL` (default `https://openrouter.ai/api/v1`) and
    `LLM_MODEL` (default `google/gemini-3.8-flash`) can stay as they are. That
    model costs about $0.83 per 1M input tokens and $4.13 per 1M output tokens
-   (checked 2026-12-08), so a short chat is a few cents at most. Without a key
+   (checked 2026-12-08). Without a key
    the app runs and the Chat page says "LLM not connected: set LLM_API_KEY".
 
 ## Run locally
@@ -144,11 +144,11 @@ did my sleep look this week?", "compare my last two long runs"). The model does
 not get your data up front. It reads it through tools, when it needs it:
 `list_activities`, `get_activity`, `get_sleep`, `get_daily`, `get_hrv` and
 `get_vo2max`. Each tool call shows as a line in the chat, and a grey
-"Thinking..." line shows while the model works. A model call times out after
+"Thinking…" line shows while the model works. A model call times out after
 120 seconds.
 
 - **New chat** starts a Garmin sync, so the model sees fresh data.
-- While a sync runs, Send is disabled and the page shows "Syncing..." with a
+- While a sync runs, Send is disabled and the page shows "Syncing…" with a
   **Stop sync and use old data** button. Stopping lets you send at once with the
   data already stored; the next sync picks up where it stopped.
 - You can send another message while the model is still working. The call in
@@ -164,8 +164,9 @@ The chat sends data to the model provider (OpenRouter by default).
 
 - **Goes to the provider:** your chat messages and the Garmin fields the tools
   return (such as sleep, HRV, activity numbers and activity names).
-- **Never goes:** your name (Garmin owner fields), GPS data, and any key or
-  password.
+- **Never goes:** your name from Garmin's owner fields, GPS data, your Garmin
+  key and your app password. The LLM key itself is sent to the provider, as
+  your login there. Anything you type, or put in an activity name, does go.
 - The provider's privacy policy applies to what it receives. For OpenRouter,
   check your data settings at https://openrouter.ai/settings/privacy.
 - To keep everything on your machine, run a local OpenAI-compatible server such
