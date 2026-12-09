@@ -1,0 +1,303 @@
+package chat
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/dianabarsan/vibe-training/internal/garminsync"
+	"github.com/dianabarsan/vibe-training/internal/llm"
+	"github.com/dianabarsan/vibe-training/internal/store"
+)
+
+const (
+	// maxTextLength is the longest message, in characters (decision 8).
+	maxTextLength = 8000
+	// titleLength is the longest chat title, in characters (decision 9).
+	titleLength = 60
+)
+
+var (
+	// ErrNotConnected means no model is configured (N8).
+	ErrNotConnected = errors.New("LLM not connected: set LLM_API_KEY")
+	// ErrTextEmpty means the message text is empty or only whitespace.
+	ErrTextEmpty = errors.New("text is required")
+	// ErrTextTooLong means the message text is over maxTextLength characters.
+	ErrTextTooLong = fmt.Errorf("text is over %d characters", maxTextLength)
+)
+
+// Model is the chat model; *llm.Client satisfies it.
+type Model interface {
+	Chat(ctx context.Context, messages []llm.Message, tools []llm.Tool) (llm.Reply, error)
+}
+
+// SyncState reports the sync worker's status (decision 23: read only).
+type SyncState interface {
+	Status(ctx context.Context) garminsync.Status
+}
+
+// Service runs chat turns in the background, one per chat at a time, and
+// streams saved rows to listeners.
+type Service struct {
+	store    *store.Store
+	model    Model
+	tools    *Tools
+	sync     SyncState
+	location *time.Location
+	now      func() time.Time
+
+	// ctx is given to every turn; Shutdown cancels it (N6).
+	ctx    context.Context
+	cancel context.CancelFunc
+	turns  sync.WaitGroup
+
+	mu     sync.Mutex
+	closed bool
+	chats  map[int64]*chatState
+}
+
+// NewService returns a service. A nil model means not connected.
+func NewService(db *store.Store, model Model, tools *Tools, sync SyncState, location *time.Location,
+	now func() time.Time) *Service {
+	ctx, cancel := context.WithCancel(context.Background())
+	return &Service{store: db, model: model, tools: tools, sync: sync, location: location, now: now,
+		ctx: ctx, cancel: cancel, chats: map[int64]*chatState{}}
+}
+
+// Connected reports whether a model is configured.
+func (service *Service) Connected() bool {
+	return service.model != nil
+}
+
+// Start creates a chat with text as its first message and starts its turn.
+func (service *Service) Start(ctx context.Context, text string) (store.Chat, error) {
+	if err := service.check(text); err != nil {
+		return store.Chat{}, err
+	}
+	first := service.userMessage(0, 1, text, service.sync.Status(ctx))
+	created, _, err := service.store.CreateChat(ctx, title(text), first)
+	if err != nil {
+		return store.Chat{}, fmt.Errorf("start chat: %w", err)
+	}
+	state := service.addState(created.ID, newChatState(1))
+	state.mu.Lock()
+	defer state.mu.Unlock()
+	service.launchLocked(created.ID, state)
+	return created, nil
+}
+
+// Send adds text to the chat as a new turn's message. During a running turn
+// it joins that turn's goroutine: the turn ends after its current round and
+// the new one follows (N4). An unknown chat gives store.ErrNotFound.
+func (service *Service) Send(ctx context.Context, chatID int64, text string) error {
+	if err := service.check(text); err != nil {
+		return err
+	}
+	state, err := service.state(ctx, chatID)
+	if err != nil {
+		return err
+	}
+	status := service.sync.Status(ctx)
+	state.mu.Lock()
+	defer state.mu.Unlock()
+	message := service.userMessage(chatID, state.turn+1, text, status)
+	if _, err := service.saveLocked(ctx, state, message, nil); err != nil {
+		return fmt.Errorf("send to chat %d: %w", chatID, err)
+	}
+	state.turn = message.Turn
+	if state.running {
+		state.pending = true
+		return nil
+	}
+	service.launchLocked(chatID, state)
+	return nil
+}
+
+// Running reports whether chatID has a turn running.
+func (service *Service) Running(chatID int64) bool {
+	service.mu.Lock()
+	state := service.chats[chatID]
+	service.mu.Unlock()
+	if state == nil {
+		return false
+	}
+	state.mu.Lock()
+	defer state.mu.Unlock()
+	return state.running
+}
+
+// Subscribe returns chatID's stream: the stored rows after afterSeq, the
+// current turn state, then live events. The stream closes when the listener
+// falls behind (N10), on Shutdown, or when the chat can't be read. The
+// returned function unsubscribes; it may be called more than once.
+func (service *Service) Subscribe(chatID int64, afterSeq int) (<-chan Event, func()) {
+	state, err := service.state(service.ctx, chatID)
+	if err != nil {
+		service.logUnlessStopped("open chat stream", chatID, err)
+		return closedStream(), func() {}
+	}
+	state.mu.Lock()
+	defer state.mu.Unlock()
+	if service.isClosed() {
+		return closedStream(), func() {}
+	}
+	backlog, err := service.store.Messages(service.ctx, chatID, afterSeq)
+	if err != nil {
+		service.logUnlessStopped("read chat stream backlog", chatID, err)
+		return closedStream(), func() {}
+	}
+	listener := state.listenLocked(backlog)
+	return listener, func() { state.remove(listener) }
+}
+
+// Shutdown cancels running turns, waits for them to end and closes every
+// stream (N6). Later messages are saved but start no turn.
+func (service *Service) Shutdown() {
+	service.mu.Lock()
+	service.closed = true
+	service.mu.Unlock()
+	service.cancel()
+	service.turns.Wait()
+	service.mu.Lock()
+	states := make([]*chatState, 0, len(service.chats))
+	for _, state := range service.chats {
+		states = append(states, state)
+	}
+	service.mu.Unlock()
+	for _, state := range states {
+		state.closeAll()
+	}
+}
+
+// check refuses a message when there is no model or its text is unusable.
+func (service *Service) check(text string) error {
+	switch {
+	case service.model == nil:
+		return ErrNotConnected
+	case strings.TrimSpace(text) == "":
+		return ErrTextEmpty
+	case utf8.RuneCountInString(text) > maxTextLength:
+		return ErrTextTooLong
+	}
+	return nil
+}
+
+// userMessage builds a user row seen with the sync state status.
+func (service *Service) userMessage(chatID int64, turn int, text string, status garminsync.Status) store.Message {
+	message := store.Message{ChatID: chatID, Turn: turn, Role: roleUser, Content: text}
+	applyStatus(&message, status)
+	message.CreatedAt = service.now()
+	return message
+}
+
+// applyStatus sets message's sync fields from status (decision 13).
+func applyStatus(message *store.Message, status garminsync.Status) {
+	message.SyncID = status.LastSyncID
+	message.DataFresh = status.LastSyncDone
+}
+
+// state returns chatID's state, loading its latest turn on first use.
+func (service *Service) state(ctx context.Context, chatID int64) (*chatState, error) {
+	service.mu.Lock()
+	state := service.chats[chatID]
+	service.mu.Unlock()
+	if state != nil {
+		return state, nil
+	}
+	if _, err := service.store.Chat(ctx, chatID); err != nil {
+		return nil, err
+	}
+	rows, err := service.store.Messages(ctx, chatID, 0)
+	if err != nil {
+		return nil, err
+	}
+	latest := 0
+	for _, row := range rows {
+		latest = max(latest, row.Turn)
+	}
+	return service.addState(chatID, newChatState(latest)), nil
+}
+
+// addState stores state for chatID unless one is already there, and returns
+// the stored one.
+func (service *Service) addState(chatID int64, state *chatState) *chatState {
+	service.mu.Lock()
+	defer service.mu.Unlock()
+	if existing := service.chats[chatID]; existing != nil {
+		return existing
+	}
+	service.chats[chatID] = state
+	return state
+}
+
+func (service *Service) isClosed() bool {
+	service.mu.Lock()
+	defer service.mu.Unlock()
+	return service.closed
+}
+
+// launchLocked starts a turn goroutine for chatID unless the service is shut
+// down. state.mu must be held.
+func (service *Service) launchLocked(chatID int64, state *chatState) {
+	service.mu.Lock()
+	if service.closed {
+		service.mu.Unlock()
+		return
+	}
+	service.turns.Add(1)
+	service.mu.Unlock()
+	state.setRunningLocked(true)
+	go service.runTurns(chatID, state)
+}
+
+// saveLocked saves message, with failure linked to it when not nil, and
+// publishes the saved row. state.mu must be held.
+func (service *Service) saveLocked(ctx context.Context, state *chatState, message store.Message,
+	failure *store.Error) (store.Message, error) {
+	var saved store.Message
+	var err error
+	if failure != nil {
+		saved, err = service.store.AddErrorMessage(ctx, message, *failure)
+	} else {
+		saved, err = service.store.AddMessage(ctx, message)
+	}
+	if err != nil {
+		return store.Message{}, err
+	}
+	state.publishLocked(Event{Kind: EventRow, Row: &saved})
+	return saved, nil
+}
+
+// save is saveLocked taking state.mu itself.
+func (service *Service) save(ctx context.Context, state *chatState, message store.Message,
+	failure *store.Error) (store.Message, error) {
+	state.mu.Lock()
+	defer state.mu.Unlock()
+	return service.saveLocked(ctx, state, message, failure)
+}
+
+// logUnlessStopped logs err, unless Shutdown caused it.
+func (service *Service) logUnlessStopped(message string, chatID int64, err error) {
+	if service.ctx.Err() == nil {
+		slog.Error(message, "chat_id", chatID, "error", err)
+	}
+}
+
+// title is the chat's title: text on one line, cut at a word to at most
+// titleLength characters, or at titleLength inside a longer word.
+func title(text string) string {
+	runes := []rune(strings.Join(strings.Fields(text), " "))
+	if len(runes) <= titleLength {
+		return string(runes)
+	}
+	cut := string(runes[:titleLength+1])
+	if space := strings.LastIndex(cut, " "); space > 0 {
+		return cut[:space]
+	}
+	return string(runes[:titleLength])
+}

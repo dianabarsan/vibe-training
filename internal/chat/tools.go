@@ -160,24 +160,32 @@ var toolSpecs = []toolSpec{
 // Definitions returns the tools for the model. list_activities' description
 // lists the stored activity type keys with their counts.
 func (tools *Tools) Definitions(ctx context.Context) ([]llm.Tool, error) {
+	definitions, _, err := tools.catalog(ctx)
+	return definitions, err
+}
+
+// catalog returns the tool definitions and the stored activity type keys
+// with their counts ("running (12), strength_training (4)").
+func (tools *Tools) catalog(ctx context.Context) ([]llm.Tool, string, error) {
 	types, err := tools.store.ActivityTypes(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("activity types: %w", err)
+		return nil, "", fmt.Errorf("activity types: %w", err)
 	}
 	counts := make([]string, 0, len(types))
 	for _, typeCount := range types {
 		counts = append(counts, fmt.Sprintf("%s (%d)", typeCount.Key, typeCount.Count))
 	}
+	typeList := strings.Join(counts, ", ")
 	definitions := make([]llm.Tool, 0, len(toolSpecs))
 	for _, spec := range toolSpecs {
 		description := spec.description
 		if spec.name == "list_activities" {
-			description += " Stored type keys (count): " + strings.Join(counts, ", ") + "."
+			description += " Stored type keys (count): " + typeList + "."
 		}
 		definitions = append(definitions, llm.Tool{Name: spec.name, Description: description,
 			Parameters: json.RawMessage(spec.parameters)})
 	}
-	return definitions, nil
+	return definitions, typeList, nil
 }
 
 // Run runs the named tool on its JSON arguments. It never fails: problems come

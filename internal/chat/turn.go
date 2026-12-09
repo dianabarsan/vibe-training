@@ -1,0 +1,174 @@
+package chat
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/dianabarsan/vibe-training/internal/garminsync"
+	"github.com/dianabarsan/vibe-training/internal/llm"
+	"github.com/dianabarsan/vibe-training/internal/store"
+)
+
+const (
+	// roundCap is the most tool rounds in a turn before the model is told to
+	// answer with what it has.
+	roundCap = 8
+	// errorTypeModel and errorTypeTool are the errors.type values of turns.
+	errorTypeModel = "model"
+	errorTypeTool  = "tool"
+)
+
+// runTurns runs chatID's turns until no message is pending, then marks the
+// chat idle. A chained turn sends no turn events (decision 24c).
+func (service *Service) runTurns(chatID int64, state *chatState) {
+	defer service.turns.Done()
+	for {
+		state.mu.Lock()
+		turn := state.turn
+		state.pending = false
+		state.mu.Unlock()
+		if err := service.runTurn(chatID, turn, state); err != nil {
+			service.logUnlessStopped("chat turn", chatID, err)
+		}
+		state.mu.Lock()
+		if !state.pending || service.ctx.Err() != nil {
+			state.setRunningLocked(false)
+			state.mu.Unlock()
+			return
+		}
+		state.mu.Unlock()
+	}
+}
+
+// runTurn calls the model and runs its tools, round after round, until it
+// answers, fails, a message arrives (N4) or the round cap ends it.
+func (service *Service) runTurn(chatID int64, turn int, state *chatState) error {
+	ctx := service.ctx
+	for round := 1; ; round++ {
+		assistant, calls, err := service.callModel(ctx, chatID, turn, round, state)
+		if err != nil || len(calls) == 0 {
+			return err
+		}
+		if err := service.runTools(ctx, assistant, calls, state); err != nil {
+			return err
+		}
+		state.mu.Lock()
+		pending := state.pending
+		state.mu.Unlock()
+		if pending || round > roundCap {
+			return nil
+		}
+		if round == roundCap {
+			if err := service.recordRoundCap(ctx, assistant); err != nil {
+				return err
+			}
+		}
+	}
+}
+
+// callModel makes one model call and saves its row. It returns the saved
+// assistant row and its tool calls; none when the turn ends here.
+func (service *Service) callModel(ctx context.Context, chatID int64, turn, round int,
+	state *chatState) (store.Message, []llm.ToolCall, error) {
+	status := service.sync.Status(ctx)
+	messages, definitions, err := service.conversation(ctx, chatID, status, round)
+	if err != nil {
+		return store.Message{}, nil, err
+	}
+	started := service.now()
+	reply, callErr := service.model.Chat(ctx, messages, definitions)
+	finished := service.now()
+	if ctx.Err() != nil {
+		return store.Message{}, nil, nil // shut down: nothing more is saved (N6)
+	}
+	row := store.Message{ChatID: chatID, Turn: turn, Round: round, Role: roleAssistant,
+		DurationMS: int(finished.Sub(started).Milliseconds()), CreatedAt: finished}
+	applyStatus(&row, status)
+	if callErr != nil {
+		row.IsError = true
+		_, err := service.save(ctx, state, row, modelError(callErr, finished))
+		return store.Message{}, nil, err
+	}
+	row.Content, row.ToolCalls, row.Model = reply.Content, encodeCalls(reply.ToolCalls), reply.Model
+	row.TokensIn, row.TokensOut = reply.TokensIn, reply.TokensOut
+	saved, err := service.save(ctx, state, row, nil)
+	if err != nil {
+		return store.Message{}, nil, err
+	}
+	return saved, reply.ToolCalls, nil
+}
+
+// conversation builds one model call's input: the prompt, the replayed chat
+// and, past the round cap, the cap message.
+func (service *Service) conversation(ctx context.Context, chatID int64, status garminsync.Status,
+	round int) ([]llm.Message, []llm.Tool, error) {
+	rows, err := service.store.Messages(ctx, chatID, 0)
+	if err != nil {
+		return nil, nil, err
+	}
+	replayed, err := replay(rows)
+	if err != nil {
+		return nil, nil, err
+	}
+	definitions, typeList, err := service.tools.catalog(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	prompt := systemPrompt(service.now(), service.location, status.LastSyncDone, typeList)
+	messages := append([]llm.Message{{Role: roleSystem, Content: prompt}}, replayed...)
+	if round > roundCap {
+		messages = append(messages, llm.Message{Role: roleSystem, Content: roundCapMessage})
+	}
+	return messages, definitions, nil
+}
+
+// runTools runs assistant's tool calls in order and saves a row for each.
+func (service *Service) runTools(ctx context.Context, assistant store.Message, calls []llm.ToolCall,
+	state *chatState) error {
+	for _, call := range calls {
+		status := service.sync.Status(ctx)
+		started := service.now()
+		result := service.tools.Run(ctx, call.Name, call.Arguments)
+		finished := service.now()
+		if ctx.Err() != nil {
+			return nil
+		}
+		row := store.Message{ChatID: assistant.ChatID, Turn: assistant.Turn, Round: assistant.Round, Role: roleTool,
+			Content: result.Content, ToolCallID: call.ID, ToolName: call.Name, ToolArgs: call.Arguments,
+			DurationMS: int(finished.Sub(started).Milliseconds()), CreatedAt: finished}
+		applyStatus(&row, status)
+		var failure *store.Error
+		if result.ErrCode != "" {
+			row.IsError = true
+			failure = &store.Error{At: finished, Type: errorTypeTool, ToolName: call.Name, Code: result.ErrCode,
+				Message: result.ErrMessage}
+		}
+		if _, err := service.save(ctx, state, row, failure); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// recordRoundCap logs the round_cap error, linked to the last allowed
+// round's assistant row (decision 24a).
+func (service *Service) recordRoundCap(ctx context.Context, assistant store.Message) error {
+	_, err := service.store.RecordError(ctx, store.Error{At: service.now(), Type: errorTypeModel,
+		LinkID: assistant.ID, Code: "round_cap", Message: fmt.Sprintf("the turn used all %d tool rounds", roundCap)})
+	return err
+}
+
+// modelError is the errors row of a failed model call: code http_<status>
+// with the provider's body, timeout, or no code.
+func modelError(err error, at time.Time) *store.Error {
+	failure := &store.Error{At: at, Type: errorTypeModel, Message: err.Error()}
+	if providerErr, ok := errors.AsType[*llm.ProviderError](err); ok {
+		failure.Code = fmt.Sprintf("http_%d", providerErr.Status)
+		failure.Detail = providerErr.Body
+	} else if errors.Is(err, context.DeadlineExceeded) {
+		failure.Code = "timeout"
+	}
+	return failure
+}
