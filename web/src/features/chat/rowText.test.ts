@@ -29,6 +29,23 @@ test.each([
   ],
   ["get_hrv", '{"from": "2026-12-01"}', "get_hrv 2026-12-01"],
   ["get_vo2max", "{}", "get_vo2max"],
+  [
+    "remember",
+    JSON.stringify({
+      kind: "coach_note",
+      key: "easy_target",
+      text: "Easy pace 6:00/km",
+      reason: "HR falling",
+    }),
+    "Saved easy_target: Easy pace 6:00/km",
+  ],
+  [
+    "forget",
+    JSON.stringify({ key: "easy_target", reason: "changed plan" }),
+    "Forgot easy_target: changed plan",
+  ],
+  ["remember", JSON.stringify({ kind: "fact" }), "remember"],
+  ["forget", "not json", "forget"],
   ["get_sleep", "not json", "get_sleep"],
   ["get_sleep", "[1, 2]", "get_sleep"],
   ["get_activity", JSON.stringify({ id: "x", type: 5 }), "get_activity"],

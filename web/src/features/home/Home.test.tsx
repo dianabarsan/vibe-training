@@ -18,6 +18,7 @@ test("tells the app when logging out worked", async () => {
       onLoggedOut={onLoggedOut}
       onOpenData={vi.fn()}
       onOpenChat={vi.fn()}
+      onOpenMemory={vi.fn()}
     />,
   );
 
@@ -29,7 +30,12 @@ test("tells the app when logging out worked", async () => {
 test("opens the Data page", async () => {
   const onOpenData = vi.fn();
   render(
-    <Home onLoggedOut={vi.fn()} onOpenData={onOpenData} onOpenChat={vi.fn()} />,
+    <Home
+      onLoggedOut={vi.fn()}
+      onOpenData={onOpenData}
+      onOpenChat={vi.fn()}
+      onOpenMemory={vi.fn()}
+    />,
   );
 
   await userEvent.click(screen.getByRole("button", { name: "Data" }));
@@ -40,10 +46,31 @@ test("opens the Data page", async () => {
 test("opens the Chat page", async () => {
   const onOpenChat = vi.fn();
   render(
-    <Home onLoggedOut={vi.fn()} onOpenData={vi.fn()} onOpenChat={onOpenChat} />,
+    <Home
+      onLoggedOut={vi.fn()}
+      onOpenData={vi.fn()}
+      onOpenChat={onOpenChat}
+      onOpenMemory={vi.fn()}
+    />,
   );
 
   await userEvent.click(screen.getByRole("button", { name: "Chat" }));
 
   expect(onOpenChat).toHaveBeenCalledOnce();
+});
+
+test("opens the Memory page", async () => {
+  const onOpenMemory = vi.fn();
+  render(
+    <Home
+      onLoggedOut={vi.fn()}
+      onOpenData={vi.fn()}
+      onOpenChat={vi.fn()}
+      onOpenMemory={onOpenMemory}
+    />,
+  );
+
+  await userEvent.click(screen.getByRole("button", { name: "Memory" }));
+
+  expect(onOpenMemory).toHaveBeenCalledOnce();
 });

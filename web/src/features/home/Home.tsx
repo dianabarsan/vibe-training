@@ -6,10 +6,16 @@ type HomeProps = {
   onLoggedOut: () => void;
   onOpenData: () => void;
   onOpenChat: () => void;
+  onOpenMemory: () => void;
 };
 
 /** Placeholder home screen until the real dashboard exists. */
-export function Home({ onLoggedOut, onOpenData, onOpenChat }: HomeProps) {
+export function Home({
+  onLoggedOut,
+  onOpenData,
+  onOpenChat,
+  onOpenMemory,
+}: HomeProps) {
   const [failed, submit, isPending] = useActionState(async () => {
     try {
       await logout();
@@ -28,6 +34,9 @@ export function Home({ onLoggedOut, onOpenData, onOpenChat }: HomeProps) {
       </button>
       <button type="button" onClick={onOpenChat}>
         Chat
+      </button>
+      <button type="button" onClick={onOpenMemory}>
+        Memory
       </button>
       <form action={submit}>
         <SubmitButton label="Log out" busyLabel="Logging out…" />
