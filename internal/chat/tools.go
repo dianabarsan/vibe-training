@@ -229,8 +229,11 @@ func (tools *Tools) catalog(ctx context.Context) ([]llm.Tool, string, error) {
 		if spec.name == "list_activities" {
 			description += " Stored type keys (count): " + typeList + "."
 		}
-		definitions = append(definitions, llm.Tool{Name: spec.name, Description: description,
-			Parameters: json.RawMessage(spec.parameters)})
+		definitions = append(definitions, llm.Tool{
+			Name:        spec.name,
+			Description: description,
+			Parameters:  json.RawMessage(spec.parameters),
+		})
 	}
 	return definitions, typeList, nil
 }
