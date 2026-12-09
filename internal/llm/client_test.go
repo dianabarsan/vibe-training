@@ -26,15 +26,15 @@ func newServer(t *testing.T, handler http.HandlerFunc) *llm.Client {
 func TestChatSendsModelToolsAndKey(t *testing.T) {
 	var gotPath, gotAuth string
 	var body map[string]any
-	client := newServer(t, func(w http.ResponseWriter, r *http.Request) {
-		gotPath, gotAuth = r.URL.Path, r.Header.Get("Authorization")
-		if r.Method != http.MethodPost {
-			t.Errorf("method = %s", r.Method)
+	client := newServer(t, func(writer http.ResponseWriter, request *http.Request) {
+		gotPath, gotAuth = request.URL.Path, request.Header.Get("Authorization")
+		if request.Method != http.MethodPost {
+			t.Errorf("method = %s", request.Method)
 		}
-		raw, _ := io.ReadAll(r.Body)
+		raw, _ := io.ReadAll(request.Body)
 		_ = json.Unmarshal(raw, &body)
 		io.WriteString(
-			w,
+			writer,
 			`{
   "model": "m",
   "choices": [
@@ -88,11 +88,11 @@ func TestChatSendsModelToolsAndKey(t *testing.T) {
 
 func TestChatOmitsToolsWhenNone(t *testing.T) {
 	var body map[string]any
-	client := newServer(t, func(w http.ResponseWriter, r *http.Request) {
-		raw, _ := io.ReadAll(r.Body)
+	client := newServer(t, func(writer http.ResponseWriter, request *http.Request) {
+		raw, _ := io.ReadAll(request.Body)
 		_ = json.Unmarshal(raw, &body)
 		io.WriteString(
-			w,
+			writer,
 			`{
   "choices": [
     {
@@ -113,9 +113,9 @@ func TestChatOmitsToolsWhenNone(t *testing.T) {
 }
 
 func TestChatParsesToolCalls(t *testing.T) {
-	client := newServer(t, func(w http.ResponseWriter, r *http.Request) {
+	client := newServer(t, func(writer http.ResponseWriter, request *http.Request) {
 		io.WriteString(
-			w,
+			writer,
 			`{
   "model": "m",
   "choices": [
@@ -150,9 +150,9 @@ func TestChatParsesToolCalls(t *testing.T) {
 }
 
 func TestChatParsesReplyAndUsage(t *testing.T) {
-	client := newServer(t, func(w http.ResponseWriter, r *http.Request) {
+	client := newServer(t, func(writer http.ResponseWriter, request *http.Request) {
 		io.WriteString(
-			w,
+			writer,
 			`{
   "model": "provider/model-v2",
   "choices": [
@@ -179,9 +179,9 @@ func TestChatParsesReplyAndUsage(t *testing.T) {
 }
 
 func TestChatNoChoices(t *testing.T) {
-	client := newServer(t, func(w http.ResponseWriter, r *http.Request) {
+	client := newServer(t, func(writer http.ResponseWriter, request *http.Request) {
 		io.WriteString(
-			w,
+			writer,
 			`{
   "choices": []
 }`,
@@ -193,8 +193,8 @@ func TestChatNoChoices(t *testing.T) {
 }
 
 func TestChatBadJSON(t *testing.T) {
-	client := newServer(t, func(w http.ResponseWriter, r *http.Request) {
-		io.WriteString(w, `not json`)
+	client := newServer(t, func(writer http.ResponseWriter, request *http.Request) {
+		io.WriteString(writer, `not json`)
 	})
 	if _, err := client.Chat(context.Background(), nil, nil); err == nil {
 		t.Fatal("want error for bad JSON")
@@ -234,9 +234,9 @@ func TestChatProviderError(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			client := newServer(t, func(w http.ResponseWriter, r *http.Request) {
-				w.WriteHeader(http.StatusBadRequest)
-				io.WriteString(w, tt.body)
+			client := newServer(t, func(writer http.ResponseWriter, request *http.Request) {
+				writer.WriteHeader(http.StatusBadRequest)
+				io.WriteString(writer, tt.body)
 			})
 			_, err := client.Chat(context.Background(), nil, nil)
 			providerErr, ok := errors.AsType[*llm.ProviderError](err)
@@ -252,10 +252,10 @@ func TestChatProviderError(t *testing.T) {
 
 func TestChatTimeout(t *testing.T) {
 	release := make(chan struct{})
-	client := newServer(t, func(w http.ResponseWriter, r *http.Request) {
+	client := newServer(t, func(writer http.ResponseWriter, request *http.Request) {
 		select {
 		case <-release:
-		case <-r.Context().Done():
+		case <-request.Context().Done():
 		}
 	})
 	t.Cleanup(func() { close(release) })
@@ -270,10 +270,10 @@ func TestChatTimeout(t *testing.T) {
 }
 
 func TestChatKeyNeverInError(t *testing.T) {
-	failing := newServer(t, func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusUnauthorized)
+	failing := newServer(t, func(writer http.ResponseWriter, request *http.Request) {
+		writer.WriteHeader(http.StatusUnauthorized)
 		io.WriteString(
-			w,
+			writer,
 			`{
   "error": {
     "code": 401,
@@ -296,9 +296,9 @@ func TestChatKeyNeverInError(t *testing.T) {
 
 func TestChatResponseTooLarge(t *testing.T) {
 	for _, status := range []int{http.StatusOK, http.StatusBadGateway} {
-		client := newServer(t, func(w http.ResponseWriter, r *http.Request) {
-			w.WriteHeader(status)
-			io.WriteString(w, strings.Repeat("x", 5<<20))
+		client := newServer(t, func(writer http.ResponseWriter, request *http.Request) {
+			writer.WriteHeader(status)
+			io.WriteString(writer, strings.Repeat("x", 5<<20))
 		})
 		_, err := client.Chat(context.Background(), nil, nil)
 		if err == nil || !strings.Contains(err.Error(), "too large") {
@@ -314,8 +314,8 @@ func TestChatErrorInside200(t *testing.T) {
     "message": "rate limited"
   }
 }`
-	client := newServer(t, func(w http.ResponseWriter, r *http.Request) {
-		io.WriteString(w, body)
+	client := newServer(t, func(writer http.ResponseWriter, request *http.Request) {
+		io.WriteString(writer, body)
 	})
 	_, err := client.Chat(context.Background(), nil, nil)
 	providerErr, ok := errors.AsType[*llm.ProviderError](err)
@@ -329,9 +329,9 @@ func TestChatErrorInside200(t *testing.T) {
 
 func TestChatHTMLErrorBody(t *testing.T) {
 	body := "<html>502 Bad Gateway</html>"
-	client := newServer(t, func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusBadGateway)
-		io.WriteString(w, body)
+	client := newServer(t, func(writer http.ResponseWriter, request *http.Request) {
+		writer.WriteHeader(http.StatusBadGateway)
+		io.WriteString(writer, body)
 	})
 	_, err := client.Chat(context.Background(), nil, nil)
 	providerErr, ok := errors.AsType[*llm.ProviderError](err)
@@ -348,11 +348,11 @@ func TestChatNilParametersSendEmptySchema(t *testing.T) {
 			} `json:"function"`
 		} `json:"tools"`
 	}
-	client := newServer(t, func(w http.ResponseWriter, r *http.Request) {
-		raw, _ := io.ReadAll(r.Body)
+	client := newServer(t, func(writer http.ResponseWriter, request *http.Request) {
+		raw, _ := io.ReadAll(request.Body)
 		_ = json.Unmarshal(raw, &body)
 		io.WriteString(
-			w,
+			writer,
 			`{
   "choices": [
     {
@@ -406,8 +406,8 @@ func TestChatErrorInside200Shapes(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			client := newServer(t, func(w http.ResponseWriter, r *http.Request) {
-				io.WriteString(w, tt.body)
+			client := newServer(t, func(writer http.ResponseWriter, request *http.Request) {
+				io.WriteString(writer, tt.body)
 			})
 			_, err := client.Chat(context.Background(), nil, nil)
 			providerErr, ok := errors.AsType[*llm.ProviderError](err)
@@ -420,11 +420,11 @@ func TestChatErrorInside200Shapes(t *testing.T) {
 
 func TestChatNullParametersSendEmptySchema(t *testing.T) {
 	var body string
-	client := newServer(t, func(w http.ResponseWriter, r *http.Request) {
-		raw, _ := io.ReadAll(r.Body)
+	client := newServer(t, func(writer http.ResponseWriter, request *http.Request) {
+		raw, _ := io.ReadAll(request.Body)
 		body = string(raw)
 		io.WriteString(
-			w,
+			writer,
 			`{
   "choices": [
     {
