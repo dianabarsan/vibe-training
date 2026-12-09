@@ -81,7 +81,7 @@ function renderPage(onBack = vi.fn()) {
       <MemoryPage onBack={onBack} />
     </QueryClientProvider>,
   );
-  return { onBack };
+  return { onBack, client };
 }
 
 beforeEach(() => {
@@ -102,6 +102,21 @@ test("Back goes home", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Back" }));
 
   expect(onBack).toHaveBeenCalledOnce();
+});
+
+test("a refetch with a newer version shows its text", async () => {
+  givenMemory();
+  const { client } = renderPage();
+  expect(await screen.findByRole("textbox", { name: "About me" })).toHaveValue(
+    "Goal: half marathon.",
+  );
+
+  givenMemory({ aboutMe: { ...aboutMe, id: 6, text: "Goal: marathon." } });
+  await client.invalidateQueries();
+
+  expect(
+    await screen.findByDisplayValue("Goal: marathon."),
+  ).toBeInTheDocument();
 });
 
 test("shows loading, then a failure message", async () => {

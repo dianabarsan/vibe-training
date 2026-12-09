@@ -133,31 +133,40 @@ func dateOrNil(date string) *string {
 
 func (handlers *memoryHandlers) get(writer http.ResponseWriter, request *http.Request) {
 	ctx := request.Context()
-	out := memoryJSON{ChatEntries: []chatEntryJSON{}}
 	newest, err := handlers.memory.NewestAboutMe(ctx)
 	hasBlock := err == nil
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		internalError(writer, "read about me", err)
 		return
 	}
-	if hasBlock {
-		out.AboutMe = &aboutMeJSON{
-			ID:          newest.ID,
-			Text:        newest.Text,
-			CreatedAt:   newest.CreatedAt.In(handlers.location).Format(memoryTimeLayout),
-			SplitStatus: newest.SplitStatus,
-			SplitError:  newest.SplitError,
-			Entries:     []blockEntryJSON{},
-		}
-	}
 	entries, err := handlers.memory.Memories(ctx)
 	if err != nil {
 		internalError(writer, "read memories", err)
 		return
 	}
+	var block *store.AboutMe
+	if hasBlock {
+		block = &newest
+	}
+	writeJSON(writer, http.StatusOK, handlers.toMemoryJSON(block, entries))
+}
+
+// toMemoryJSON builds the GET body; block is nil before the first save.
+func (handlers *memoryHandlers) toMemoryJSON(block *store.AboutMe, entries []store.Memory) memoryJSON {
+	out := memoryJSON{ChatEntries: []chatEntryJSON{}}
+	if block != nil {
+		out.AboutMe = &aboutMeJSON{
+			ID:          block.ID,
+			Text:        block.Text,
+			CreatedAt:   block.CreatedAt.In(handlers.location).Format(memoryTimeLayout),
+			SplitStatus: block.SplitStatus,
+			SplitError:  block.SplitError,
+			Entries:     []blockEntryJSON{},
+		}
+	}
 	for _, entry := range entries {
 		if entry.Source == store.SourceBlock {
-			if hasBlock {
+			if block != nil {
 				out.AboutMe.Entries = append(out.AboutMe.Entries, blockEntryJSON{
 					ID:     entry.ID,
 					Key:    entry.Key,
@@ -178,7 +187,7 @@ func (handlers *memoryHandlers) get(writer http.ResponseWriter, request *http.Re
 			Approx: entry.Approx,
 		})
 	}
-	writeJSON(writer, http.StatusOK, out)
+	return out
 }
 
 func (handlers *memoryHandlers) versions(writer http.ResponseWriter, request *http.Request) {
@@ -237,12 +246,7 @@ func (handlers *memoryHandlers) put(writer http.ResponseWriter, request *http.Re
 		internalError(writer, "read memories", err)
 		return
 	}
-	var found *store.Memory
-	for index := range entries {
-		if entries[index].ID == id && entries[index].Source == store.SourceChat {
-			found = &entries[index]
-		}
-	}
+	found := findChatEntry(entries, id)
 	if found == nil {
 		writeError(writer, http.StatusNotFound, "memory entry not found")
 		return
@@ -264,6 +268,16 @@ func (handlers *memoryHandlers) put(writer http.ResponseWriter, request *http.Re
 		Approx:        body.Approx,
 	})
 	handlers.finish(writer, "edit memory", err)
+}
+
+// findChatEntry returns the chat entry with id, or nil.
+func findChatEntry(entries []store.Memory, id int64) *store.Memory {
+	for index := range entries {
+		if entries[index].ID == id && entries[index].Source == store.SourceChat {
+			return &entries[index]
+		}
+	}
+	return nil
 }
 
 func (handlers *memoryHandlers) delete(writer http.ResponseWriter, request *http.Request) {

@@ -39,25 +39,31 @@ export function EditEntryForm({ entry, onDone }: EditEntryFormProps) {
       </p>
       <label>
         {texts.textLabel}
-        <textarea value={text} onChange={(e) => setText(e.target.value)} />
+        <textarea
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+        />
       </label>
       <label>
         {texts.reasonLabel}
-        <input value={reason} onChange={(e) => setReason(e.target.value)} />
+        <input
+          value={reason}
+          onChange={(event) => setReason(event.target.value)}
+        />
       </label>
       <label>
         {texts.dateLabel}
         <input
           value={date}
           placeholder={texts.dateHint}
-          onChange={(e) => setDate(e.target.value)}
+          onChange={(event) => setDate(event.target.value)}
         />
       </label>
       <label>
         <input
           type="checkbox"
           checked={approx}
-          onChange={(e) => setApprox(e.target.checked)}
+          onChange={(event) => setApprox(event.target.checked)}
         />
         {texts.approxLabel}
       </label>
@@ -65,7 +71,7 @@ export function EditEntryForm({ entry, onDone }: EditEntryFormProps) {
         {texts.archiveReasonLabel}
         <input
           value={archiveReason}
-          onChange={(e) => setArchiveReason(e.target.value)}
+          onChange={(event) => setArchiveReason(event.target.value)}
         />
       </label>
       <button type="submit" disabled={save.isPending}>

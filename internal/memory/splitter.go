@@ -43,11 +43,16 @@ const saveEntriesSchema = `{
           "date": {"type": "string"},
           "approx": {"type": "boolean"}
         },
-        "required": ["key", "text"]
+        "required": [
+          "key",
+          "text"
+        ]
       }
     }
   },
-  "required": ["entries"]
+  "required": [
+    "entries"
+  ]
 }`
 
 const splitPrompt = `Split my about-me text into memory entries and save them with save_entries.
@@ -244,6 +249,14 @@ func (splitter *Splitter) prompt(ctx context.Context, block string) (string, err
 	return fmt.Sprintf(splitPrompt, now, current, block), nil
 }
 
+// splitEntry is one entry of a save_entries call.
+type splitEntry struct {
+	Key    string `json:"key"`
+	Text   string `json:"text"`
+	Date   string `json:"date"`
+	Approx bool   `json:"approx"`
+}
+
 // entries reads and checks the save_entries call of reply.
 func (splitter *Splitter) entries(reply llm.Reply) ([]store.Memory, error) {
 	var call *llm.ToolCall
@@ -257,12 +270,7 @@ func (splitter *Splitter) entries(reply llm.Reply) ([]store.Memory, error) {
 		return nil, errors.New("the model did not call save_entries")
 	}
 	var arguments struct {
-		Entries []struct {
-			Key    string `json:"key"`
-			Text   string `json:"text"`
-			Date   string `json:"date"`
-			Approx bool   `json:"approx"`
-		} `json:"entries"`
+		Entries []splitEntry `json:"entries"`
 	}
 	if err := json.Unmarshal([]byte(call.Arguments), &arguments); err != nil {
 		return nil, errors.New("arguments are not valid JSON")
@@ -270,9 +278,14 @@ func (splitter *Splitter) entries(reply llm.Reply) ([]store.Memory, error) {
 	if len(arguments.Entries) == 0 {
 		return nil, errors.New("no entries for a non-empty block")
 	}
-	seen := make(map[string]bool, len(arguments.Entries))
-	entries := make([]store.Memory, 0, len(arguments.Entries))
-	for index, entry := range arguments.Entries {
+	return checkSplitEntries(arguments.Entries)
+}
+
+// checkSplitEntries checks every entry and that no key is used twice.
+func checkSplitEntries(found []splitEntry) ([]store.Memory, error) {
+	seen := make(map[string]bool, len(found))
+	entries := make([]store.Memory, 0, len(found))
+	for index, entry := range found {
 		number := index + 1
 		date, err := CheckEntry(entry.Key, entry.Text, entry.Date, entry.Approx)
 		if err != nil {

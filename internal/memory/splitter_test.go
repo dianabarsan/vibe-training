@@ -189,7 +189,7 @@ func TestSplitRequest(t *testing.T) {
 		synctest.Wait()
 		splitter.Shutdown()
 
-		if model.tools[0].Name != "save_entries" || !strings.Contains(string(model.tools[0].Parameters), `"required": ["entries"]`) {
+		if model.tools[0].Name != "save_entries" || !strings.Contains(string(model.tools[0].Parameters), "\"required\": [\n    \"entries\"\n  ]") {
 			t.Errorf("tool = %+v", model.tools[0])
 		}
 		prompt := model.messages[0][0]
