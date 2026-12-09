@@ -132,9 +132,8 @@ var runWalkFields = []field{
 // bookkeeping are the Garmin activity keys the default rule drops: they say
 // nothing about the training.
 var bookkeeping = map[string]bool{
-	"privacy": true, "eventType": true, "activityUUID": true, "beginTimestamp": true, "startTimeGMT": true,
-	"startTimeLocal": true, "endTimeLocal": true,
-	"endTimeGMT": true, "sportTypeId": true, "manufacturer": true, "isFavorite": true, "favorite": true,
+	"privacy": true, "eventType": true, "activityUUID": true, "beginTimestamp": true,
+	"startTimeLocal": true, "startTimeGMT": true, "endTimeLocal": true, "endTimeGMT": true, "sportTypeId": true, "manufacturer": true, "isFavorite": true, "favorite": true,
 	"hasImages": true, "hasVideo": true, "isParent": true, "parent": true, "autoCalcCalories": true,
 	"isAutoCalcCalories": true, "elevationCorrected": true, "isElevationCorrected": true, "decoDive": true,
 	"isDecoDive": true, "summarizedDiveInfo": true, "qualifyingDive": true, "manualActivity": true,
