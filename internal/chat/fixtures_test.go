@@ -318,6 +318,12 @@ func sleepJSON(day string) string {
       "startGMT": "2026-12-02T21:30:00.0",
       "activityLevel": 1.0
     }
+  ],
+  "sleepMovement": [
+    {
+      "startGMT": "2026-12-02T21:31:00.0",
+      "activityLevel": 0.0
+    }
   ]
 }`,
 		day,

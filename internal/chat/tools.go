@@ -218,10 +218,7 @@ func (tools *Tools) catalog(ctx context.Context) ([]llm.Tool, string, error) {
 	if err != nil {
 		return nil, "", fmt.Errorf("activity types: %w", err)
 	}
-	counts := make([]string, 0, len(types))
-	for _, typeCount := range types {
-		counts = append(counts, fmt.Sprintf("%s (%d)", typeCount.Key, typeCount.Count))
-	}
+	counts := typeCountLabels(types)
 	typeList := strings.Join(counts, ", ")
 	definitions := make([]llm.Tool, 0, len(toolSpecs))
 	for _, spec := range toolSpecs {
@@ -239,6 +236,35 @@ func (tools *Tools) catalog(ctx context.Context) ([]llm.Tool, string, error) {
 		)
 	}
 	return definitions, typeList, nil
+}
+
+// typeCountLabels formats the stored type counts for the model. A parent key
+// shows its own count and the total with its children, because the filter
+// matches children too.
+func typeCountLabels(types []store.TypeCount) []string {
+	totals := make(map[string]int, len(types))
+	hasChildren := make(map[string]bool, len(types))
+	for _, typeCount := range types {
+		totals[typeCount.Key] += typeCount.Count
+		if typeCount.ParentKey != "" && typeCount.ParentKey != typeCount.Key {
+			totals[typeCount.ParentKey] += typeCount.Count
+			hasChildren[typeCount.ParentKey] = true
+		}
+	}
+	labels := make([]string, 0, len(types))
+	for _, typeCount := range types {
+		if hasChildren[typeCount.Key] {
+			labels = append(labels, fmt.Sprintf(
+				"%s (%d; %d incl. children)",
+				typeCount.Key,
+				typeCount.Count,
+				totals[typeCount.Key],
+			))
+			continue
+		}
+		labels = append(labels, fmt.Sprintf("%s (%d)", typeCount.Key, typeCount.Count))
+	}
+	return labels
 }
 
 // Run runs the named tool on its JSON arguments. It never fails: problems come

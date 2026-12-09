@@ -105,10 +105,15 @@ func isHealthBookkeeping(key string) bool {
 }
 
 // healthFull is the walk for full health records: Garmin's own keys, without
-// bookkeeping. Sleep also drops its lists (the per-minute series).
+// bookkeeping. Sleep keeps its stage timeline (`sleepLevels`) and drops the
+// per-minute series lists.
 var (
 	healthFull = cleaner{drop: isHealthBookkeeping}
-	sleepFull  = cleaner{drop: isHealthBookkeeping, dropLists: true}
+	sleepFull  = cleaner{
+		drop:      isHealthBookkeeping,
+		dropLists: true,
+		keepLists: map[string]bool{"sleepLevels": true},
+	}
 )
 
 // rangeArguments are the ranged health tools' arguments.

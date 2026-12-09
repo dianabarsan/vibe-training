@@ -29,7 +29,7 @@ Rules:
 - Ask the tools for the narrowest date range that answers the question.
 - If your own calculation disagrees with a number the app gives, say so plainly: it means a fault somewhere.
 - When data is stale or a tool says something is missing, say that the newest data may be missing.
-- Activity types: use these keys for list_activities' type filter: mobility (1), running (1), strength_training (1), trail_running (1).`
+- Activity types: use these keys for list_activities' type filter: mobility (1), running (1; 2 incl. children), strength_training (1), trail_running (1).`
 		if got := harness.model.calls()[0][0]; got.Role != "system" || got.Content != want {
 			t.Errorf("system prompt =\n%s\nwant\n%s", got.Content, want)
 		}

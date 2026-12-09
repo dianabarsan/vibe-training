@@ -7,10 +7,12 @@ import (
 	"fmt"
 )
 
-// TypeCount is how many activities are stored under one type key.
+// TypeCount is how many activities are stored under one type key. ParentKey
+// is the key of the type's parent (empty for a top-level type).
 type TypeCount struct {
-	Key   string
-	Count int
+	Key       string
+	ParentKey string
+	Count     int
 }
 
 // ActivityTypes returns every stored activity type key with its count, most
@@ -19,11 +21,11 @@ func (store *Store) ActivityTypes(ctx context.Context) ([]TypeCount, error) {
 	rows, err := store.db.QueryContext(
 		ctx,
 		`
-		SELECT type_key, COUNT(*) FROM activities
+		SELECT type_key, MAX(parent_type_key), COUNT(*) FROM activities
 		GROUP BY type_key ORDER BY COUNT(*) DESC, type_key`,
 	)
 	counts, err := scanAll(rows, err, func(rows *sql.Rows) (count TypeCount, err error) {
-		return count, rows.Scan(&count.Key, &count.Count)
+		return count, rows.Scan(&count.Key, &count.ParentKey, &count.Count)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("activity types: %w", err)

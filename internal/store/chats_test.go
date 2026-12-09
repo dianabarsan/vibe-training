@@ -229,6 +229,14 @@ func TestActivityTypesCounts(t *testing.T) {
 	if len(got) != 4 || got[0] != (store.TypeCount{Key: "running", Count: 2}) {
 		t.Errorf("ActivityTypes = %+v", got)
 	}
+	for _, typeCount := range got {
+		if typeCount.Key == "trail_running" && typeCount.ParentKey != "running" {
+			t.Errorf("trail_running parent = %q, want running", typeCount.ParentKey)
+		}
+		if typeCount.Key == "treadmill_running" && typeCount.ParentKey != "running" {
+			t.Errorf("treadmill_running parent = %q, want running", typeCount.ParentKey)
+		}
+	}
 }
 
 func TestActivityByID(t *testing.T) {

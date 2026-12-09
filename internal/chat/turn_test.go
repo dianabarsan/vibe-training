@@ -162,6 +162,32 @@ func TestTurnRoundCap(t *testing.T) {
 	})
 }
 
+func TestTurnRoundCapAnsweredStillLogged(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var script []step
+		for range 8 {
+			script = append(script, step{reply: toolCall("call", "get_sleep", sleepRange)})
+		}
+		script = append(script, step{reply: answer("done")})
+		harness := newHarness(t, script...)
+
+		started := harness.start(t, "loop")
+
+		if calls := harness.model.calls(); len(calls) != 9 {
+			t.Fatalf("model calls = %d, want 9", len(calls))
+		}
+		rows := harness.rows(t, started.ID)
+		last := rows[len(rows)-1]
+		if last.Role != "assistant" || last.Content != "done" || last.Round != 9 {
+			t.Fatalf("last row = %+v, want the answer at round 9", last)
+		}
+		capped := harness.errorsOf(t, "model")
+		if len(capped) != 1 || capped[0].Code != "round_cap" || capped[0].LinkID != rows[15].ID {
+			t.Errorf("errors = %+v, want one round_cap linked to the round-8 assistant row %d", capped, rows[15].ID)
+		}
+	})
+}
+
 func TestMessageMidTurnStartsNewTurn(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
@@ -370,6 +396,35 @@ func TestErrorRowsLeftOutOfReplay(t *testing.T) {
 
 		if got := roles(harness.model.calls()[1]); !slices.Equal(got, []string{"system", "user", "user"}) {
 			t.Errorf("replay roles = %v, want the failed call left out", got)
+		}
+	})
+}
+
+func TestToolErrorResultKeptInReplay(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		badRange := `{"from":"2026-12-08","to":"2026-12-01"}`
+		harness := newHarness(t,
+			step{reply: toolCall("call_1", "get_sleep", badRange)},
+			step{reply: answer("oops")},
+			step{reply: answer("back")},
+		)
+		started := harness.start(t, "sleep?")
+		rows := harness.rows(t, started.ID)
+		tool := rows[2]
+		if !tool.IsError {
+			t.Fatalf("tool row = %+v, want an error row", tool)
+		}
+
+		harness.send(t, started.ID, "again")
+
+		var results []string
+		for _, message := range harness.model.calls()[2] {
+			if message.Role == "tool" {
+				results = append(results, message.Content)
+			}
+		}
+		if !slices.Equal(results, []string{tool.Content}) {
+			t.Errorf("replayed tool results = %v, want the saved error result %q", results, tool.Content)
 		}
 	})
 }

@@ -87,8 +87,10 @@ var (
 type cleaner struct {
 	// drop says a key and its value never go out.
 	drop func(key string) bool
-	// dropLists leaves out every list.
+	// dropLists leaves out every list except the keys in keepLists.
 	dropLists bool
+	// keepLists are the list keys kept even when dropLists is set.
+	keepLists map[string]bool
 	// rename, when set, maps a kept key and value to the sent ones. final
 	// means the value is already in its sent form and isn't walked again.
 	rename func(key string, value any) (name string, sent any, final bool)
@@ -104,16 +106,7 @@ func (walk cleaner) clean(value any) any {
 		if walk.dropLists {
 			return nil
 		}
-		kept := make([]any, 0, len(typed))
-		for _, item := range typed {
-			if cleaned := walk.clean(item); cleaned != nil {
-				kept = append(kept, cleaned)
-			}
-		}
-		if len(kept) == 0 {
-			return nil
-		}
-		return kept
+		return walk.cleanList(typed)
 	case float64:
 		return round2(typed)
 	default:
@@ -133,7 +126,7 @@ func (walk cleaner) cleanObject(object map[string]any) any {
 			name, sent, final = walk.rename(key, child)
 		}
 		if !final {
-			sent = walk.clean(sent)
+			sent = walk.cleanChild(key, sent)
 		}
 		if sent != nil {
 			out[name] = sent
@@ -143,6 +136,32 @@ func (walk cleaner) cleanObject(object map[string]any) any {
 		return nil
 	}
 	return out
+}
+
+// cleanChild cleans a kept key's value. With dropLists set, only a list named
+// in keepLists survives; every other list is left out.
+func (walk cleaner) cleanChild(key string, value any) any {
+	if list, ok := value.([]any); walk.dropLists && ok {
+		if !walk.keepLists[key] {
+			return nil
+		}
+		return walk.cleanList(list)
+	}
+	return walk.clean(value)
+}
+
+// cleanList cleans each item of a list, dropping empty ones.
+func (walk cleaner) cleanList(list []any) any {
+	kept := make([]any, 0, len(list))
+	for _, item := range list {
+		if cleaned := walk.clean(item); cleaned != nil {
+			kept = append(kept, cleaned)
+		}
+	}
+	if len(kept) == 0 {
+		return nil
+	}
+	return kept
 }
 
 // isPrivate reports a key holding the owner's name or a GPS position. These

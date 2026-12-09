@@ -41,6 +41,9 @@ func TestDefinitions(t *testing.T) {
 			t.Errorf("%s description lacks %q:\n%s", definitions[index].Name, part, definitions[index].Description)
 		}
 	}
+	if !strings.Contains(definitions[0].Description, "running (1; 2 incl. children)") {
+		t.Errorf("list_activities description lacks the parent total:\n%s", definitions[0].Description)
+	}
 	for _, part := range []string{"running (1)", "trail_running (1)", "strength_training (1)"} {
 		if !strings.Contains(definitions[0].Description, part) {
 			t.Errorf("list_activities description lacks %q:\n%s", part, definitions[0].Description)

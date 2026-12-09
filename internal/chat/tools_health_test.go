@@ -67,10 +67,14 @@ func TestGetSleepFull(t *testing.T) {
 		"nights",
 	)
 	night := nights[0]
-	for _, gone := range []string{"id", "userProfilePK", "sleepQualityTypePK", "sleepLevels"} {
+	for _, gone := range []string{"id", "userProfilePK", "sleepQualityTypePK", "sleepMovement"} {
 		if _, found := night[gone]; found {
 			t.Errorf("full night keeps %s", gone)
 		}
+	}
+	levels, ok := night["sleepLevels"].([]any)
+	if !ok || len(levels) != 1 {
+		t.Errorf("sleepLevels = %v, want the stage timeline", night["sleepLevels"])
 	}
 	wantValues(
 		t,
