@@ -22,7 +22,10 @@ const (
 )
 
 // emptyParameters is the schema for a tool that takes no arguments.
-var emptyParameters = json.RawMessage(`{"type":"object","properties":{}}`)
+var emptyParameters = json.RawMessage(`{
+  "type": "object",
+  "properties": {}
+}`)
 
 var errResponseTooLarge = fmt.Errorf("model response too large (over %d bytes)", maxResponseBytes)
 

@@ -81,11 +81,28 @@ type toolSpec struct {
 }
 
 // rangeParameters is the schema of the ranged health tools.
-const rangeParameters = `{"type": "object", "properties": {
-	"from": {"type": "string", "description": "first local date, YYYY-MM-DD"},
-	"to": {"type": "string", "description": "last local date, YYYY-MM-DD, inclusive"},
-	"full": {"type": "boolean", "description": "return Garmin's stored record instead of the picked fields; default false"}},
-	"required": ["from", "to"], "additionalProperties": false}`
+const rangeParameters = `{
+  "type": "object",
+  "properties": {
+    "from": {
+      "type": "string",
+      "description": "first local date, YYYY-MM-DD"
+    },
+    "to": {
+      "type": "string",
+      "description": "last local date, YYYY-MM-DD, inclusive"
+    },
+    "full": {
+      "type": "boolean",
+      "description": "return Garmin's stored record instead of the picked fields; default false"
+    }
+  },
+  "required": [
+    "from",
+    "to"
+  ],
+  "additionalProperties": false
+}`
 
 // toolSpecs lists the tools in the order the model sees them. list_activities'
 // description gets the stored type keys appended by Definitions.
@@ -97,11 +114,28 @@ var toolSpecs = []toolSpec{
 			"Each item: id, start (local YYYY-MM-DD HH:MM:SS), type, name, distance_km, duration (h:mm:ss), " +
 			"avg_hr (bpm), pace_min_km (m:ss per km, runs only), training_load, aerobic_te, place. " +
 			"Missing values are left out.",
-		parameters: `{"type": "object", "properties": {
-			"from": {"type": "string", "description": "first local date, YYYY-MM-DD"},
-			"to": {"type": "string", "description": "last local date, YYYY-MM-DD, inclusive"},
-			"type": {"type": "string", "description": "Garmin activity type key; empty for all"}},
-			"required": ["from", "to"], "additionalProperties": false}`,
+		parameters: `{
+  "type": "object",
+  "properties": {
+    "from": {
+      "type": "string",
+      "description": "first local date, YYYY-MM-DD"
+    },
+    "to": {
+      "type": "string",
+      "description": "last local date, YYYY-MM-DD, inclusive"
+    },
+    "type": {
+      "type": "string",
+      "description": "Garmin activity type key; empty for all"
+    }
+  },
+  "required": [
+    "from",
+    "to"
+  ],
+  "additionalProperties": false
+}`,
 		run: (*Tools).listActivities,
 	},
 	{
@@ -113,10 +147,23 @@ var toolSpecs = []toolSpec{
 			"Strength: exercises with sets, reps, max_weight_kg, volume_kg. Other types: Garmin's fields in " +
 			"snake_case, distance in km, durations h:mm:ss, speeds as pace (m:ss per km) (vertical speed stays in m/s). " +
 			"Missing values are left out.",
-		parameters: `{"type": "object", "properties": {
-			"id": {"type": "integer", "description": "activity id"},
-			"full": {"type": "boolean", "description": "runs: add per-km splits; default false"}},
-			"required": ["id"], "additionalProperties": false}`,
+		parameters: `{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "integer",
+      "description": "activity id"
+    },
+    "full": {
+      "type": "boolean",
+      "description": "runs: add per-km splits; default false"
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "additionalProperties": false
+}`,
 		run: (*Tools).getActivity,
 	},
 	{
