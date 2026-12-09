@@ -20,7 +20,7 @@ These rules apply to everything under `cmd/` and `internal/`. Reviewers check ev
 - **Doc comments:** every exported name has one, starting with the name. Comments explain *why*, not *what*. Delete comments that repeat the code.
 - **Functions:** small, with a single purpose. Aim for 30 lines or fewer (40 for tests); a longer function needs a clear reason. Return early instead of nesting. If a function needs a comment to split it into sections, split it into functions. Name each helper after the one thing it does.
 - **Wrapped calls and literals:** when a call, function signature or composite literal doesn't fit on one line, put each argument, parameter or field on its own line (with a trailing comma), so it's clear which value goes where. Never wrap partway through a list.
-- **JSON in code:** a JSON literal in Go code (schemas, fixtures, expected values) is written one value per line with 2-space indents, the way `JSON.stringify(value, null, 2)` prints it, so it reads easily.
+- **JSON in code:** a JSON literal in Go code (schemas, fixtures, expected values) is written one value per line with 2-space indents, the way `JSON.stringify(value, null, 2)` prints it, so it reads easily. An object with a single key may stay on one line (`{"error": "slow"}`), and so may JSON compared byte for byte or sent to the model as exact text.
 - **Values:** no magic values. Name constants (`maxLoginFailures = 5`) or take them from config.
 
 ## Errors
