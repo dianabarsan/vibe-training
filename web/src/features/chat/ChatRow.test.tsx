@@ -102,3 +102,10 @@ test("a row saved with fresh data has no stale mark", () => {
 });
 
 const oldDataMark = /old data/;
+
+test("an assistant row with only tool calls draws nothing", () => {
+  renderRow(testRow({ role: "assistant", content: "", dataFresh: false }));
+
+  expect(screen.queryByRole("listitem")).not.toBeInTheDocument();
+  expect(screen.queryByText(oldDataMark)).not.toBeInTheDocument();
+});

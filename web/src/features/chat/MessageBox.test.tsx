@@ -92,3 +92,12 @@ test("when it can't send, Send is disabled but typing still works", async () => 
   expect(box()).toHaveValue("Hi");
   expect(sendButton()).toBeDisabled();
 });
+
+test("whitespace-only text is not sent", async () => {
+  const { onSend } = renderBox();
+
+  await userEvent.type(box(), "   ");
+  await userEvent.click(sendButton());
+
+  expect(onSend).not.toHaveBeenCalled();
+});

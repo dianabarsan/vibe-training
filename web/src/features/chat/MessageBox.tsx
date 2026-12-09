@@ -17,6 +17,8 @@ export function MessageBox({ onSend, isDisabled, canSend }: MessageBoxProps) {
   // Controlled, so a failed send keeps what was typed.
   const [text, setText] = useState("");
   const [failure, send, isPending] = useActionState(async () => {
+    // The server refuses blank text anyway; don't send it.
+    if (text.trim() === "") return null;
     try {
       await onSend(text);
     } catch (error) {

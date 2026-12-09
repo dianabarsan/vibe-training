@@ -10,6 +10,8 @@ import {
   type ChatDetail,
 } from "../../api/chats";
 import { getStatus, stopSync, type Status } from "../../api/data";
+import { UnauthorizedError } from "../../api/errors";
+import { createQueryClient } from "../../queryClient";
 import { ChatView } from "./ChatView";
 import { FakeEventSource } from "./fakeEventSource";
 import { testRow } from "./testRows";
@@ -66,10 +68,12 @@ function givenChat(overrides: Partial<ChatDetail> = {}) {
   });
 }
 
-function renderView(chatId: number | null) {
-  const client = new QueryClient({
+function renderView(
+  chatId: number | null,
+  client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
-  });
+  }),
+) {
   render(
     <QueryClientProvider client={client}>
       <ChatView chatId={chatId} />
@@ -158,6 +162,29 @@ test("sends to a saved chat add messages to it", async () => {
 
   expect(sendMessage).toHaveBeenCalledWith(7, "Thanks");
   expect(startChat).not.toHaveBeenCalled();
+});
+
+test("a 401 on send ends the session", async () => {
+  vi.mocked(startChat).mockRejectedValue(new UnauthorizedError("/api/chats"));
+  const onUnauthorized = vi.fn();
+  renderView(null, createQueryClient(onUnauthorized));
+
+  await send("Hi");
+
+  expect(onUnauthorized).toHaveBeenCalledOnce();
+});
+
+test("the Thinking… status stays mounted so changes are announced", async () => {
+  givenChat();
+  renderView(7);
+  await screen.findByText("Sleep last week?");
+  const status = screen.getByRole("status");
+  expect(status).toHaveTextContent("");
+
+  act(() => FakeEventSource.last().emit("turn", '{"running": true}'));
+
+  expect(screen.getByRole("status")).toBe(status);
+  expect(status).toHaveTextContent("Thinking…");
 });
 
 test("Thinking… shows while a turn runs, and the box stays usable", async () => {

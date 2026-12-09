@@ -14,6 +14,9 @@ const remarkPlugins = [remarkGfm];
 
 /** One saved row: a message, a reply, an action line or an error. */
 export function ChatRow({ row, isInBetween }: ChatRowProps) {
+  // An assistant row with only tool calls: its action lines show instead.
+  if (row.role === "assistant" && row.content === "" && !row.isError)
+    return null;
   return (
     <li className={`chat-row chat-row-${row.role}`}>
       <RowBody row={row} isInBetween={isInBetween} />
