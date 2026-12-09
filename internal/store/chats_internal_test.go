@@ -61,7 +61,6 @@ func TestChatReadsOnAClosedDatabaseAreReported(t *testing.T) {
 		"ActivitiesBetween": func() error { _, err := store.ActivitiesBetween(ctx, "a", "b", ""); return err },
 		"Activity":          func() error { _, err := store.Activity(ctx, 1); return err },
 		"LastSync":          func() error { _, err := store.LastSync(ctx); return err },
-		"FillParentTypeKey": func() error { return store.FillParentTypeKey(ctx, 1, "running") },
 		"HealthDays":        func() error { _, err := store.HealthDays(ctx, KindSleep, "a", "b"); return err },
 	}
 	for name, read := range reads {

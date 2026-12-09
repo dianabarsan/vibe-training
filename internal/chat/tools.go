@@ -27,8 +27,8 @@ const (
 )
 
 const (
-	// maxResultChars caps the JSON text one tool result sends to the model.
-	maxResultChars = 20000
+	// maxResultBytes caps the JSON text, in bytes, one tool result sends to the model.
+	maxResultBytes = 20000
 	// maxRangeDays caps a from-to range, both days counted.
 	maxRangeDays = 366
 	// cutNote tells the model that a list was cut.
@@ -319,15 +319,15 @@ func encodeResult(body any) ToolResult {
 	if err != nil {
 		return errorResult(err)
 	}
-	if len(content) > maxResultChars {
-		message := fmt.Sprintf("the result is %d characters, over the %d limit", len(content), maxResultChars)
+	if len(content) > maxResultBytes {
+		message := fmt.Sprintf("the result is %d bytes, over the %d limit", len(content), maxResultBytes)
 		cut, _ := json.Marshal(map[string]string{"error": message, "note": cutNote}) // a string map always encodes
 		return ToolResult{Content: string(cut), ErrCode: codeTruncated, ErrMessage: message}
 	}
 	return ToolResult{Content: string(content)}
 }
 
-// encodeList encodes {"<key>": [items]}. When that is over maxResultChars it
+// encodeList encodes {"<key>": [items]}. When that is over maxResultBytes it
 // keeps the newest whole items that fit, adds the cut note and reports
 // truncated.
 func encodeList(list listResult) ToolResult {
@@ -343,7 +343,7 @@ func encodeList(list listResult) ToolResult {
 	if err != nil {
 		return errorResult(err)
 	}
-	if len(whole) <= maxResultChars {
+	if len(whole) <= maxResultBytes {
 		return ToolResult{Content: string(whole)}
 	}
 	first := newestThatFit(list.key, encoded)
@@ -367,7 +367,7 @@ func encodeList(list listResult) ToolResult {
 }
 
 // newestThatFit returns the index of the oldest item that still fits when the
-// newest items are kept with the cut note, within maxResultChars.
+// newest items are kept with the cut note, within maxResultBytes.
 func newestThatFit(key string, encoded []json.RawMessage) int {
 	empty, _ := json.Marshal(map[string]any{key: []any{}, "note": cutNote}) // strings and an empty list always encode
 	size, first := len(empty), len(encoded)
@@ -376,7 +376,7 @@ func newestThatFit(key string, encoded []json.RawMessage) int {
 		if first < len(encoded) {
 			next += len(",")
 		}
-		if next > maxResultChars {
+		if next > maxResultBytes {
 			break
 		}
 		size, first = next, first-1

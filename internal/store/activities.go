@@ -141,16 +141,8 @@ func writeActivity(ctx context.Context, tx *sql.Tx, activity Activity) error {
 	return fillParentTypeKey(ctx, tx, activity.TypeID, activity.TypeKey)
 }
 
-// FillParentTypeKey sets parent_type_key to key on the activities whose parent
+// fillParentTypeKey sets parent_type_key to key on the activities whose parent
 // type is typeID and that have none yet.
-func (store *Store) FillParentTypeKey(ctx context.Context, typeID int64, key string) error {
-	err := store.inTx(ctx, func(tx *sql.Tx) error { return fillParentTypeKey(ctx, tx, typeID, key) })
-	if err != nil {
-		return fmt.Errorf("fill parent type key of %d: %w", typeID, err)
-	}
-	return nil
-}
-
 func fillParentTypeKey(ctx context.Context, tx *sql.Tx, typeID int64, key string) error {
 	if typeID == 0 || key == "" {
 		return nil

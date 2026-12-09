@@ -163,7 +163,8 @@ The chat look is provisional and may change.
 The chat sends data to the model provider (OpenRouter by default).
 
 - **Goes to the provider:** your chat messages and the Garmin fields the tools
-  return (such as sleep, HRV, activity numbers and activity names).
+  return (such as sleep, HRV, activity numbers, activity names and place
+  names).
 - **Never goes:** your name from Garmin's owner fields, GPS data, your Garmin
   key and your app password. The LLM key itself is sent to the provider, as
   your login there. Anything you type, or put in an activity name, does go.

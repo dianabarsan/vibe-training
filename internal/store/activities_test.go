@@ -260,19 +260,24 @@ func TestUpsertFillsParentKeyOfEarlierActivities(t *testing.T) {
 	}
 }
 
-func TestFillParentTypeKeyKeepsFilledKeys(t *testing.T) {
+func TestUpsertKeepsFilledParentKey(t *testing.T) {
 	db := openStore(t)
 	child := run(1, "2026-12-01")
 	child.TypeKey, child.TypeID, child.ParentTypeID = "trail_running", 6, 1
 	mustUpsert(t, db, child)
-	if err := db.FillParentTypeKey(t.Context(), 1, "running"); err != nil {
-		t.Fatalf("FillParentTypeKey: %v", err)
-	}
-	if err := db.FillParentTypeKey(t.Context(), 1, "renamed"); err != nil {
-		t.Fatalf("FillParentTypeKey again: %v", err)
+	got, err := db.Activity(t.Context(), 1)
+	if err != nil || got.ParentTypeKey != "" {
+		t.Fatalf("Activity = %q, %v; want empty parent key", got.ParentTypeKey, err)
 	}
 
-	got, err := db.Activity(t.Context(), 1)
+	parent := run(2, "2026-12-02")
+	parent.TypeKey, parent.TypeID = "running", 1
+	mustUpsert(t, db, parent)
+	renamed := run(3, "2026-12-03")
+	renamed.TypeKey, renamed.TypeID = "renamed", 1
+	mustUpsert(t, db, renamed)
+
+	got, err = db.Activity(t.Context(), 1)
 	if err != nil || got.ParentTypeKey != "running" {
 		t.Errorf("Activity = %q, %v; want parent key running", got.ParentTypeKey, err)
 	}
