@@ -302,30 +302,57 @@ func encodeResult(body any) ToolResult {
 // keeps the newest whole items that fit, adds the cut note and reports
 // truncated.
 func encodeList(list listResult) ToolResult {
-	encoded := make([]string, len(list.items))
-	total := 0
+	encoded := make([]json.RawMessage, len(list.items))
 	for index, item := range list.items {
 		content, err := json.Marshal(item)
 		if err != nil {
 			return errorResult(err)
 		}
-		encoded[index] = string(content)
-		total += len(content) + len(",")
+		encoded[index] = content
 	}
-	prefix := `{"` + list.key + `":[`
-	if len(prefix)+total+len("]}") <= maxResultChars {
-		return ToolResult{Content: prefix + strings.Join(encoded, ",") + "]}"}
+	whole, err := json.Marshal(map[string]any{list.key: encoded})
+	if err != nil {
+		return errorResult(err)
 	}
-	suffix := `],"note":"` + cutNote + `"}`
-	size, first := len(prefix)+len(suffix), len(encoded)
-	for first > 0 && size+len(encoded[first-1])+len(",") <= maxResultChars+len(",") {
-		first--
-		size += len(encoded[first]) + len(",")
+	if len(whole) <= maxResultChars {
+		return ToolResult{Content: string(whole)}
 	}
-	message := fmt.Sprintf("result cut to the newest %d of %d items; narrow the range",
-		len(encoded)-first, len(encoded))
-	return ToolResult{Content: prefix + strings.Join(encoded[first:], ",") + suffix, ErrCode: codeTruncated,
-		ErrMessage: message}
+	first := newestThatFit(list.key, encoded)
+	cut, err := json.Marshal(map[string]any{
+		list.key: encoded[first:],
+		"note":   cutNote,
+	})
+	if err != nil {
+		return errorResult(err)
+	}
+	message := fmt.Sprintf(
+		"result cut to the newest %d of %d items; narrow the range",
+		len(encoded)-first,
+		len(encoded),
+	)
+	return ToolResult{
+		Content:    string(cut),
+		ErrCode:    codeTruncated,
+		ErrMessage: message,
+	}
+}
+
+// newestThatFit returns the index of the oldest item that still fits when the
+// newest items are kept with the cut note, within maxResultChars.
+func newestThatFit(key string, encoded []json.RawMessage) int {
+	empty, _ := json.Marshal(map[string]any{key: []any{}, "note": cutNote}) // strings and an empty list always encode
+	size, first := len(empty), len(encoded)
+	for first > 0 {
+		next := size + len(encoded[first-1])
+		if first < len(encoded) {
+			next += len(",")
+		}
+		if next > maxResultChars {
+			break
+		}
+		size, first = next, first-1
+	}
+	return first
 }
 
 // decodeArguments decodes the model's JSON arguments into target, refusing
