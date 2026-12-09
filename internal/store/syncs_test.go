@@ -36,8 +36,14 @@ func TestStartAndFinishSync(t *testing.T) {
 	}
 	errorID := recordError(t, db, store.Error{At: started, Type: "sync", Code: "failed"})
 	end := store.SyncEnd{
-		EndedAt: started.Add(1500 * time.Millisecond), FromDay: "2026-12-01", ToDay: "2026-12-08",
-		Outcome: "failed", Activities: 3, HealthDays: 14, Splits: 2, ErrorID: errorID,
+		EndedAt:    started.Add(1500 * time.Millisecond),
+		FromDay:    "2026-12-01",
+		ToDay:      "2026-12-08",
+		Outcome:    "failed",
+		Activities: 3,
+		HealthDays: 14,
+		Splits:     2,
+		ErrorID:    errorID,
 	}
 	if err := db.FinishSync(t.Context(), id, end); err != nil {
 		t.Fatalf("FinishSync: %v", err)
@@ -51,8 +57,17 @@ func TestStartAndFinishSync(t *testing.T) {
 		t.Fatalf("Syncs = %+v, want one", got)
 	}
 	want := store.Sync{
-		ID: id, StartedAt: started, EndedAt: end.EndedAt, Trigger: "timer", FromDay: end.FromDay, ToDay: end.ToDay,
-		Outcome: end.Outcome, Activities: 3, HealthDays: 14, Splits: 2, ErrorID: errorID,
+		ID:         id,
+		StartedAt:  started,
+		EndedAt:    end.EndedAt,
+		Trigger:    "timer",
+		FromDay:    end.FromDay,
+		ToDay:      end.ToDay,
+		Outcome:    end.Outcome,
+		Activities: 3,
+		HealthDays: 14,
+		Splits:     2,
+		ErrorID:    errorID,
 	}
 	if !got[0].StartedAt.Equal(started) || !got[0].EndedAt.Equal(end.EndedAt) {
 		t.Errorf("times = %v..%v, want %v..%v", got[0].StartedAt, got[0].EndedAt, started, end.EndedAt)

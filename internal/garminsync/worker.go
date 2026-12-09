@@ -112,9 +112,14 @@ func New(db *store.Store, garmin Garmin, counter *RequestCounter, location *time
 		state = StateNotConnected
 	}
 	return &Worker{
-		store: db, garmin: garmin, counter: counter, location: location, log: log, now: now,
-		trigger: make(chan string, 1),
-		state:   state,
+		store:    db,
+		garmin:   garmin,
+		counter:  counter,
+		location: location,
+		log:      log,
+		now:      now,
+		trigger:  make(chan string, 1),
+		state:    state,
 	}
 }
 
@@ -292,7 +297,9 @@ func (worker *Worker) beginSync(ctx context.Context) (context.Context, syncReque
 	default:
 	}
 	request := syncRequest{
-		extend: worker.extend, retryRefused: worker.retryRefused, refused: slices.Clone(worker.unavailable),
+		extend:       worker.extend,
+		retryRefused: worker.retryRefused,
+		refused:      slices.Clone(worker.unavailable),
 	}
 	worker.retryRefused = false
 	previous := worker.state

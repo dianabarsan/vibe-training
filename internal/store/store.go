@@ -60,8 +60,11 @@ func open(ctx context.Context, path string) (*Store, error) {
 	// Pragmas in the DSN apply to every pooled connection. _txlock=immediate
 	// takes the write lock at BEGIN, so read-then-write transactions wait on
 	// busy_timeout instead of failing when they upgrade.
-	dsn := fmt.Sprintf("%s?_txlock=immediate&_pragma=busy_timeout(%d)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)",
-		path, busyTimeoutMS)
+	dsn := fmt.Sprintf(
+		"%s?_txlock=immediate&_pragma=busy_timeout(%d)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)",
+		path,
+		busyTimeoutMS,
+	)
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
@@ -90,8 +93,12 @@ func newProvider(db *sql.DB) (*goose.Provider, error) {
 	if err != nil {
 		return nil, err
 	}
-	provider, err := goose.NewProvider(goose.DialectSQLite3, db, fsys,
-		goose.WithGoMigrations(activityTypesMigration()))
+	provider, err := goose.NewProvider(
+		goose.DialectSQLite3,
+		db,
+		fsys,
+		goose.WithGoMigrations(activityTypesMigration()),
+	)
 	if err != nil {
 		return nil, fmt.Errorf("load migrations: %w", err)
 	}

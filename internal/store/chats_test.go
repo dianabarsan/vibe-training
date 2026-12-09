@@ -79,10 +79,23 @@ func TestAddMessageKeepsEveryColumn(t *testing.T) {
 		t.Fatalf("RecordError: %v", err)
 	}
 	want := store.Message{
-		ChatID: chat.ID, Turn: 1, Round: 2, Role: "assistant", Content: "c", ToolCalls: "[]",
-		ToolCallID: "call_1", ToolName: "get_sleep", ToolArgs: "{}", Model: "m",
-		TokensIn: 10, TokensOut: 5, DurationMS: 120, IsError: true, ErrorID: errorID,
-		DataFresh: true, CreatedAt: chatStart.Add(time.Second),
+		ChatID:     chat.ID,
+		Turn:       1,
+		Round:      2,
+		Role:       "assistant",
+		Content:    "c",
+		ToolCalls:  "[]",
+		ToolCallID: "call_1",
+		ToolName:   "get_sleep",
+		ToolArgs:   "{}",
+		Model:      "m",
+		TokensIn:   10,
+		TokensOut:  5,
+		DurationMS: 120,
+		IsError:    true,
+		ErrorID:    errorID,
+		DataFresh:  true,
+		CreatedAt:  chatStart.Add(time.Second),
 	}
 	saved, err := db.AddMessage(t.Context(), want)
 	if err != nil {

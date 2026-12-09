@@ -512,13 +512,26 @@ func TestCorruptProgressEndsSync(t *testing.T) {
 		{"backfill start", store.Progress{BackfillFrom: "bad"}, false},
 		{"activities mark", store.Progress{BackfillFrom: monthsAgo(12), ActivitiesDoneTo: "bad"}, false},
 		{"health mark", store.Progress{BackfillFrom: monthsAgo(12), ActivitiesDoneTo: day(0), HealthDoneTo: "bad"}, false},
-		{"backfill start when extending", store.Progress{
-			BackfillFrom: "bad", ActivitiesDoneTo: day(0), HealthDoneTo: day(0), LastSyncAt: base.Add(-time.Hour),
-		}, true},
-		{"extension end", store.Progress{
-			BackfillFrom: monthsAgo(24), ActivitiesDoneTo: monthsAgo(20),
-			ActivitiesExtendTo: "bad", ActivitiesResumeAt: day(0),
-		}, false},
+		{
+			"backfill start when extending",
+			store.Progress{
+				BackfillFrom:     "bad",
+				ActivitiesDoneTo: day(0),
+				HealthDoneTo:     day(0),
+				LastSyncAt:       base.Add(-time.Hour),
+			},
+			true,
+		},
+		{
+			"extension end",
+			store.Progress{
+				BackfillFrom:       monthsAgo(24),
+				ActivitiesDoneTo:   monthsAgo(20),
+				ActivitiesExtendTo: "bad",
+				ActivitiesResumeAt: day(0),
+			},
+			false,
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -634,9 +647,17 @@ func mustUpsertRun(t *testing.T, db *store.Store, id int64, day string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.UpsertActivity(t.Context(), store.Activity{
-		ID: id, StartLocal: start, Day: day, TypeKey: "running", DistanceM: 1000, Raw: []byte(`{}`),
-	}); err != nil {
+	if _, err := db.UpsertActivity(
+		t.Context(),
+		store.Activity{
+			ID:         id,
+			StartLocal: start,
+			Day:        day,
+			TypeKey:    "running",
+			DistanceM:  1000,
+			Raw:        []byte(`{}`),
+		},
+	); err != nil {
 		t.Fatal(err)
 	}
 }

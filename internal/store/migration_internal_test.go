@@ -10,9 +10,15 @@ const priorVersion = 5
 
 func insertOldActivity(t *testing.T, db *sql.DB, id int64, typeKey, raw string) {
 	t.Helper()
-	_, err := db.ExecContext(t.Context(), `
+	_, err := db.ExecContext(
+		t.Context(),
+		`
 		INSERT INTO activities (id, start_local, day, type_key, name, distance_m, duration_s, avg_hr, raw)
-		VALUES (?, '2026-12-01T07:00:00Z', '2026-12-01', ?, 'x', 1, 1, 1, ?)`, id, typeKey, raw)
+		VALUES (?, '2026-12-01T07:00:00Z', '2026-12-01', ?, 'x', 1, 1, 1, ?)`,
+		id,
+		typeKey,
+		raw,
+	)
 	if err != nil {
 		t.Fatalf("insert activity %d: %v", id, err)
 	}
@@ -40,15 +46,25 @@ func TestMigrationFillsParentType(t *testing.T) {
 	for id, expected := range want {
 		var typeID, parentID int64
 		var parentKey string
-		err := db.QueryRowContext(t.Context(),
-			`SELECT type_id, parent_type_id, parent_type_key FROM activities WHERE id = ?`, id,
+		err := db.QueryRowContext(
+			t.Context(),
+			`SELECT type_id, parent_type_id, parent_type_key FROM activities WHERE id = ?`,
+			id,
 		).Scan(&typeID, &parentID, &parentKey)
 		if err != nil {
 			t.Fatalf("select %d: %v", id, err)
 		}
 		if typeID != expected.typeID || parentID != expected.parentID || parentKey != expected.parentKey {
-			t.Errorf("activity %d = (%d, %d, %q), want (%d, %d, %q)", id,
-				typeID, parentID, parentKey, expected.typeID, expected.parentID, expected.parentKey)
+			t.Errorf(
+				"activity %d = (%d, %d, %q), want (%d, %d, %q)",
+				id,
+				typeID,
+				parentID,
+				parentKey,
+				expected.typeID,
+				expected.parentID,
+				expected.parentKey,
+			)
 		}
 	}
 }

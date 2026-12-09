@@ -32,8 +32,11 @@ func TestDefinitions(t *testing.T) {
 	if !slices.Equal(names, want) {
 		t.Errorf("names = %v, want %v", names, want)
 	}
-	for index, part := range map[int]string{0: "mobility (1)", 2: "at most 366 days, counting both ends",
-		1: "(vertical speed stays in m/s)"} {
+	for index, part := range map[int]string{
+		0: "mobility (1)",
+		2: "at most 366 days, counting both ends",
+		1: "(vertical speed stays in m/s)",
+	} {
 		if !strings.Contains(definitions[index].Description, part) {
 			t.Errorf("%s description lacks %q:\n%s", definitions[index].Name, part, definitions[index].Description)
 		}
@@ -57,8 +60,18 @@ func TestDefinitionsStoreFailure(t *testing.T) {
 
 func TestToolMissingFieldsOmitted(t *testing.T) {
 	tools, db := newTools(t)
-	addActivity(t, db, store.Activity{ID: 401, StartLocal: at("2015-03-01", "10:00:00"), TypeKey: "running",
-		TypeID: 1, Name: "Old run"}, bareRunJSON)
+	addActivity(
+		t,
+		db,
+		store.Activity{
+			ID:         401,
+			StartLocal: at("2015-03-01", "10:00:00"),
+			TypeKey:    "running",
+			TypeID:     1,
+			Name:       "Old run",
+		},
+		bareRunJSON,
+	)
 	addHealth(t, db, "sleep", "2015-03-01", emptySleepJSON)
 	activityKeys := []string{"id", "start", "type", "name"}
 	for _, call := range []struct {
@@ -68,8 +81,12 @@ func TestToolMissingFieldsOmitted(t *testing.T) {
 		{"list_activities", `{"from": "2015-03-01", "to": "2015-03-01"}`, "activities", activityKeys},
 		{"get_activity", `{"id": 401, "full": true}`, "", activityKeys},
 		{"get_sleep", `{"from": "2015-03-01", "to": "2015-03-01"}`, "nights", []string{"date"}},
-		{"get_sleep", `{"from": "2015-03-01", "to": "2015-03-01", "full": true}`, "nights",
-			[]string{"date", "deviceRemCapable"}},
+		{
+			"get_sleep",
+			`{"from": "2015-03-01", "to": "2015-03-01", "full": true}`,
+			"nights",
+			[]string{"date", "deviceRemCapable"},
+		},
 	} {
 		result := tools.Run(t.Context(), call.name, call.arguments)
 		if strings.Contains(result.Content, "null") || result.ErrCode != "" {
@@ -89,14 +106,27 @@ func TestToolResultCut(t *testing.T) {
 	longName := strings.Repeat("long run name ", 10)
 	const stored = 150
 	for index := range stored {
-		addActivity(t, db, store.Activity{ID: int64(index + 1), StartLocal: at("2026-06-01", "08:00:00").AddDate(0, 0, index),
-			TypeKey: "running", TypeID: 1, Name: longName},
-			fmt.Sprintf(`{"activityName": %q, "distance": 5000, "duration": 1500, "averageSpeed": 3.3}`, longName))
+		addActivity(
+			t,
+			db,
+			store.Activity{
+				ID:         int64(index + 1),
+				StartLocal: at("2026-06-01", "08:00:00").AddDate(0, 0, index),
+				TypeKey:    "running",
+				TypeID:     1,
+				Name:       longName,
+			},
+			fmt.Sprintf(`{"activityName": %q, "distance": 5000, "duration": 1500, "averageSpeed": 3.3}`, longName),
+		)
 	}
 	result := tools.Run(t.Context(), "list_activities", `{"from": "2026-01-01", "to": "2026-12-31"}`)
 	if result.ErrCode != "truncated" || len(result.Content) > 20000 || result.ErrMessage == "" {
-		t.Fatalf("code %q, message %q, %d chars; want truncated within 20000", result.ErrCode, result.ErrMessage,
-			len(result.Content))
+		t.Fatalf(
+			"code %q, message %q, %d chars; want truncated within 20000",
+			result.ErrCode,
+			result.ErrMessage,
+			len(result.Content),
+		)
 	}
 	body := decode(t, result.Content)
 	if body["note"] != "result cut; narrow the range" {
@@ -117,8 +147,12 @@ func TestToolResultCut(t *testing.T) {
 func TestToolActivityTooLong(t *testing.T) {
 	tools, db := newTools(t)
 	place := strings.Repeat("far away ", 2500)
-	addActivity(t, db, store.Activity{ID: 501, StartLocal: at("2026-12-01", "08:00:00"), TypeKey: "yoga", TypeID: 43},
-		fmt.Sprintf(`{"activityId": 501, "locationName": %q}`, place))
+	addActivity(
+		t,
+		db,
+		store.Activity{ID: 501, StartLocal: at("2026-12-01", "08:00:00"), TypeKey: "yoga", TypeID: 43},
+		fmt.Sprintf(`{"activityId": 501, "locationName": %q}`, place),
+	)
 	runFailing(t, tools, "get_activity", `{"id": 501}`, "truncated")
 	result := tools.Run(t.Context(), "get_activity", `{"id": 501}`)
 	if body := decode(t, result.Content); body["note"] != "result cut; narrow the range" {

@@ -45,9 +45,15 @@ func TestPromptDataLine(t *testing.T) {
 		failed := mustStartSync(t, harness.db)
 		done := mustStartSync(t, harness.db)
 		harness.sync.set(garminsync.Status{State: garminsync.StateIdle, LastSyncID: failed, LastSyncDone: false})
-		harness.model.script = []step{{reply: toolCall("call_1", "get_sleep", sleepRange), before: func(context.Context) {
-			harness.sync.set(garminsync.Status{State: garminsync.StateUpToDate, LastSyncID: done, LastSyncDone: true})
-		}}, {reply: answer("ok")}}
+		harness.model.script = []step{
+			{
+				reply: toolCall("call_1", "get_sleep", sleepRange),
+				before: func(context.Context) {
+					harness.sync.set(garminsync.Status{State: garminsync.StateUpToDate, LastSyncID: done, LastSyncDone: true})
+				},
+			},
+			{reply: answer("ok")},
+		}
 
 		harness.start(t, "hi")
 
@@ -87,9 +93,15 @@ func TestTurnRowsCarrySyncState(t *testing.T) {
 		running := mustStartSync(t, harness.db)
 		done := mustStartSync(t, harness.db)
 		harness.sync.set(garminsync.Status{State: garminsync.StateSyncing, LastSyncID: running})
-		harness.model.script = []step{{reply: toolCall("call_1", "get_sleep", sleepRange), before: func(context.Context) {
-			harness.sync.set(garminsync.Status{State: garminsync.StateUpToDate, LastSyncID: done, LastSyncDone: true})
-		}}, {reply: answer("ok")}}
+		harness.model.script = []step{
+			{
+				reply: toolCall("call_1", "get_sleep", sleepRange),
+				before: func(context.Context) {
+					harness.sync.set(garminsync.Status{State: garminsync.StateUpToDate, LastSyncID: done, LastSyncDone: true})
+				},
+			},
+			{reply: answer("ok")},
+		}
 
 		started := harness.start(t, "hi")
 

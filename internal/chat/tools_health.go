@@ -123,8 +123,12 @@ type shallowItem func(item map[string]any, rec record)
 
 // healthList reads kind over the arguments' range. Each item carries the day
 // as date; full items are the cleaned stored record when full is set.
-func (tools *Tools) healthList(ctx context.Context, arguments, kind, key string, full *cleaner,
-	shallow shallowItem) (any, error) {
+func (tools *Tools) healthList(
+	ctx context.Context,
+	arguments, kind, key string,
+	full *cleaner,
+	shallow shallowItem,
+) (any, error) {
 	var parsed rangeArguments
 	if err := decodeArguments(arguments, &parsed); err != nil {
 		return nil, err

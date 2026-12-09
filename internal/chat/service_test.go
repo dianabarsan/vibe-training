@@ -149,10 +149,13 @@ func TestShutdownStopsTurn(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
 		called := make(chan struct{})
-		harness.model.script = []step{{before: func(ctx context.Context) {
-			close(called)
-			<-ctx.Done()
-		}, err: context.Canceled}}
+		harness.model.script = []step{{
+			before: func(ctx context.Context) {
+				close(called)
+				<-ctx.Done()
+			},
+			err: context.Canceled,
+		}}
 		started, err := harness.service.Start(t.Context(), "hi")
 		if err != nil {
 			t.Fatalf("Start: %v", err)
@@ -231,8 +234,16 @@ func storeInterruptedChat(t *testing.T, db *store.Store) int64 {
 		`{"id":"call_2","type":"function","function":{"name":"get_hrv","arguments":"{}"}}]`
 	for _, row := range []store.Message{
 		{ChatID: started.ID, Turn: 1, Round: 1, Role: "assistant", ToolCalls: calls, CreatedAt: testNow},
-		{ChatID: started.ID, Turn: 1, Round: 1, Role: "tool", ToolCallID: "call_1", ToolName: "get_sleep",
-			Content: `{"nights":[]}`, CreatedAt: testNow},
+		{
+			ChatID:     started.ID,
+			Turn:       1,
+			Round:      1,
+			Role:       "tool",
+			ToolCallID: "call_1",
+			ToolName:   "get_sleep",
+			Content:    `{"nights":[]}`,
+			CreatedAt:  testNow,
+		},
 	} {
 		if _, err := db.AddMessage(t.Context(), row); err != nil {
 			t.Fatalf("AddMessage: %v", err)

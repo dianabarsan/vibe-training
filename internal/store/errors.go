@@ -41,11 +41,19 @@ type rowQuerier interface {
 // insertError stores record through querier and returns its id.
 func insertError(ctx context.Context, querier rowQuerier, record Error) (int64, error) {
 	var id int64
-	err := querier.QueryRowContext(ctx, `
+	err := querier.QueryRowContext(
+		ctx,
+		`
 		INSERT INTO errors (at, type, link_id, tool_name, code, message, detail)
 		VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-		formatTime(record.At), record.Type, nullableID(record.LinkID), record.ToolName, record.Code,
-		record.Message, record.Detail).Scan(&id)
+		formatTime(record.At),
+		record.Type,
+		nullableID(record.LinkID),
+		record.ToolName,
+		record.Code,
+		record.Message,
+		record.Detail,
+	).Scan(&id)
 	return id, err
 }
 
@@ -55,9 +63,14 @@ func (store *Store) Errors(ctx context.Context, errorType string, limit int) ([]
 	if err := checkLimit(limit); err != nil {
 		return nil, fmt.Errorf("errors: %w", err)
 	}
-	rows, err := store.db.QueryContext(ctx, `
+	rows, err := store.db.QueryContext(
+		ctx,
+		`
 		SELECT id, at, type, link_id, tool_name, code, message, detail
-		FROM errors WHERE type = ? ORDER BY at DESC, id DESC LIMIT ?`, errorType, limit)
+		FROM errors WHERE type = ? ORDER BY at DESC, id DESC LIMIT ?`,
+		errorType,
+		limit,
+	)
 	found, err := scanAll(rows, err, scanError)
 	if err != nil {
 		return nil, fmt.Errorf("errors of type %s: %w", errorType, err)

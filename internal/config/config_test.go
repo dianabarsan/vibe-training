@@ -46,20 +46,32 @@ func TestLoadErrors(t *testing.T) {
 	}{
 		{"missing password hash", func(vars map[string]string) { delete(vars, "APP_PASSWORD_HASH") }, []string{"APP_PASSWORD_HASH"}},
 		{"password hash that is not bcrypt", func(vars map[string]string) { vars["APP_PASSWORD_HASH"] = "not-a-hash" }, []string{"APP_PASSWORD_HASH", "bcrypt"}},
-		{"password hash wrapped in quotes", func(vars map[string]string) {
-			vars["APP_PASSWORD_HASH"] = "'" + vars["APP_PASSWORD_HASH"] + "'"
-		}, []string{"APP_PASSWORD_HASH", "bcrypt"}},
-		{"bad password hash reported with other problems", func(vars map[string]string) {
-			vars["APP_PASSWORD_HASH"] = "not-a-hash"
-			vars["COOKIE_SECURE"] = "nonsense"
-		}, []string{"APP_PASSWORD_HASH", "COOKIE_SECURE"}},
+		{
+			"password hash wrapped in quotes",
+			func(vars map[string]string) {
+				vars["APP_PASSWORD_HASH"] = "'" + vars["APP_PASSWORD_HASH"] + "'"
+			},
+			[]string{"APP_PASSWORD_HASH", "bcrypt"},
+		},
+		{
+			"bad password hash reported with other problems",
+			func(vars map[string]string) {
+				vars["APP_PASSWORD_HASH"] = "not-a-hash"
+				vars["COOKIE_SECURE"] = "nonsense"
+			},
+			[]string{"APP_PASSWORD_HASH", "COOKIE_SECURE"},
+		},
 		{"missing session secret", func(vars map[string]string) { delete(vars, "SESSION_SECRET") }, []string{"SESSION_SECRET"}},
 		{"session secret one byte short", func(vars map[string]string) { vars["SESSION_SECRET"] = strings.Repeat("s", 31) }, []string{"SESSION_SECRET", "32"}},
 		{"cookie secure not a bool", func(vars map[string]string) { vars["COOKIE_SECURE"] = "nonsense" }, []string{"COOKIE_SECURE"}},
-		{"all problems reported together", func(vars map[string]string) {
-			clear(vars)
-			vars["COOKIE_SECURE"] = "nonsense"
-		}, []string{"APP_PASSWORD_HASH", "SESSION_SECRET", "COOKIE_SECURE"}},
+		{
+			"all problems reported together",
+			func(vars map[string]string) {
+				clear(vars)
+				vars["COOKIE_SECURE"] = "nonsense"
+			},
+			[]string{"APP_PASSWORD_HASH", "SESSION_SECRET", "COOKIE_SECURE"},
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

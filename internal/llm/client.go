@@ -200,9 +200,14 @@ func toWireMessage(message Message) wireMessage {
 		wire.Content = &message.Content
 	}
 	for _, call := range message.ToolCalls {
-		wire.ToolCalls = append(wire.ToolCalls, wireToolCall{
-			ID: call.ID, Type: "function", Function: wireFunctionCall{Name: call.Name, Arguments: call.Arguments},
-		})
+		wire.ToolCalls = append(
+			wire.ToolCalls,
+			wireToolCall{
+				ID:       call.ID,
+				Type:     "function",
+				Function: wireFunctionCall{Name: call.Name, Arguments: call.Arguments},
+			},
+		)
 	}
 	return wire
 }

@@ -69,8 +69,12 @@ func (service *Service) runTurn(chatID int64, turn int, state *chatState) error 
 
 // callModel makes one model call and saves its row. It returns the saved
 // assistant row and its tool calls; none when the turn ends here.
-func (service *Service) callModel(ctx context.Context, chatID int64, turn, round int,
-	state *chatState) (store.Message, []llm.ToolCall, error) {
+func (service *Service) callModel(
+	ctx context.Context,
+	chatID int64,
+	turn, round int,
+	state *chatState,
+) (store.Message, []llm.ToolCall, error) {
 	status := service.sync.Status(ctx)
 	messages, definitions, err := service.conversation(ctx, chatID, turn, round, status)
 	if err != nil {
@@ -82,8 +86,14 @@ func (service *Service) callModel(ctx context.Context, chatID int64, turn, round
 	if ctx.Err() != nil {
 		return store.Message{}, nil, nil // shut down: nothing more is saved (N6)
 	}
-	row := store.Message{ChatID: chatID, Turn: turn, Round: round, Role: roleAssistant,
-		DurationMS: int(finished.Sub(started).Milliseconds()), CreatedAt: finished}
+	row := store.Message{
+		ChatID:     chatID,
+		Turn:       turn,
+		Round:      round,
+		Role:       roleAssistant,
+		DurationMS: int(finished.Sub(started).Milliseconds()),
+		CreatedAt:  finished,
+	}
 	applyStatus(&row, status)
 	if callErr != nil {
 		row.IsError = true
@@ -101,8 +111,12 @@ func (service *Service) callModel(ctx context.Context, chatID int64, turn, round
 
 // conversation builds the input of turn's model call in round: the prompt,
 // the chat replayed up to turn and, past the round cap, the cap message.
-func (service *Service) conversation(ctx context.Context, chatID int64, turn, round int,
-	status garminsync.Status) ([]llm.Message, []llm.Tool, error) {
+func (service *Service) conversation(
+	ctx context.Context,
+	chatID int64,
+	turn, round int,
+	status garminsync.Status,
+) ([]llm.Message, []llm.Tool, error) {
 	rows, err := service.store.Messages(ctx, chatID, 0)
 	if err != nil {
 		return nil, nil, err
@@ -124,8 +138,12 @@ func (service *Service) conversation(ctx context.Context, chatID int64, turn, ro
 }
 
 // runTools runs assistant's tool calls in order and saves a row for each.
-func (service *Service) runTools(ctx context.Context, assistant store.Message, calls []llm.ToolCall,
-	state *chatState) error {
+func (service *Service) runTools(
+	ctx context.Context,
+	assistant store.Message,
+	calls []llm.ToolCall,
+	state *chatState,
+) error {
 	for _, call := range calls {
 		status := service.sync.Status(ctx)
 		started := service.now()
@@ -134,15 +152,29 @@ func (service *Service) runTools(ctx context.Context, assistant store.Message, c
 		if ctx.Err() != nil {
 			return nil
 		}
-		row := store.Message{ChatID: assistant.ChatID, Turn: assistant.Turn, Round: assistant.Round, Role: roleTool,
-			Content: result.Content, ToolCallID: call.ID, ToolName: call.Name, ToolArgs: call.Arguments,
-			DurationMS: int(finished.Sub(started).Milliseconds()), CreatedAt: finished}
+		row := store.Message{
+			ChatID:     assistant.ChatID,
+			Turn:       assistant.Turn,
+			Round:      assistant.Round,
+			Role:       roleTool,
+			Content:    result.Content,
+			ToolCallID: call.ID,
+			ToolName:   call.Name,
+			ToolArgs:   call.Arguments,
+			DurationMS: int(finished.Sub(started).Milliseconds()),
+			CreatedAt:  finished,
+		}
 		applyStatus(&row, status)
 		var failure *store.Error
 		if result.ErrCode != "" {
 			row.IsError = true
-			failure = &store.Error{At: finished, Type: errorTypeTool, ToolName: call.Name, Code: result.ErrCode,
-				Message: result.ErrMessage}
+			failure = &store.Error{
+				At:       finished,
+				Type:     errorTypeTool,
+				ToolName: call.Name,
+				Code:     result.ErrCode,
+				Message:  result.ErrMessage,
+			}
 		}
 		if _, err := service.save(ctx, state, row, failure); err != nil {
 			return err
@@ -154,8 +186,16 @@ func (service *Service) runTools(ctx context.Context, assistant store.Message, c
 // recordRoundCap logs the round_cap error, linked to the last allowed
 // round's assistant row (decision 24a).
 func (service *Service) recordRoundCap(ctx context.Context, assistant store.Message) error {
-	_, err := service.store.RecordError(ctx, store.Error{At: service.now(), Type: errorTypeModel,
-		LinkID: assistant.ID, Code: "round_cap", Message: fmt.Sprintf("the turn used all %d tool rounds", roundCap)})
+	_, err := service.store.RecordError(
+		ctx,
+		store.Error{
+			At:      service.now(),
+			Type:    errorTypeModel,
+			LinkID:  assistant.ID,
+			Code:    "round_cap",
+			Message: fmt.Sprintf("the turn used all %d tool rounds", roundCap),
+		},
+	)
 	return err
 }
 

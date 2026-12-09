@@ -41,8 +41,11 @@ func TestDataStatusJSON(t *testing.T) {
 	last := time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)
 	fake := &fakeData{
 		status: garminsync.Status{
-			State: garminsync.StateThrottled, RetryAt: retry, LastSyncAt: last,
-			SkippedItems: 2, Unavailable: []string{"hrv"},
+			State:        garminsync.StateThrottled,
+			RetryAt:      retry,
+			LastSyncAt:   last,
+			SkippedItems: 2,
+			Unavailable:  []string{"hrv"},
 		},
 		summary: server.DataSummary{
 			Counts:      map[string]int{"running": 3},
@@ -360,8 +363,14 @@ func TestDataSourceReadsStore(t *testing.T) {
 	ctx := t.Context()
 	start := time.Date(2026, 12, 3, 7, 0, 0, 0, time.UTC)
 	run := store.Activity{
-		ID: 5, StartLocal: start, Day: "2026-12-03", TypeKey: "running",
-		Name: "Morning", DistanceM: 5000, DurationS: 1500, Raw: []byte(`{}`),
+		ID:         5,
+		StartLocal: start,
+		Day:        "2026-12-03",
+		TypeKey:    "running",
+		Name:       "Morning",
+		DistanceM:  5000,
+		DurationS:  1500,
+		Raw:        []byte(`{}`),
 	}
 	if _, err := db.UpsertActivity(ctx, run); err != nil {
 		t.Fatalf("UpsertActivity: %v", err)
@@ -400,15 +409,22 @@ func TestStatusHistoryFromIsBackfillDay(t *testing.T) {
 	data, db := realDataSource(t)
 	ctx := t.Context()
 	run := store.Activity{
-		ID: 5, StartLocal: time.Date(2026, 12, 3, 7, 0, 0, 0, time.UTC), Day: "2026-12-03",
-		TypeKey: "running", DistanceM: 5000, DurationS: 1500, Raw: []byte(`{}`),
+		ID:         5,
+		StartLocal: time.Date(2026, 12, 3, 7, 0, 0, 0, time.UTC),
+		Day:        "2026-12-03",
+		TypeKey:    "running",
+		DistanceM:  5000,
+		DurationS:  1500,
+		Raw:        []byte(`{}`),
 	}
 	if _, err := db.UpsertActivity(ctx, run); err != nil {
 		t.Fatalf("UpsertActivity: %v", err)
 	}
 	extended := store.Progress{
-		BackfillFrom: "2024-12-04", ActivitiesDoneTo: "2026-12-04", HealthDoneTo: "2026-12-04",
-		LastSyncAt: time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC),
+		BackfillFrom:     "2024-12-04",
+		ActivitiesDoneTo: "2026-12-04",
+		HealthDoneTo:     "2026-12-04",
+		LastSyncAt:       time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC),
 	}
 	if err := db.SetProgress(ctx, extended); err != nil {
 		t.Fatalf("SetProgress: %v", err)

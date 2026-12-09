@@ -62,11 +62,26 @@ type Service struct {
 }
 
 // NewService returns a service. A nil model means not connected.
-func NewService(db *store.Store, model Model, tools *Tools, sync SyncState, location *time.Location,
-	now func() time.Time) *Service {
+func NewService(
+	db *store.Store,
+	model Model,
+	tools *Tools,
+	sync SyncState,
+	location *time.Location,
+	now func() time.Time,
+) *Service {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Service{store: db, model: model, tools: tools, sync: sync, location: location, now: now,
-		ctx: ctx, cancel: cancel, chats: map[int64]*chatState{}}
+	return &Service{
+		store:    db,
+		model:    model,
+		tools:    tools,
+		sync:     sync,
+		location: location,
+		now:      now,
+		ctx:      ctx,
+		cancel:   cancel,
+		chats:    map[int64]*chatState{},
+	}
 }
 
 // Connected reports whether a model is configured.
@@ -255,8 +270,12 @@ func (service *Service) launchLocked(chatID int64, state *chatState) {
 
 // saveLocked saves message, with failure linked to it when not nil, and
 // publishes the saved row. state.mu must be held.
-func (service *Service) saveLocked(ctx context.Context, state *chatState, message store.Message,
-	failure *store.Error) (store.Message, error) {
+func (service *Service) saveLocked(
+	ctx context.Context,
+	state *chatState,
+	message store.Message,
+	failure *store.Error,
+) (store.Message, error) {
 	var saved store.Message
 	var err error
 	if failure != nil {
@@ -272,8 +291,12 @@ func (service *Service) saveLocked(ctx context.Context, state *chatState, messag
 }
 
 // save is saveLocked taking state.mu itself.
-func (service *Service) save(ctx context.Context, state *chatState, message store.Message,
-	failure *store.Error) (store.Message, error) {
+func (service *Service) save(
+	ctx context.Context,
+	state *chatState,
+	message store.Message,
+	failure *store.Error,
+) (store.Message, error) {
 	state.mu.Lock()
 	defer state.mu.Unlock()
 	return service.saveLocked(ctx, state, message, failure)

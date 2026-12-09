@@ -166,9 +166,15 @@ func (fake *fakeGarmin) Series(ctx context.Context, id int64) (garminconnect.Act
 
 // healthRange records a range call and returns the health days in it, each
 // built by entry and the list wrapped by envelope, decoded by fetch.
-func healthRange[Entry any](ctx context.Context, fake *fakeGarmin, method string, from, to time.Time,
-	entry func(day string) string, envelope string,
-	fetch func(api *garminconnect.Client, ctx context.Context, from, to time.Time) ([]Entry, error)) ([]Entry, error) {
+func healthRange[Entry any](
+	ctx context.Context,
+	fake *fakeGarmin,
+	method string,
+	from, to time.Time,
+	entry func(day string) string,
+	envelope string,
+	fetch func(api *garminconnect.Client, ctx context.Context, from, to time.Time) ([]Entry, error),
+) ([]Entry, error) {
 	call := rangeCall(method, from, to)
 	if err := fake.begin(ctx, call); err != nil {
 		return nil, err
@@ -215,9 +221,18 @@ func (fake *fakeGarmin) VO2Max(ctx context.Context, from, to time.Time) ([]garmi
 // activityJSON is a in Garmin's activity list format, starting at 07:00 local
 // time in UTC+2.
 func activityJSON(activity fakeActivity) string {
-	return fmt.Sprintf(`{"activityId":%d,"activityName":"Activity %d","activityType":{"typeId":%d,"typeKey":%q,"parentTypeId":%d},
+	return fmt.Sprintf(
+		`{"activityId":%d,"activityName":"Activity %d","activityType":{"typeId":%d,"typeKey":%q,"parentTypeId":%d},
 		"startTimeLocal":"%s 07:00:00","startTimeGMT":"%s 05:00:00","distance":%g,"duration":1800,"averageHR":140}`,
-		activity.ID, activity.ID, activity.TypeID, activity.TypeKey, activity.ParentID, activity.Day, activity.Day, activity.DistanceM)
+		activity.ID,
+		activity.ID,
+		activity.TypeID,
+		activity.TypeKey,
+		activity.ParentID,
+		activity.Day,
+		activity.Day,
+		activity.DistanceM,
+	)
 }
 
 // decodeActivities decodes activity list entries the way the library decodes
@@ -242,11 +257,15 @@ func seriesJSON(distanceM float64) string {
 	if distanceM == 0 {
 		rows = append(rows, `{"metrics":[600,0,90,0]}`)
 	}
-	return fmt.Sprintf(`{"metricDescriptors":[{"key":"sumDuration","metricsIndex":0},
+	return fmt.Sprintf(
+		`{"metricDescriptors":[{"key":"sumDuration","metricsIndex":0},
 		{"key":"sumDistance","metricsIndex":1},{"key":"directHeartRate","metricsIndex":2},
 		{"key":"directElevation","metricsIndex":3}],
 		"activityDetailMetrics":[%s],"metricsCount":%d,"totalMetricsCount":%d}`,
-		strings.Join(rows, ","), len(rows), len(rows))
+		strings.Join(rows, ","),
+		len(rows),
+		len(rows),
+	)
 }
 
 // viaLibrary returns a library client that answers every request with body

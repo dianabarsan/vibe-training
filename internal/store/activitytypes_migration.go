@@ -14,10 +14,12 @@ import (
 const activityTypesVersion = 7
 
 func activityTypesMigration() *goose.Migration {
-	return goose.NewGoMigration(activityTypesVersion,
+	return goose.NewGoMigration(
+		activityTypesVersion,
 		&goose.GoFunc{RunTx: fillActivityTypes},
 		// 00006 drops the columns, so there is nothing to undo here.
-		&goose.GoFunc{RunTx: func(context.Context, *sql.Tx) error { return nil }})
+		&goose.GoFunc{RunTx: func(context.Context, *sql.Tx) error { return nil }},
+	)
 }
 
 type activityTypeIDs struct {
@@ -47,15 +49,23 @@ func fillActivityTypes(ctx context.Context, tx *sql.Tx) error {
 		if err := json.Unmarshal([]byte(activity.Raw), &ids); err != nil {
 			return fmt.Errorf("activity %d raw: %w", activity.ID, err)
 		}
-		_, err := tx.ExecContext(ctx, `UPDATE activities SET type_id = ?, parent_type_id = ? WHERE id = ?`,
-			ids.ActivityType.TypeID, ids.ActivityType.ParentTypeID, activity.ID)
+		_, err := tx.ExecContext(
+			ctx,
+			`UPDATE activities SET type_id = ?, parent_type_id = ? WHERE id = ?`,
+			ids.ActivityType.TypeID,
+			ids.ActivityType.ParentTypeID,
+			activity.ID,
+		)
 		if err != nil {
 			return fmt.Errorf("activity %d types: %w", activity.ID, err)
 		}
 	}
-	_, err = tx.ExecContext(ctx, `
+	_, err = tx.ExecContext(
+		ctx,
+		`
 		UPDATE activities SET parent_type_key = COALESCE(
 			(SELECT parent.type_key FROM activities AS parent WHERE parent.type_id = activities.parent_type_id LIMIT 1), '')
-		WHERE parent_type_id <> 0`)
+		WHERE parent_type_id <> 0`,
+	)
 	return err
 }

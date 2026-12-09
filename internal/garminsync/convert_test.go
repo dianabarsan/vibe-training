@@ -17,13 +17,22 @@ func TestActivityDayFromLocalStartTime(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
 		harness.setProgress(syncedProgress(time.Hour))
-		list := decodeActivities(t, `{"activityId":1,"activityType":{"typeKey":"running"},
+		list := decodeActivities(
+			t,
+			`{"activityId":1,"activityType":{"typeKey":"running"},
 			"startTimeLocal":"2026-12-03 23:30:00","startTimeGMT":"2026-12-03 21:30:00","distance":5000,"duration":1500}`,
 			`{"activityId":2,"activityType":{"typeKey":"strength_training"},
-			"startTimeGMT":"2026-12-03 23:30:00","duration":1500}`)
+			"startTimeGMT":"2026-12-03 23:30:00","duration":1500}`,
+		)
 		zone := time.FixedZone("UTC+2", 2*60*60)
-		worker := garminsync.New(harness.db, listGarmin{harness.fake, list}, harness.counter, zone,
-			slog.New(slog.DiscardHandler), harness.now)
+		worker := garminsync.New(
+			harness.db,
+			listGarmin{harness.fake, list},
+			harness.counter,
+			zone,
+			slog.New(slog.DiscardHandler),
+			harness.now,
+		)
 
 		harness.run(worker)
 

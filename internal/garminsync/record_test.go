@@ -33,8 +33,14 @@ func TestSyncRecordsRow(t *testing.T) {
 		}
 		got.StartedAt, got.EndedAt = time.Time{}, time.Time{}
 		want := store.Sync{
-			ID: got.ID, Trigger: "app_open", FromDay: day(-2), ToDay: day(0),
-			Outcome: "done", Activities: 1, HealthDays: 1, Splits: 1,
+			ID:         got.ID,
+			Trigger:    "app_open",
+			FromDay:    day(-2),
+			ToDay:      day(0),
+			Outcome:    "done",
+			Activities: 1,
+			HealthDays: 1,
+			Splits:     1,
 		}
 		if got != want {
 			t.Errorf("sync = %+v, want %+v", got, want)

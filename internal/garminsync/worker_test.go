@@ -430,31 +430,56 @@ type storeFailure struct {
 var storeFailures = []storeFailure{
 	{"recording a failure", nil, mActivities, garminconnect.ErrServer},
 	{"logging a throttle", nil, mActivities, garminconnect.ErrRateLimited},
-	{"storing an activity", func(harness *harness) {
-		harness.setProgress(syncedProgress(time.Hour)) // one chunk, holding the activity
-		harness.fake.addActivity(fakeActivity{ID: 1, TypeKey: "strength_training", Day: day(-1)})
-	}, mActivities, nil},
+	{
+		"storing an activity",
+		func(harness *harness) {
+			harness.setProgress(syncedProgress(time.Hour)) // one chunk, holding the activity
+			harness.fake.addActivity(fakeActivity{ID: 1, TypeKey: "strength_training", Day: day(-1)})
+		},
+		mActivities,
+		nil,
+	},
 	{"deleting missing activities", nil, mActivities, nil},
-	{"storing a health day", func(harness *harness) {
-		harness.setProgress(syncedProgress(time.Hour)) // one chunk, holding the day
-		harness.fake.addHealthDays(day(-1))
-	}, mDailies, nil},
+	{
+		"storing a health day",
+		func(harness *harness) {
+			harness.setProgress(syncedProgress(time.Hour)) // one chunk, holding the day
+			harness.fake.addHealthDays(day(-1))
+		},
+		mDailies,
+		nil,
+	},
 	{"clearing a health failure", nil, mDailies, nil},
 	{"saving progress", nil, mVO2Max, garminconnect.ErrForbidden},
-	{"storing splits", func(harness *harness) {
-		harness.fake.addActivity(fakeActivity{ID: 1, TypeKey: "running", Day: day(-1), DistanceM: 1000})
-	}, mSeries, nil},
-	{"storing a refused kind's history", func(harness *harness) {
-		harness.setProgress(syncedProgress(time.Hour))
-		harness.fake.addHealthDays(day(-20))
-		if err := harness.db.SetRefusedFrom(harness.t.Context(), store.KindHRV, day(-30)); err != nil {
-			harness.t.Fatal(err)
-		}
-	}, mHRV, nil},
+	{
+		"storing splits",
+		func(harness *harness) {
+			harness.fake.addActivity(fakeActivity{ID: 1, TypeKey: "running", Day: day(-1), DistanceM: 1000})
+		},
+		mSeries,
+		nil,
+	},
+	{
+		"storing a refused kind's history",
+		func(harness *harness) {
+			harness.setProgress(syncedProgress(time.Hour))
+			harness.fake.addHealthDays(day(-20))
+			if err := harness.db.SetRefusedFrom(harness.t.Context(), store.KindHRV, day(-30)); err != nil {
+				harness.t.Fatal(err)
+			}
+		},
+		mHRV,
+		nil,
+	},
 	{"forgetting a refused kind's failures", nil, mHRV, garminconnect.ErrForbidden},
-	{"marking no splits", func(harness *harness) {
-		harness.fake.addActivity(fakeActivity{ID: 1, TypeKey: "treadmill_running", Day: day(-1)})
-	}, mSeries, nil},
+	{
+		"marking no splits",
+		func(harness *harness) {
+			harness.fake.addActivity(fakeActivity{ID: 1, TypeKey: "treadmill_running", Day: day(-1)})
+		},
+		mSeries,
+		nil,
+	},
 }
 
 // closeStoreAt closes harness's store as the first request to method starts,

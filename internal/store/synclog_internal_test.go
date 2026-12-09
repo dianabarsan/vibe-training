@@ -12,51 +12,91 @@ import (
 )
 
 func TestSyncLogWriteFailuresAreReported(t *testing.T) {
-	checkWriteFaults(t, []writeFault{
-		{"failures that can't be cleared", "DELETE", "sync_failures", func(t *testing.T, store *Store) error {
-			_, err := store.ClearFailures(t.Context(), "splits:")
-			return err
-		}},
-		{"failure that can't be recorded", "INSERT", "sync_failures", func(t *testing.T, store *Store) error {
-			_, err := store.RecordFailure(t.Context(), "x", "y")
-			return err
-		}},
-		{"error that can't be recorded", "INSERT", "errors", func(t *testing.T, store *Store) error {
-			_, err := store.RecordError(t.Context(), Error{Type: "sync"})
-			return err
-		}},
-		{"sync that can't be started", "INSERT", "syncs", func(t *testing.T, store *Store) error {
-			_, err := store.StartSync(t.Context(), "timer", time.Now())
-			return err
-		}},
-		{"sync that can't be finished", "UPDATE", "syncs", func(t *testing.T, store *Store) error {
-			id, err := store.StartSync(t.Context(), "timer", time.Now())
-			if err != nil {
-				t.Fatalf("StartSync: %v", err)
-			}
-			return store.FinishSync(t.Context(), id, SyncEnd{EndedAt: time.Now()})
-		}},
-	})
+	checkWriteFaults(
+		t,
+		[]writeFault{
+			{
+				"failures that can't be cleared",
+				"DELETE",
+				"sync_failures",
+				func(t *testing.T, store *Store) error {
+					_, err := store.ClearFailures(t.Context(), "splits:")
+					return err
+				},
+			},
+			{
+				"failure that can't be recorded",
+				"INSERT",
+				"sync_failures",
+				func(t *testing.T, store *Store) error {
+					_, err := store.RecordFailure(t.Context(), "x", "y")
+					return err
+				},
+			},
+			{
+				"error that can't be recorded",
+				"INSERT",
+				"errors",
+				func(t *testing.T, store *Store) error {
+					_, err := store.RecordError(t.Context(), Error{Type: "sync"})
+					return err
+				},
+			},
+			{
+				"sync that can't be started",
+				"INSERT",
+				"syncs",
+				func(t *testing.T, store *Store) error {
+					_, err := store.StartSync(t.Context(), "timer", time.Now())
+					return err
+				},
+			},
+			{
+				"sync that can't be finished",
+				"UPDATE",
+				"syncs",
+				func(t *testing.T, store *Store) error {
+					id, err := store.StartSync(t.Context(), "timer", time.Now())
+					if err != nil {
+						t.Fatalf("StartSync: %v", err)
+					}
+					return store.FinishSync(t.Context(), id, SyncEnd{EndedAt: time.Now()})
+				},
+			},
+		},
+	)
 }
 
 func TestCorruptRowsAreReported(t *testing.T) {
-	checkCorruptRows(t, []corruptRow{
-		{"bad error time", "INSERT INTO errors (at, type) VALUES ('then', 'sync')",
-			func(t *testing.T, store *Store) error {
-				_, err := store.Errors(t.Context(), "sync", 1)
-				return err
-			}},
-		{"bad sync start", "INSERT INTO syncs (started_at, trigger) VALUES ('then', 'timer')",
-			func(t *testing.T, store *Store) error {
-				_, err := store.Syncs(t.Context(), 1)
-				return err
-			}},
-		{"bad sync end", "INSERT INTO syncs (started_at, ended_at, trigger) VALUES ('', 'then', 'timer')",
-			func(t *testing.T, store *Store) error {
-				_, err := store.Syncs(t.Context(), 1)
-				return err
-			}},
-	})
+	checkCorruptRows(
+		t,
+		[]corruptRow{
+			{
+				"bad error time",
+				"INSERT INTO errors (at, type) VALUES ('then', 'sync')",
+				func(t *testing.T, store *Store) error {
+					_, err := store.Errors(t.Context(), "sync", 1)
+					return err
+				},
+			},
+			{
+				"bad sync start",
+				"INSERT INTO syncs (started_at, trigger) VALUES ('then', 'timer')",
+				func(t *testing.T, store *Store) error {
+					_, err := store.Syncs(t.Context(), 1)
+					return err
+				},
+			},
+			{
+				"bad sync end",
+				"INSERT INTO syncs (started_at, ended_at, trigger) VALUES ('', 'then', 'timer')",
+				func(t *testing.T, store *Store) error {
+					_, err := store.Syncs(t.Context(), 1)
+					return err
+				},
+			},
+		},
+	)
 }
 
 // openAtVersion opens a bare database migrated only up to version.
@@ -134,8 +174,10 @@ func TestMigrationMovesSyncLogIntoErrors(t *testing.T) {
 
 func movedErrors(t *testing.T, db *sql.DB) []movedError {
 	t.Helper()
-	rows, err := db.QueryContext(t.Context(),
-		`SELECT at, code, message, detail, link_id IS NULL FROM errors WHERE type = 'sync' ORDER BY id`)
+	rows, err := db.QueryContext(
+		t.Context(),
+		`SELECT at, code, message, detail, link_id IS NULL FROM errors WHERE type = 'sync' ORDER BY id`,
+	)
 	moved, err := scanAll(rows, err, func(rows *sql.Rows) (row movedError, err error) {
 		return row, rows.Scan(&row.At, &row.Code, &row.Message, &row.Detail, &row.LinkNull)
 	})

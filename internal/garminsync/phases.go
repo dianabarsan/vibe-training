@@ -78,23 +78,41 @@ type chunkItem struct {
 // newSyncRun returns the state of a new sync for worker.
 func newSyncRun(worker *Worker) *syncRun {
 	run := &syncRun{
-		worker: worker, store: worker.store, garmin: worker.garmin, counter: worker.counter,
-		location: worker.location, log: worker.log, now: worker.now,
-		attempted: map[string]bool{}, tried: map[int64]bool{}, refused: map[string]bool{},
-		savedActivities: map[int64]bool{}, savedDays: map[string]bool{},
+		worker:          worker,
+		store:           worker.store,
+		garmin:          worker.garmin,
+		counter:         worker.counter,
+		location:        worker.location,
+		log:             worker.log,
+		now:             worker.now,
+		attempted:       map[string]bool{},
+		tried:           map[int64]bool{},
+		refused:         map[string]bool{},
+		savedActivities: map[int64]bool{},
+		savedDays:       map[string]bool{},
 	}
 	progress := &run.progress
 	run.activities = &phase{
-		mark: &progress.ActivitiesDoneTo, extendTo: &progress.ActivitiesExtendTo, resumeAt: &progress.ActivitiesResumeAt,
-		items: []chunkItem{{phaseActivities + ":", run.activityChunk}},
+		mark:     &progress.ActivitiesDoneTo,
+		extendTo: &progress.ActivitiesExtendTo,
+		resumeAt: &progress.ActivitiesResumeAt,
+		items:    []chunkItem{{phaseActivities + ":", run.activityChunk}},
 	}
 	run.health = &phase{
-		mark: &progress.HealthDoneTo, extendTo: &progress.HealthExtendTo, resumeAt: &progress.HealthResumeAt,
+		mark:     &progress.HealthDoneTo,
+		extendTo: &progress.HealthExtendTo,
+		resumeAt: &progress.HealthResumeAt,
 	}
 	for _, kind := range healthKinds {
-		run.health.items = append(run.health.items, chunkItem{kind + ":", func(ctx context.Context, item string, chunk span) error {
-			return run.healthChunk(ctx, kind, item, chunk)
-		}})
+		run.health.items = append(
+			run.health.items,
+			chunkItem{
+				kind + ":",
+				func(ctx context.Context, item string, chunk span) error {
+					return run.healthChunk(ctx, kind, item, chunk)
+				},
+			},
+		)
 	}
 	return run
 }

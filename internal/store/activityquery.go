@@ -16,9 +16,12 @@ type TypeCount struct {
 // ActivityTypes returns every stored activity type key with its count, most
 // used first (ties by key).
 func (store *Store) ActivityTypes(ctx context.Context) ([]TypeCount, error) {
-	rows, err := store.db.QueryContext(ctx, `
+	rows, err := store.db.QueryContext(
+		ctx,
+		`
 		SELECT type_key, COUNT(*) FROM activities
-		GROUP BY type_key ORDER BY COUNT(*) DESC, type_key`)
+		GROUP BY type_key ORDER BY COUNT(*) DESC, type_key`,
+	)
 	counts, err := scanAll(rows, err, func(rows *sql.Rows) (count TypeCount, err error) {
 		return count, rows.Scan(&count.Key, &count.Count)
 	})
@@ -33,11 +36,19 @@ func (store *Store) ActivityTypes(ctx context.Context) ([]TypeCount, error) {
 // activities whose type key or parent type key is typeKey, so "running" also
 // returns trail and treadmill runs.
 func (store *Store) ActivitiesBetween(ctx context.Context, fromDay, toDay, typeKey string) ([]Activity, error) {
-	rows, err := store.db.QueryContext(ctx, `
+	rows, err := store.db.QueryContext(
+		ctx,
+		`
 		SELECT `+activityColumns+`, raw
 		FROM activities
 		WHERE day BETWEEN ? AND ? AND (? = '' OR type_key = ? OR parent_type_key = ?)
-		ORDER BY day, start_local, id`, fromDay, toDay, typeKey, typeKey, typeKey)
+		ORDER BY day, start_local, id`,
+		fromDay,
+		toDay,
+		typeKey,
+		typeKey,
+		typeKey,
+	)
 	found, err := scanAll(rows, err, func(rows *sql.Rows) (Activity, error) {
 		var raw string
 		activity, err := readActivity(rows, &raw)

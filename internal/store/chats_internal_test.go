@@ -3,25 +3,48 @@ package store
 import "testing"
 
 func TestChatWriteFailuresAreReported(t *testing.T) {
-	checkWriteFaults(t, []writeFault{
-		{"chat that can't be created", "INSERT", "chats", func(t *testing.T, store *Store) error {
-			_, _, err := store.CreateChat(t.Context(), "t", Message{Role: "user"})
-			return err
-		}},
-		{"first message that can't be saved", "INSERT", "messages", func(t *testing.T, store *Store) error {
-			_, _, err := store.CreateChat(t.Context(), "t", Message{Role: "user"})
-			return err
-		}},
-		{"message that can't be saved", "INSERT", "messages", func(t *testing.T, store *Store) error {
-			_, err := store.AddMessage(t.Context(), Message{ChatID: 1, Role: "user"})
-			return err
-		}},
-		{"chat time that can't be moved", "UPDATE", "chats", func(t *testing.T, store *Store) error {
-			execSQL(t, store, "INSERT INTO chats (title, started_at, last_message_at) VALUES ('t', '', '')")
-			_, err := store.AddMessage(t.Context(), Message{ChatID: 1, Role: "user"})
-			return err
-		}},
-	})
+	checkWriteFaults(
+		t,
+		[]writeFault{
+			{
+				"chat that can't be created",
+				"INSERT",
+				"chats",
+				func(t *testing.T, store *Store) error {
+					_, _, err := store.CreateChat(t.Context(), "t", Message{Role: "user"})
+					return err
+				},
+			},
+			{
+				"first message that can't be saved",
+				"INSERT",
+				"messages",
+				func(t *testing.T, store *Store) error {
+					_, _, err := store.CreateChat(t.Context(), "t", Message{Role: "user"})
+					return err
+				},
+			},
+			{
+				"message that can't be saved",
+				"INSERT",
+				"messages",
+				func(t *testing.T, store *Store) error {
+					_, err := store.AddMessage(t.Context(), Message{ChatID: 1, Role: "user"})
+					return err
+				},
+			},
+			{
+				"chat time that can't be moved",
+				"UPDATE",
+				"chats",
+				func(t *testing.T, store *Store) error {
+					execSQL(t, store, "INSERT INTO chats (title, started_at, last_message_at) VALUES ('t', '', '')")
+					_, err := store.AddMessage(t.Context(), Message{ChatID: 1, Role: "user"})
+					return err
+				},
+			},
+		},
+	)
 }
 
 func TestChatReadsOnAClosedDatabaseAreReported(t *testing.T) {
@@ -49,32 +72,50 @@ func TestChatReadsOnAClosedDatabaseAreReported(t *testing.T) {
 }
 
 func TestCorruptChatRowsAreReported(t *testing.T) {
-	checkCorruptRows(t, []corruptRow{
-		{"bad chat start", "INSERT INTO chats (title, started_at, last_message_at) VALUES ('t', 'then', '')",
-			func(t *testing.T, store *Store) error {
-				_, err := store.Chats(t.Context())
-				return err
-			}},
-		{"bad chat last message", "INSERT INTO chats (title, started_at, last_message_at) VALUES ('t', '', 'then')",
-			func(t *testing.T, store *Store) error {
-				_, err := store.Chat(t.Context(), 1)
-				return err
-			}},
-		{"bad message time", `INSERT INTO chats (title, started_at, last_message_at) VALUES ('t', '', '');
+	checkCorruptRows(
+		t,
+		[]corruptRow{
+			{
+				"bad chat start",
+				"INSERT INTO chats (title, started_at, last_message_at) VALUES ('t', 'then', '')",
+				func(t *testing.T, store *Store) error {
+					_, err := store.Chats(t.Context())
+					return err
+				},
+			},
+			{
+				"bad chat last message",
+				"INSERT INTO chats (title, started_at, last_message_at) VALUES ('t', '', 'then')",
+				func(t *testing.T, store *Store) error {
+					_, err := store.Chat(t.Context(), 1)
+					return err
+				},
+			},
+			{
+				"bad message time",
+				`INSERT INTO chats (title, started_at, last_message_at) VALUES ('t', '', '');
 			INSERT INTO messages (chat_id, seq, turn, role, created_at) VALUES (1, 1, 1, 'user', 'then')`,
-			func(t *testing.T, store *Store) error {
-				_, err := store.Messages(t.Context(), 1, 0)
-				return err
-			}},
-		{"bad activity start", "UPDATE activities SET start_local = 'then'",
-			func(t *testing.T, store *Store) error {
-				_, err := store.ActivitiesBetween(t.Context(), "2026-12-01", "2026-12-01", "")
-				return err
-			}},
-		{"bad activity start by id", "UPDATE activities SET start_local = 'then'",
-			func(t *testing.T, store *Store) error {
-				_, err := store.Activity(t.Context(), 1)
-				return err
-			}},
-	})
+				func(t *testing.T, store *Store) error {
+					_, err := store.Messages(t.Context(), 1, 0)
+					return err
+				},
+			},
+			{
+				"bad activity start",
+				"UPDATE activities SET start_local = 'then'",
+				func(t *testing.T, store *Store) error {
+					_, err := store.ActivitiesBetween(t.Context(), "2026-12-01", "2026-12-01", "")
+					return err
+				},
+			},
+			{
+				"bad activity start by id",
+				"UPDATE activities SET start_local = 'then'",
+				func(t *testing.T, store *Store) error {
+					_, err := store.Activity(t.Context(), 1)
+					return err
+				},
+			},
+		},
+	)
 }

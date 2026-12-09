@@ -41,8 +41,14 @@ func encodeCalls(calls []llm.ToolCall) string {
 	}
 	stored := make([]storedCall, 0, len(calls))
 	for _, call := range calls {
-		stored = append(stored, storedCall{ID: call.ID, Type: "function",
-			Function: storedFunction{Name: call.Name, Arguments: call.Arguments}})
+		stored = append(
+			stored,
+			storedCall{
+				ID:       call.ID,
+				Type:     "function",
+				Function: storedFunction{Name: call.Name, Arguments: call.Arguments},
+			},
+		)
 	}
 	encoded, _ := json.Marshal(stored) // strings only: always encodes
 	return string(encoded)
@@ -103,8 +109,12 @@ func replay(rows []store.Message, turn int) ([]llm.Message, error) {
 }
 
 // appendResults adds the result of each of assistant's calls.
-func appendResults(messages []llm.Message, results map[resultKey]string, assistant store.Message,
-	calls []llm.ToolCall) []llm.Message {
+func appendResults(
+	messages []llm.Message,
+	results map[resultKey]string,
+	assistant store.Message,
+	calls []llm.ToolCall,
+) []llm.Message {
 	for _, call := range calls {
 		content, ok := results[resultKey{assistant.Turn, assistant.Round, call.ID}]
 		if !ok {

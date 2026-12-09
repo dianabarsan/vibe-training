@@ -53,10 +53,15 @@ func TestTurnAnswersWithoutTools(t *testing.T) {
 
 func TestTurnRunsTools(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		twoCalls := llm.Reply{Content: "looking", ToolCalls: []llm.ToolCall{
-			{ID: "call_1", Name: "get_sleep", Arguments: sleepRange},
-			{ID: "call_2", Name: "get_hrv", Arguments: sleepRange},
-		}, TokensIn: 10, TokensOut: 3}
+		twoCalls := llm.Reply{
+			Content: "looking",
+			ToolCalls: []llm.ToolCall{
+				{ID: "call_1", Name: "get_sleep", Arguments: sleepRange},
+				{ID: "call_2", Name: "get_hrv", Arguments: sleepRange},
+			},
+			TokensIn:  10,
+			TokensOut: 3,
+		}
 		harness := newHarness(t, step{reply: twoCalls}, step{reply: answer("slept well")})
 
 		started := harness.start(t, "how did I sleep")
@@ -161,10 +166,16 @@ func TestMessageMidTurnStartsNewTurn(t *testing.T) {
 			{ID: "call_1", Name: "get_sleep", Arguments: sleepRange},
 			{ID: "call_2", Name: "get_hrv", Arguments: sleepRange},
 		}}
-		harness.model.script = []step{{reply: twoCalls, before: func(ctx context.Context) {
-			// The next status read is the first tool row's: the message arrives during the tool run.
-			harness.sync.once(func() { sendNow(ctx, t, harness, "also my HRV") })
-		}}, {reply: answer("both")}}
+		harness.model.script = []step{
+			{
+				reply: twoCalls,
+				before: func(ctx context.Context) {
+					// The next status read is the first tool row's: the message arrives during the tool run.
+					harness.sync.once(func() { sendNow(ctx, t, harness, "also my HRV") })
+				},
+			},
+			{reply: answer("both")},
+		}
 
 		started := harness.start(t, "sleep?")
 
@@ -197,9 +208,12 @@ func TestMessageDuringModelCall(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
 		harness.model.script = []step{
-			{reply: toolCall("call_1", "get_sleep", sleepRange), before: func(ctx context.Context) {
-				sendNow(ctx, t, harness, "and yesterday?")
-			}},
+			{
+				reply: toolCall("call_1", "get_sleep", sleepRange),
+				before: func(ctx context.Context) {
+					sendNow(ctx, t, harness, "and yesterday?")
+				},
+			},
 			{reply: answer("here")},
 		}
 
@@ -226,13 +240,19 @@ func TestMessageDuringModelCall(t *testing.T) {
 func TestMessageBetweenRoundsWaitsForNextTurn(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
-		harness.model.script = []step{{reply: toolCall("call_1", "get_sleep", sleepRange), before: func(ctx context.Context) {
-			// Status reads after this call: the tool row's, then round 2's. The
-			// message arrives on round 2's, after the turn checked for one.
-			harness.sync.once(func() {
-				harness.sync.once(func() { sendNow(ctx, t, harness, "also my HRV") })
-			})
-		}}, {reply: answer("slept well")}}
+		harness.model.script = []step{
+			{
+				reply: toolCall("call_1", "get_sleep", sleepRange),
+				before: func(ctx context.Context) {
+					// Status reads after this call: the tool row's, then round 2's. The
+					// message arrives on round 2's, after the turn checked for one.
+					harness.sync.once(func() {
+						harness.sync.once(func() { sendNow(ctx, t, harness, "also my HRV") })
+					})
+				},
+			},
+			{reply: answer("slept well")},
+		}
 
 		started := harness.start(t, "sleep?")
 
@@ -282,8 +302,12 @@ func TestModelErrorSavesErrorRow(t *testing.T) {
 		name, code, detail string
 		err                error
 	}{
-		{"provider error keeps status and body", "http_429", `{"error":"slow"}`,
-			&llm.ProviderError{Status: 429, Message: "slow down", Body: `{"error":"slow"}`}},
+		{
+			"provider error keeps status and body",
+			"http_429",
+			`{"error":"slow"}`,
+			&llm.ProviderError{Status: 429, Message: "slow down", Body: `{"error":"slow"}`},
+		},
 		{"timeout", "timeout", "", errors.Join(errors.New("call model"), context.DeadlineExceeded)},
 		{"other failure has no code", "", "", errors.New("connection refused")},
 	}
@@ -347,11 +371,14 @@ func TestToolErrorSavesErrorRow(t *testing.T) {
 func TestTurnStoreFailureEndsTurn(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
-		harness.model.script = []step{{reply: answer("lost"), before: func(context.Context) {
-			if err := harness.db.Close(); err != nil {
-				t.Errorf("close store: %v", err)
-			}
-		}}}
+		harness.model.script = []step{{
+			reply: answer("lost"),
+			before: func(context.Context) {
+				if err := harness.db.Close(); err != nil {
+					t.Errorf("close store: %v", err)
+				}
+			},
+		}}
 
 		started, err := harness.service.Start(t.Context(), "hi")
 		if err != nil {

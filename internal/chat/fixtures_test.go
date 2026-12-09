@@ -29,7 +29,8 @@ const ownerAndGPS = `"ownerId": 999, "ownerDisplayName": "ana_runner", "ownerFul
 
 // runJSON is a run started 2026-12-03 09:00 local (07:00 UTC).
 func runJSON(id int64, typeKey string) string {
-	return fmt.Sprintf(`{"activityId": %d, "activityName": "Morning Run", "startTimeLocal": "2026-12-03 09:00:00",
+	return fmt.Sprintf(
+		`{"activityId": %d, "activityName": "Morning Run", "startTimeLocal": "2026-12-03 09:00:00",
 	"activityType": {"typeId": 1, "typeKey": %q, "parentTypeId": 17}, %s,
 	"endTimeGMT": "2026-12-03 07:51:40", "locationName": "Riverside",
 	"distance": 10123.4, "duration": 3005.6, "elapsedDuration": 3100.2, "movingDuration": 2990.1,
@@ -52,7 +53,10 @@ func runJSON(id int64, typeKey string) string {
 		{"noOfSplits": 3, "duration": 2700.0, "splitType": "RWD_RUN", "distance": 9500.0, "averageSpeed": 3.5},
 		{"noOfSplits": 2, "duration": 300.0, "splitType": "RWD_WALK", "distance": 600.0, "averageSpeed": 2.0},
 		{"noOfSplits": 1, "duration": 3005.6, "splitType": "INTERVAL_ACTIVE", "distance": 10123.4, "averageSpeed": 2.9}]}`,
-		id, typeKey, ownerAndGPS)
+		id,
+		typeKey,
+		ownerAndGPS,
+	)
 }
 
 // strengthJSON is a strength session; weights in grams, set durations in ms.
@@ -88,7 +92,8 @@ const bareRunJSON = `{"activityId": 401, "activityName": "Old run", "startTimeLo
 func sleepJSON(day string) string {
 	start := at(day, "23:30:00").AddDate(0, 0, -1).UnixMilli()
 	end := at(day, "07:15:00").UnixMilli()
-	return fmt.Sprintf(`{"id": 1764711000000, "userProfilePK": 999, "calendarDate": %q,
+	return fmt.Sprintf(
+		`{"id": 1764711000000, "userProfilePK": 999, "calendarDate": %q,
 	"sleepTimeSeconds": 27029, "napTimeSeconds": 1200, "sleepWindowConfirmed": true,
 	"sleepStartTimestampGMT": %d, "sleepEndTimestampGMT": %d, "deepSleepSeconds": 5400,
 	"sleepQualityTypePK": null, "averageSpO2Value": 94.6, "lowestSpO2Value": 88,
@@ -97,7 +102,11 @@ func sleepJSON(day string) string {
 	"sleepScoreInsight": "NONE", "sleepScorePersonalizedInsight": "NOT_AVAILABLE",
 	"sleepScores": {"overall": {"value": 81, "qualifierKey": "GOOD"}, "stress": {"qualifierKey": "FAIR"}},
 	"sleepNeed": {"userProfilePk": 999, "deviceId": 3001, "baseline": 480, "feedback": "NO_CHANGE"},
-	"sleepLevels": [{"startGMT": "2026-12-02T21:30:00.0", "activityLevel": 1.0}]}`, day, start, end)
+	"sleepLevels": [{"startGMT": "2026-12-02T21:30:00.0", "activityLevel": 1.0}]}`,
+		day,
+		start,
+		end,
+	)
 }
 
 // emptySleepJSON is a day Garmin returned without a night.

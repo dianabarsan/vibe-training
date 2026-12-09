@@ -55,9 +55,14 @@ func (store *Store) CreateChat(ctx context.Context, title string, first Message)
 	var chat Chat
 	err := store.inTx(ctx, func(tx *sql.Tx) error {
 		stamp := formatTime(first.CreatedAt)
-		err := tx.QueryRowContext(ctx, `
+		err := tx.QueryRowContext(
+			ctx,
+			`
 			INSERT INTO chats (title, started_at, last_message_at) VALUES (?, ?, ?) RETURNING id`,
-			title, stamp, stamp).Scan(&chat.ID)
+			title,
+			stamp,
+			stamp,
+		).Scan(&chat.ID)
 		if err != nil {
 			return err
 		}
@@ -114,30 +119,54 @@ func (store *Store) AddErrorMessage(ctx context.Context, message Message, failur
 // appendMessage inserts message after the chat's last one and moves the
 // chat's last_message_at; the returned message has its ID and Seq.
 func appendMessage(ctx context.Context, tx *sql.Tx, message Message) (Message, error) {
-	err := tx.QueryRowContext(ctx,
-		`SELECT COALESCE(MAX(seq), 0) + 1 FROM messages WHERE chat_id = ?`, message.ChatID).Scan(&message.Seq)
+	err := tx.QueryRowContext(
+		ctx,
+		`SELECT COALESCE(MAX(seq), 0) + 1 FROM messages WHERE chat_id = ?`,
+		message.ChatID,
+	).Scan(&message.Seq)
 	if err != nil {
 		return Message{}, err
 	}
 	if message.ID, err = insertMessage(ctx, tx, message); err != nil {
 		return Message{}, err
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE chats SET last_message_at = ? WHERE id = ?`,
-		formatTime(message.CreatedAt), message.ChatID)
+	_, err = tx.ExecContext(
+		ctx,
+		`UPDATE chats SET last_message_at = ? WHERE id = ?`,
+		formatTime(message.CreatedAt),
+		message.ChatID,
+	)
 	return message, err
 }
 
 func insertMessage(ctx context.Context, tx *sql.Tx, message Message) (int64, error) {
 	var id int64
-	err := tx.QueryRowContext(ctx, `
+	err := tx.QueryRowContext(
+		ctx,
+		`
 		INSERT INTO messages (chat_id, seq, turn, round, role, content, tool_calls, tool_call_id, tool_name,
 			tool_args, model, tokens_in, tokens_out, duration_ms, is_error, error_id, sync_id, data_fresh, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-		message.ChatID, message.Seq, message.Turn, message.Round, message.Role, message.Content,
-		message.ToolCalls, message.ToolCallID, message.ToolName, message.ToolArgs, message.Model,
-		message.TokensIn, message.TokensOut, message.DurationMS, message.IsError,
-		nullableID(message.ErrorID), nullableID(message.SyncID), message.DataFresh,
-		formatTime(message.CreatedAt)).Scan(&id)
+		message.ChatID,
+		message.Seq,
+		message.Turn,
+		message.Round,
+		message.Role,
+		message.Content,
+		message.ToolCalls,
+		message.ToolCallID,
+		message.ToolName,
+		message.ToolArgs,
+		message.Model,
+		message.TokensIn,
+		message.TokensOut,
+		message.DurationMS,
+		message.IsError,
+		nullableID(message.ErrorID),
+		nullableID(message.SyncID),
+		message.DataFresh,
+		formatTime(message.CreatedAt),
+	).Scan(&id)
 	return id, err
 }
 
@@ -148,8 +177,10 @@ func nullableID(id int64) sql.NullInt64 {
 
 // Chats returns every chat, newest last_message_at first.
 func (store *Store) Chats(ctx context.Context) ([]Chat, error) {
-	rows, err := store.db.QueryContext(ctx,
-		`SELECT `+chatColumns+` FROM chats ORDER BY last_message_at DESC, id DESC`)
+	rows, err := store.db.QueryContext(
+		ctx,
+		`SELECT `+chatColumns+` FROM chats ORDER BY last_message_at DESC, id DESC`,
+	)
 	chats, err := scanAll(rows, err, scanChat)
 	if err != nil {
 		return nil, fmt.Errorf("chats: %w", err)
@@ -188,8 +219,12 @@ func scanChat(rows *sql.Rows) (Chat, error) {
 
 // Messages returns the messages of a chat with Seq above afterSeq, in order.
 func (store *Store) Messages(ctx context.Context, chatID int64, afterSeq int) ([]Message, error) {
-	rows, err := store.db.QueryContext(ctx,
-		`SELECT `+messageColumns+` FROM messages WHERE chat_id = ? AND seq > ? ORDER BY seq`, chatID, afterSeq)
+	rows, err := store.db.QueryContext(
+		ctx,
+		`SELECT `+messageColumns+` FROM messages WHERE chat_id = ? AND seq > ? ORDER BY seq`,
+		chatID,
+		afterSeq,
+	)
 	messages, err := scanAll(rows, err, scanMessage)
 	if err != nil {
 		return nil, fmt.Errorf("messages of chat %d: %w", chatID, err)
@@ -201,10 +236,28 @@ func scanMessage(rows *sql.Rows) (Message, error) {
 	var message Message
 	var errorID, syncID sql.NullInt64
 	var created string
-	err := rows.Scan(&message.ID, &message.ChatID, &message.Seq, &message.Turn, &message.Round,
-		&message.Role, &message.Content, &message.ToolCalls, &message.ToolCallID, &message.ToolName,
-		&message.ToolArgs, &message.Model, &message.TokensIn, &message.TokensOut, &message.DurationMS,
-		&message.IsError, &errorID, &syncID, &message.DataFresh, &created)
+	err := rows.Scan(
+		&message.ID,
+		&message.ChatID,
+		&message.Seq,
+		&message.Turn,
+		&message.Round,
+		&message.Role,
+		&message.Content,
+		&message.ToolCalls,
+		&message.ToolCallID,
+		&message.ToolName,
+		&message.ToolArgs,
+		&message.Model,
+		&message.TokensIn,
+		&message.TokensOut,
+		&message.DurationMS,
+		&message.IsError,
+		&errorID,
+		&syncID,
+		&message.DataFresh,
+		&created,
+	)
 	if err != nil {
 		return Message{}, err
 	}

@@ -90,8 +90,11 @@ func TestChatOmitsToolsWhenNone(t *testing.T) {
 
 func TestChatParsesToolCalls(t *testing.T) {
 	client := newServer(t, func(w http.ResponseWriter, r *http.Request) {
-		io.WriteString(w, `{"model":"m","choices":[{"message":{"role":"assistant","content":null,"tool_calls":[
-			{"id":"c1","type":"function","function":{"name":"get_sleep","arguments":"{\"day\":\"2026-12-01\"}"}}]}}]}`)
+		io.WriteString(
+			w,
+			`{"model":"m","choices":[{"message":{"role":"assistant","content":null,"tool_calls":[
+			{"id":"c1","type":"function","function":{"name":"get_sleep","arguments":"{\"day\":\"2026-12-01\"}"}}]}}]}`,
+		)
 	})
 	reply, err := client.Chat(context.Background(), []llm.Message{{Role: "user", Content: "q"}}, nil)
 	if err != nil {

@@ -60,14 +60,17 @@ func (run *syncRun) runSplits(ctx context.Context, id int64) error {
 func toSplits(computed []garminconnect.Split) []store.Split {
 	out := make([]store.Split, 0, len(computed))
 	for _, split := range computed {
-		out = append(out, store.Split{
-			Index:     split.Index,
-			DistanceM: split.Distance,
-			DurationS: split.Duration,
-			AvgHR:     split.AvgHeartRate,
-			ElevGainM: sql.Null[float64]{V: split.ElevationGain, Valid: true},
-			Partial:   split.Partial,
-		})
+		out = append(
+			out,
+			store.Split{
+				Index:     split.Index,
+				DistanceM: split.Distance,
+				DurationS: split.Duration,
+				AvgHR:     split.AvgHeartRate,
+				ElevGainM: sql.Null[float64]{V: split.ElevationGain, Valid: true},
+				Partial:   split.Partial,
+			},
+		)
 	}
 	return out
 }

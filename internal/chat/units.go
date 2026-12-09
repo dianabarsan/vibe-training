@@ -43,8 +43,12 @@ func pace(metresPerSecond float64) any {
 // clock formats seconds as "h:mm:ss", rounded to the second.
 func clock(seconds float64) string {
 	total := int(math.Round(seconds))
-	return fmt.Sprintf("%d:%02d:%02d", total/secondsPerHour, total%secondsPerHour/secondsPerMinute,
-		total%secondsPerMinute)
+	return fmt.Sprintf(
+		"%d:%02d:%02d",
+		total/secondsPerHour,
+		total%secondsPerHour/secondsPerMinute,
+		total%secondsPerMinute,
+	)
 }
 
 // localTime formats a time as the model sees it, in its own zone.

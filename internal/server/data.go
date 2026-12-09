@@ -92,17 +92,21 @@ func (handlers *dataHandlers) status(writer http.ResponseWriter, request *http.R
 		return
 	}
 	status := handlers.data.Status(request.Context())
-	writeJSON(writer, http.StatusOK, statusJSON{
-		State:        status.State,
-		RetryAt:      timePtr(status.RetryAt),
-		LastSyncAt:   timePtr(status.LastSyncAt),
-		SkippedItems: status.SkippedItems,
-		Unavailable:  nonNil(status.Unavailable),
-		Counts:       nonNilMap(summary.Counts),
-		Health:       nonNilMap(summary.Health),
-		Splits:       splitsJSON{Done: summary.SplitsDone, Total: summary.SplitsTotal},
-		HistoryFrom:  summary.HistoryFrom,
-	})
+	writeJSON(
+		writer,
+		http.StatusOK,
+		statusJSON{
+			State:        status.State,
+			RetryAt:      timePtr(status.RetryAt),
+			LastSyncAt:   timePtr(status.LastSyncAt),
+			SkippedItems: status.SkippedItems,
+			Unavailable:  nonNil(status.Unavailable),
+			Counts:       nonNilMap(summary.Counts),
+			Health:       nonNilMap(summary.Health),
+			Splits:       splitsJSON{Done: summary.SplitsDone, Total: summary.SplitsTotal},
+			HistoryFrom:  summary.HistoryFrom,
+		},
+	)
 }
 
 func (handlers *dataHandlers) activities(writer http.ResponseWriter, request *http.Request) {
@@ -113,10 +117,17 @@ func (handlers *dataHandlers) activities(writer http.ResponseWriter, request *ht
 	}
 	out := make([]activityJSON, 0, len(acts))
 	for _, activity := range acts {
-		out = append(out, activityJSON{
-			ID: activity.ID, Day: activity.Day, Type: activity.TypeKey, Name: activity.Name,
-			DistanceM: activity.DistanceM, DurationS: activity.DurationS,
-		})
+		out = append(
+			out,
+			activityJSON{
+				ID:        activity.ID,
+				Day:       activity.Day,
+				Type:      activity.TypeKey,
+				Name:      activity.Name,
+				DistanceM: activity.DistanceM,
+				DurationS: activity.DurationS,
+			},
+		)
 	}
 	writeJSON(writer, http.StatusOK, out)
 }
@@ -136,10 +147,16 @@ func (handlers *dataHandlers) splits(writer http.ResponseWriter, request *http.R
 	}
 	out := make([]splitJSON, 0, len(splits))
 	for _, split := range splits {
-		out = append(out, splitJSON{
-			Index: split.Index, DistanceM: split.DistanceM, DurationS: split.DurationS,
-			AvgHR: split.AvgHR, Partial: split.Partial,
-		})
+		out = append(
+			out,
+			splitJSON{
+				Index:     split.Index,
+				DistanceM: split.DistanceM,
+				DurationS: split.DurationS,
+				AvgHR:     split.AvgHR,
+				Partial:   split.Partial,
+			},
+		)
 	}
 	writeJSON(writer, http.StatusOK, out)
 }
