@@ -89,7 +89,7 @@ func sleepJSON(day string) string {
 	start := at(day, "23:30:00").AddDate(0, 0, -1).UnixMilli()
 	end := at(day, "07:15:00").UnixMilli()
 	return fmt.Sprintf(`{"id": 1764711000000, "userProfilePK": 999, "calendarDate": %q,
-	"sleepTimeSeconds": 27000, "napTimeSeconds": 1200, "sleepWindowConfirmed": true,
+	"sleepTimeSeconds": 27029, "napTimeSeconds": 1200, "sleepWindowConfirmed": true,
 	"sleepStartTimestampGMT": %d, "sleepEndTimestampGMT": %d, "deepSleepSeconds": 5400,
 	"sleepQualityTypePK": null, "averageSpO2Value": 94.6, "lowestSpO2Value": 88,
 	"averageRespirationValue": 14.2, "lowestRespirationValue": 10.0, "highestRespirationValue": 19.0,

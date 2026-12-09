@@ -16,7 +16,7 @@ func TestGetSleepShallow(t *testing.T) {
 		"spo2_avg", "spo2_low", "resp_avg", "resp_low", "resp_high", "avg_stress", "feedback", "insight",
 		"personal_insight")
 	wantValues(t, nights[0], map[string]any{"date": "2026-12-03", "start": "2026-12-02 23:30:00",
-		"end": "2026-12-03 07:15:00", "sleep": "7:30", "nap": "0:20", "score": 81, "score_label": "GOOD",
+		"end": "2026-12-03 07:15:00", "sleep": "7:30:29", "nap": "0:20:00", "score": 81, "score_label": "GOOD",
 		"avg_hr": 52, "spo2_avg": 94.6, "spo2_low": 88, "resp_avg": 14.2, "resp_low": 10, "resp_high": 19,
 		"avg_stress": 18.5, "feedback": "POSITIVE_DEEP", "insight": "NONE", "personal_insight": "NOT_AVAILABLE"})
 }
@@ -32,7 +32,7 @@ func TestGetSleepFull(t *testing.T) {
 			t.Errorf("full night keeps %s", gone)
 		}
 	}
-	wantValues(t, night, map[string]any{"date": "2026-12-03", "sleepTimeSeconds": 27000,
+	wantValues(t, night, map[string]any{"date": "2026-12-03", "sleepTimeSeconds": 27029,
 		"deepSleepSeconds": 5400, "sleepNeed": map[string]any{"baseline": 480, "feedback": "NO_CHANGE"},
 		"sleepScores": map[string]any{"overall": map[string]any{"value": 81, "qualifierKey": "GOOD"},
 			"stress": map[string]any{"qualifierKey": "FAIR"}}})

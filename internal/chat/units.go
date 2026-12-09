@@ -47,12 +47,6 @@ func clock(seconds float64) string {
 		total%secondsPerMinute)
 }
 
-// sleepClock formats seconds as "h:mm", rounded to the minute.
-func sleepClock(seconds float64) string {
-	minutes := int(math.Round(seconds / secondsPerMinute))
-	return fmt.Sprintf("%d:%02d", minutes/secondsPerMinute, minutes%secondsPerMinute)
-}
-
 // localTime formats a time as the model sees it, in its own zone.
 func localTime(moment time.Time) string {
 	return moment.Format(localTimeLayout)

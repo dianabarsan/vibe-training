@@ -122,7 +122,7 @@ var toolSpecs = []toolSpec{
 	{
 		name: "get_sleep",
 		description: "Returns nights; `date` is the day the night ends. " + dateRule + " Each night: start and " +
-			"end (local YYYY-MM-DD HH:MM:SS), sleep and nap (h:mm), score (0-100), score_label, avg_hr (bpm), " +
+			"end (local YYYY-MM-DD HH:MM:SS), sleep and nap (h:mm:ss), score (0-100), score_label, avg_hr (bpm), " +
 			"spo2_avg and spo2_low (%), resp_avg, resp_low, resp_high (breaths/min), avg_stress (0-100), " +
 			"feedback, insight, personal_insight. `full: true` returns Garmin's stored night instead (its own " +
 			"key names, seconds and epoch milliseconds).",

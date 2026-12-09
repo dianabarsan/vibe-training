@@ -69,7 +69,6 @@ func numeric(change func(float64) any) convert {
 var (
 	asNumber    = numeric(func(number float64) any { return round2(number) })
 	asClock     = numeric(func(seconds float64) any { return clock(seconds) })
-	asSleep     = numeric(func(seconds float64) any { return sleepClock(seconds) })
 	asPace      = numeric(pace)
 	asKm        = numeric(func(metres float64) any { return kilometres(metres) })
 	asMetresCm  = numeric(func(centimetres float64) any { return round2(centimetres / cmPerMetre) })

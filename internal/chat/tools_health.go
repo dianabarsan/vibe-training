@@ -74,8 +74,8 @@ var vo2maxFields = []field{
 
 // sleepFields are get_sleep's fields besides date, start and end.
 var sleepFields = []field{
-	{"sleep", "sleepTimeSeconds", asSleep},
-	{"nap", "napTimeSeconds", asSleep},
+	{"sleep", "sleepTimeSeconds", asClock},
+	{"nap", "napTimeSeconds", asClock},
 	{"score", "sleepScores.overall.value", asNumber},
 	{"score_label", "sleepScores.overall.qualifierKey", asTextValue},
 	{"avg_hr", "avgHeartRate", asNumber},
