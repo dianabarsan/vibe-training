@@ -1,0 +1,483 @@
+package memory_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/dianabarsan/vibe-training/internal/llm"
+	"github.com/dianabarsan/vibe-training/internal/memory"
+	"github.com/dianabarsan/vibe-training/internal/store"
+)
+
+var testZone = time.FixedZone("test", 2*60*60)
+
+// fakeModel answers each ForceTool call with the next handler's result.
+type fakeModel struct {
+	mutex    sync.Mutex
+	handlers []func(ctx context.Context) (llm.Reply, error)
+	messages [][]llm.Message
+	tools    []llm.Tool
+}
+
+func (model *fakeModel) ForceTool(ctx context.Context, messages []llm.Message, tool llm.Tool) (llm.Reply, error) {
+	model.mutex.Lock()
+	model.messages = append(model.messages, messages)
+	model.tools = append(model.tools, tool)
+	handler := model.handlers[0]
+	if len(model.handlers) > 1 {
+		model.handlers = model.handlers[1:]
+	}
+	model.mutex.Unlock()
+	return handler(ctx)
+}
+
+func (model *fakeModel) calls() int {
+	model.mutex.Lock()
+	defer model.mutex.Unlock()
+	return len(model.messages)
+}
+
+func replying(reply llm.Reply, err error) func(context.Context) (llm.Reply, error) {
+	return func(context.Context) (llm.Reply, error) { return reply, err }
+}
+
+func entriesReply(entries ...map[string]any) llm.Reply {
+	arguments, _ := json.Marshal(map[string]any{"entries": entries})
+	return argumentsReply(string(arguments))
+}
+
+func argumentsReply(arguments string) llm.Reply {
+	return llm.Reply{ToolCalls: []llm.ToolCall{{ID: "1", Name: "save_entries", Arguments: arguments}}}
+}
+
+func entry(key, text string) map[string]any {
+	return map[string]any{"key": key, "text": text}
+}
+
+func openStore(t *testing.T) *store.Store {
+	t.Helper()
+	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Errorf("close store: %v", err)
+		}
+	})
+	return db
+}
+
+func newSplitter(db *store.Store, model memory.Model) *memory.Splitter {
+	now := func() time.Time { return time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC) }
+	return memory.NewSplitter(db, model, testZone, now)
+}
+
+func newest(t *testing.T, db *store.Store) store.AboutMe {
+	t.Helper()
+	version, err := db.NewestAboutMe(t.Context())
+	if err != nil {
+		t.Fatalf("NewestAboutMe: %v", err)
+	}
+	return version
+}
+
+func memories(t *testing.T, db *store.Store) []store.Memory {
+	t.Helper()
+	list, err := db.Memories(t.Context())
+	if err != nil {
+		t.Fatalf("Memories: %v", err)
+	}
+	return list
+}
+
+// failedWith saves text, runs the splitter against model and returns the
+// failed version.
+func failedWith(t *testing.T, model *fakeModel) store.AboutMe {
+	t.Helper()
+	version, _ := failedWithErrors(t, model)
+	return version
+}
+
+// failedWithErrors is failedWith, also returning the model error rows.
+func failedWithErrors(t *testing.T, model *fakeModel) (store.AboutMe, []store.Error) {
+	t.Helper()
+	var version store.AboutMe
+	var rows []store.Error
+	synctest.Test(t, func(t *testing.T) {
+		db := openStore(t)
+		splitter := newSplitter(db, model)
+		splitter.Start()
+		if err := splitter.Save(t.Context(), "I run."); err != nil {
+			t.Fatalf("Save: %v", err)
+		}
+		synctest.Wait()
+		splitter.Shutdown()
+		version = newest(t, db)
+		var err error
+		if rows, err = db.Errors(t.Context(), "model", 10); err != nil {
+			t.Fatalf("Errors: %v", err)
+		}
+	})
+	if version.SplitStatus != store.SplitFailed {
+		t.Fatalf("status = %q, want failed", version.SplitStatus)
+	}
+	return version, rows
+}
+
+func TestSplitWritesEntries(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		db := openStore(t)
+		if _, err := db.AddAboutMe(t.Context(), "old", time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.WriteSplit(t.Context(), 1, []store.Memory{{Key: "zeta", Text: "Old fact"}}); err != nil {
+			t.Fatal(err)
+		}
+		model := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
+			replying(entriesReply(
+				entry("goal", "Run a marathon"),
+				map[string]any{"key": "injury", "text": "Sore ankle", "date": "2026-03-01", "approx": true},
+			), nil),
+		}}
+		splitter := newSplitter(db, model)
+		splitter.Start()
+		if err := splitter.Save(t.Context(), "  Marathon goal. Sore ankle since March.  "); err != nil {
+			t.Fatalf("Save: %v", err)
+		}
+		synctest.Wait()
+		splitter.Shutdown()
+
+		version := newest(t, db)
+		if version.SplitStatus != store.SplitDone || version.Text != "Marathon goal. Sore ankle since March." {
+			t.Errorf("version = %+v", version)
+		}
+		got := memories(t, db)
+		if len(got) != 2 || got[0].Key != "goal" || got[1].Key != "injury" {
+			t.Fatalf("memories = %+v", got)
+		}
+		if got[1].Date != "2026-03-01 00:00:00" || !got[1].Approx || got[0].AboutMeID != version.ID {
+			t.Errorf("injury = %+v", got[1])
+		}
+		if model.tools[0].Name != "save_entries" || !strings.Contains(string(model.tools[0].Parameters), `"required": ["entries"]`) {
+			t.Errorf("tool = %+v", model.tools[0])
+		}
+		prompt := model.messages[0][0]
+		if len(model.messages[0]) != 1 || prompt.Role != "system" {
+			t.Fatalf("messages = %+v", model.messages[0])
+		}
+		for _, want := range []string{
+			"Now: 2026-12-09 12:00:00 (local time).",
+			"- zeta: Old fact",
+			"Marathon goal. Sore ankle since March.",
+		} {
+			if !strings.Contains(prompt.Content, want) {
+				t.Errorf("prompt lacks %q:\n%s", want, prompt.Content)
+			}
+		}
+	})
+}
+
+func TestPromptWithoutEntriesSaysNone(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		db := openStore(t)
+		model := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
+			replying(entriesReply(entry("goal", "x")), nil),
+		}}
+		splitter := newSplitter(db, model)
+		splitter.Start()
+		if err := splitter.Save(t.Context(), "text"); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		splitter.Shutdown()
+		if !strings.Contains(model.messages[0][0].Content, "Current entries:\n(none)\n") {
+			t.Errorf("prompt:\n%s", model.messages[0][0].Content)
+		}
+	})
+}
+
+func TestSaveWhileSplitRunsOnlyNewestWrites(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		db := openStore(t)
+		release := make(chan struct{})
+		model := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
+			func(context.Context) (llm.Reply, error) {
+				<-release
+				return entriesReply(entry("first", "From version one")), nil
+			},
+			replying(entriesReply(entry("second", "From version two")), nil),
+		}}
+		splitter := newSplitter(db, model)
+		splitter.Start()
+		if err := splitter.Save(t.Context(), "one"); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if err := splitter.Save(t.Context(), "two"); err != nil {
+			t.Fatal(err)
+		}
+		close(release)
+		synctest.Wait()
+		splitter.Shutdown()
+
+		got := memories(t, db)
+		if len(got) != 1 || got[0].Key != "second" {
+			t.Errorf("memories = %+v", got)
+		}
+		versions, err := db.AboutMeVersions(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if versions[0].SplitStatus != store.SplitPending || versions[1].SplitStatus != store.SplitDone {
+			t.Errorf("versions = %+v", versions)
+		}
+		if model.calls() != 2 {
+			t.Errorf("calls = %d, want 2", model.calls())
+		}
+	})
+}
+
+func TestShutdownMidSplitLeavesPending(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		db := openStore(t)
+		model := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
+			func(ctx context.Context) (llm.Reply, error) {
+				<-ctx.Done()
+				return llm.Reply{}, ctx.Err()
+			},
+		}}
+		splitter := newSplitter(db, model)
+		splitter.Start()
+		if err := splitter.Save(t.Context(), "text"); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		splitter.Shutdown()
+		if version := newest(t, db); version.SplitStatus != store.SplitPending || version.SplitError != "" {
+			t.Errorf("version = %+v", version)
+		}
+
+		next := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
+			replying(entriesReply(entry("goal", "x")), nil),
+		}}
+		again := newSplitter(db, next)
+		again.Start()
+		synctest.Wait()
+		again.Shutdown()
+		if version := newest(t, db); version.SplitStatus != store.SplitDone {
+			t.Errorf("status after restart = %q", version.SplitStatus)
+		}
+	})
+}
+
+func TestSplitWithoutToolCallFails(t *testing.T) {
+	version := failedWith(t, &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
+		replying(llm.Reply{Content: "sure"}, nil),
+	}})
+	if version.SplitError != "the model did not call save_entries" {
+		t.Errorf("error = %q", version.SplitError)
+	}
+}
+
+func TestSplitKeepsOldEntriesOnFailure(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		db := openStore(t)
+		if _, err := db.AddAboutMe(t.Context(), "old", time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.WriteSplit(t.Context(), 1, []store.Memory{{Key: "old_one", Text: "Old"}}); err != nil {
+			t.Fatal(err)
+		}
+		model := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
+			replying(llm.Reply{}, nil),
+		}}
+		splitter := newSplitter(db, model)
+		splitter.Start()
+		if err := splitter.Save(t.Context(), "new"); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		splitter.Shutdown()
+		if got := memories(t, db); len(got) != 1 || got[0].Key != "old_one" {
+			t.Errorf("memories = %+v", got)
+		}
+	})
+}
+
+func TestSplitBadArgumentsFails(t *testing.T) {
+	version := failedWith(t, &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
+		replying(argumentsReply("{not json"), nil),
+	}})
+	if version.SplitError != "arguments are not valid JSON" {
+		t.Errorf("error = %q", version.SplitError)
+	}
+}
+
+func TestSplitBadEntryFails(t *testing.T) {
+	version := failedWith(t, &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
+		replying(entriesReply(entry("goal", "ok"), entry("long", strings.Repeat("x", 301))), nil),
+	}})
+	if want := "entry 2: text is 301 characters, over 300"; version.SplitError != want {
+		t.Errorf("error = %q, want %q", version.SplitError, want)
+	}
+}
+
+func TestSplitDuplicateKeyFails(t *testing.T) {
+	version := failedWith(t, &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
+		replying(entriesReply(entry("goal", "a"), entry("other", "b"), entry("goal", "c")), nil),
+	}})
+	if want := `entry 3: key "goal" is used twice`; version.SplitError != want {
+		t.Errorf("error = %q, want %q", version.SplitError, want)
+	}
+}
+
+func TestSplitNoEntriesFails(t *testing.T) {
+	version := failedWith(t, &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
+		replying(entriesReply(), nil),
+	}})
+	if version.SplitError != "no entries for a non-empty block" {
+		t.Errorf("error = %q", version.SplitError)
+	}
+}
+
+func TestSplitProviderErrorFails(t *testing.T) {
+	providerErr := &llm.ProviderError{Status: 429, Code: "rate", Message: "slow down", Body: `{"error":"slow down"}`}
+	version, rows := failedWithErrors(t, &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
+		replying(llm.Reply{}, providerErr),
+	}})
+	if version.SplitError != providerErr.Error() {
+		t.Errorf("error = %q, want %q", version.SplitError, providerErr.Error())
+	}
+	if len(rows) != 1 || rows[0].Code != "split_failed" || rows[0].Detail != providerErr.Body || rows[0].LinkID != version.ID {
+		t.Errorf("rows = %+v", rows)
+	}
+}
+
+func TestSplitAgainRetries(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		db := openStore(t)
+		model := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
+			replying(llm.Reply{}, errors.New("boom")),
+			replying(entriesReply(entry("goal", "x")), nil),
+		}}
+		splitter := newSplitter(db, model)
+		splitter.Start()
+		if err := splitter.Save(t.Context(), "text"); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if version := newest(t, db); version.SplitStatus != store.SplitFailed {
+			t.Fatalf("status = %q, want failed", version.SplitStatus)
+		}
+		if err := splitter.SplitAgain(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		splitter.Shutdown()
+		if version := newest(t, db); version.SplitStatus != store.SplitDone {
+			t.Errorf("status = %q, want done", version.SplitStatus)
+		}
+		if err := splitter.SplitAgain(t.Context()); !errors.Is(err, store.ErrNotFailed) {
+			t.Errorf("SplitAgain on done = %v, want ErrNotFailed", err)
+		}
+	})
+}
+
+func TestNotConnectedSaveStaysPending(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		db := openStore(t)
+		splitter := newSplitter(db, nil)
+		if splitter.Connected() {
+			t.Error("Connected() = true without a model")
+		}
+		splitter.Start()
+		if err := splitter.Save(t.Context(), "text"); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		splitter.Shutdown()
+		if version := newest(t, db); version.SplitStatus != store.SplitPending {
+			t.Errorf("status = %q, want pending", version.SplitStatus)
+		}
+	})
+}
+
+func TestSaveEmptyTextNoCall(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		db := openStore(t)
+		model := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
+			replying(llm.Reply{}, errors.New("must not be called")),
+		}}
+		splitter := newSplitter(db, model)
+		splitter.Start()
+		if err := splitter.Save(t.Context(), " \n\t "); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		splitter.Shutdown()
+		if version := newest(t, db); version.Text != "" || version.SplitStatus != store.SplitDone {
+			t.Errorf("version = %+v", version)
+		}
+		if model.calls() != 0 {
+			t.Errorf("calls = %d, want 0", model.calls())
+		}
+	})
+}
+
+func TestClosedStoreErrors(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Close(); err != nil {
+			t.Fatal(err)
+		}
+		model := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
+			replying(llm.Reply{}, errors.New("must not be called")),
+		}}
+		splitter := newSplitter(db, model)
+		splitter.Start()
+		synctest.Wait()
+		splitter.Shutdown()
+		if err := splitter.Save(t.Context(), "text"); err == nil {
+			t.Error("Save on a closed store succeeded")
+		}
+		if model.calls() != 0 {
+			t.Errorf("calls = %d, want 0", model.calls())
+		}
+	})
+}
+
+func TestStoreFailureWhileSplittingStopsTheRound(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		model := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
+			func(context.Context) (llm.Reply, error) {
+				_ = db.Close()
+				return entriesReply(entry("goal", "x")), nil
+			},
+		}}
+		splitter := newSplitter(db, model)
+		splitter.Start()
+		if err := splitter.Save(t.Context(), "text"); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		splitter.Shutdown()
+		if model.calls() != 1 {
+			t.Errorf("calls = %d, want 1", model.calls())
+		}
+	})
+}
