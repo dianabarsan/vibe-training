@@ -1,12 +1,13 @@
 package memory
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -163,7 +164,9 @@ func (splitter *Splitter) splitPending(ctx context.Context) {
 			return
 		}
 		if err != nil {
-			slog.Error("read newest about-me version", "error", err)
+			if ctx.Err() == nil {
+				slog.Error("read newest about-me version", "error", err)
+			}
 			return
 		}
 		if version.SplitStatus != store.SplitPending {
@@ -223,9 +226,12 @@ func (splitter *Splitter) prompt(ctx context.Context, block string) (string, err
 	if err != nil {
 		return "", err
 	}
-	sort.SliceStable(memories, func(i, j int) bool {
-		return memories[i].Key < memories[j].Key
-	})
+	slices.SortStableFunc(
+		memories,
+		func(first, second store.Memory) int {
+			return cmp.Compare(first.Key, second.Key)
+		},
+	)
 	lines := make([]string, 0, len(memories))
 	for _, memory := range memories {
 		lines = append(lines, "- "+memory.Key+": "+memory.Text)
@@ -241,9 +247,9 @@ func (splitter *Splitter) prompt(ctx context.Context, block string) (string, err
 // entries reads and checks the save_entries call of reply.
 func (splitter *Splitter) entries(reply llm.Reply) ([]store.Memory, error) {
 	var call *llm.ToolCall
-	for i := range reply.ToolCalls {
-		if reply.ToolCalls[i].Name == saveEntriesTool {
-			call = &reply.ToolCalls[i]
+	for index := range reply.ToolCalls {
+		if reply.ToolCalls[index].Name == saveEntriesTool {
+			call = &reply.ToolCalls[index]
 			break
 		}
 	}
@@ -266,8 +272,8 @@ func (splitter *Splitter) entries(reply llm.Reply) ([]store.Memory, error) {
 	}
 	seen := make(map[string]bool, len(arguments.Entries))
 	entries := make([]store.Memory, 0, len(arguments.Entries))
-	for i, entry := range arguments.Entries {
-		number := i + 1
+	for index, entry := range arguments.Entries {
+		number := index + 1
 		date, err := CheckEntry(entry.Key, entry.Text, entry.Date, entry.Approx)
 		if err != nil {
 			return nil, fmt.Errorf("entry %d: %w", number, err)

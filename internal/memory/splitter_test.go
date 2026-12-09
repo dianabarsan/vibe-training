@@ -49,7 +49,7 @@ func replying(reply llm.Reply, err error) func(context.Context) (llm.Reply, erro
 }
 
 func entriesReply(entries ...map[string]any) llm.Reply {
-	arguments, _ := json.Marshal(map[string]any{"entries": entries})
+	arguments, _ := json.Marshal(map[string]any{"entries": entries}) // a map of plain values always encodes
 	return argumentsReply(string(arguments))
 }
 
@@ -166,6 +166,29 @@ func TestSplitWritesEntries(t *testing.T) {
 		if got[1].Date != "2026-03-01 00:00:00" || !got[1].Approx || got[0].AboutMeID != version.ID {
 			t.Errorf("injury = %+v", got[1])
 		}
+	})
+}
+
+func TestSplitRequest(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		db := openStore(t)
+		if _, err := db.AddAboutMe(t.Context(), "old", time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.WriteSplit(t.Context(), 1, []store.Memory{{Key: "zeta", Text: "Old fact"}}); err != nil {
+			t.Fatal(err)
+		}
+		model := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
+			replying(entriesReply(entry("goal", "Run a marathon")), nil),
+		}}
+		splitter := newSplitter(db, model)
+		splitter.Start()
+		if err := splitter.Save(t.Context(), "Marathon goal. Sore ankle since March."); err != nil {
+			t.Fatalf("Save: %v", err)
+		}
+		synctest.Wait()
+		splitter.Shutdown()
+
 		if model.tools[0].Name != "save_entries" || !strings.Contains(string(model.tools[0].Parameters), `"required": ["entries"]`) {
 			t.Errorf("tool = %+v", model.tools[0])
 		}
@@ -465,7 +488,7 @@ func TestStoreFailureWhileSplittingStopsTheRound(t *testing.T) {
 		}
 		model := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
 			func(context.Context) (llm.Reply, error) {
-				_ = db.Close()
+				_ = db.Close() // the test closes the store on purpose; the close error adds nothing
 				return entriesReply(entry("goal", "x")), nil
 			},
 		}}
