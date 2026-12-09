@@ -40,6 +40,7 @@
 25. **Error messages and database failures** (agreed): an error row's one-line message is read together with the rows (`LEFT JOIN errors` on `messages.error_id`, standard SQL) into a new `store.Message.ErrorMessage` field, and set on save so live rows carry it; no per-row lookup. No recovery code for database failures: they are not retried. A stream that hits one ends with an error the browser logs to its console; no special handling for unlikely cases.
 26. **Body limit stays 16 KB** (agreed): messages are normal English, so 8,000 characters fit; text with many multi-byte characters may be refused before the 8,000-character check, and that is accepted.
 27. **Thinking line** (agreed): while a turn runs (from `turn_running` and `turn` events) the page shows a grey "Thinking…" line under the last row; it goes away when the turn ends. No stop-turn button.
+28. **Chat page look is provisional** (agreed): no hard UI rules now; the UI will likely change. The Task 7 builder's picks are used for navigation, list entries, the stale mark, error rows, send failures and small texts. In-between text is told apart on the page (grey when a tool row of the same turn follows it), within decisions 3–5; no server change.
 
 ## Picked with Diana while reading the plan (N1–N11)
 
