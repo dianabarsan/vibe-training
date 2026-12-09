@@ -39,6 +39,7 @@
 24. **Turn behaviour from the Task 5 build** (agreed): (a) after round 8 the model gets one more call with the system message "You have used the 8 tool rounds this turn allows. Answer now with what you have." (not saved as a row); tools are still sent; if it calls tools anyway they run and the turn ends with no reply and a `round_cap` error linked to the round-8 assistant row. (b) On open the stream sends the stored rows after `seq`, then the current `turn {running}`, then live events. (c) `turn` events go out only when "running" changes; a turn chained from a mid-turn message sends none. N4 stays (sending mid-turn is allowed).
 25. **Error messages and database failures** (agreed): an error row's one-line message is read together with the rows (`LEFT JOIN errors` on `messages.error_id`, standard SQL) into a new `store.Message.ErrorMessage` field, and set on save so live rows carry it; no per-row lookup. No recovery code for database failures: they are not retried. A stream that hits one ends with an error the browser logs to its console; no special handling for unlikely cases.
 26. **Body limit stays 16 KB** (agreed): messages are normal English, so 8,000 characters fit; text with many multi-byte characters may be refused before the 8,000-character check, and that is accepted.
+27. **Thinking line** (agreed): while a turn runs (from `turn_running` and `turn` events) the page shows a grey "Thinking…" line under the last row; it goes away when the turn ends. No stop-turn button.
 
 ## Picked with Diana while reading the plan (N1–N11)
 
@@ -270,11 +271,11 @@ The types line is the `list_activities` description addition the design asks for
 
 - [ ] **Step 1: Failing tests:**
   - `ChatList`: newest first; New chat calls `onSync("new_chat")` and opens a blank chat.
-  - `ChatView`: first send calls `POST /api/chats` then opens the stream; later sends `POST …/messages`; box always enabled, even while a turn runs.
+  - `ChatView`: first send calls `POST /api/chats` then opens the stream; later sends `POST …/messages`; the box stays enabled while a turn runs (N4); Send is disabled while the sync state is `syncing` or `throttled` (decision 23); a grey "Thinking…" line shows while a turn runs (decision 27).
   - `ChatRow`: user text; reply as Markdown (a table renders as `<table>`; `<script>` in content shows as text, no element); tool row → action line from `tool_name` + `tool_args` (e.g. `get_sleep 2026-12-01 – 2026-12-08`, `get_activity 123 (full)`); in-between assistant text grey (decided item 5); error row with `error_message`; a stale mark on rows with `data_fresh = false`.
-  - Waiting line: "Syncing…" / "Garmin is throttling, retrying 14:32" + **Stop sync and use old data** (calls `POST /api/data/sync/stop`).
+  - Sync line (decision 23: the page polls `GET /api/data/status`, reusing the Data page's status query): "Syncing…" / "Garmin is throttling, retrying 14:32" + **Stop sync and use old data** (calls `POST /api/data/sync/stop`); Send disabled while it shows.
   - "LLM not connected: set `LLM_API_KEY`" from `GET /api/chats/status`; box disabled.
-  - `useChatStream`: appends rows by `seq` without duplicates; reconnect passes the last seq.
+  - `useChatStream`: appends rows by `seq` without duplicates; reconnect passes the last seq; `turn` events set running; a stream error is logged to the browser console (decision 25: no extra recovery beyond EventSource's own reconnect; a 500 on open ends it).
 - [ ] **Step 2:** FAIL. **Step 3:** implement (bare page, Back button like Data). **Step 4:** `make test` PASS, coverage ≥ 95%.
 - [ ] **Step 5:** commit `feat(web): chat page`.
 
