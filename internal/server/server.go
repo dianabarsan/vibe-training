@@ -10,8 +10,8 @@ import (
 
 // New returns the app's handler, protected against cross-site requests.
 // files holds the built web app, served for every path outside /api/. data
-// backs the /api/data routes.
-func New(cfg config.Config, files fs.FS, data DataSource) http.Handler {
+// backs the /api/data routes and chats the /api/chats routes.
+func New(cfg config.Config, files fs.FS, data DataSource, chats ChatService) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", healthz)
 
@@ -21,6 +21,7 @@ func New(cfg config.Config, files fs.FS, data DataSource) http.Handler {
 	mux.Handle("GET /api/me", login.requireLogin(http.HandlerFunc(login.me)))
 
 	handlers := &dataHandlers{data: data}
+	chatRoutes := &chatHandlers{chat: chats}
 	for pattern, handler := range map[string]http.HandlerFunc{
 		"GET /api/data/status":                 handlers.status,
 		"GET /api/data/activities":             handlers.activities,
@@ -28,6 +29,12 @@ func New(cfg config.Config, files fs.FS, data DataSource) http.Handler {
 		"POST /api/data/sync":                  handlers.sync,
 		"POST /api/data/sync/stop":             handlers.stopSync,
 		"POST /api/data/fetch-year":            handlers.fetchYear,
+		"GET /api/chats":                       chatRoutes.list,
+		"POST /api/chats":                      chatRoutes.start,
+		"GET /api/chats/status":                chatRoutes.status,
+		"GET /api/chats/{id}":                  chatRoutes.get,
+		"POST /api/chats/{id}/messages":        chatRoutes.send,
+		"GET /api/chats/{id}/stream":           chatRoutes.stream,
 	} {
 		mux.Handle(pattern, login.requireLogin(handler))
 	}

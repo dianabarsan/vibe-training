@@ -20,8 +20,8 @@ func TestSplitsComputedForRuns(t *testing.T) {
 		if len(got) != 3 || got[0].DistanceM != 1000 || !got[2].Partial || got[2].DistanceM != 500 {
 			t.Errorf("run splits = %+v, want 2 full km and a 500 m partial", got)
 		}
-		if got[0].DurationS != 300 || got[0].AvgHR != 150 || got[0].Index != 1 {
-			t.Errorf("first split = %+v, want 300 s at 150 bpm", got[0])
+		if got[0].DurationS != 300 || got[0].AvgHR != 150 || got[0].Index != 1 || got[0].ElevGainM.V != 20 {
+			t.Errorf("first split = %+v, want 300 s at 150 bpm, 20 m up", got[0])
 		}
 		if splits := harness.splits(2); len(splits) != 0 {
 			t.Errorf("strength splits = %+v, want none", splits)
@@ -54,7 +54,7 @@ func TestTreadmillRunWithoutDistance(t *testing.T) {
 		if err != nil || done != 1 || total != 1 {
 			t.Errorf("SplitCounts = %d/%d, %v; want 1/1", done, total, err)
 		}
-		if count := harness.worker.Status().SkippedItems; count != 0 {
+		if count := harness.worker.Status(t.Context()).SkippedItems; count != 0 {
 			t.Errorf("SkippedItems = %d, want 0", count)
 		}
 	})

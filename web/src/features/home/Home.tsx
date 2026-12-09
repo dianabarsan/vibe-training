@@ -5,10 +5,11 @@ import { SubmitButton } from "../../components/SubmitButton";
 type HomeProps = {
   onLoggedOut: () => void;
   onOpenData: () => void;
+  onOpenChat: () => void;
 };
 
 /** Placeholder home screen until the real dashboard exists. */
-export function Home({ onLoggedOut, onOpenData }: HomeProps) {
+export function Home({ onLoggedOut, onOpenData, onOpenChat }: HomeProps) {
   const [failed, submit, isPending] = useActionState(async () => {
     try {
       await logout();
@@ -24,6 +25,9 @@ export function Home({ onLoggedOut, onOpenData }: HomeProps) {
       <h1>You're logged in</h1>
       <button type="button" onClick={onOpenData}>
         Data
+      </button>
+      <button type="button" onClick={onOpenChat}>
+        Chat
       </button>
       <form action={submit}>
         <SubmitButton label="Log out" busyLabel="Logging out…" />

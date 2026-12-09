@@ -38,6 +38,7 @@ const (
 	TriggerTimer       = "timer"
 	TriggerRefresh     = "refresh"
 	TriggerFetchYear   = "fetch_year"
+	TriggerNewChat     = "new_chat" // the page opened a new chat
 )
 
 // Sync phases, as recorded in sync error details.
@@ -65,6 +66,11 @@ type Status struct {
 	RetryAt time.Time
 	// LastSyncAt is when the last complete sync ended; zero if never.
 	LastSyncAt time.Time
+	// LastSyncID is the id of the most recent syncs row, 0 when there is none.
+	LastSyncID int64
+	// LastSyncDone is true when that sync ended with outcome done; false while
+	// it runs or when it did not complete.
+	LastSyncDone bool
 	// SkippedItems counts items that failed store.MaxAttempts times.
 	SkippedItems int
 	// Unavailable lists the health kinds Garmin refuses to provide.
@@ -106,9 +112,14 @@ func New(db *store.Store, garmin Garmin, counter *RequestCounter, location *time
 		state = StateNotConnected
 	}
 	return &Worker{
-		store: db, garmin: garmin, counter: counter, location: location, log: log, now: now,
-		trigger: make(chan string, 1),
-		state:   state,
+		store:    db,
+		garmin:   garmin,
+		counter:  counter,
+		location: location,
+		log:      log,
+		now:      now,
+		trigger:  make(chan string, 1),
+		state:    state,
 	}
 }
 
@@ -223,13 +234,19 @@ func (worker *Worker) FetchAnotherYear() {
 }
 
 // Status returns the worker's current state.
-func (worker *Worker) Status() Status {
+func (worker *Worker) Status(ctx context.Context) Status {
+	lastSync, err := worker.store.LastSync(ctx)
+	if err != nil {
+		worker.log.Error("garmin sync: read last sync", "err", err)
+	}
 	worker.mu.Lock()
 	defer worker.mu.Unlock()
 	return Status{
 		State:        worker.state,
 		RetryAt:      worker.retryAt,
 		LastSyncAt:   worker.lastSyncAt,
+		LastSyncID:   lastSync.ID,
+		LastSyncDone: lastSync.Outcome == outcomeDone,
 		SkippedItems: worker.skipped,
 		Unavailable:  slices.Clone(worker.unavailable),
 	}
@@ -280,7 +297,9 @@ func (worker *Worker) beginSync(ctx context.Context) (context.Context, syncReque
 	default:
 	}
 	request := syncRequest{
-		extend: worker.extend, retryRefused: worker.retryRefused, refused: slices.Clone(worker.unavailable),
+		extend:       worker.extend,
+		retryRefused: worker.retryRefused,
+		refused:      slices.Clone(worker.unavailable),
 	}
 	worker.retryRefused = false
 	previous := worker.state

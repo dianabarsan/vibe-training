@@ -26,19 +26,35 @@ type Error struct {
 
 // RecordError stores record and returns its id. record.ID is ignored.
 func (store *Store) RecordError(ctx context.Context, record Error) (int64, error) {
-	var link sql.NullInt64
-	if record.LinkID != 0 {
-		link = sql.NullInt64{Int64: record.LinkID, Valid: true}
-	}
-	var id int64
-	err := store.db.QueryRowContext(ctx, `
-		INSERT INTO errors (at, type, link_id, tool_name, code, message, detail)
-		VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-		formatTime(record.At), record.Type, link, record.ToolName, record.Code, record.Message, record.Detail).Scan(&id)
+	id, err := insertError(ctx, store.db, record)
 	if err != nil {
 		return 0, fmt.Errorf("record %s error: %w", record.Type, err)
 	}
 	return id, nil
+}
+
+// rowQuerier is what insertError needs: a *sql.DB or a *sql.Tx.
+type rowQuerier interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// insertError stores record through querier and returns its id.
+func insertError(ctx context.Context, querier rowQuerier, record Error) (int64, error) {
+	var id int64
+	err := querier.QueryRowContext(
+		ctx,
+		`
+		INSERT INTO errors (at, type, link_id, tool_name, code, message, detail)
+		VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+		formatTime(record.At),
+		record.Type,
+		nullableID(record.LinkID),
+		record.ToolName,
+		record.Code,
+		record.Message,
+		record.Detail,
+	).Scan(&id)
+	return id, err
 }
 
 // Errors returns up to limit errors of errorType, newest first. limit must be
@@ -47,9 +63,14 @@ func (store *Store) Errors(ctx context.Context, errorType string, limit int) ([]
 	if err := checkLimit(limit); err != nil {
 		return nil, fmt.Errorf("errors: %w", err)
 	}
-	rows, err := store.db.QueryContext(ctx, `
+	rows, err := store.db.QueryContext(
+		ctx,
+		`
 		SELECT id, at, type, link_id, tool_name, code, message, detail
-		FROM errors WHERE type = ? ORDER BY at DESC, id DESC LIMIT ?`, errorType, limit)
+		FROM errors WHERE type = ? ORDER BY at DESC, id DESC LIMIT ?`,
+		errorType,
+		limit,
+	)
 	found, err := scanAll(rows, err, scanError)
 	if err != nil {
 		return nil, fmt.Errorf("errors of type %s: %w", errorType, err)

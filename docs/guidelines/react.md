@@ -38,6 +38,8 @@ These rules apply to everything under `web/`. Reviewers check every change again
 
 - **Tooling:** ESLint (`typescript-eslint` recommended-type-checked, `eslint-plugin-react-hooks` 7+ with the `recommended-latest` preset, which includes the React Compiler rules, and `jsx-a11y`) and Prettier. Both must pass with no warnings. Don't disable a rule inline without a comment saying why.
 - **Naming:** components in `PascalCase`, hooks start with `use`, everything else in `camelCase`. Names say what something *is* or *does* (`isSubmitting`, not `flag`).
+- **Wrapped calls and literals:** when a call, parameter list or object literal doesn't fit on one line, put each argument, parameter or property on its own line, so it's clear which value goes where. Never wrap partway through a list.
+- **JSON in code:** a JSON literal in a string or fixture file is written one value per line with 2-space indents, the way `JSON.stringify(value, null, 2)` prints it. An object with a single key may stay on one line (`{"error": "slow"}`), and so may JSON compared byte for byte or sent to the model as exact text.
 - **Values:** no magic strings or numbers repeated across files. Put them in a named constant next to where they belong.
 - **Comments:** explain *why*, not *what*.
 

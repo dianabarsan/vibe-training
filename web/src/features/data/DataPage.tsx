@@ -1,27 +1,17 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { getStatus, type SyncTrigger } from "../../api/data";
+import { useMutation } from "@tanstack/react-query";
+import type { SyncTrigger } from "../../api/data";
 import { ActivityList } from "./ActivityList";
-import { statusKey } from "./queryKeys";
 import { StatusPanel } from "./StatusPanel";
+import { useStatus } from "./useStatus";
 
 type DataPageProps = {
   onBack: () => void;
   onSync: (trigger: SyncTrigger) => Promise<void>;
 };
 
-// Faster while a sync runs so progress looks live.
-const pollSyncingMs = 2000;
-const pollIdleMs = 5000;
-
 /** Garmin sync status, what is stored, and the latest activities. */
 export function DataPage({ onBack, onSync }: DataPageProps) {
-  // Polling stops with the page: the query has no observer left to refetch.
-  const status = useQuery({
-    queryKey: statusKey,
-    queryFn: getStatus,
-    refetchInterval: (query) =>
-      query.state.data?.state === "syncing" ? pollSyncingMs : pollIdleMs,
-  });
+  const status = useStatus();
   const refresh = useMutation({ mutationFn: () => onSync("refresh") });
   const isWorking =
     status.data?.state === "syncing" || status.data?.state === "throttled";

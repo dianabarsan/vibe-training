@@ -58,6 +58,8 @@ type fakeGarmin struct {
 type fakeActivity struct {
 	ID        int64
 	TypeKey   string
+	TypeID    int64  // Garmin's typeId; 0 leaves it out
+	ParentID  int64  // Garmin's parentTypeId; 0 leaves it out
 	Day       string // local start day, YYYY-MM-DD
 	DistanceM float64
 }
@@ -164,9 +166,15 @@ func (fake *fakeGarmin) Series(ctx context.Context, id int64) (garminconnect.Act
 
 // healthRange records a range call and returns the health days in it, each
 // built by entry and the list wrapped by envelope, decoded by fetch.
-func healthRange[Entry any](ctx context.Context, fake *fakeGarmin, method string, from, to time.Time,
-	entry func(day string) string, envelope string,
-	fetch func(api *garminconnect.Client, ctx context.Context, from, to time.Time) ([]Entry, error)) ([]Entry, error) {
+func healthRange[Entry any](
+	ctx context.Context,
+	fake *fakeGarmin,
+	method string,
+	from, to time.Time,
+	entry func(day string) string,
+	envelope string,
+	fetch func(api *garminconnect.Client, ctx context.Context, from, to time.Time) ([]Entry, error),
+) ([]Entry, error) {
 	call := rangeCall(method, from, to)
 	if err := fake.begin(ctx, call); err != nil {
 		return nil, err
@@ -203,7 +211,17 @@ func (fake *fakeGarmin) HRV(ctx context.Context, from, to time.Time) ([]garminco
 }
 
 func (fake *fakeGarmin) VO2Max(ctx context.Context, from, to time.Time) ([]garminconnect.VO2MaxDay, error) {
-	entry := func(day string) string { return fmt.Sprintf(`{"generic":{"calendarDate":%q,"vo2MaxValue":50}}`, day) }
+	entry := func(day string) string {
+		return fmt.Sprintf(
+			`{
+  "generic": {
+    "calendarDate": %q,
+    "vo2MaxValue": 50
+  }
+}`,
+			day,
+		)
+	}
 	vo2 := func(api *garminconnect.Client, ctx context.Context, from, to time.Time) ([]garminconnect.VO2MaxDay, error) {
 		return api.VO2Max(ctx, from, to)
 	}
@@ -213,9 +231,30 @@ func (fake *fakeGarmin) VO2Max(ctx context.Context, from, to time.Time) ([]garmi
 // activityJSON is a in Garmin's activity list format, starting at 07:00 local
 // time in UTC+2.
 func activityJSON(activity fakeActivity) string {
-	return fmt.Sprintf(`{"activityId":%d,"activityName":"Activity %d","activityType":{"typeKey":%q},
-		"startTimeLocal":"%s 07:00:00","startTimeGMT":"%s 05:00:00","distance":%g,"duration":1800,"averageHR":140}`,
-		activity.ID, activity.ID, activity.TypeKey, activity.Day, activity.Day, activity.DistanceM)
+	return fmt.Sprintf(
+		`{
+  "activityId": %d,
+  "activityName": "Activity %d",
+  "activityType": {
+    "typeId": %d,
+    "typeKey": %q,
+    "parentTypeId": %d
+  },
+  "startTimeLocal": "%s 07:00:00",
+  "startTimeGMT": "%s 05:00:00",
+  "distance": %g,
+  "duration": 1800,
+  "averageHR": 140
+}`,
+		activity.ID,
+		activity.ID,
+		activity.TypeID,
+		activity.TypeKey,
+		activity.ParentID,
+		activity.Day,
+		activity.Day,
+		activity.DistanceM,
+	)
 }
 
 // decodeActivities decodes activity list entries the way the library decodes
@@ -230,19 +269,71 @@ func decodeActivities(t *testing.T, entries ...string) []garminconnect.Activity 
 }
 
 // seriesJSON is a steady activity covering distanceM metres in Garmin's
-// per-second details format, one sample every 100 m at 5:00/km.
+// per-second details format, one sample every 100 m at 5:00/km,
+// climbing 2 m per 100 m.
 func seriesJSON(distanceM float64) string {
 	rows := []string{}
 	for distance := 0.0; distance <= distanceM; distance += 100 {
-		rows = append(rows, fmt.Sprintf(`{"metrics":[%g,%g,150]}`, distance*0.3, distance))
+		rows = append(
+			rows,
+			fmt.Sprintf(
+				`{
+  "metrics": [
+    %g,
+    %g,
+    150,
+    %g
+  ]
+}`,
+				distance*0.3,
+				distance,
+				distance*0.02,
+			),
+		)
 	}
 	if distanceM == 0 {
-		rows = append(rows, `{"metrics":[600,0,90]}`)
+		rows = append(
+			rows,
+			`{
+  "metrics": [
+    600,
+    0,
+    90,
+    0
+  ]
+}`,
+		)
 	}
-	return fmt.Sprintf(`{"metricDescriptors":[{"key":"sumDuration","metricsIndex":0},
-		{"key":"sumDistance","metricsIndex":1},{"key":"directHeartRate","metricsIndex":2}],
-		"activityDetailMetrics":[%s],"metricsCount":%d,"totalMetricsCount":%d}`,
-		strings.Join(rows, ","), len(rows), len(rows))
+	return fmt.Sprintf(
+		`{
+  "metricDescriptors": [
+    {
+      "key": "sumDuration",
+      "metricsIndex": 0
+    },
+    {
+      "key": "sumDistance",
+      "metricsIndex": 1
+    },
+    {
+      "key": "directHeartRate",
+      "metricsIndex": 2
+    },
+    {
+      "key": "directElevation",
+      "metricsIndex": 3
+    }
+  ],
+  "activityDetailMetrics": [
+    %s
+  ],
+  "metricsCount": %d,
+  "totalMetricsCount": %d
+}`,
+		strings.Join(rows, ","),
+		len(rows),
+		len(rows),
+	)
 }
 
 // viaLibrary returns a library client that answers every request with body
@@ -404,6 +495,16 @@ func (harness *harness) activityDays() []string {
 	return days
 }
 
+// activities returns the stored activities, newest first.
+func (harness *harness) activities() []store.Activity {
+	harness.t.Helper()
+	acts, err := harness.db.LatestActivities(harness.t.Context(), 1000)
+	if err != nil {
+		harness.t.Fatalf("LatestActivities: %v", err)
+	}
+	return acts
+}
+
 func (harness *harness) activityIDs() []int64 {
 	harness.t.Helper()
 	acts, err := harness.db.LatestActivities(harness.t.Context(), 1000)
@@ -526,7 +627,7 @@ func (harness *harness) healthCounts() map[string]int {
 
 func (harness *harness) wantState(want string) {
 	harness.t.Helper()
-	if got := harness.worker.Status().State; got != want {
+	if got := harness.worker.Status(harness.t.Context()).State; got != want {
 		harness.t.Errorf("State = %q, want %q", got, want)
 	}
 }
@@ -628,7 +729,7 @@ func (harness *harness) failSyncStarts(failing bool) {
 // wantSkipped checks the skipped items shown by Status.
 func (harness *harness) wantSkipped(want int) {
 	harness.t.Helper()
-	if got := harness.worker.Status().SkippedItems; got != want {
+	if got := harness.worker.Status(harness.t.Context()).SkippedItems; got != want {
 		harness.t.Errorf("SkippedItems = %d, want %d", got, want)
 	}
 }

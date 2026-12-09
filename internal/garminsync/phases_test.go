@@ -43,8 +43,8 @@ func TestBackfillStoresTwelveMonths(t *testing.T) {
 		if progress.BackfillFrom != day(-365) || progress.ActivitiesDoneTo != day(0) || progress.HealthDoneTo != day(0) {
 			t.Errorf("progress = %+v", progress)
 		}
-		if !progress.LastSyncAt.Equal(base) || !harness.worker.Status().LastSyncAt.Equal(base) {
-			t.Errorf("LastSyncAt = %v (status %v), want %v", progress.LastSyncAt, harness.worker.Status().LastSyncAt, base)
+		if !progress.LastSyncAt.Equal(base) || !harness.worker.Status(t.Context()).LastSyncAt.Equal(base) {
+			t.Errorf("LastSyncAt = %v (status %v), want %v", progress.LastSyncAt, harness.worker.Status(t.Context()).LastSyncAt, base)
 		}
 	})
 }
@@ -496,8 +496,8 @@ func TestStatusShowsLastSyncEndAfterRestart(t *testing.T) {
 
 		stop := harness.run(harness.worker)
 
-		if got := harness.worker.Status().LastSyncAt; !got.Equal(progress.LastSyncEnd) {
-			t.Errorf("Status().LastSyncAt = %v, want the saved end %v", got, progress.LastSyncEnd)
+		if got := harness.worker.Status(t.Context()).LastSyncAt; !got.Equal(progress.LastSyncEnd) {
+			t.Errorf("Status(ctx).LastSyncAt = %v, want the saved end %v", got, progress.LastSyncEnd)
 		}
 		stop()
 	})
@@ -512,13 +512,26 @@ func TestCorruptProgressEndsSync(t *testing.T) {
 		{"backfill start", store.Progress{BackfillFrom: "bad"}, false},
 		{"activities mark", store.Progress{BackfillFrom: monthsAgo(12), ActivitiesDoneTo: "bad"}, false},
 		{"health mark", store.Progress{BackfillFrom: monthsAgo(12), ActivitiesDoneTo: day(0), HealthDoneTo: "bad"}, false},
-		{"backfill start when extending", store.Progress{
-			BackfillFrom: "bad", ActivitiesDoneTo: day(0), HealthDoneTo: day(0), LastSyncAt: base.Add(-time.Hour),
-		}, true},
-		{"extension end", store.Progress{
-			BackfillFrom: monthsAgo(24), ActivitiesDoneTo: monthsAgo(20),
-			ActivitiesExtendTo: "bad", ActivitiesResumeAt: day(0),
-		}, false},
+		{
+			"backfill start when extending",
+			store.Progress{
+				BackfillFrom:     "bad",
+				ActivitiesDoneTo: day(0),
+				HealthDoneTo:     day(0),
+				LastSyncAt:       base.Add(-time.Hour),
+			},
+			true,
+		},
+		{
+			"extension end",
+			store.Progress{
+				BackfillFrom:       monthsAgo(24),
+				ActivitiesDoneTo:   monthsAgo(20),
+				ActivitiesExtendTo: "bad",
+				ActivitiesResumeAt: day(0),
+			},
+			false,
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -587,7 +600,7 @@ func TestThrottleDuringRetryOfFailedChunk(t *testing.T) {
 		if retries != 2 {
 			t.Errorf("requests for the failed chunk = %d, want 2 (throttled, then fetched)", retries)
 		}
-		if count := harness.worker.Status().SkippedItems; count != 0 {
+		if count := harness.worker.Status(t.Context()).SkippedItems; count != 0 {
 			t.Errorf("SkippedItems = %d, want 0", count)
 		}
 		harness.wantState("up_to_date")
@@ -634,9 +647,17 @@ func mustUpsertRun(t *testing.T, db *store.Store, id int64, day string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.UpsertActivity(t.Context(), store.Activity{
-		ID: id, StartLocal: start, Day: day, TypeKey: "running", DistanceM: 1000, Raw: []byte(`{}`),
-	}); err != nil {
+	if _, err := db.UpsertActivity(
+		t.Context(),
+		store.Activity{
+			ID:         id,
+			StartLocal: start,
+			Day:        day,
+			TypeKey:    "running",
+			DistanceM:  1000,
+			Raw:        []byte(`{}`),
+		},
+	); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -22,11 +22,13 @@ func SplitsItem(activityID int64) string {
 var errUnknownActivity = errors.New("unknown activity")
 
 // Split is one computed split of a run. Partial marks the last, shorter one.
+// ElevGainM is not Valid for splits stored before elevation was kept.
 type Split struct {
 	Index     int
 	DistanceM float64
 	DurationS float64
 	AvgHR     float64
+	ElevGainM sql.Null[float64]
 	Partial   bool
 }
 
@@ -39,10 +41,19 @@ func (store *Store) ReplaceSplits(ctx context.Context, activityID int64, splits 
 			return err
 		}
 		for _, split := range splits {
-			if _, err := tx.ExecContext(ctx, `
-				INSERT INTO splits (activity_id, idx, distance_m, duration_s, avg_hr, partial)
-				VALUES (?, ?, ?, ?, ?, ?)`,
-				activityID, split.Index, split.DistanceM, split.DurationS, split.AvgHR, split.Partial); err != nil {
+			if _, err := tx.ExecContext(
+				ctx,
+				`
+				INSERT INTO splits (activity_id, idx, distance_m, duration_s, avg_hr, elev_gain_m, partial)
+				VALUES (?, ?, ?, ?, ?, ?, ?)`,
+				activityID,
+				split.Index,
+				split.DistanceM,
+				split.DurationS,
+				split.AvgHR,
+				split.ElevGainM,
+				split.Partial,
+			); err != nil {
 				return err
 			}
 		}
@@ -93,9 +104,13 @@ func (store *Store) Splits(ctx context.Context, activityID int64) ([]Split, erro
 }
 
 func (store *Store) splits(ctx context.Context, activityID int64) ([]Split, error) {
-	rows, err := store.db.QueryContext(ctx, `
-		SELECT idx, distance_m, duration_s, avg_hr, partial
-		FROM splits WHERE activity_id = ? ORDER BY idx`, activityID)
+	rows, err := store.db.QueryContext(
+		ctx,
+		`
+		SELECT idx, distance_m, duration_s, avg_hr, elev_gain_m, partial
+		FROM splits WHERE activity_id = ? ORDER BY idx`,
+		activityID,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -103,7 +118,7 @@ func (store *Store) splits(ctx context.Context, activityID int64) ([]Split, erro
 	var splits []Split
 	for rows.Next() {
 		var split Split
-		if err := rows.Scan(&split.Index, &split.DistanceM, &split.DurationS, &split.AvgHR, &split.Partial); err != nil {
+		if err := rows.Scan(&split.Index, &split.DistanceM, &split.DurationS, &split.AvgHR, &split.ElevGainM, &split.Partial); err != nil {
 			return nil, err
 		}
 		splits = append(splits, split)
@@ -126,7 +141,9 @@ func (store *Store) RunsNeedingSplits(ctx context.Context, limit int) ([]int64, 
 }
 
 func (store *Store) runsNeedingSplits(ctx context.Context, limit int) ([]int64, error) {
-	rows, err := store.db.QueryContext(ctx, `
+	rows, err := store.db.QueryContext(
+		ctx,
+		`
 		SELECT a.id FROM activities a
 		WHERE `+runningFilter+`
 			AND NOT a.no_splits
@@ -135,7 +152,11 @@ func (store *Store) runsNeedingSplits(ctx context.Context, limit int) ([]int64, 
 				SELECT 1 FROM sync_failures f
 				WHERE f.item = ? || a.id AND f.attempts >= ?)
 		ORDER BY a.day DESC, a.start_local DESC, a.id DESC
-		LIMIT ?`, splitsItemPrefix, MaxAttempts, limit)
+		LIMIT ?`,
+		splitsItemPrefix,
+		MaxAttempts,
+		limit,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -154,13 +175,16 @@ func (store *Store) runsNeedingSplits(ctx context.Context, limit int) ([]int64, 
 // SplitCounts returns how many runs have their splits settled (stored or
 // marked as having none) out of all stored runs.
 func (store *Store) SplitCounts(ctx context.Context) (done, total int, err error) {
-	err = store.db.QueryRowContext(ctx, `
+	err = store.db.QueryRowContext(
+		ctx,
+		`
 		SELECT
 			COALESCE(SUM(CASE WHEN a.no_splits
 				OR EXISTS (SELECT 1 FROM splits sp WHERE sp.activity_id = a.id)
 				THEN 1 ELSE 0 END), 0),
 			COUNT(*)
-		FROM activities a WHERE `+runningFilter).Scan(&done, &total)
+		FROM activities a WHERE `+runningFilter,
+	).Scan(&done, &total)
 	if err != nil {
 		return 0, 0, fmt.Errorf("count splits: %w", err)
 	}

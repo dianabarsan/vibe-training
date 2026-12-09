@@ -28,7 +28,7 @@ func TestForbiddenHealthKindMarkedUnavailable(t *testing.T) {
 
 		harness.run(harness.worker)
 
-		if got := harness.worker.Status().Unavailable; !slices.Equal(got, []string{store.KindHRV}) {
+		if got := harness.worker.Status(t.Context()).Unavailable; !slices.Equal(got, []string{store.KindHRV}) {
 			t.Errorf("Unavailable = %v, want [hrv]", got)
 		}
 		want := map[string]int{store.KindDaily: 2, store.KindSleep: 2, store.KindVO2Max: 2}

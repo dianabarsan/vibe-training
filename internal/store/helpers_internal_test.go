@@ -35,14 +35,23 @@ func execSQL(t *testing.T, store *Store, query string) {
 // failOn makes every statement of the given event on table fail.
 func failOn(t *testing.T, store *Store, event, table string) {
 	t.Helper()
-	execSQL(t, store, "CREATE TRIGGER fail_"+event+"_"+table+" BEFORE "+event+" ON "+table+
-		" BEGIN SELECT RAISE(ABORT, 'injected failure'); END")
+	execSQL(
+		t,
+		store,
+		"CREATE TRIGGER fail_"+event+"_"+table+" BEFORE "+event+" ON "+table+
+			" BEGIN SELECT RAISE(ABORT, 'injected failure'); END",
+	)
 }
 
 func testRun(id int64) Activity {
 	return Activity{
-		ID: id, StartLocal: time.Date(2026, 12, 1, 7, 0, 0, 0, time.UTC), Day: "2026-12-01",
-		TypeKey: "running", DistanceM: 5000, DurationS: 1500, Raw: json.RawMessage(`{}`),
+		ID:         id,
+		StartLocal: time.Date(2026, 12, 1, 7, 0, 0, 0, time.UTC),
+		Day:        "2026-12-01",
+		TypeKey:    "running",
+		DistanceM:  5000,
+		DurationS:  1500,
+		Raw:        json.RawMessage(`{}`),
 	}
 }
 
@@ -70,7 +79,7 @@ func checkWriteFaults(t *testing.T, tests []writeFault) {
 			store := openTestStore(t)
 			mustUpsertRun(t, store, testRun(1))
 			// Delete triggers fire only on existing rows.
-			execSQL(t, store, "INSERT INTO splits VALUES (1, 0, 1000, 300, 0, FALSE)")
+			execSQL(t, store, "INSERT INTO splits (activity_id, idx, distance_m, duration_s, avg_hr, partial) VALUES (1, 0, 1000, 300, 0, FALSE)")
 			execSQL(t, store, "INSERT INTO sync_failures VALUES ('"+SplitsItem(1)+"', 1, 'HTTP 500')")
 			failOn(t, store, test.event, test.table)
 			if err := test.act(t, store); err == nil {

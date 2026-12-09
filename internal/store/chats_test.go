@@ -1,0 +1,317 @@
+package store_test
+
+import (
+	"encoding/json"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/dianabarsan/vibe-training/internal/store"
+)
+
+var chatStart = time.Date(2026, 12, 8, 9, 0, 0, 0, time.FixedZone("east", 2*3600))
+
+func userMessage(content string, at time.Time) store.Message {
+	return store.Message{Role: "user", Content: content, CreatedAt: at}
+}
+
+func mustCreateChat(t *testing.T, db *store.Store, title string) (store.Chat, store.Message) {
+	t.Helper()
+	chat, first, err := db.CreateChat(t.Context(), title, userMessage("hello", chatStart))
+	if err != nil {
+		t.Fatalf("CreateChat: %v", err)
+	}
+	return chat, first
+}
+
+func TestCreateChatSavesFirstMessage(t *testing.T) {
+	db := openStore(t)
+	chat, first := mustCreateChat(t, db, "hello")
+
+	if first.CreatedAt.Location() != time.UTC {
+		t.Errorf("first.CreatedAt location = %v, want UTC", first.CreatedAt.Location())
+	}
+	if first.Seq != 1 || first.Turn != 1 || first.ChatID != chat.ID || first.ID == 0 {
+		t.Errorf("first message = %+v", first)
+	}
+	if !chat.StartedAt.Equal(chatStart) || !chat.LastMessageAt.Equal(chatStart) {
+		t.Errorf("chat times = %v, %v", chat.StartedAt, chat.LastMessageAt)
+	}
+	chats, err := db.Chats(t.Context())
+	if err != nil {
+		t.Fatalf("Chats: %v", err)
+	}
+	if len(chats) != 1 || chats[0] != chat {
+		t.Errorf("Chats = %+v, want [%+v]", chats, chat)
+	}
+}
+
+func TestAddMessageNumbersSeq(t *testing.T) {
+	db := openStore(t)
+	chat, _ := mustCreateChat(t, db, "hello")
+
+	later := chatStart.Add(time.Minute)
+	second, err := db.AddMessage(t.Context(), store.Message{ChatID: chat.ID, Turn: 1, Round: 1, Role: "assistant", CreatedAt: later})
+	if err != nil {
+		t.Fatalf("AddMessage: %v", err)
+	}
+	third, err := db.AddMessage(t.Context(), store.Message{ChatID: chat.ID, Turn: 1, Round: 1, Role: "tool", CreatedAt: later.Add(time.Minute)})
+	if err != nil {
+		t.Fatalf("AddMessage: %v", err)
+	}
+	if second.Seq != 2 || third.Seq != 3 {
+		t.Errorf("seq = %d, %d, want 2, 3", second.Seq, third.Seq)
+	}
+	got, err := db.Chat(t.Context(), chat.ID)
+	if err != nil {
+		t.Fatalf("Chat: %v", err)
+	}
+	if !got.LastMessageAt.Equal(later.Add(time.Minute)) || !got.StartedAt.Equal(chatStart) {
+		t.Errorf("chat times = %v, %v", got.StartedAt, got.LastMessageAt)
+	}
+}
+
+func TestAddMessageKeepsEveryColumn(t *testing.T) {
+	db := openStore(t)
+	chat, _ := mustCreateChat(t, db, "hello")
+	errorID, err := db.RecordError(t.Context(), store.Error{At: chatStart, Type: "model", Message: "boom"})
+	if err != nil {
+		t.Fatalf("RecordError: %v", err)
+	}
+	want := store.Message{
+		ChatID:     chat.ID,
+		Turn:       1,
+		Round:      2,
+		Role:       "assistant",
+		Content:    "c",
+		ToolCalls:  "[]",
+		ToolCallID: "call_1",
+		ToolName:   "get_sleep",
+		ToolArgs:   "{}",
+		Model:      "m",
+		TokensIn:   10,
+		TokensOut:  5,
+		DurationMS: 120,
+		IsError:    true,
+		ErrorID:    errorID,
+		DataFresh:  true,
+		CreatedAt:  chatStart.Add(time.Second),
+	}
+	saved, err := db.AddMessage(t.Context(), want)
+	if err != nil {
+		t.Fatalf("AddMessage: %v", err)
+	}
+	got, err := db.Messages(t.Context(), chat.ID, 1)
+	if err != nil {
+		t.Fatalf("Messages: %v", err)
+	}
+	// AddMessage does not look the error up; Messages joins its message in.
+	saved.ErrorMessage = "boom"
+	if len(got) != 1 || got[0] != saved {
+		t.Errorf("Messages = %+v, want [%+v]", got, saved)
+	}
+}
+
+func TestMessagesAfterSeq(t *testing.T) {
+	db := openStore(t)
+	chat, _ := mustCreateChat(t, db, "hello")
+	for range 3 {
+		if _, err := db.AddMessage(t.Context(), store.Message{ChatID: chat.ID, Turn: 1, Role: "tool", CreatedAt: chatStart}); err != nil {
+			t.Fatalf("AddMessage: %v", err)
+		}
+	}
+	got, err := db.Messages(t.Context(), chat.ID, 1)
+	if err != nil {
+		t.Fatalf("Messages: %v", err)
+	}
+	if len(got) != 3 || got[0].Seq != 2 || got[2].Seq != 4 {
+		t.Errorf("Messages after 1 = %+v", got)
+	}
+}
+
+func TestChatsNewestFirst(t *testing.T) {
+	db := openStore(t)
+	older, _, err := db.CreateChat(t.Context(), "older", userMessage("a", chatStart))
+	if err != nil {
+		t.Fatalf("CreateChat: %v", err)
+	}
+	newer, _, err := db.CreateChat(t.Context(), "newer", userMessage("b", chatStart.Add(time.Hour)))
+	if err != nil {
+		t.Fatalf("CreateChat: %v", err)
+	}
+	chats, err := db.Chats(t.Context())
+	if err != nil {
+		t.Fatalf("Chats: %v", err)
+	}
+	if len(chats) != 2 || chats[0].ID != newer.ID || chats[1].ID != older.ID {
+		t.Errorf("Chats = %+v", chats)
+	}
+}
+
+func TestChatUnknown(t *testing.T) {
+	db := openStore(t)
+	if _, err := db.Chat(t.Context(), 99); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("Chat(99) error = %v, want ErrNotFound", err)
+	}
+	if _, err := db.AddMessage(t.Context(), store.Message{ChatID: 99, Role: "user"}); err == nil {
+		t.Error("AddMessage to an unknown chat succeeded")
+	}
+}
+
+func typedActivity(id int64, day, typeKey string, typeID, parentID int64, parentKey string) store.Activity {
+	activity := run(id, day)
+	activity.TypeKey, activity.TypeID = typeKey, typeID
+	activity.ParentTypeID = parentID
+	return activity
+}
+
+func seedTypedActivities(t *testing.T, db *store.Store) {
+	t.Helper()
+	mustUpsert(t, db, typedActivity(1, "2026-12-01", "running", 1, 17, ""))
+	mustUpsert(t, db, typedActivity(2, "2026-12-02", "trail_running", 6, 1, "running"))
+	mustUpsert(t, db, typedActivity(3, "2026-12-03", "treadmill_running", 18, 1, "running"))
+	mustUpsert(t, db, typedActivity(4, "2026-12-04", "strength_training", 13, 29, ""))
+	mustUpsert(t, db, typedActivity(5, "2026-12-09", "running", 1, 17, ""))
+}
+
+func activityIDs(activities []store.Activity) []int64 {
+	ids := make([]int64, len(activities))
+	for index, activity := range activities {
+		ids[index] = activity.ID
+	}
+	return ids
+}
+
+func TestActivitiesBetweenParentKey(t *testing.T) {
+	db := openStore(t)
+	seedTypedActivities(t, db)
+
+	tests := []struct {
+		name    string
+		typeKey string
+		want    []int64
+	}{
+		{"running includes its sub types", "running", []int64{1, 2, 3}},
+		{"a sub type returns only itself", "trail_running", []int64{2}},
+		{"empty type returns all in range", "", []int64{1, 2, 3, 4}},
+		{"unknown type returns none", "swimming", nil},
+	}
+	for _, test := range tests {
+		got, err := db.ActivitiesBetween(t.Context(), "2026-12-01", "2026-12-04", test.typeKey)
+		if err != nil {
+			t.Fatalf("%s: %v", test.name, err)
+		}
+		for _, activity := range got {
+			if len(activity.Raw) == 0 {
+				t.Errorf("%s: activity %d has no Raw", test.name, activity.ID)
+			}
+		}
+		ids := activityIDs(got)
+		if len(ids) != len(test.want) {
+			t.Errorf("%s: ids = %v, want %v", test.name, ids, test.want)
+			continue
+		}
+		for index := range ids {
+			if ids[index] != test.want[index] {
+				t.Errorf("%s: ids = %v, want %v", test.name, ids, test.want)
+			}
+		}
+	}
+}
+
+func TestActivityTypesCounts(t *testing.T) {
+	db := openStore(t)
+	seedTypedActivities(t, db)
+	got, err := db.ActivityTypes(t.Context())
+	if err != nil {
+		t.Fatalf("ActivityTypes: %v", err)
+	}
+	if len(got) != 4 || got[0] != (store.TypeCount{Key: "running", Count: 2}) {
+		t.Errorf("ActivityTypes = %+v", got)
+	}
+	for _, typeCount := range got {
+		if typeCount.Key == "trail_running" && typeCount.ParentKey != "running" {
+			t.Errorf("trail_running parent = %q, want running", typeCount.ParentKey)
+		}
+		if typeCount.Key == "treadmill_running" && typeCount.ParentKey != "running" {
+			t.Errorf("treadmill_running parent = %q, want running", typeCount.ParentKey)
+		}
+	}
+}
+
+func TestActivityByID(t *testing.T) {
+	db := openStore(t)
+	seedTypedActivities(t, db)
+	got, err := db.Activity(t.Context(), 2)
+	if err != nil {
+		t.Fatalf("Activity: %v", err)
+	}
+	if got.TypeKey != "trail_running" || got.ParentTypeKey != "running" || got.TypeID != 6 || got.ParentTypeID != 1 || len(got.Raw) == 0 {
+		t.Errorf("Activity = %+v", got)
+	}
+	if _, err := db.Activity(t.Context(), 99); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("Activity(99) error = %v, want ErrNotFound", err)
+	}
+}
+
+func TestHealthDays(t *testing.T) {
+	db := openStore(t)
+	for _, day := range []string{"2026-12-03", "2026-12-01", "2026-12-02"} {
+		if err := db.UpsertHealthDay(t.Context(), store.KindSleep, day, json.RawMessage(`{"d":"`+day+`"}`)); err != nil {
+			t.Fatalf("UpsertHealthDay: %v", err)
+		}
+	}
+	if err := db.UpsertHealthDay(t.Context(), store.KindHRV, "2026-12-02", json.RawMessage(`{}`)); err != nil {
+		t.Fatalf("UpsertHealthDay: %v", err)
+	}
+	got, err := db.HealthDays(t.Context(), store.KindSleep, "2026-12-01", "2026-12-02")
+	if err != nil {
+		t.Fatalf("HealthDays: %v", err)
+	}
+	if len(got) != 2 || got[0].Day != "2026-12-01" || string(got[1].Raw) != `{"d":"2026-12-02"}` {
+		t.Errorf("HealthDays = %+v", got)
+	}
+}
+
+func TestAddErrorMessageLinksBothWays(t *testing.T) {
+	db := openStore(t)
+	chat, _ := mustCreateChat(t, db, "hello")
+	failedAt := chatStart.Add(time.Minute)
+	message := store.Message{ChatID: chat.ID, Turn: 1, Round: 1, Role: "assistant", IsError: true, CreatedAt: failedAt}
+	failure := store.Error{At: failedAt, Type: "model", Code: "http_429", Message: "rate limited", Detail: "{}"}
+
+	saved, err := db.AddErrorMessage(t.Context(), message, failure)
+	if err != nil {
+		t.Fatalf("AddErrorMessage: %v", err)
+	}
+	rows, err := db.Messages(t.Context(), chat.ID, 1)
+	if err != nil {
+		t.Fatalf("Messages: %v", err)
+	}
+	if saved.ErrorMessage != "rate limited" {
+		t.Errorf("saved.ErrorMessage = %q, want the failure's message", saved.ErrorMessage)
+	}
+	if len(rows) != 1 || rows[0] != saved || saved.Seq != 2 || saved.ErrorID == 0 {
+		t.Fatalf("Messages = %+v, want [%+v] with seq 2 and an error id", rows, saved)
+	}
+	recorded := listErrors(t, db, "model", 10)
+	if len(recorded) != 1 || recorded[0].ID != saved.ErrorID || recorded[0].LinkID != saved.ID {
+		t.Errorf("errors = %+v, want one linked to message %d with id %d", recorded, saved.ID, saved.ErrorID)
+	}
+	got, err := db.Chat(t.Context(), chat.ID)
+	if err != nil || !got.LastMessageAt.Equal(failedAt) {
+		t.Errorf("Chat = %+v, %v; want last_message_at %v", got, err, failedAt)
+	}
+}
+
+func TestAddErrorMessageUnknownChat(t *testing.T) {
+	db := openStore(t)
+	message := store.Message{ChatID: 99, Role: "tool", IsError: true, CreatedAt: chatStart}
+
+	if _, err := db.AddErrorMessage(t.Context(), message, store.Error{At: chatStart, Type: "tool"}); err == nil {
+		t.Fatal("AddErrorMessage for an unknown chat: want an error")
+	}
+	if recorded := listErrors(t, db, "tool", 10); len(recorded) != 0 {
+		t.Errorf("errors = %+v, want none left behind", recorded)
+	}
+}

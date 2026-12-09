@@ -1,5 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { use, useEffect, useEffectEvent, useState } from "react";
+import { ChatPage } from "./features/chat/ChatPage";
 import { DataPage } from "./features/data/DataPage";
 import { Home } from "./features/home/Home";
 import { LoginForm } from "./features/login/LoginForm";
@@ -10,9 +11,12 @@ type SessionProps = {
   startedLoggedIn: Promise<boolean>;
 };
 
-type SessionState = "home" | "data" | "loggedOut";
+/** The page shown while logged in. */
+type Page = "home" | "data" | "chat";
 
-/** Shows the login form, home or the Data page, starting from the session check. */
+type SessionState = Page | "loggedOut";
+
+/** Shows the login form, home, or a page, starting from the session check. */
 export function Session({ startedLoggedIn }: SessionProps) {
   const [session, setSession] = useState<SessionState>(
     use(startedLoggedIn) ? "home" : "loggedOut",
@@ -40,29 +44,22 @@ export function Session({ startedLoggedIn }: SessionProps) {
   return (
     <QueryClientProvider client={queryClient}>
       <LoggedIn
-        isDataOpen={session === "data"}
+        page={session}
         onLoggedOut={() => setSession("loggedOut")}
-        onOpenData={() => setSession("data")}
-        onBack={() => setSession("home")}
+        onOpen={setSession}
       />
     </QueryClientProvider>
   );
 }
 
 type LoggedInProps = {
-  isDataOpen: boolean;
+  page: Page;
   onLoggedOut: () => void;
-  onOpenData: () => void;
-  onBack: () => void;
+  onOpen: (page: Page) => void;
 };
 
-/** Home or the Data page. Mounted only while logged in, so it owns the sync timer. */
-function LoggedIn({
-  isDataOpen,
-  onLoggedOut,
-  onOpenData,
-  onBack,
-}: LoggedInProps) {
+/** Home or a page. Mounted only while logged in, so it owns the sync timer. */
+function LoggedIn({ page, onLoggedOut, onOpen }: LoggedInProps) {
   const startSync = useSyncTimer();
   const syncOnOpen = useEffectEvent(() => {
     // Silent on failure: no new UI for it yet. A 401 still ends the session.
@@ -72,6 +69,14 @@ function LoggedIn({
   // sent; the server skips it (extra syncs are ignored on purpose).
   useEffect(() => syncOnOpen(), []);
 
-  if (isDataOpen) return <DataPage onBack={onBack} onSync={startSync} />;
-  return <Home onLoggedOut={onLoggedOut} onOpenData={onOpenData} />;
+  const goHome = () => onOpen("home");
+  if (page === "data") return <DataPage onBack={goHome} onSync={startSync} />;
+  if (page === "chat") return <ChatPage onBack={goHome} onSync={startSync} />;
+  return (
+    <Home
+      onLoggedOut={onLoggedOut}
+      onOpenData={() => onOpen("data")}
+      onOpenChat={() => onOpen("chat")}
+    />
+  );
 }

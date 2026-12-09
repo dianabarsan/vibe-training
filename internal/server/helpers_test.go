@@ -99,7 +99,7 @@ func (fake *fakeData) count(name string) int {
 	return fake.calls[name]
 }
 
-func (fake *fakeData) Status() garminsync.Status { return fake.status }
+func (fake *fakeData) Status(context.Context) garminsync.Status { return fake.status }
 
 func (fake *fakeData) Sync(trigger string) {
 	fake.mu.Lock()
@@ -137,7 +137,7 @@ func dataServer(t *testing.T, data server.DataSource) (http.Handler, *http.Cooki
 	t.Helper()
 	cfg := testConfig(t)
 	cfg.GarminAPIKey = testGarminKey
-	handler := server.New(cfg, testFiles(), data)
+	handler := server.New(cfg, testFiles(), data, &fakeChat{})
 	return handler, loggedInCookie(t, handler)
 }
 

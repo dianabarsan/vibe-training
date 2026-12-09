@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { getActivities, getSplits, getStatus, sync, type Status } from "./data";
+import {
+  getActivities,
+  getSplits,
+  getStatus,
+  stopSync,
+  sync,
+  type Status,
+} from "./data";
 import { UnauthorizedError } from "./errors";
 
 const fetchMock = vi.fn<typeof fetch>();
@@ -122,11 +129,29 @@ test("sync rejects on an HTTP error", async () => {
   await expect(sync("timer")).rejects.toThrow("unexpected status 500");
 });
 
+test("stopSync posts the stop", async () => {
+  fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+
+  await stopSync();
+
+  expect(fetchMock).toHaveBeenCalledWith("/api/data/sync/stop", {
+    method: "POST",
+    credentials: "same-origin",
+  });
+});
+
+test("stopSync rejects on an HTTP error", async () => {
+  fetchMock.mockResolvedValue(new Response("", { status: 500 }));
+
+  await expect(stopSync()).rejects.toThrow("unexpected status 500");
+});
+
 test.each([
   ["getStatus", () => getStatus()],
   ["getActivities", () => getActivities()],
   ["getSplits", () => getSplits(7)],
   ["sync", () => sync("timer")],
+  ["stopSync", () => stopSync()],
 ])("%s throws UnauthorizedError on 401", async (_name, call) => {
   fetchMock.mockResolvedValue(new Response("", { status: 401 }));
 

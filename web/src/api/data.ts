@@ -1,7 +1,14 @@
 // Calls to the Go server's Garmin data routes. Responses are checked at this
 // boundary, so components can trust the types. A 401 throws UnauthorizedError.
 
-import { UnauthorizedError } from "./errors";
+import {
+  credentials,
+  getJson,
+  isListOf,
+  isRecord,
+  postJson,
+  unexpectedStatus,
+} from "./http";
 
 export const syncStates = [
   "not_connected",
@@ -48,25 +55,6 @@ export type Split = {
   avgHR: number;
   partial: boolean;
 };
-
-// Only same-origin requests carry the session cookie.
-const credentials = "same-origin";
-
-const statusUnauthorized = 401;
-
-function unexpectedStatus(path: string, response: Response): Error {
-  if (response.status === statusUnauthorized)
-    return new UnauthorizedError(path);
-  return new Error(`${path}: unexpected status ${response.status}`);
-}
-
-function unexpectedResponse(path: string): Error {
-  return new Error(`${path}: unexpected response`);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
 
 function isNumberRecord(value: unknown): value is Record<string, number> {
   return (
@@ -123,24 +111,7 @@ function isSplit(value: unknown): value is Split {
   );
 }
 
-function isListOf<T>(
-  isItem: (item: unknown) => item is T,
-): (value: unknown) => value is T[] {
-  return (value): value is T[] => Array.isArray(value) && value.every(isItem);
-}
-
-async function getJson<T>(
-  path: string,
-  isValid: (value: unknown) => value is T,
-): Promise<T> {
-  const response = await fetch(path, { credentials });
-  if (!response.ok) throw unexpectedStatus(path, response);
-  const body: unknown = await response.json();
-  if (!isValid(body)) throw unexpectedResponse(path);
-  return body;
-}
-
-export type SyncTrigger = "app_open" | "timer" | "refresh";
+export type SyncTrigger = "app_open" | "timer" | "refresh" | "new_chat";
 
 /** Sync state, progress and what is stored so far. */
 export function getStatus(): Promise<Status> {
@@ -163,11 +134,13 @@ export function getSplits(activityId: number): Promise<Split[]> {
 /** Asks the worker to sync now, and says why. */
 export async function sync(trigger: SyncTrigger): Promise<void> {
   const path = "/api/data/sync";
-  const response = await fetch(path, {
-    method: "POST",
-    credentials,
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ trigger }),
-  });
+  const response = await postJson(path, { trigger });
+  if (!response.ok) throw unexpectedStatus(path, response);
+}
+
+/** Stops the running sync; the next sync picks up where it stopped. */
+export async function stopSync(): Promise<void> {
+  const path = "/api/data/sync/stop";
+  const response = await fetch(path, { method: "POST", credentials });
   if (!response.ok) throw unexpectedStatus(path, response);
 }

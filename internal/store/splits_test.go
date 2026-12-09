@@ -1,6 +1,7 @@
 package store_test
 
 import (
+	"database/sql"
 	"slices"
 	"testing"
 
@@ -32,8 +33,8 @@ func runsNeedingSplits(t *testing.T, db *store.Store) []int64 {
 }
 
 var testSplits = []store.Split{
-	{Index: 0, DistanceM: 1000, DurationS: 300, AvgHR: 140},
-	{Index: 1, DistanceM: 1000, DurationS: 295, AvgHR: 150},
+	{Index: 0, DistanceM: 1000, DurationS: 300, AvgHR: 140, ElevGainM: sql.Null[float64]{V: 12.5, Valid: true}},
+	{Index: 1, DistanceM: 1000, DurationS: 295, AvgHR: 150, ElevGainM: sql.Null[float64]{Valid: true}},
 	{Index: 2, DistanceM: 400, DurationS: 130, AvgHR: 155, Partial: true},
 }
 

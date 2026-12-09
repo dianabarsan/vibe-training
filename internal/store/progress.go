@@ -37,12 +37,23 @@ type Progress struct {
 func (store *Store) GetProgress(ctx context.Context) (Progress, error) {
 	var progress Progress
 	var last, end string
-	err := store.db.QueryRowContext(ctx, `
+	err := store.db.QueryRowContext(
+		ctx,
+		`
 		SELECT backfill_from, activities_done_to, health_done_to,
 			activities_extend_to, activities_resume_at, health_extend_to, health_resume_at, last_sync_at, last_sync_end
 		FROM sync_progress WHERE id = 1`,
-	).Scan(&progress.BackfillFrom, &progress.ActivitiesDoneTo, &progress.HealthDoneTo,
-		&progress.ActivitiesExtendTo, &progress.ActivitiesResumeAt, &progress.HealthExtendTo, &progress.HealthResumeAt, &last, &end)
+	).Scan(
+		&progress.BackfillFrom,
+		&progress.ActivitiesDoneTo,
+		&progress.HealthDoneTo,
+		&progress.ActivitiesExtendTo,
+		&progress.ActivitiesResumeAt,
+		&progress.HealthExtendTo,
+		&progress.HealthResumeAt,
+		&last,
+		&end,
+	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Progress{}, nil
 	}
@@ -60,7 +71,9 @@ func (store *Store) GetProgress(ctx context.Context) (Progress, error) {
 
 // SetProgress saves progress, replacing the previous progress.
 func (store *Store) SetProgress(ctx context.Context, progress Progress) error {
-	_, err := store.db.ExecContext(ctx, `
+	_, err := store.db.ExecContext(
+		ctx,
+		`
 		INSERT INTO sync_progress (id, backfill_from, activities_done_to, health_done_to,
 			activities_extend_to, activities_resume_at, health_extend_to, health_resume_at, last_sync_at, last_sync_end)
 		VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -74,9 +87,16 @@ func (store *Store) SetProgress(ctx context.Context, progress Progress) error {
 			health_resume_at = excluded.health_resume_at,
 			last_sync_at = excluded.last_sync_at,
 			last_sync_end = excluded.last_sync_end`,
-		progress.BackfillFrom, progress.ActivitiesDoneTo, progress.HealthDoneTo,
-		progress.ActivitiesExtendTo, progress.ActivitiesResumeAt, progress.HealthExtendTo, progress.HealthResumeAt,
-		formatTime(progress.LastSyncAt), formatTime(progress.LastSyncEnd))
+		progress.BackfillFrom,
+		progress.ActivitiesDoneTo,
+		progress.HealthDoneTo,
+		progress.ActivitiesExtendTo,
+		progress.ActivitiesResumeAt,
+		progress.HealthExtendTo,
+		progress.HealthResumeAt,
+		formatTime(progress.LastSyncAt),
+		formatTime(progress.LastSyncEnd),
+	)
 	if err != nil {
 		return fmt.Errorf("set progress: %w", err)
 	}

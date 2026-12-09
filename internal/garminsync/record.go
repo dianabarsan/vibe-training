@@ -35,9 +35,16 @@ func (worker *Worker) closeCrashedSyncs(ctx context.Context) {
 		return
 	}
 	for _, id := range open {
-		errorID := worker.recordError(ctx, store.Error{
-			At: worker.now(), Type: errorTypeSync, Code: codeInterrupted, Message: "server crashed during sync", LinkID: id,
-		})
+		errorID := worker.recordError(
+			ctx,
+			store.Error{
+				At:      worker.now(),
+				Type:    errorTypeSync,
+				Code:    codeInterrupted,
+				Message: "server crashed during sync",
+				LinkID:  id,
+			},
+		)
 		worker.closeSync(ctx, id, store.SyncEnd{Outcome: outcomeFailed, ErrorID: errorID, DurationUnknown: true})
 	}
 }
@@ -97,8 +104,13 @@ func (run *syncRun) setWindow() {
 // end returns the run's syncs row end with outcome and errorID.
 func (run *syncRun) end(outcome string, errorID int64) store.SyncEnd {
 	return store.SyncEnd{
-		FromDay: run.fromDay, ToDay: run.toDay, Outcome: outcome, ErrorID: errorID,
-		Activities: len(run.savedActivities), HealthDays: len(run.savedDays), Splits: run.savedSplits,
+		FromDay:    run.fromDay,
+		ToDay:      run.toDay,
+		Outcome:    outcome,
+		ErrorID:    errorID,
+		Activities: len(run.savedActivities),
+		HealthDays: len(run.savedDays),
+		Splits:     run.savedSplits,
 	}
 }
 
@@ -106,16 +118,29 @@ func (run *syncRun) end(outcome string, errorID int64) store.SyncEnd {
 func (run *syncRun) keyRejected(ctx context.Context, phaseName, item string, err error) error {
 	run.log.Error("garmin sync: Garmin rejected the API key; fix GARMIN_API_KEY and restart", "err", err)
 	detail := itemDetail{Phase: phaseName, Item: item, RequestsSoFar: run.counter.Count()}
-	run.stopErrorID = run.recordError(ctx, codeKeyRejected,
-		"Garmin rejected the API key; fix GARMIN_API_KEY and restart", detail.String())
+	run.stopErrorID = run.recordError(
+		ctx,
+		codeKeyRejected,
+		"Garmin rejected the API key; fix GARMIN_API_KEY and restart",
+		detail.String(),
+	)
 	return errKeyRejected
 }
 
 // throttled logs and records a throttle by Garmin and returns errThrottled.
 func (run *syncRun) throttled(ctx context.Context, phaseName, item string, err error) error {
 	requests := run.counter.Count()
-	run.log.Warn("garmin sync: throttled by Garmin; retrying later",
-		"phase", phaseName, "item", item, "requests", requests, "retry_in", throttleWait)
+	run.log.Warn(
+		"garmin sync: throttled by Garmin; retrying later",
+		"phase",
+		phaseName,
+		"item",
+		item,
+		"requests",
+		requests,
+		"retry_in",
+		throttleWait,
+	)
 	detail := itemDetail{Phase: phaseName, Item: item, RequestsSoFar: requests}
 	if _, err := run.store.RecordError(ctx, run.syncError(codeThrottled, err.Error(), detail.String())); err != nil {
 		return err
@@ -149,7 +174,12 @@ func (run *syncRun) recordFailure(ctx context.Context, phaseName, item string, e
 // syncError returns an error of the run, stamped now.
 func (run *syncRun) syncError(code, message, detail string) store.Error {
 	return store.Error{
-		At: run.now(), Type: errorTypeSync, Code: code, Message: message, Detail: detail, LinkID: run.syncID,
+		At:      run.now(),
+		Type:    errorTypeSync,
+		Code:    code,
+		Message: message,
+		Detail:  detail,
+		LinkID:  run.syncID,
 	}
 }
 

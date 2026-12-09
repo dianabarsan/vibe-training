@@ -13,15 +13,17 @@ import (
 func toActivity(activity garminconnect.Activity, location *time.Location) store.Activity {
 	start := localStart(activity, location)
 	return store.Activity{
-		ID:         activity.ID,
-		StartLocal: start,
-		Day:        start.Format(time.DateOnly),
-		TypeKey:    activity.Type.Key,
-		Name:       activity.Name,
-		DistanceM:  activity.Distance,
-		DurationS:  activity.Duration,
-		AvgHR:      activity.AverageHR,
-		Raw:        activity.Raw(),
+		ID:           activity.ID,
+		StartLocal:   start,
+		Day:          start.Format(time.DateOnly),
+		TypeKey:      activity.Type.Key,
+		TypeID:       int64(activity.Type.ID),
+		ParentTypeID: int64(activity.Type.ParentID),
+		Name:         activity.Name,
+		DistanceM:    activity.Distance,
+		DurationS:    activity.Duration,
+		AvgHR:        activity.AverageHR,
+		Raw:          activity.Raw(),
 	}
 }
 

@@ -17,8 +17,10 @@ import (
 	_ "time/tzdata"
 
 	"github.com/dianabarsan/vibe-training/internal/auth"
+	"github.com/dianabarsan/vibe-training/internal/chat"
 	"github.com/dianabarsan/vibe-training/internal/config"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
+	"github.com/dianabarsan/vibe-training/internal/llm"
 	"github.com/dianabarsan/vibe-training/internal/server"
 	"github.com/dianabarsan/vibe-training/internal/store"
 	"github.com/dianabarsan/vibe-training/web"
@@ -81,19 +83,40 @@ func runWithStore(ctx context.Context, cfg config.Config, logger *slog.Logger) e
 	worker := newWorker(cfg, db, logger)
 	workerDone.Go(func() { worker.Run(workerCtx) })
 
-	return serve(ctx, newHTTPServer(cfg, server.NewDataSource(worker, db)), logger)
+	chats := newChats(cfg, db, worker)
+	// Deferred after the worker's, so it runs first: by then the HTTP server
+	// has drained, so no message is being sent, and running turns end before
+	// the worker and the database go.
+	defer chats.Shutdown()
+
+	return serve(ctx, newHTTPServer(cfg, server.NewDataSource(worker, db), chats), logger)
 }
 
-// newHTTPServer returns the app's HTTP server, with every timeout set.
-func newHTTPServer(cfg config.Config, data server.DataSource) *http.Server {
-	return &http.Server{
+// newChats builds the chat service. Without an LLM key it gets no model and
+// answers "not connected".
+func newChats(cfg config.Config, db *store.Store, worker *garminsync.Worker) *server.LiveChats {
+	var model chat.Model
+	if cfg.LLMAPIKey != "" {
+		model = llm.New(cfg.LLMBaseURL, cfg.LLMAPIKey, cfg.LLMModel, &http.Client{})
+	}
+	service := chat.NewService(db, model, chat.NewTools(db, cfg.Location), worker, cfg.Location, time.Now)
+	return server.NewLiveChats(service, db)
+}
+
+// newHTTPServer returns the app's HTTP server, with every timeout set. Chat
+// streams clear their own write deadline. When shutdown starts the streams
+// end, so they don't hold it up for the full wait.
+func newHTTPServer(cfg config.Config, data server.DataSource, chats *server.LiveChats) *http.Server {
+	httpServer := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           server.New(cfg, web.Dist, data),
+		Handler:           server.New(cfg, web.Dist, data, chats),
 		ReadHeaderTimeout: readHeaderTimeout,
 		ReadTimeout:       readTimeout,
 		WriteTimeout:      writeTimeout,
 		IdleTimeout:       idleTimeout,
 	}
+	httpServer.RegisterOnShutdown(chats.EndStreams)
+	return httpServer
 }
 
 // serve runs httpServer until ctx ends, then shuts it down gracefully.

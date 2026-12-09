@@ -45,7 +45,8 @@ export function formatAge(iso: string, nowMs: number): string {
   return `${Math.floor(hours / hoursPerDay)} d ago`;
 }
 
-function formatClock(iso: string): string {
+/** The local time of day, HH:MM. */
+export function formatClock(iso: string): string {
   const time = new Date(iso);
   return `${pad2(time.getHours())}:${pad2(time.getMinutes())}`;
 }

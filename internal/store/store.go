@@ -60,8 +60,11 @@ func open(ctx context.Context, path string) (*Store, error) {
 	// Pragmas in the DSN apply to every pooled connection. _txlock=immediate
 	// takes the write lock at BEGIN, so read-then-write transactions wait on
 	// busy_timeout instead of failing when they upgrade.
-	dsn := fmt.Sprintf("%s?_txlock=immediate&_pragma=busy_timeout(%d)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)",
-		path, busyTimeoutMS)
+	dsn := fmt.Sprintf(
+		"%s?_txlock=immediate&_pragma=busy_timeout(%d)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)",
+		path,
+		busyTimeoutMS,
+	)
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
@@ -73,19 +76,37 @@ func open(ctx context.Context, path string) (*Store, error) {
 }
 
 func migrate(ctx context.Context, db *sql.DB) error {
-	fsys, err := fs.Sub(migrations, "migrations")
+	provider, err := newProvider(db)
 	if err != nil {
 		return err
-	}
-	provider, err := goose.NewProvider(goose.DialectSQLite3, db, fsys)
-	if err != nil {
-		return fmt.Errorf("load migrations: %w", err)
 	}
 	if _, err := provider.Up(ctx); err != nil {
 		return fmt.Errorf("migrate: %w", err)
 	}
 	return nil
 }
+
+// newProvider builds the migration runner: the embedded SQL versions plus
+// the Go ones.
+func newProvider(db *sql.DB) (*goose.Provider, error) {
+	fsys, err := fs.Sub(migrations, "migrations")
+	if err != nil {
+		return nil, err
+	}
+	provider, err := goose.NewProvider(
+		goose.DialectSQLite3,
+		db,
+		fsys,
+		goose.WithGoMigrations(activityTypesMigration()),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("load migrations: %w", err)
+	}
+	return provider, nil
+}
+
+// ErrNotFound is returned when a row asked for by id does not exist.
+var ErrNotFound = errors.New("not found")
 
 // Close closes the database.
 func (store *Store) Close() error {
