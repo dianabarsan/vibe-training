@@ -254,12 +254,15 @@ func typeCountLabels(types []store.TypeCount) []string {
 	labels := make([]string, 0, len(types))
 	for _, typeCount := range types {
 		if hasChildren[typeCount.Key] {
-			labels = append(labels, fmt.Sprintf(
-				"%s (%d; %d incl. children)",
-				typeCount.Key,
-				typeCount.Count,
-				totals[typeCount.Key],
-			))
+			labels = append(
+				labels,
+				fmt.Sprintf(
+					"%s (%d; %d incl. children)",
+					typeCount.Key,
+					typeCount.Count,
+					totals[typeCount.Key],
+				),
+			)
 			continue
 		}
 		labels = append(labels, fmt.Sprintf("%s (%d)", typeCount.Key, typeCount.Count))

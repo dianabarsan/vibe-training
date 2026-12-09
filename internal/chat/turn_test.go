@@ -403,7 +403,8 @@ func TestErrorRowsLeftOutOfReplay(t *testing.T) {
 func TestToolErrorResultKeptInReplay(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		badRange := `{"from":"2026-12-08","to":"2026-12-01"}`
-		harness := newHarness(t,
+		harness := newHarness(
+			t,
 			step{reply: toolCall("call_1", "get_sleep", badRange)},
 			step{reply: answer("oops")},
 			step{reply: answer("back")},
