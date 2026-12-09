@@ -166,7 +166,8 @@ press Save. Each save stores a new version, and the page lists all versions
 with their dates. The model then splits the text into short entries in the
 background. The page does not refresh by itself: reload it to see the result.
 While the split runs, the page says "Splitting…". If it fails, the page says
-"split failed: <reason>" and shows a **Split again** button. Saving an empty
+"split failed: <reason>" and shows a **Split again** button (only when
+`LLM_API_KEY` is set). Saving an empty
 box clears About me.
 
 Entries split from your text are read-only. To change them, edit the About me
@@ -184,8 +185,9 @@ The chat sends data to the model provider (OpenRouter by default).
 - **Goes to the provider:** your chat messages and the Garmin fields the tools
   return (such as sleep, HRV, activity numbers, activity names and place
   names).
-- **Also goes to the provider:** your About me text, in each split call, and
-  your memory entries, in every chat call.
+- **Also goes to the provider:** your About me text and your memory entries
+  (keys and texts) in each split call, and your memory entries in every chat
+  call.
 - **Never goes:** your name from Garmin's owner fields, GPS data, your Garmin
   key and your app password. The LLM key itself is sent to the provider, as
   your login there. Anything you type, or put in an activity name, does go.
