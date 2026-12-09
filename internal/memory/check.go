@@ -1,0 +1,58 @@
+// Package memory holds the memory entry checks and the about-me split.
+package memory
+
+import (
+	"fmt"
+	"regexp"
+	"time"
+	"unicode/utf8"
+)
+
+const (
+	// MaxKeyChars is the longest entry key, in characters.
+	MaxKeyChars = 40
+	// MaxTextChars is the longest entry text, in characters.
+	MaxTextChars = 300
+)
+
+var keyPattern = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
+
+// CheckEntry checks one entry (decision 17) and returns its date as stored:
+// "YYYY-MM-DD HH:MM:SS", a day-only date with 00:00:00, "" when none.
+// The messages are read by the model and the page.
+func CheckEntry(key, text, date string, approx bool) (string, error) {
+	if !keyPattern.MatchString(key) {
+		return "", fmt.Errorf("key %q must be lowercase letters, digits and _, starting with a letter", key)
+	}
+	if count := utf8.RuneCountInString(key); count > MaxKeyChars {
+		return "", fmt.Errorf("key is %d characters, over %d", count, MaxKeyChars)
+	}
+	count := utf8.RuneCountInString(text)
+	if count == 0 {
+		return "", fmt.Errorf("text is empty")
+	}
+	if count > MaxTextChars {
+		return "", fmt.Errorf("text is %d characters, over %d", count, MaxTextChars)
+	}
+	stored, err := checkDate(date)
+	if err != nil {
+		return "", err
+	}
+	if approx && stored == "" {
+		return "", fmt.Errorf("approx needs a date")
+	}
+	return stored, nil
+}
+
+func checkDate(date string) (string, error) {
+	if date == "" {
+		return "", nil
+	}
+	if _, err := time.Parse(time.DateTime, date); err == nil {
+		return date, nil
+	}
+	if day, err := time.Parse(time.DateOnly, date); err == nil {
+		return day.Format(time.DateTime), nil
+	}
+	return "", fmt.Errorf("date %q must be YYYY-MM-DD HH:MM:SS or YYYY-MM-DD", date)
+}
