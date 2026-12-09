@@ -249,3 +249,43 @@ func TestHealthDays(t *testing.T) {
 		t.Errorf("HealthDays = %+v", got)
 	}
 }
+
+func TestAddErrorMessageLinksBothWays(t *testing.T) {
+	db := openStore(t)
+	chat, _ := mustCreateChat(t, db, "hello")
+	failedAt := chatStart.Add(time.Minute)
+	message := store.Message{ChatID: chat.ID, Turn: 1, Round: 1, Role: "assistant", IsError: true, CreatedAt: failedAt}
+	failure := store.Error{At: failedAt, Type: "model", Code: "http_429", Message: "rate limited", Detail: "{}"}
+
+	saved, err := db.AddErrorMessage(t.Context(), message, failure)
+	if err != nil {
+		t.Fatalf("AddErrorMessage: %v", err)
+	}
+	rows, err := db.Messages(t.Context(), chat.ID, 1)
+	if err != nil {
+		t.Fatalf("Messages: %v", err)
+	}
+	if len(rows) != 1 || rows[0] != saved || saved.Seq != 2 || saved.ErrorID == 0 {
+		t.Fatalf("Messages = %+v, want [%+v] with seq 2 and an error id", rows, saved)
+	}
+	recorded := listErrors(t, db, "model", 10)
+	if len(recorded) != 1 || recorded[0].ID != saved.ErrorID || recorded[0].LinkID != saved.ID {
+		t.Errorf("errors = %+v, want one linked to message %d with id %d", recorded, saved.ID, saved.ErrorID)
+	}
+	got, err := db.Chat(t.Context(), chat.ID)
+	if err != nil || !got.LastMessageAt.Equal(failedAt) {
+		t.Errorf("Chat = %+v, %v; want last_message_at %v", got, err, failedAt)
+	}
+}
+
+func TestAddErrorMessageUnknownChat(t *testing.T) {
+	db := openStore(t)
+	message := store.Message{ChatID: 99, Role: "tool", IsError: true, CreatedAt: chatStart}
+
+	if _, err := db.AddErrorMessage(t.Context(), message, store.Error{At: chatStart, Type: "tool"}); err == nil {
+		t.Fatal("AddErrorMessage for an unknown chat: want an error")
+	}
+	if recorded := listErrors(t, db, "tool", 10); len(recorded) != 0 {
+		t.Errorf("errors = %+v, want none left behind", recorded)
+	}
+}

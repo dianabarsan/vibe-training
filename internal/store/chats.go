@@ -78,16 +78,8 @@ func (store *Store) CreateChat(ctx context.Context, title string, first Message)
 // returned message has its ID and Seq.
 func (store *Store) AddMessage(ctx context.Context, message Message) (Message, error) {
 	err := store.inTx(ctx, func(tx *sql.Tx) error {
-		err := tx.QueryRowContext(ctx,
-			`SELECT COALESCE(MAX(seq), 0) + 1 FROM messages WHERE chat_id = ?`, message.ChatID).Scan(&message.Seq)
-		if err != nil {
-			return err
-		}
-		if message.ID, err = insertMessage(ctx, tx, message); err != nil {
-			return err
-		}
-		_, err = tx.ExecContext(ctx, `UPDATE chats SET last_message_at = ? WHERE id = ?`,
-			formatTime(message.CreatedAt), message.ChatID)
+		var err error
+		message, err = appendMessage(ctx, tx, message)
 		return err
 	})
 	if err != nil {
@@ -95,6 +87,44 @@ func (store *Store) AddMessage(ctx context.Context, message Message) (Message, e
 	}
 	message.CreatedAt = message.CreatedAt.UTC()
 	return message, nil
+}
+
+// AddErrorMessage saves message like AddMessage together with failure, in one
+// transaction, linked both ways: the message's ErrorID is the error's id and
+// the error's LinkID is the message's id.
+func (store *Store) AddErrorMessage(ctx context.Context, message Message, failure Error) (Message, error) {
+	err := store.inTx(ctx, func(tx *sql.Tx) error {
+		var err error
+		if message.ErrorID, err = insertError(ctx, tx, failure); err != nil {
+			return err
+		}
+		if message, err = appendMessage(ctx, tx, message); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE errors SET link_id = ? WHERE id = ?`, message.ID, message.ErrorID)
+		return err
+	})
+	if err != nil {
+		return Message{}, fmt.Errorf("add error message to chat %d: %w", message.ChatID, err)
+	}
+	message.CreatedAt = message.CreatedAt.UTC()
+	return message, nil
+}
+
+// appendMessage inserts message after the chat's last one and moves the
+// chat's last_message_at; the returned message has its ID and Seq.
+func appendMessage(ctx context.Context, tx *sql.Tx, message Message) (Message, error) {
+	err := tx.QueryRowContext(ctx,
+		`SELECT COALESCE(MAX(seq), 0) + 1 FROM messages WHERE chat_id = ?`, message.ChatID).Scan(&message.Seq)
+	if err != nil {
+		return Message{}, err
+	}
+	if message.ID, err = insertMessage(ctx, tx, message); err != nil {
+		return Message{}, err
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE chats SET last_message_at = ? WHERE id = ?`,
+		formatTime(message.CreatedAt), message.ChatID)
+	return message, err
 }
 
 func insertMessage(ctx context.Context, tx *sql.Tx, message Message) (int64, error) {
