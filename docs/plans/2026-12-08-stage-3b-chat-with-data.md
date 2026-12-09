@@ -41,6 +41,7 @@
 26. **Body limit stays 16 KB** (agreed): messages are normal English, so 8,000 characters fit; text with many multi-byte characters may be refused before the 8,000-character check, and that is accepted.
 27. **Thinking line** (agreed): while a turn runs (from `turn_running` and `turn` events) the page shows a grey "Thinking…" line under the last row; it goes away when the turn ends. No stop-turn button.
 28. **Chat page look is provisional** (agreed): no hard UI rules now; the UI will likely change. The Task 7 builder's picks are used for navigation, list entries, the stale mark, error rows, send failures and small texts. In-between text is told apart on the page (grey when a tool row of the same turn follows it), within decisions 3–5; no server change.
+29. **Empty model reply** (agreed): a reply with no text and no tool calls is saved as an error row (`is_error`, `errors` type `model`, code `empty_reply`, message "The model sent an empty reply") and, like other error rows, left out of later calls.
 
 ## Picked with Diana while reading the plan (N1–N11)
 
