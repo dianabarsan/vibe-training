@@ -17,12 +17,13 @@ computer for now) with your own password and keys. Each copy has one user.
 
 ## Status
 
-Stages 1 and 2 of 10 are done: login, and Garmin data in (a Data page showing the
-sync). The stages:
+Stages 1 and 2 of 10 are done, and stage 3 is partly done: login, Garmin data in (a Data page showing the
+sync), and chat with your data (a Chat page). Memory and search of past chats
+(3c) are next. The stages:
 
 1. Bare app: Go server and React page in one program, with login.
 2. Garmin data in: 12-month backfill and ongoing sync, stored in SQLite.
-3. Chat with context.
+3. Chat with context: 3a design and 3b chat with data are done; 3c memory and past search are next.
 4. Model evals: compare models on my data and set the default model.
 5. Dashboards and calculations: training history and health status.
 6. Strength load, basic: exercise-to-muscle mapping, load per muscle, "days since X".
@@ -31,7 +32,7 @@ sync). The stages:
 9. Strength load, full.
 10. Suggest a workout: information only, points out muscle groups not trained in a while.
 
-The app now stores your Garmin data in a SQLite file. It runs on your own
+The app stores your Garmin data in a SQLite file and lets you chat about it. It runs on your own
 computer for now; hosting comes later.
 
 ## What you need
@@ -72,6 +73,16 @@ computer for now; hosting comes later.
    `GARMIN_API_KEY` in `.env`, without quotes. Keep it only in `.env` (or your
    secrets); never commit it or paste it anywhere else. Without a key the app
    runs and the Data page says Garmin is not connected.
+
+5. Optional: connect a chat model. The Chat page talks to any
+   OpenAI-compatible API that supports tool calling. The default is
+   OpenRouter: make an account and a key at https://openrouter.ai/keys, then put
+   it in `LLM_API_KEY` in `.env`, without quotes, and keep it as private as the
+   Garmin key. `LLM_BASE_URL` (default `https://openrouter.ai/api/v1`) and
+   `LLM_MODEL` (default `google/gemini-3.8-flash`) can stay as they are. That
+   model costs about $0.83 per 1M input tokens and $4.13 per 1M output tokens
+   (checked 2026-12-08), so a short chat is a few cents at most. Without a key
+   the app runs and the Chat page says "LLM not connected: set LLM_API_KEY".
 
 ## Run locally
 
@@ -126,6 +137,42 @@ of the database. To see the latest errors:
 sqlite3 data/vibe-training.db 'select * from errors order by at desc limit 20'
 ```
 
+## The Chat page
+
+Open the Chat page to ask about your training and health in plain words ("how
+did my sleep look this week?", "compare my last two long runs"). The model does
+not get your data up front. It reads it through tools, when it needs it:
+`list_activities`, `get_activity`, `get_sleep`, `get_daily`, `get_hrv` and
+`get_vo2max`. Each tool call shows as a line in the chat, and a grey
+"Thinking..." line shows while the model works. A model call times out after
+120 seconds.
+
+- **New chat** starts a Garmin sync, so the model sees fresh data.
+- While a sync runs, Send is disabled and the page shows "Syncing..." with a
+  **Stop sync and use old data** button. Stopping lets you send at once with the
+  data already stored; the next sync picks up where it stopped.
+- You can send another message while the model is still working. The call in
+  progress finishes, then the model answers your new message.
+- Without `LLM_API_KEY` the page says "LLM not connected: set `LLM_API_KEY`" and
+  sending answers 503.
+
+The chat look is provisional and may change.
+
+## Privacy
+
+The chat sends data to the model provider (OpenRouter by default).
+
+- **Goes to the provider:** your chat messages and the Garmin fields the tools
+  return (such as sleep, HRV, activity numbers and activity names).
+- **Never goes:** your name (Garmin owner fields), GPS data, and any key or
+  password.
+- The provider's privacy policy applies to what it receives. For OpenRouter,
+  check your data settings at https://openrouter.ai/settings/privacy.
+- To keep everything on your machine, run a local OpenAI-compatible server such
+  as Ollama and set `LLM_BASE_URL` to its `/v1` URL (for Ollama,
+  `http://localhost:11434/v1`) and `LLM_MODEL` to a local model. The model must
+  support tool calling.
+
 ## Run with Docker
 
 Run the image on your computer. Do the [Setup](#setup) steps first.
@@ -172,6 +219,9 @@ Settings are environment variables. They live in `.env`. `.env.example` lists th
 | `SESSION_SECRET`    | yes      | Secret that signs login cookies. At least 32 bytes; generate it with `openssl rand -base64 48`. Keep it private.                                                  |
 | `COOKIE_SECURE`     | no       | Default `true`, so the login cookie is sent only over HTTPS. Set `false` only when you run on `http://localhost`, where browsers would otherwise drop the cookie. |
 | `GARMIN_API_KEY`    | no       | Garmin Personal API key from https://connect.garmin.com/app/settings/personalApiToken. Empty means not connected. Keep it private.                                |
+| `LLM_BASE_URL`      | no       | Base URL of an OpenAI-compatible chat API. Default `https://openrouter.ai/api/v1`. A local server such as Ollama keeps chat data on your machine.                  |
+| `LLM_API_KEY`       | no       | Key for that API (OpenRouter: https://openrouter.ai/keys). Empty means the Chat page says "LLM not connected". Keep it private.                                    |
+| `LLM_MODEL`         | no       | Model name. Default `google/gemini-3.8-flash`. It must support tool calling.                                                                                       |
 | `DATABASE_PATH`     | no       | Where the SQLite file lives. Default `data/vibe-training.db`; the Docker image sets `/data/vibe-training.db`.                                                     |
 | `TZ`                | no       | Time zone for your calendar days, an IANA name such as `Europe/Bucharest`. Default: the server's zone (UTC in Docker).                                            |
 
