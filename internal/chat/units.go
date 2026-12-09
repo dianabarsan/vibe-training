@@ -14,8 +14,9 @@ const (
 	msPerSecond      = 1000
 	cmPerMetre       = 100
 	percent          = 100
-	// localTimeLayout is how times reach the model: local, to the minute.
-	localTimeLayout = "2006-01-02 15:04"
+	// localTimeLayout is how built times reach the model: local, in Garmin's
+	// own format, so they match the startTimeLocal text sent unchanged.
+	localTimeLayout = "2006-01-02 15:04:05"
 )
 
 // round2 keeps two decimals: Garmin's floats (3.299999952316284) cost tokens

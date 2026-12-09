@@ -168,7 +168,7 @@ func (tools *Tools) listActivities(ctx context.Context, arguments string) (any, 
 		if err != nil {
 			return nil, err
 		}
-		item := pickInto(activityHeader(activity), rec, listFields)
+		item := pickInto(activityHeader(activity, rec), rec, listFields)
 		if isRun(activity) {
 			pickInto(item, rec, []field{{"pace_min_km", "averageSpeed", asPace}})
 		}
@@ -227,15 +227,20 @@ func isRun(activity store.Activity) bool {
 	return activity.TypeKey == runTypeKey || activity.ParentTypeKey == runTypeKey
 }
 
-// activityHeader is the id, local start and type every activity result starts with.
-func activityHeader(activity store.Activity) map[string]any {
-	return map[string]any{"id": activity.ID, "start": localTime(activity.StartLocal), "type": activity.TypeKey}
+// activityHeader is the id, start and type every activity result starts
+// with. The start is Garmin's startTimeLocal text, sent unchanged.
+func activityHeader(activity store.Activity, rec record) map[string]any {
+	header := map[string]any{"id": activity.ID, "type": activity.TypeKey}
+	if start, ok := rec.at("startTimeLocal").(string); ok && start != "" {
+		header["start"] = start
+	}
+	return header
 }
 
 // timedHeader is activityHeader plus the end and the fields runs and
 // strength share.
 func timedHeader(activity store.Activity, rec record) map[string]any {
-	header := pickInto(activityHeader(activity), rec, commonFields)
+	header := pickInto(activityHeader(activity, rec), rec, commonFields)
 	pickInto(header, rec, heartFields)
 	pickInto(header, rec, effectFields)
 	addEnd(header, activity, rec)
@@ -352,9 +357,8 @@ var activityCleaner = cleaner{
 // same.
 func defaultActivity(activity store.Activity, rec record) map[string]any {
 	cleaned, _ := activityCleaner.clean(map[string]any(rec)).(map[string]any) // nothing left: empty
-	result := activityHeader(activity)
+	result := activityHeader(activity, rec)
 	maps.Copy(result, cleaned)
-	result["start"] = localTime(activity.StartLocal)
 	addEnd(result, activity, rec)
 	return result
 }

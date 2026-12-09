@@ -48,7 +48,7 @@ func TestListActivitiesFields(t *testing.T) {
 	run, strength := activities[0], activities[2]
 	wantKeys(t, run, "id", "start", "type", "name", "distance_km", "duration", "avg_hr", "pace_min_km",
 		"training_load", "aerobic_te", "place")
-	wantValues(t, run, map[string]any{"id": 101, "start": "2026-12-03 09:00", "type": "running",
+	wantValues(t, run, map[string]any{"id": 101, "start": "2026-12-03 09:00:00", "type": "running",
 		"name": "Morning Run", "distance_km": 10.12, "duration": "0:50:06", "avg_hr": 151.6,
 		"pace_min_km": "5:45", "training_load": 87.53, "aerobic_te": 3.3, "place": "Riverside"})
 	wantKeys(t, strength, "id", "start", "type", "name", "duration", "avg_hr", "training_load", "aerobic_te")
@@ -81,7 +81,7 @@ func TestGetActivityRunShallow(t *testing.T) {
 	for _, id := range []string{"101", "102"} {
 		activity := object(t, runTool(t, tools, "get_activity", `{"id": `+id+`}`), "activity")
 		wantKeys(t, activity, runFields...)
-		wantValues(t, activity, map[string]any{"end": "2026-12-03 09:51", "moving_time": "0:49:50", "elapsed_time": "0:51:40", "gap_min_km": "5:33", "max_speed_min_km": "4:10",
+		wantValues(t, activity, map[string]any{"end": "2026-12-03 09:51:40", "moving_time": "0:49:50", "elapsed_time": "0:51:40", "gap_min_km": "5:33", "max_speed_min_km": "4:10",
 			"max_hr": 172, "hr_zone_1": "0:01:00", "hr_zone_5": "0:00:45", "anaerobic_te": 0.5,
 			"te_label": "AEROBIC_BASE", "aerobic_te_message": "IMPROVING_AEROBIC_BASE_8",
 			"cadence_avg": 168.4, "cadence_max": 180, "stride_m": 0.9, "ground_contact_ms": 251.7,
@@ -95,7 +95,7 @@ func TestGetActivityRunShallow(t *testing.T) {
 			}})
 	}
 	run := object(t, runTool(t, tools, "get_activity", `{"id": 101}`), "activity")
-	wantValues(t, run, map[string]any{"id": 101, "start": "2026-12-03 09:00", "type": "running"})
+	wantValues(t, run, map[string]any{"id": 101, "start": "2026-12-03 09:00:00", "type": "running"})
 }
 
 func TestGetActivityRunFull(t *testing.T) {
@@ -126,7 +126,7 @@ func TestGetActivityStrength(t *testing.T) {
 			"hr_zone_1", "hr_zone_2", "hr_zone_3", "hr_zone_4", "hr_zone_5", "exercises", "total_sets",
 			"total_reps", "aerobic_te", "anaerobic_te", "te_label", "training_load", "aerobic_te_message",
 			"anaerobic_te_message", "calories", "body_battery_change")
-		wantValues(t, activity, map[string]any{"end": "2026-12-04 18:45", "hr_zone_5": "0:00:00",
+		wantValues(t, activity, map[string]any{"end": "2026-12-04 18:45:00", "hr_zone_5": "0:00:00",
 			"total_sets": 8, "total_reps": 77, "exercises": []any{
 				map[string]any{"category": "CALF_RAISE", "sets": 2, "reps": 58, "max_weight_kg": 20,
 					"volume_kg": 520, "duration": "0:03:41"},
@@ -144,7 +144,7 @@ func TestGetActivityDefaultRule(t *testing.T) {
 		"moving_duration", "average_speed_min_km", "max_vertical_speed", "average_hr", "max_hr",
 		"hr_time_in_zone_1", "fastest_split_1000", "calories", "location_name", "active_lengths", "lap_count",
 		"exercises", "nested")
-	wantValues(t, activity, map[string]any{"id": 301, "name": "Stretch", "start": "2026-12-05 07:30", "end": "2026-12-05 07:55",
+	wantValues(t, activity, map[string]any{"id": 301, "name": "Stretch", "start": "2026-12-05 07:30:00", "end": "2026-12-05 07:55:00",
 		"type": "mobility", "pool_length_m": 25,
 		"distance_km": 1.5, "duration": "0:25:00", "moving_duration": "0:23:20", "average_speed_min_km": "16:40",
 		"max_vertical_speed": 0.4, "hr_time_in_zone_1": "0:02:05", "fastest_split_1000": "0:06:40",
@@ -165,6 +165,19 @@ func TestGetActivityNeverSendsName(t *testing.T) {
 				t.Fatalf("get_activity %s: %s", id, result.ErrMessage)
 			}
 			wantNoPrivateData(t, result.Content)
+		}
+	}
+}
+
+func TestActivityStartIsGarmins(t *testing.T) {
+	tools, db := newTools(t)
+	addActivity(t, db, store.Activity{ID: 601, StartLocal: at("2026-12-06", "08:00:00"), TypeKey: "yoga", TypeID: 43},
+		`{"activityId": 601, "startTimeLocal": "2026-12-06 08:00:07.0"}`)
+	activity := object(t, runTool(t, tools, "get_activity", `{"id": 601}`), "activity")
+	listed := items(t, runTool(t, tools, "list_activities", `{"from": "2026-12-06", "to": "2026-12-06"}`), "activities")
+	for _, got := range []any{activity["start"], listed[0]["start"]} {
+		if got != "2026-12-06 08:00:07.0" {
+			t.Errorf("start = %v, want Garmin's startTimeLocal unchanged", got)
 		}
 	}
 }
