@@ -17,6 +17,7 @@ form {
 }
 
 input,
+textarea,
 button {
   min-height: 44px;
   /* 16px or more stops iOS from zooming in when the field gets focus. */
@@ -67,4 +68,40 @@ td {
   padding: 0.25rem 0.5rem;
   text-align: right;
   white-space: nowrap;
+}
+
+.chat-list,
+.chat-rows {
+  padding: 0;
+  list-style: none;
+}
+
+.chat-list button {
+  width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.chat-rows li {
+  padding: 0.25rem 0;
+  overflow-wrap: anywhere;
+}
+
+/* A user message keeps the line breaks typed in it. */
+.chat-row-user p {
+  white-space: pre-wrap;
+}
+
+/* Action lines, in-between text, Thinking… and the old-data mark. */
+.chat small {
+  color: #666;
+}
+
+/* A reply's wide Markdown table scrolls inside the row, not the page. */
+.chat-row-assistant {
+  overflow-x: auto;
+}
+
+.message-box textarea {
+  min-height: 5rem;
 }

@@ -3,11 +3,13 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { login, logout, me } from "./api/client";
 import { getActivities, getStatus, sync, type Status } from "./api/data";
+import { getChats, isLlmConnected } from "./api/chats";
 import { UnauthorizedError } from "./api/errors";
 import { App } from "./App";
 
 vi.mock("./api/client");
 vi.mock("./api/data");
+vi.mock("./api/chats");
 
 afterEach(() => {
   vi.resetAllMocks();
@@ -154,6 +156,37 @@ test("switches between home and the Data page", async () => {
 
   await user.click(screen.getByRole("button", { name: "Back" }));
   expect(screen.getByText("You're logged in")).toBeInTheDocument();
+});
+
+test("switches between home and the Chat page", async () => {
+  vi.mocked(me).mockResolvedValue(true);
+  vi.mocked(getChats).mockResolvedValue([]);
+  vi.mocked(isLlmConnected).mockResolvedValue(true);
+  await renderApp();
+  const user = userEvent.setup();
+
+  await user.click(await screen.findByRole("button", { name: "Chat" }));
+  expect(await screen.findByText("No chats yet.")).toBeInTheDocument();
+  expect(screen.queryByText("You're logged in")).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "Back" }));
+  expect(screen.getByText("You're logged in")).toBeInTheDocument();
+});
+
+test("New chat on the Chat page starts a new_chat sync", async () => {
+  vi.mocked(me).mockResolvedValue(true);
+  vi.mocked(sync).mockResolvedValue();
+  vi.mocked(getChats).mockResolvedValue([]);
+  vi.mocked(isLlmConnected).mockResolvedValue(true);
+  vi.mocked(getStatus).mockResolvedValue(loadedStatus);
+  await renderApp();
+
+  await userEvent.click(await screen.findByRole("button", { name: "Chat" }));
+  await userEvent.click(
+    await screen.findByRole("button", { name: "New chat" }),
+  );
+
+  expect(sync).toHaveBeenLastCalledWith("new_chat");
 });
 
 async function openDataPage() {
