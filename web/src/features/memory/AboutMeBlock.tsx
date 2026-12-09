@@ -7,8 +7,8 @@ import { texts } from "./texts";
 
 type AboutMeBlockProps = {
   aboutMe: AboutMe | null;
-  /** Whether an LLM key is set, so a split can run. */
-  isConnected: boolean;
+  /** Whether an LLM key is set; undefined while that is not known yet. */
+  isConnected: boolean | undefined;
 };
 
 /** The about-me text box, the state of its split, and the entries it made. */
@@ -41,12 +41,12 @@ export function AboutMeBlock({ aboutMe, isConnected }: AboutMeBlockProps) {
       </button>
       {save.isError && <p role="alert">{texts.saveFailed}</p>}
       {aboutMe?.splitStatus === "pending" && (
-        <p>{isConnected ? texts.splitting : texts.notSplitYet}</p>
+        <p>{isConnected === false ? texts.notSplitYet : texts.splitting}</p>
       )}
       {aboutMe?.splitStatus === "failed" && (
         <>
           <p>{texts.splitFailed(aboutMe.splitError)}</p>
-          {isConnected && (
+          {isConnected === true && (
             <button
               type="button"
               disabled={split.isPending}

@@ -206,6 +206,15 @@ test("a pending split without a key says the LLM is not connected", async () => 
   expect(screen.queryByText("Splitting…")).not.toBeInTheDocument();
 });
 
+test("a pending split says Splitting… while the LLM status is unknown", async () => {
+  givenMemory({ aboutMe: { ...aboutMe, splitStatus: "pending" } });
+  vi.mocked(isLlmConnected).mockReturnValue(new Promise(() => {}));
+  renderPage();
+
+  expect(await screen.findByText("Splitting…")).toBeInTheDocument();
+  expect(screen.queryByText(/not connected/)).not.toBeInTheDocument();
+});
+
 const failedBlock: AboutMe = {
   ...aboutMe,
   splitStatus: "failed",
@@ -381,11 +390,11 @@ test("Cancel closes the edit form without saving", async () => {
   ).not.toBeInTheDocument();
 });
 
-test("lists past block versions newest first with dates", async () => {
+test("lists block versions newest first with dates", async () => {
   givenMemory();
   renderPage();
 
-  const list = await screen.findByRole("list", { name: "Past versions" });
+  const list = await screen.findByRole("list", { name: "Versions" });
   const items = within(list).getAllByRole("listitem");
   expect(items).toHaveLength(2);
   expect(items[0]).toHaveTextContent("2026-12-09 10:14:03");
@@ -399,6 +408,6 @@ test("a failed versions load says so", async () => {
   renderPage();
 
   expect(await screen.findByRole("alert")).toHaveTextContent(
-    "Couldn't load the past versions",
+    "Couldn't load the versions",
   );
 });

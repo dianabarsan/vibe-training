@@ -35,10 +35,7 @@ export function MemoryPage({ onBack }: MemoryPageProps) {
               (data.aboutMe?.entries.length ?? 0) + data.chatEntries.length,
             )}
           </p>
-          <AboutMeBlock
-            aboutMe={data.aboutMe}
-            isConnected={llm.data === true}
-          />
+          <AboutMeBlock aboutMe={data.aboutMe} isConnected={llm.data} />
           <h2>{texts.fromChat}</h2>
           <ul aria-label={texts.fromChat}>
             {data.chatEntries.map((entry) => (

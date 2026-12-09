@@ -31,7 +31,7 @@ export const texts = {
   archiveReasonLabel: "Why change it",
   saveEntry: "Save entry",
   cancel: "Cancel",
-  pastVersions: "Past versions",
-  versionsFailed: "Couldn't load the past versions. Try again later.",
+  pastVersions: "Versions",
+  versionsFailed: "Couldn't load the versions. Try again later.",
   count: (total: number) => (total === 1 ? "1 entry" : `${total} entries`),
 };
