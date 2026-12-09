@@ -71,18 +71,45 @@ func (api *garminAPI) ServeHTTP(writer http.ResponseWriter, request *http.Reques
 		writer.WriteHeader(http.StatusForbidden)
 	case strings.HasPrefix(path, "/activitylist-service/"):
 		if request.URL.Query().Get("start") == "0" {
-			_, _ = writer.Write([]byte(`[{"activityId":42,"activityType":{"typeKey":"running"},"startTimeGMT":"2026-12-01 07:00:00"}]`))
+			_, _ = writer.Write([]byte(`[
+  {
+    "activityId": 42,
+    "activityType": {
+      "typeKey": "running"
+    },
+    "startTimeGMT": "2026-12-01 07:00:00"
+  }
+]`))
 			return
 		}
 		_, _ = writer.Write([]byte(`[]`))
 	case strings.HasSuffix(path, "/details"):
 		_, _ = writer.Write([]byte(seriesJSON(1000)))
 	case strings.HasPrefix(path, "/usersummary-service/"):
-		_, _ = writer.Write([]byte(`{"data":[{"calendarDate":"2026-12-01"}]}`))
+		_, _ = writer.Write([]byte(`{
+  "data": [
+    {
+      "calendarDate": "2026-12-01"
+    }
+  ]
+}`))
 	case strings.HasPrefix(path, "/hrv-service/"):
-		_, _ = writer.Write([]byte(`{"hrvSummaries":[{"calendarDate":"2026-12-01"}]}`))
+		_, _ = writer.Write([]byte(`{
+  "hrvSummaries": [
+    {
+      "calendarDate": "2026-12-01"
+    }
+  ]
+}`))
 	default: // sleep and VO2 max answer plain lists
-		_, _ = writer.Write([]byte(`[{"calendarDate":"2026-12-01","generic":{"calendarDate":"2026-12-01"}}]`))
+		_, _ = writer.Write([]byte(`[
+  {
+    "calendarDate": "2026-12-01",
+    "generic": {
+      "calendarDate": "2026-12-01"
+    }
+  }
+]`))
 	}
 }
 

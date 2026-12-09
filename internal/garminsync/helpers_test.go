@@ -211,7 +211,17 @@ func (fake *fakeGarmin) HRV(ctx context.Context, from, to time.Time) ([]garminco
 }
 
 func (fake *fakeGarmin) VO2Max(ctx context.Context, from, to time.Time) ([]garminconnect.VO2MaxDay, error) {
-	entry := func(day string) string { return fmt.Sprintf(`{"generic":{"calendarDate":%q,"vo2MaxValue":50}}`, day) }
+	entry := func(day string) string {
+		return fmt.Sprintf(
+			`{
+  "generic": {
+    "calendarDate": %q,
+    "vo2MaxValue": 50
+  }
+}`,
+			day,
+		)
+	}
 	vo2 := func(api *garminconnect.Client, ctx context.Context, from, to time.Time) ([]garminconnect.VO2MaxDay, error) {
 		return api.VO2Max(ctx, from, to)
 	}
@@ -222,8 +232,20 @@ func (fake *fakeGarmin) VO2Max(ctx context.Context, from, to time.Time) ([]garmi
 // time in UTC+2.
 func activityJSON(activity fakeActivity) string {
 	return fmt.Sprintf(
-		`{"activityId":%d,"activityName":"Activity %d","activityType":{"typeId":%d,"typeKey":%q,"parentTypeId":%d},
-		"startTimeLocal":"%s 07:00:00","startTimeGMT":"%s 05:00:00","distance":%g,"duration":1800,"averageHR":140}`,
+		`{
+  "activityId": %d,
+  "activityName": "Activity %d",
+  "activityType": {
+    "typeId": %d,
+    "typeKey": %q,
+    "parentTypeId": %d
+  },
+  "startTimeLocal": "%s 07:00:00",
+  "startTimeGMT": "%s 05:00:00",
+  "distance": %g,
+  "duration": 1800,
+  "averageHR": 140
+}`,
 		activity.ID,
 		activity.ID,
 		activity.TypeID,
@@ -252,16 +274,62 @@ func decodeActivities(t *testing.T, entries ...string) []garminconnect.Activity 
 func seriesJSON(distanceM float64) string {
 	rows := []string{}
 	for distance := 0.0; distance <= distanceM; distance += 100 {
-		rows = append(rows, fmt.Sprintf(`{"metrics":[%g,%g,150,%g]}`, distance*0.3, distance, distance*0.02))
+		rows = append(
+			rows,
+			fmt.Sprintf(
+				`{
+  "metrics": [
+    %g,
+    %g,
+    150,
+    %g
+  ]
+}`,
+				distance*0.3,
+				distance,
+				distance*0.02,
+			),
+		)
 	}
 	if distanceM == 0 {
-		rows = append(rows, `{"metrics":[600,0,90,0]}`)
+		rows = append(
+			rows,
+			`{
+  "metrics": [
+    600,
+    0,
+    90,
+    0
+  ]
+}`,
+		)
 	}
 	return fmt.Sprintf(
-		`{"metricDescriptors":[{"key":"sumDuration","metricsIndex":0},
-		{"key":"sumDistance","metricsIndex":1},{"key":"directHeartRate","metricsIndex":2},
-		{"key":"directElevation","metricsIndex":3}],
-		"activityDetailMetrics":[%s],"metricsCount":%d,"totalMetricsCount":%d}`,
+		`{
+  "metricDescriptors": [
+    {
+      "key": "sumDuration",
+      "metricsIndex": 0
+    },
+    {
+      "key": "sumDistance",
+      "metricsIndex": 1
+    },
+    {
+      "key": "directHeartRate",
+      "metricsIndex": 2
+    },
+    {
+      "key": "directElevation",
+      "metricsIndex": 3
+    }
+  ],
+  "activityDetailMetrics": [
+    %s
+  ],
+  "metricsCount": %d,
+  "totalMetricsCount": %d
+}`,
 		strings.Join(rows, ","),
 		len(rows),
 		len(rows),

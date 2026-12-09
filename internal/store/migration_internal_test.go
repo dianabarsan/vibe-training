@@ -26,9 +26,42 @@ func insertOldActivity(t *testing.T, db *sql.DB, id int64, typeKey, raw string) 
 
 func TestMigrationFillsParentType(t *testing.T) {
 	db := openAtVersion(t, priorVersion)
-	insertOldActivity(t, db, 1, "running", `{"activityType":{"typeId":1,"parentTypeId":17}}`)
-	insertOldActivity(t, db, 2, "trail_running", `{"activityType":{"typeId":6,"parentTypeId":1}}`)
-	insertOldActivity(t, db, 3, "strength_training", `{"activityType":{"typeId":13,"parentTypeId":29}}`)
+	insertOldActivity(
+		t,
+		db,
+		1,
+		"running",
+		`{
+  "activityType": {
+    "typeId": 1,
+    "parentTypeId": 17
+  }
+}`,
+	)
+	insertOldActivity(
+		t,
+		db,
+		2,
+		"trail_running",
+		`{
+  "activityType": {
+    "typeId": 6,
+    "parentTypeId": 1
+  }
+}`,
+	)
+	insertOldActivity(
+		t,
+		db,
+		3,
+		"strength_training",
+		`{
+  "activityType": {
+    "typeId": 13,
+    "parentTypeId": 29
+  }
+}`,
+	)
 	insertOldActivity(t, db, 4, "other", `{"activityId":4}`)
 	if err := migrate(t.Context(), db); err != nil {
 		t.Fatalf("migrate: %v", err)

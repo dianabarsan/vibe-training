@@ -116,7 +116,15 @@ func TestToolResultCut(t *testing.T) {
 				TypeID:     1,
 				Name:       longName,
 			},
-			fmt.Sprintf(`{"activityName": %q, "distance": 5000, "duration": 1500, "averageSpeed": 3.3}`, longName),
+			fmt.Sprintf(
+				`{
+  "activityName": %q,
+  "distance": 5000,
+  "duration": 1500,
+  "averageSpeed": 3.3
+}`,
+				longName,
+			),
 		)
 	}
 	result := tools.Run(t.Context(), "list_activities", `{"from": "2026-01-01", "to": "2026-12-31"}`)
@@ -151,7 +159,13 @@ func TestToolActivityTooLong(t *testing.T) {
 		t,
 		db,
 		store.Activity{ID: 501, StartLocal: at("2026-12-01", "08:00:00"), TypeKey: "yoga", TypeID: 43},
-		fmt.Sprintf(`{"activityId": 501, "locationName": %q}`, place),
+		fmt.Sprintf(
+			`{
+  "activityId": 501,
+  "locationName": %q
+}`,
+			place,
+		),
 	)
 	runFailing(t, tools, "get_activity", `{"id": 501}`, "truncated")
 	result := tools.Run(t.Context(), "get_activity", `{"id": 501}`)
@@ -201,7 +215,14 @@ func TestToolBadArguments(t *testing.T) {
 		{"list_activities", `{"from": "2026-12-01"`},
 		{"list_activities", `{"from": "2026-12-01"}`},
 		{"get_sleep", ``},
-		{"get_daily", `{"from": "2026-12-01", "to": "2026-12-02", "days": 3}`},
+		{
+			"get_daily",
+			`{
+  "from": "2026-12-01",
+  "to": "2026-12-02",
+  "days": 3
+}`,
+		},
 		{"get_activity", `{"id": "101"}`},
 		{"get_activity", `{}`},
 		{"get_hrv", `[]`},

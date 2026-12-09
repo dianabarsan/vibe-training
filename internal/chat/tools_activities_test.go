@@ -185,7 +185,14 @@ func TestListActivitiesTypeFilter(t *testing.T) {
 			t,
 			tools,
 			"list_activities",
-			fmt.Sprintf(`{"from": "2026-12-01", "to": "2026-12-31", "type": %q}`, typeKey),
+			fmt.Sprintf(
+				`{
+  "from": "2026-12-01",
+  "to": "2026-12-31",
+  "type": %q
+}`,
+				typeKey,
+			),
 		)
 		var gotIDs []float64
 		for _, activity := range items(t, body, "activities") {
@@ -424,7 +431,10 @@ func TestActivityStartIsGarmins(t *testing.T) {
 		t,
 		db,
 		store.Activity{ID: 601, StartLocal: at("2026-12-06", "08:00:00"), TypeKey: "yoga", TypeID: 43},
-		`{"activityId": 601, "startTimeLocal": "2026-12-06 08:00:07.0"}`,
+		`{
+  "activityId": 601,
+  "startTimeLocal": "2026-12-06 08:00:07.0"
+}`,
 	)
 	activity := object(t, runTool(t, tools, "get_activity", `{"id": 601}`), "activity")
 	listed := items(t, runTool(t, tools, "list_activities", `{"from": "2026-12-06", "to": "2026-12-06"}`), "activities")

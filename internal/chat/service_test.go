@@ -210,7 +210,9 @@ func TestReplayFillsMissingToolResult(t *testing.T) {
 		if got := roles(call); !slices.Equal(got, []string{"system", "user", "assistant", "tool", "tool", "user"}) {
 			t.Fatalf("replay roles = %v", got)
 		}
-		if call[3].ToolCallID != "call_1" || call[3].Content != `{"nights":[]}` {
+		if call[3].ToolCallID != "call_1" || call[3].Content != `{
+  "nights": []
+}` {
 			t.Errorf("stored result = %+v", call[3])
 		}
 		if call[4].ToolCallID != "call_2" || call[4].Content != `{"error": "interrupted"}` {
@@ -241,8 +243,10 @@ func storeInterruptedChat(t *testing.T, db *store.Store) int64 {
 			Role:       "tool",
 			ToolCallID: "call_1",
 			ToolName:   "get_sleep",
-			Content:    `{"nights":[]}`,
-			CreatedAt:  testNow,
+			Content: `{
+  "nights": []
+}`,
+			CreatedAt: testNow,
 		},
 	} {
 		if _, err := db.AddMessage(t.Context(), row); err != nil {

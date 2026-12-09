@@ -33,7 +33,20 @@ func TestChatSendsModelToolsAndKey(t *testing.T) {
 		}
 		raw, _ := io.ReadAll(r.Body)
 		_ = json.Unmarshal(raw, &body)
-		io.WriteString(w, `{"model":"m","choices":[{"message":{"role":"assistant","content":"hi"}}]}`)
+		io.WriteString(
+			w,
+			`{
+  "model": "m",
+  "choices": [
+    {
+      "message": {
+        "role": "assistant",
+        "content": "hi"
+      }
+    }
+  ]
+}`,
+		)
 	})
 	tools := []llm.Tool{{Name: "get_sleep", Description: "sleep", Parameters: json.RawMessage(`{"type":"object"}`)}}
 	messages := []llm.Message{
@@ -78,7 +91,18 @@ func TestChatOmitsToolsWhenNone(t *testing.T) {
 	client := newServer(t, func(w http.ResponseWriter, r *http.Request) {
 		raw, _ := io.ReadAll(r.Body)
 		_ = json.Unmarshal(raw, &body)
-		io.WriteString(w, `{"choices":[{"message":{"content":"x"}}]}`)
+		io.WriteString(
+			w,
+			`{
+  "choices": [
+    {
+      "message": {
+        "content": "x"
+      }
+    }
+  ]
+}`,
+		)
 	})
 	if _, err := client.Chat(context.Background(), []llm.Message{{Role: "user", Content: "q"}}, nil); err != nil {
 		t.Fatalf("Chat: %v", err)
@@ -92,8 +116,27 @@ func TestChatParsesToolCalls(t *testing.T) {
 	client := newServer(t, func(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(
 			w,
-			`{"model":"m","choices":[{"message":{"role":"assistant","content":null,"tool_calls":[
-			{"id":"c1","type":"function","function":{"name":"get_sleep","arguments":"{\"day\":\"2026-12-01\"}"}}]}}]}`,
+			`{
+  "model": "m",
+  "choices": [
+    {
+      "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "c1",
+            "type": "function",
+            "function": {
+              "name": "get_sleep",
+              "arguments": "{\"day\":\"2026-12-01\"}"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}`,
 		)
 	})
 	reply, err := client.Chat(context.Background(), []llm.Message{{Role: "user", Content: "q"}}, nil)
@@ -108,7 +151,23 @@ func TestChatParsesToolCalls(t *testing.T) {
 
 func TestChatParsesReplyAndUsage(t *testing.T) {
 	client := newServer(t, func(w http.ResponseWriter, r *http.Request) {
-		io.WriteString(w, `{"model":"provider/model-v2","choices":[{"message":{"content":"hello"}}],"usage":{"prompt_tokens":11,"completion_tokens":7}}`)
+		io.WriteString(
+			w,
+			`{
+  "model": "provider/model-v2",
+  "choices": [
+    {
+      "message": {
+        "content": "hello"
+      }
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 11,
+    "completion_tokens": 7
+  }
+}`,
+		)
 	})
 	reply, err := client.Chat(context.Background(), []llm.Message{{Role: "user", Content: "q"}}, nil)
 	if err != nil {
@@ -121,7 +180,12 @@ func TestChatParsesReplyAndUsage(t *testing.T) {
 
 func TestChatNoChoices(t *testing.T) {
 	client := newServer(t, func(w http.ResponseWriter, r *http.Request) {
-		io.WriteString(w, `{"choices":[]}`)
+		io.WriteString(
+			w,
+			`{
+  "choices": []
+}`,
+		)
 	})
 	if _, err := client.Chat(context.Background(), nil, nil); err == nil {
 		t.Fatal("want error for empty choices")
@@ -144,8 +208,28 @@ func TestChatProviderError(t *testing.T) {
 		wantCode string
 		wantMsg  string
 	}{
-		{"string code", `{"error":{"code":"invalid_request","message":"bad model"}}`, "invalid_request", "bad model"},
-		{"numeric code", `{"error":{"code":402,"message":"no credits"}}`, "402", "no credits"},
+		{
+			"string code",
+			`{
+  "error": {
+    "code": "invalid_request",
+    "message": "bad model"
+  }
+}`,
+			"invalid_request",
+			"bad model",
+		},
+		{
+			"numeric code",
+			`{
+  "error": {
+    "code": 402,
+    "message": "no credits"
+  }
+}`,
+			"402",
+			"no credits",
+		},
 		{"non-JSON body", `upstream exploded`, "", "Bad Request"},
 	}
 	for _, tt := range tests {
@@ -188,7 +272,15 @@ func TestChatTimeout(t *testing.T) {
 func TestChatKeyNeverInError(t *testing.T) {
 	failing := newServer(t, func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
-		io.WriteString(w, `{"error":{"code":401,"message":"bad key"}}`)
+		io.WriteString(
+			w,
+			`{
+  "error": {
+    "code": 401,
+    "message": "bad key"
+  }
+}`,
+		)
 	})
 	_, providerErr := failing.Chat(context.Background(), nil, nil)
 
@@ -216,7 +308,12 @@ func TestChatResponseTooLarge(t *testing.T) {
 }
 
 func TestChatErrorInside200(t *testing.T) {
-	body := `{"error":{"code":429,"message":"rate limited"}}`
+	body := `{
+  "error": {
+    "code": 429,
+    "message": "rate limited"
+  }
+}`
 	client := newServer(t, func(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, body)
 	})
@@ -254,7 +351,18 @@ func TestChatNilParametersSendEmptySchema(t *testing.T) {
 	client := newServer(t, func(w http.ResponseWriter, r *http.Request) {
 		raw, _ := io.ReadAll(r.Body)
 		_ = json.Unmarshal(raw, &body)
-		io.WriteString(w, `{"choices":[{"message":{"content":"x"}}]}`)
+		io.WriteString(
+			w,
+			`{
+  "choices": [
+    {
+      "message": {
+        "content": "x"
+      }
+    }
+  ]
+}`,
+		)
 	})
 	if _, err := client.Chat(context.Background(), nil, []llm.Tool{{Name: "now"}}); err != nil {
 		t.Fatalf("Chat: %v", err)
@@ -269,9 +377,32 @@ func TestChatErrorInside200Shapes(t *testing.T) {
 		name, body, wantMsg string
 	}{
 		{"string error", `{"error":"rate limited"}`, "rate limited"},
-		{"object without message", `{"error":{"code":1}}`, "model provider returned an error"},
+		{
+			"object without message",
+			`{
+  "error": {
+    "code": 1
+  }
+}`,
+			"model provider returned an error",
+		},
 		{"other shape", `{"error":42}`, "model provider returned an error"},
-		{"choices and error", `{"choices":[{"message":{"content":"x"}}],"error":{"message":"boom"}}`, "boom"},
+		{
+			"choices and error",
+			`{
+  "choices": [
+    {
+      "message": {
+        "content": "x"
+      }
+    }
+  ],
+  "error": {
+    "message": "boom"
+  }
+}`,
+			"boom",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -292,7 +423,18 @@ func TestChatNullParametersSendEmptySchema(t *testing.T) {
 	client := newServer(t, func(w http.ResponseWriter, r *http.Request) {
 		raw, _ := io.ReadAll(r.Body)
 		body = string(raw)
-		io.WriteString(w, `{"choices":[{"message":{"content":"x"}}]}`)
+		io.WriteString(
+			w,
+			`{
+  "choices": [
+    {
+      "message": {
+        "content": "x"
+      }
+    }
+  ]
+}`,
+		)
 	})
 	tools := []llm.Tool{{Name: "now", Parameters: json.RawMessage(`null`)}}
 	if _, err := client.Chat(context.Background(), nil, tools); err != nil {
