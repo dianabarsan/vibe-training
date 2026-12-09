@@ -306,6 +306,24 @@ func (service *Service) save(
 	return service.saveLocked(ctx, state, message, failure)
 }
 
+// saveWithMemory saves a tool row and its memory change in one transaction,
+// and publishes the row.
+func (service *Service) saveWithMemory(
+	ctx context.Context,
+	state *chatState,
+	message store.Message,
+	change store.MemoryChange,
+) (store.Message, error) {
+	state.mu.Lock()
+	defer state.mu.Unlock()
+	saved, err := service.store.AddMessageWithMemory(ctx, message, change)
+	if err != nil {
+		return store.Message{}, err
+	}
+	state.publishLocked(Event{Kind: EventRow, Row: &saved})
+	return saved, nil
+}
+
 // logUnlessStopped logs err, unless Shutdown caused it.
 func (service *Service) logUnlessStopped(message string, chatID int64, err error) {
 	if service.ctx.Err() == nil {

@@ -135,7 +135,11 @@ func (service *Service) conversation(
 	if err != nil {
 		return nil, nil, err
 	}
-	prompt := systemPrompt(service.now(), service.location, status.LastSyncDone, typeList)
+	memories, err := service.store.Memories(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	prompt := systemPrompt(service.now(), service.location, status.LastSyncDone, typeList, memories)
 	messages := append([]llm.Message{{Role: roleSystem, Content: prompt}}, replayed...)
 	if round > roundCap {
 		messages = append(messages, llm.Message{Role: roleSystem, Content: roundCapMessage})
@@ -181,6 +185,12 @@ func (service *Service) runTools(
 				Code:     result.ErrCode,
 				Message:  result.ErrMessage,
 			}
+		}
+		if result.Memory != nil {
+			if _, err := service.saveWithMemory(ctx, state, row, *result.Memory); err != nil {
+				return err
+			}
+			continue
 		}
 		if _, err := service.save(ctx, state, row, failure); err != nil {
 			return err

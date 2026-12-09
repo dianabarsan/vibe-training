@@ -99,7 +99,7 @@ func newChats(cfg config.Config, db *store.Store, worker *garminsync.Worker) *se
 	if cfg.LLMAPIKey != "" {
 		model = llm.New(cfg.LLMBaseURL, cfg.LLMAPIKey, cfg.LLMModel, &http.Client{})
 	}
-	service := chat.NewService(db, model, chat.NewTools(db, cfg.Location), worker, cfg.Location, time.Now)
+	service := chat.NewService(db, model, chat.NewTools(db, cfg.Location, time.Now), worker, cfg.Location, time.Now)
 	return server.NewLiveChats(service, db)
 }
 

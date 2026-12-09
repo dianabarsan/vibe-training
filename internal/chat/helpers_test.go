@@ -31,7 +31,7 @@ func newTools(t *testing.T) (*chat.Tools, *store.Store) {
 			t.Errorf("close store: %v", err)
 		}
 	})
-	return chat.NewTools(db, testZone), db
+	return chat.NewTools(db, testZone, func() time.Time { return testNow }), db
 }
 
 // addActivity stores an activity with the given ids, type, start and raw JSON.

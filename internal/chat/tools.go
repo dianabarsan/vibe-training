@@ -45,18 +45,23 @@ type ToolResult struct {
 	Content    string
 	ErrCode    string
 	ErrMessage string
+	// Memory is the change a successful remember or forget makes; it is saved
+	// in the same transaction as the tool row. nil for every other result.
+	Memory *store.MemoryChange
 }
 
-// Tools reads the owner's stored Garmin data for the model.
+// Tools reads the owner's stored Garmin data and memory for the model.
 type Tools struct {
 	store    *store.Store
 	location *time.Location
+	now      func() time.Time
 }
 
-// NewTools returns the data tools over db. location is the owner's zone,
-// used for times Garmin stores as epoch milliseconds.
-func NewTools(db *store.Store, location *time.Location) *Tools {
-	return &Tools{store: db, location: location}
+// NewTools returns the tools over db. location is the owner's zone, used for
+// times Garmin stores as epoch milliseconds and for dates shown to the model.
+// now is the clock remember uses for an entry without a date.
+func NewTools(db *store.Store, location *time.Location, now func() time.Time) *Tools {
+	return &Tools{store: db, location: location, now: now}
 }
 
 // toolError is a failed call: its code and a message the model can read.
@@ -202,6 +207,9 @@ var toolSpecs = []toolSpec{
 		parameters: rangeParameters,
 		run:        (*Tools).getVO2Max,
 	},
+	memorySpecs[0],
+	memorySpecs[1],
+	memorySpecs[2],
 }
 
 // Definitions returns the tools for the model. list_activities' description
@@ -280,6 +288,11 @@ func (tools *Tools) Run(ctx context.Context, name, arguments string) ToolResult 
 		body, err := spec.run(tools, ctx, arguments)
 		if err != nil {
 			return errorResult(err)
+		}
+		if change, ok := body.(memoryResult); ok {
+			result := encodeResult(change.body)
+			result.Memory = &change.change
+			return result
 		}
 		return encodeResult(body)
 	}
