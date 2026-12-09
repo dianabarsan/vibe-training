@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -132,6 +133,7 @@ var runWalkFields = []field{
 // nothing about the training.
 var bookkeeping = map[string]bool{
 	"privacy": true, "eventType": true, "activityUUID": true, "beginTimestamp": true, "startTimeGMT": true,
+	"startTimeLocal": true, "endTimeLocal": true,
 	"endTimeGMT": true, "sportTypeId": true, "manufacturer": true, "isFavorite": true, "favorite": true,
 	"hasImages": true, "hasVideo": true, "isParent": true, "parent": true, "autoCalcCalories": true,
 	"isAutoCalcCalories": true, "elevationCorrected": true, "isElevationCorrected": true, "decoDive": true,
@@ -215,7 +217,7 @@ func (tools *Tools) activityResult(ctx context.Context, activity store.Activity,
 	case activity.TypeKey == strengthTypeKey:
 		return strengthActivity(activity, rec), nil
 	default:
-		return defaultActivity(rec), nil
+		return defaultActivity(activity, rec), nil
 	}
 }
 
@@ -230,18 +232,26 @@ func activityHeader(activity store.Activity) map[string]any {
 	return map[string]any{"id": activity.ID, "start": localTime(activity.StartLocal), "type": activity.TypeKey}
 }
 
-// timedHeader is activityHeader plus the end, from Garmin's endTimeGMT shown
-// in the start's UTC offset, and the fields runs and strength share.
+// timedHeader is activityHeader plus the end and the fields runs and
+// strength share.
 func timedHeader(activity store.Activity, rec record) map[string]any {
 	header := pickInto(activityHeader(activity), rec, commonFields)
 	pickInto(header, rec, heartFields)
 	pickInto(header, rec, effectFields)
-	if endText, ok := rec.at("endTimeGMT").(string); ok {
-		if end, err := time.ParseInLocation(garminTimeLayout, endText, time.UTC); err == nil {
-			header["end"] = localTime(end.In(activity.StartLocal.Location()))
-		}
-	}
+	addEnd(header, activity, rec)
 	return header
+}
+
+// addEnd sets the end from Garmin's endTimeGMT, shown in the start's UTC
+// offset; a missing or unreadable end is left out.
+func addEnd(result map[string]any, activity store.Activity, rec record) {
+	endText, ok := rec.at("endTimeGMT").(string)
+	if !ok {
+		return
+	}
+	if end, err := time.ParseInLocation(garminTimeLayout, endText, time.UTC); err == nil {
+		result["end"] = localTime(end.In(activity.StartLocal.Location()))
+	}
 }
 
 // runActivity is the run rule; full adds the per-km splits.
@@ -338,10 +348,15 @@ var activityCleaner = cleaner{
 
 // defaultActivity is the rule for every type but runs and strength: Garmin's
 // own fields, cleaned, in snake_case, with units converted where the key
-// names them. Full is the same.
-func defaultActivity(rec record) map[string]any {
+// names them, with start and end as the other rules give them. Full is the
+// same.
+func defaultActivity(activity store.Activity, rec record) map[string]any {
 	cleaned, _ := activityCleaner.clean(map[string]any(rec)).(map[string]any) // nothing left: empty
-	return cleaned
+	result := activityHeader(activity)
+	maps.Copy(result, cleaned)
+	result["start"] = localTime(activity.StartLocal)
+	addEnd(result, activity, rec)
+	return result
 }
 
 // renameActivityKey maps one Garmin activity key and value for the default rule.

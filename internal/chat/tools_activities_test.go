@@ -140,11 +140,11 @@ func TestGetActivityDefaultRule(t *testing.T) {
 	tools, db := newTools(t)
 	storeAll(t, db)
 	activity := object(t, runTool(t, tools, "get_activity", `{"id": 301}`), "activity")
-	wantKeys(t, activity, "id", "name", "start_time_local", "type", "pool_length_m", "distance_km", "duration",
+	wantKeys(t, activity, "id", "name", "start", "end", "type", "pool_length_m", "distance_km", "duration",
 		"moving_duration", "average_speed_min_km", "max_vertical_speed", "average_hr", "max_hr",
 		"hr_time_in_zone_1", "fastest_split_1000", "calories", "location_name", "active_lengths", "lap_count",
 		"exercises", "nested")
-	wantValues(t, activity, map[string]any{"id": 301, "name": "Stretch", "start_time_local": "2026-12-05 07:30:00",
+	wantValues(t, activity, map[string]any{"id": 301, "name": "Stretch", "start": "2026-12-05 07:30", "end": "2026-12-05 07:55",
 		"type": "mobility", "pool_length_m": 25,
 		"distance_km": 1.5, "duration": "0:25:00", "moving_duration": "0:23:20", "average_speed_min_km": "16:40",
 		"max_vertical_speed": 0.4, "hr_time_in_zone_1": "0:02:05", "fastest_split_1000": "0:06:40",
