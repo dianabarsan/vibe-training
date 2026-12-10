@@ -30,6 +30,10 @@
 4. Two `remember` calls on the same key in one round: the second replaces the first, and the archive holds the first, linked to the second's tool row. Test in Task 4.
 5. Non-ASCII text at the limits: 300 characters of "ă" passes, 301 fails (runes, not bytes). Test in Task 2.
 
+37. **Line breaks in entry text are joined with a space on save** (agreed, final review): in `remember`, the split and the page edit, each line break (`\r\n`, `\n`, `\r`) in an entry's text becomes one space before the checks and the write, so every entry stays one line in the prompt.
+
+38. **An unchanged about-me save does nothing** (agreed, final review): if the trimmed text equals the newest version's text, `PUT /api/memory/me` answers 204 without storing a version or starting a split, whatever the split status (a failed split is retried with Split again, decision 15).
+
 ## Picked with Diana while reading the plan (N1–N8)
 
 All agreed (2026-12-09): the picks below.
