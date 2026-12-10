@@ -504,3 +504,82 @@ func TestStoreFailureWhileSplittingStopsTheRound(t *testing.T) {
 		}
 	})
 }
+
+func TestSplitJoinsLineBreaks(t *testing.T) {
+	for _, text := range []string{"a\nb", "a\r\nb"} {
+		synctest.Test(t, func(t *testing.T) {
+			db := openStore(t)
+			model := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
+				replying(entriesReply(entry("goal", text)), nil),
+			}}
+			splitter := newSplitter(db, model)
+			splitter.Start()
+			if err := splitter.Save(t.Context(), "I run."); err != nil {
+				t.Fatalf("Save: %v", err)
+			}
+			synctest.Wait()
+			splitter.Shutdown()
+			list := memories(t, db)
+			if len(list) != 1 || list[0].Text != "a b" {
+				t.Errorf("memories = %+v, want one entry with text %q", list, "a b")
+			}
+		})
+	}
+}
+
+func TestSaveUnchangedTextDoesNothing(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		db := openStore(t)
+		model := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
+			replying(entriesReply(entry("goal", "run")), nil),
+			replying(llm.Reply{}, errors.New("must not be called")),
+		}}
+		splitter := newSplitter(db, model)
+		splitter.Start()
+		if err := splitter.Save(t.Context(), "I run."); err != nil {
+			t.Fatalf("Save: %v", err)
+		}
+		synctest.Wait()
+		if err := splitter.Save(t.Context(), "  I run.\n"); err != nil {
+			t.Fatalf("second Save: %v", err)
+		}
+		synctest.Wait()
+		splitter.Shutdown()
+		versions, err := db.AboutMeVersions(t.Context())
+		if err != nil {
+			t.Fatalf("AboutMeVersions: %v", err)
+		}
+		if len(versions) != 1 {
+			t.Errorf("versions = %d, want 1", len(versions))
+		}
+		if model.calls() != 1 {
+			t.Errorf("calls = %d, want 1", model.calls())
+		}
+	})
+}
+
+func TestSaveChangedTextAddsVersionAndSplits(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		db := openStore(t)
+		model := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
+			replying(entriesReply(entry("goal", "run")), nil),
+			replying(entriesReply(entry("goal", "run more")), nil),
+		}}
+		splitter := newSplitter(db, model)
+		splitter.Start()
+		for _, text := range []string{"I run.", "I run more."} {
+			if err := splitter.Save(t.Context(), text); err != nil {
+				t.Fatalf("Save: %v", err)
+			}
+			synctest.Wait()
+		}
+		splitter.Shutdown()
+		versions, err := db.AboutMeVersions(t.Context())
+		if err != nil {
+			t.Fatalf("AboutMeVersions: %v", err)
+		}
+		if len(versions) != 2 || model.calls() != 2 {
+			t.Errorf("versions = %d, calls = %d, want 2 and 2", len(versions), model.calls())
+		}
+	})
+}

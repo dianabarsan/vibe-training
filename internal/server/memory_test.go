@@ -552,3 +552,19 @@ func TestLiveMemory(t *testing.T) {
 		t.Fatalf("memories after delete = %+v, %v", left, err)
 	}
 }
+
+func TestPutMemoryJoinsLineBreaks(t *testing.T) {
+	for _, text := range []string{`a\nb`, `a\r\nb`} {
+		fake := &fakeMemory{memories: []store.Memory{chatEntry(store.KindFact)}}
+		handler, cookie := memoryHandler(t, fake)
+
+		rec := send(handler, cookie, http.MethodPut, "/api/memory/7", `{"text": "`+text+`"}`)
+
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("status = %d, want 204: %s", rec.Code, rec.Body)
+		}
+		if fake.gotEdit.Text != "a b" {
+			t.Errorf("text = %q, want %q", fake.gotEdit.Text, "a b")
+		}
+	}
+}

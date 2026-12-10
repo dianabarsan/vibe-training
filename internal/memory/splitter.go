@@ -122,7 +122,17 @@ func (splitter *Splitter) Shutdown() {
 
 // Save stores text (trimmed) as the newest about-me version and wakes the loop.
 func (splitter *Splitter) Save(ctx context.Context, text string) error {
-	if _, err := splitter.db.AddAboutMe(ctx, strings.TrimSpace(text), splitter.now()); err != nil {
+	text = strings.TrimSpace(text)
+	newest, err := splitter.db.NewestAboutMe(ctx)
+	switch {
+	case err == nil:
+		if newest.Text == text {
+			return nil
+		}
+	case !errors.Is(err, store.ErrNotFound):
+		return err
+	}
+	if _, err := splitter.db.AddAboutMe(ctx, text, splitter.now()); err != nil {
 		return err
 	}
 	splitter.wakeUp()
@@ -287,7 +297,8 @@ func checkSplitEntries(found []splitEntry) ([]store.Memory, error) {
 	entries := make([]store.Memory, 0, len(found))
 	for index, entry := range found {
 		number := index + 1
-		date, err := CheckEntry(entry.Key, entry.Text, entry.Date, entry.Approx)
+		text := OneLine(entry.Text)
+		date, err := CheckEntry(entry.Key, text, entry.Date, entry.Approx)
 		if err != nil {
 			return nil, fmt.Errorf("entry %d: %w", number, err)
 		}
@@ -297,7 +308,7 @@ func checkSplitEntries(found []splitEntry) ([]store.Memory, error) {
 		seen[entry.Key] = true
 		entries = append(entries, store.Memory{
 			Key:    entry.Key,
-			Text:   entry.Text,
+			Text:   text,
 			Date:   date,
 			Approx: entry.Approx,
 		})

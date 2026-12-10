@@ -114,3 +114,23 @@ func TestCheckEntryCountsCharacters(t *testing.T) {
 		t.Error("41-character key passed")
 	}
 }
+
+func TestOneLine(t *testing.T) {
+	tests := []struct {
+		name string
+		text string
+		want string
+	}{
+		{name: "lf", text: "a\nb", want: "a b"},
+		{name: "crlf is one space", text: "a\r\nb", want: "a b"},
+		{name: "cr", text: "a\rb", want: "a b"},
+		{name: "no break", text: "a b", want: "a b"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := memory.OneLine(test.text); got != test.want {
+				t.Errorf("OneLine(%q) = %q, want %q", test.text, got, test.want)
+			}
+		})
+	}
+}

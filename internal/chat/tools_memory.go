@@ -124,6 +124,7 @@ func (tools *Tools) remember(ctx context.Context, arguments string) (any, error)
 	if parsed.Kind == store.KindCoachNote && strings.TrimSpace(parsed.Reason) == "" {
 		return nil, failed(codeBadArguments, "a coach_note needs a reason")
 	}
+	parsed.Text = memory.OneLine(parsed.Text)
 	date, err := memory.CheckEntry(parsed.Key, parsed.Text, parsed.Date, parsed.Approx)
 	if err != nil {
 		return nil, failed(codeBadArguments, "%v", err)

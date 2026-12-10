@@ -408,3 +408,16 @@ func TestMemoryReadAgainEachCall(t *testing.T) {
 		}
 	})
 }
+
+func TestRememberJoinsLineBreaks(t *testing.T) {
+	for _, text := range []string{`a\nb`, `a\r\nb`} {
+		tools, _ := newTools(t)
+		arguments := `{"kind":"fact","key":"note","text":"` + text + `"}`
+
+		result := runMemoryTool(t, tools, "remember", arguments)
+
+		if result.Memory == nil || result.Memory.Remember == nil || result.Memory.Remember.Text != "a b" {
+			t.Errorf("Memory = %+v, want text %q", result.Memory, "a b")
+		}
+	}
+}

@@ -16,6 +16,14 @@ const (
 	MaxTextChars = 300
 )
 
+var lineBreak = strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ")
+
+// OneLine turns each line break in an entry's text into one space
+// (decision 37).
+func OneLine(text string) string {
+	return lineBreak.Replace(text)
+}
+
 var keyPattern = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 
 // CheckEntry checks one entry (decision 17) and returns its date as stored:

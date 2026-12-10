@@ -251,6 +251,7 @@ func (handlers *memoryHandlers) put(writer http.ResponseWriter, request *http.Re
 		writeError(writer, http.StatusNotFound, "memory entry not found")
 		return
 	}
+	body.Text = memory.OneLine(body.Text)
 	date, err := memory.CheckEntry(found.Key, body.Text, body.Date, body.Approx)
 	if err != nil {
 		writeError(writer, http.StatusBadRequest, err.Error())
