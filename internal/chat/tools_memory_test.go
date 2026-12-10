@@ -410,7 +410,7 @@ func TestMemoryReadAgainEachCall(t *testing.T) {
 }
 
 func TestRememberJoinsLineBreaks(t *testing.T) {
-	for _, text := range []string{`a\nb`, `a\r\nb`} {
+	for _, text := range []string{`a\nb`, `a\r\nb`, `  a b\n`} {
 		tools, _ := newTools(t)
 		arguments := `{"kind":"fact","key":"note","text":"` + text + `"}`
 
@@ -430,6 +430,11 @@ func TestRememberReasonRules(t *testing.T) {
 	}
 	if result.Memory.Reason != "a b" {
 		t.Errorf("change reason = %q, want %q", result.Memory.Reason, "a b")
+	}
+
+	padded := runMemoryTool(t, tools, "remember", `{"kind":"coach_note","key":"note","text":"x","reason":"  a\n"}`)
+	if padded.Memory == nil || padded.Memory.Remember == nil || padded.Memory.Remember.Reason != "a" {
+		t.Errorf("Memory = %+v, want reason %q", padded.Memory, "a")
 	}
 
 	long := `{"kind":"fact","key":"note","text":"x","reason":"` + strings.Repeat("a", 301) + `"}`

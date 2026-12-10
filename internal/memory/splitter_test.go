@@ -506,7 +506,7 @@ func TestStoreFailureWhileSplittingStopsTheRound(t *testing.T) {
 }
 
 func TestSplitJoinsLineBreaks(t *testing.T) {
-	for _, text := range []string{"a\nb", "a\r\nb"} {
+	for _, text := range []string{"a\nb", "a\r\nb", "  a b\n"} {
 		synctest.Test(t, func(t *testing.T) {
 			db := openStore(t)
 			model := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){

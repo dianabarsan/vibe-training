@@ -554,7 +554,7 @@ func TestLiveMemory(t *testing.T) {
 }
 
 func TestPutMemoryJoinsLineBreaks(t *testing.T) {
-	for _, text := range []string{`a\nb`, `a\r\nb`} {
+	for _, text := range []string{`a\nb`, `a\r\nb`, `  a b\n`} {
 		fake := &fakeMemory{memories: []store.Memory{chatEntry(store.KindFact)}}
 		handler, cookie := memoryHandler(t, fake)
 
