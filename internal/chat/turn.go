@@ -73,7 +73,8 @@ func (service *Service) runTurn(chatID int64, turn int, state *chatState) error 
 func (service *Service) callModel(
 	ctx context.Context,
 	chatID int64,
-	turn, round int,
+	turn int,
+	round int,
 	state *chatState,
 ) (store.Message, []llm.ToolCall, error) {
 	status := service.sync.Status(ctx)
@@ -138,7 +139,8 @@ func (service *Service) callModel(
 func (service *Service) conversation(
 	ctx context.Context,
 	chatID int64,
-	turn, round int,
+	turn int,
+	round int,
 	status garminsync.Status,
 ) ([]llm.Message, []llm.Tool, error) {
 	rows, err := service.store.Messages(ctx, chatID, 0)

@@ -19,9 +19,9 @@ const (
 var lineBreak = strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ")
 
 // OneLine turns each line break in an entry's text into one space
-// (decision 37).
+// (decision 37) and trims the outer white space.
 func OneLine(text string) string {
-	return lineBreak.Replace(text)
+	return strings.TrimSpace(lineBreak.Replace(text))
 }
 
 var keyPattern = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)

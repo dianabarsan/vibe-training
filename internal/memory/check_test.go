@@ -125,6 +125,8 @@ func TestOneLine(t *testing.T) {
 		{name: "crlf is one space", text: "a\r\nb", want: "a b"},
 		{name: "cr", text: "a\rb", want: "a b"},
 		{name: "no break", text: "a b", want: "a b"},
+		{name: "outer spaces trimmed", text: "  a b \t", want: "a b"},
+		{name: "trailing break trimmed", text: "a b\n", want: "a b"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
