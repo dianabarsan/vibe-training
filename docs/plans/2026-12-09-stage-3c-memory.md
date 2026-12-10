@@ -34,6 +34,8 @@
 
 38. **An unchanged about-me save does nothing** (agreed, final review): if the trimmed text equals the newest version's text, `PUT /api/memory/me` answers 204 without storing a version or starting a split, whatever the split status (a failed split is retried with Split again, decision 15).
 
+39. **An entry's reason gets the same rules as its text** (agreed, final review): in `remember` and the page edit, line breaks are joined with a space and the reason is trimmed (decision 37), and it is at most 300 characters (`reason is 412 characters, over 300`). A coach note still needs a non-empty reason.
+
 ## Picked with Diana while reading the plan (N1–N8)
 
 All agreed (2026-12-09): the picks below.
