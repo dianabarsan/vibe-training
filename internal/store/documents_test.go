@@ -146,7 +146,7 @@ func firstChatEntryID(t *testing.T, db *store.Store) int64 {
 	return memories[0].ID
 }
 
-func TestArchiveWritesMemoryHistoryPiece(t *testing.T) {
+func TestArchiveWritesMemoryArchivePiece(t *testing.T) {
 	entry := store.Memory{
 		Key:    "knee",
 		Kind:   store.KindFact,
@@ -167,9 +167,9 @@ func TestArchiveWritesMemoryHistoryPiece(t *testing.T) {
 			do: func(t *testing.T, db *store.Store, chatID int64) {
 				replacement := entry
 				replacement.Text = "knee is fine"
-				remember(t, db, chatID, replacement, "")
+				remember(t, db, chatID, replacement, "no pain for a week")
 			},
-			want: "2026-11-20 08:00:00|knee (fact): left knee hurts on downhills. Reason: felt it twice",
+			want: "2026-11-20 08:00:00|knee (fact): left knee hurts on downhills. Reason: no pain for a week",
 		},
 		{
 			name: "forget with a reason",
@@ -184,18 +184,18 @@ func TestArchiveWritesMemoryHistoryPiece(t *testing.T) {
 					t.Fatalf("AddMessageWithMemory: %v", err)
 				}
 			},
-			want: "2026-11-20 08:00:00|knee (fact): left knee hurts on downhills. Reason: felt it twice",
+			want: "2026-11-20 08:00:00|knee (fact): left knee hurts on downhills. Reason: healed",
 		},
 		{
 			name: "page edit keeps the entry date",
 			kind: store.KindFact,
 			do: func(t *testing.T, db *store.Store, _ int64) {
-				edit := store.MemoryEdit{Text: "new", Date: "2026-12-01 00:00:00"}
+				edit := store.MemoryEdit{Text: "new", Date: "2026-12-01 00:00:00", ArchiveReason: "typo"}
 				if err := db.EditMemory(t.Context(), firstChatEntryID(t, db), edit, memoryAt); err != nil {
 					t.Fatalf("EditMemory: %v", err)
 				}
 			},
-			want: "2026-11-20 08:00:00|knee (fact): left knee hurts on downhills. Reason: felt it twice",
+			want: "2026-11-20 08:00:00|knee (fact): left knee hurts on downhills. Reason: typo",
 		},
 		{
 			name: "page delete of a coach note",
@@ -205,7 +205,7 @@ func TestArchiveWritesMemoryHistoryPiece(t *testing.T) {
 					t.Fatalf("DeleteMemory: %v", err)
 				}
 			},
-			want: "2026-11-20 08:00:00|knee (coach note): left knee hurts on downhills. Reason: felt it twice",
+			want: "2026-11-20 08:00:00|knee (coach note): left knee hurts on downhills",
 		},
 	}
 	for _, test := range tests {
@@ -219,16 +219,16 @@ func TestArchiveWritesMemoryHistoryPiece(t *testing.T) {
 			test.do(t, db, chat.ID)
 
 			pieces := pendingPieces(t, db)
-			got := pieceTexts(pieces, store.KindMemoryHistory)
+			got := pieceTexts(pieces, store.KindMemoryArchive)
 			if !slices.Equal(got, []string{test.want}) {
-				t.Errorf("memory_history = %q, want %q", got, test.want)
+				t.Errorf("memory_archive = %q, want %q", got, test.want)
 			}
 			archiveID, err := db.LastArchiveID(t.Context())
 			if err != nil {
 				t.Fatalf("LastArchiveID: %v", err)
 			}
 			for _, piece := range pieces {
-				if piece.Kind == store.KindMemoryHistory && (!piece.Approx || piece.ChatID != 0 || piece.LinkID != archiveID) {
+				if piece.Kind == store.KindMemoryArchive && (!piece.Approx || piece.ChatID != 0 || piece.LinkID != archiveID) {
 					t.Errorf("piece = %+v, want approx, no chat, link %d", piece, archiveID)
 				}
 			}
@@ -392,22 +392,18 @@ func TestSearchCandidatesChatID(t *testing.T) {
 	}
 }
 
-func TestArchivePieceWithoutEntryReasonHasNoReasonPart(t *testing.T) {
+func TestArchivePieceLeavesOutEntryReason(t *testing.T) {
 	db := openStore(t)
 	chat, _ := mustCreateChat(t, db, "chat")
-	remember(t, db, chat.ID, store.Memory{Key: "knee", Kind: store.KindFact, Text: "sore", Date: "2026-11-20 08:00:00"}, "")
-	_, err := db.AddMessageWithMemory(
-		t.Context(),
-		store.Message{ChatID: chat.ID, Turn: 1, Role: "tool", CreatedAt: memoryAt},
-		store.MemoryChange{Forget: "knee", Reason: "archive why"},
-	)
-	if err != nil {
-		t.Fatalf("AddMessageWithMemory: %v", err)
+	entry := store.Memory{Key: "knee", Kind: store.KindFact, Text: "sore", Reason: "entry why", Date: "2026-11-20 08:00:00"}
+	remember(t, db, chat.ID, entry, "")
+	if err := db.DeleteMemory(t.Context(), firstChatEntryID(t, db), memoryAt); err != nil {
+		t.Fatalf("DeleteMemory: %v", err)
 	}
 
-	got := pieceTexts(pendingPieces(t, db), store.KindMemoryHistory)
+	got := pieceTexts(pendingPieces(t, db), store.KindMemoryArchive)
 
 	if want := []string{"2026-11-20 08:00:00|knee (fact): sore"}; !slices.Equal(got, want) {
-		t.Errorf("memory_history = %q, want %q", got, want)
+		t.Errorf("memory_archive = %q, want %q", got, want)
 	}
 }

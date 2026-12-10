@@ -297,7 +297,7 @@ func TestSearchPastTextCut(t *testing.T) {
 	}
 }
 
-func TestSearchPastMemoryHistoryHasNoChatID(t *testing.T) {
+func TestSearchPastMemoryArchiveHasNoChatID(t *testing.T) {
 	tools, db := newTools(t)
 	addChatEntry(t, db, store.Memory{
 		Key:    "easy_target",
@@ -305,14 +305,14 @@ func TestSearchPastMemoryHistoryHasNoChatID(t *testing.T) {
 		Text:   "Easy pace 6:00/km",
 		Reason: "HR falling",
 	})
-	editOnlyEntry(t, db, store.MemoryEdit{Text: "Easy pace 6:10/km", Reason: "HR up"})
+	editOnlyEntry(t, db, store.MemoryEdit{Text: "Easy pace 6:10/km", Reason: "HR up", ArchiveReason: "HR up"})
 	chatID := startChat(t, db, "easy pace?", time.Date(2026, 11, 2, 18, 20, 11, 0, testZone))
 	scores := map[string]float64{
-		"easy_target (coach note): Easy pace 6:00/km. Reason: HR falling": 0.483,
+		"easy_target (coach note): Easy pace 6:00/km. Reason: HR up": 0.483,
 		"easy pace?": 0.61,
 	}
 	embedPending(t, db, testEmbedModel, scores)
-	pieces, err := db.SearchCandidates(t.Context(), testEmbedModel, store.SearchFilter{Kind: store.KindMemoryHistory})
+	pieces, err := db.SearchCandidates(t.Context(), testEmbedModel, store.SearchFilter{Kind: store.KindMemoryArchive})
 	if err != nil || len(pieces) != 1 {
 		t.Fatalf("memory pieces = %v, %v; want one", pieces, err)
 	}
@@ -332,10 +332,10 @@ func TestSearchPastMemoryHistoryHasNoChatID(t *testing.T) {
       "score": 0.61
     },
     {
-      "kind": "memory_history",
+      "kind": "memory_archive",
       "date": "` + pieces[0].Date + `",
       "approx": false,
-      "text": "easy_target (coach note): Easy pace 6:00/km. Reason: HR falling",
+      "text": "easy_target (coach note): Easy pace 6:00/km. Reason: HR up",
       "link_id": ` + jsonText(t, pieces[0].LinkID) + `,
       "score": 0.48
     }
@@ -500,7 +500,7 @@ func TestSearchToolDefinitions(t *testing.T) {
 				"Leaves out the current chat. Returns up to 5 hits, best first, each with date, approx, kind, " +
 				"text, link_id, chat_id (messages only) and score; 'no matches' when nothing is close.\n",
 			`"what to look for, in plain words"`,
-			`"only this kind: user_message, model_reply or memory_history"`,
+			`"only this kind: user_message, model_reply or memory_archive"`,
 			`"first day, local YYYY-MM-DD"`,
 			`"last day, local YYYY-MM-DD"`,
 		},

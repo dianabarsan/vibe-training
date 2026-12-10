@@ -474,7 +474,7 @@ func TestMemoryRoutesNeedLogin(t *testing.T) {
 	}
 }
 
-// fakeWaker records, at each Wake, how many memory_history pieces were
+// fakeWaker records, at each Wake, how many memory_archive pieces were
 // pending then.
 type fakeWaker struct {
 	t       *testing.T
@@ -489,7 +489,7 @@ func (waker *fakeWaker) Wake() {
 	}
 	count := 0
 	for _, piece := range pieces {
-		if piece.Kind == store.KindMemoryHistory {
+		if piece.Kind == store.KindMemoryArchive {
 			count++
 		}
 	}
@@ -546,7 +546,7 @@ func addChatEntry(t *testing.T, db *store.Store) string {
 }
 
 // TestMemoryEditWakes checks an edit and a delete wake the embedder once
-// their memory_history piece is stored, and a failed one does not (Review
+// their memory_archive piece is stored, and a failed one does not (Review
 // Focus 5).
 func TestMemoryEditWakes(t *testing.T) {
 	handler, cookie, db, waker := liveMemoryHandler(t)
@@ -560,7 +560,7 @@ func TestMemoryEditWakes(t *testing.T) {
 		t.Fatalf("statuses = %d, %d, %d; want 204, 404, 204", edit.Code, unknown.Code, deleted.Code)
 	}
 	if !reflect.DeepEqual(waker.history, []int{1, 2}) {
-		t.Errorf("pending memory_history pieces at each wake = %v, want 1, 2", waker.history)
+		t.Errorf("pending memory_archive pieces at each wake = %v, want 1, 2", waker.history)
 	}
 }
 

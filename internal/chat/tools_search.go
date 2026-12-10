@@ -48,9 +48,9 @@ var searchSpecs = [2]toolSpec{
       "enum": [
         "user_message",
         "model_reply",
-        "memory_history"
+        "memory_archive"
       ],
-      "description": "only this kind: user_message, model_reply or memory_history"
+      "description": "only this kind: user_message, model_reply or memory_archive"
     },
     "from": {
       "type": "string",
@@ -97,7 +97,7 @@ type searchArguments struct {
 	To    string `json:"to"`
 }
 
-// searchHit is one search_past hit; ChatID is left out for memory_history.
+// searchHit is one search_past hit; ChatID is left out for memory_archive.
 type searchHit struct {
 	Kind   string  `json:"kind"`
 	Date   string  `json:"date"`
@@ -148,11 +148,11 @@ func parseSearch(arguments string) (string, store.SearchFilter, error) {
 		return "", store.SearchFilter{}, failed(codeBadArguments, "query is required")
 	}
 	switch parsed.Kind {
-	case "", store.KindUserMessage, store.KindModelReply, store.KindMemoryHistory:
+	case "", store.KindUserMessage, store.KindModelReply, store.KindMemoryArchive:
 	default:
 		return "", store.SearchFilter{}, failed(
 			codeBadArguments,
-			"kind %q is not user_message, model_reply or memory_history",
+			"kind %q is not user_message, model_reply or memory_archive",
 			parsed.Kind,
 		)
 	}

@@ -12,7 +12,7 @@ import (
 const (
 	KindUserMessage   = "user_message"
 	KindModelReply    = "model_reply"
-	KindMemoryHistory = "memory_history"
+	KindMemoryArchive = "memory_archive"
 )
 
 // pieceDateLayout is the layout of documents.date and memory entry dates.
@@ -25,8 +25,8 @@ type Document struct {
 	Date   string // local "YYYY-MM-DD HH:MM:SS", "" when undated
 	Approx bool
 	Text   string
-	LinkID int64 // the message id, or the memory_archive id for memory_history
-	ChatID int64 // message pieces only; 0 for memory_history
+	LinkID int64 // the message id, or the memory_archive row id
+	ChatID int64 // message pieces only; 0 for memory_archive
 }
 
 // Embedded is the embedding of one piece, as the worker saves it.
@@ -89,12 +89,12 @@ func insertMessagePiece(ctx context.Context, tx *sql.Tx, location *time.Location
 	})
 }
 
-// insertArchivePieces writes the memory_history piece of every memory_archive
+// insertArchivePieces writes the memory_archive piece of every memory_archive
 // row with an id above afterID.
 func insertArchivePieces(ctx context.Context, tx *sql.Tx, afterID int64) error {
 	rows, err := tx.QueryContext(
 		ctx,
-		`SELECT id, key, kind, text, reason, date, approx FROM memory_archive WHERE id > ? ORDER BY id`,
+		`SELECT id, key, kind, text, archive_reason, date, approx FROM memory_archive WHERE id > ? ORDER BY id`,
 		afterID,
 	)
 	pieces, err := scanAll(rows, err, func(rows *sql.Rows) (Document, error) {
@@ -104,7 +104,7 @@ func insertArchivePieces(ctx context.Context, tx *sql.Tx, afterID int64) error {
 			date              sql.NullString
 		)
 		err := rows.Scan(&piece.LinkID, &key, &kind, &piece.Text, &reason, &date, &piece.Approx)
-		piece.Kind, piece.Date = KindMemoryHistory, date.String
+		piece.Kind, piece.Date = KindMemoryArchive, date.String
 		piece.Text = memoryPieceText(key, kind, piece.Text, reason)
 		return piece, err
 	})
@@ -119,8 +119,8 @@ func insertArchivePieces(ctx context.Context, tx *sql.Tx, afterID int64) error {
 	return nil
 }
 
-// memoryPieceText reads "key (fact): text", with ". Reason: ..." when there
-// is a reason.
+// memoryPieceText reads "key (fact): text", with ". Reason: ..." when the
+// entry was archived with a reason (why it was replaced or removed).
 func memoryPieceText(key, kind, text, reason string) string {
 	label := strings.ReplaceAll(kind, "_", " ")
 	piece := fmt.Sprintf("%s (%s): %s", key, label, text)
@@ -140,7 +140,7 @@ func (store *Store) PendingDocuments(ctx context.Context, model string, limit in
 		`SELECT d.id, d.kind, d.date, d.approx, d.text, d.link_id, m.chat_id
 		FROM documents d LEFT JOIN messages m ON d.kind <> ? AND m.id = d.link_id
 		WHERE `+pendingWhere+` ORDER BY d.id LIMIT ?`,
-		KindMemoryHistory,
+		KindMemoryArchive,
 		model,
 		limit,
 	)
@@ -233,7 +233,7 @@ func (store *Store) SearchCandidates(ctx context.Context, model string, filter S
 	query := `SELECT d.id, d.kind, d.date, d.approx, d.text, d.link_id, m.chat_id, d.embedding
 		FROM documents d LEFT JOIN messages m ON d.kind <> ? AND m.id = d.link_id
 		WHERE d.embedded_at <> '' AND d.embedding_model = ?`
-	args := []any{KindMemoryHistory, model}
+	args := []any{KindMemoryArchive, model}
 	if filter.Kind != "" {
 		query += ` AND d.kind = ?`
 		args = append(args, filter.Kind)

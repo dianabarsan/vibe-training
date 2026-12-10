@@ -26,14 +26,14 @@
 2. `EMBEDDING_MODEL` changed between runs: on start every piece with the old model is embedded again; meanwhile `search_past` only scores pieces with the new model. Test in Task 3 (worker) and Task 4 (search).
 3. An in-between assistant text (written alongside tool calls) or a failed assistant row: no piece. Test in Task 2.
 4. `search_past` in a chat whose own messages match best: they are left out; hits come from other chats and memory history. Test in Task 4.
-5. A memory entry edited on the Memory page (not by the model): its old version still becomes a `memory_history` piece and the worker is woken. Test in Task 2 (piece) and Task 3 (wake).
+5. A memory entry edited on the Memory page (not by the model): its old version still becomes a `memory_archive` piece and the worker is woken. Test in Task 2 (piece) and Task 3 (wake).
 
 ## Open points
 
 N1–N8 agreed 2026-12-10 (N1: local `YYYY-MM-DD HH:MM:SS`, as in 3c decision 7).
 
 - **N1. `documents.date` format:** (agreed) local `YYYY-MM-DD HH:MM:SS`, like memory entry dates, for every kind (a message's `created_at` converted to local when its piece is written). `from`/`to` filters are then plain text comparisons, and results need no conversion. The store needs the zone: `store.Open(ctx, path, location)`. *Pick.* Other: RFC 3339 UTC like other tables (memory entry dates converted to UTC; results converted back).
-- **N2. Who writes pieces:** (agreed) the store, in the same transaction as the source row: `appendMessage` writes a piece for a user row and for a final reply (assistant row with content, no tool calls, not an error); archiving a chat entry (remember replace, forget, page edit or delete) writes a `memory_history` piece. The chat service wakes the worker after each saved row; the memory routes wake it after an edit or delete. *Pick.* Other: the chat service and server write pieces after the save (a second write, can be lost on a crash).
+- **N2. Who writes pieces:** (agreed) the store, in the same transaction as the source row: `appendMessage` writes a piece for a user row and for a final reply (assistant row with content, no tool calls, not an error); archiving a chat entry (remember replace, forget, page edit or delete) writes a `memory_archive` piece. The chat service wakes the worker after each saved row; the memory routes wake it after an edit or delete. *Pick.* Other: the chat service and server write pieces after the save (a second write, can be lost on a crash).
 - **N3. One worker for everything:** (agreed) new pieces, failed pieces and pieces with an old model are all "pending" (`embedded_at` empty or `embedding_model` ≠ current). Each wake (start, or a new piece) embeds pending pieces in batches of 100 until none is left; any failure ends that round, and the next wake (next message or restart) carries on. *Pick.* This means a re-embed that fails mid-way also carries on at the next message, not only at the next start (decision 14 said next start).
 - **N4. Errors rows for a failed batch:** (agreed) one `errors` row per failed call (type `embedding`, code `http_<status>` / `timeout` / `failed`, `link_id` = the first piece of the batch, message ends with "(<n> pieces)"). *Pick.* Other: one row per piece of the batch (up to 100 rows per failure, as the design's wording "each failure ... its link_id points to the pending documents row" reads literally).
 - **N5. Package:** (agreed) a new `internal/search` package for the embed worker, the vector encoding and cosine scoring; the chat tools call it. *Pick.* Other: put it in `internal/chat`.
@@ -60,12 +60,12 @@ N1–N8 agreed 2026-12-10 (N1: local `YYYY-MM-DD HH:MM:SS`, as in 3c decision 7)
 2. **Embedding model** (agreed): setting `EMBEDDING_MODEL`, default `openai/text-embedding-3-small`, called through `LLM_BASE_URL` with `LLM_API_KEY` (`POST /embeddings`, OpenAI shape).
 3. **Embedding runs in the background** (agreed): a row and its piece are saved first; a worker embeds every pending piece, woken by each new piece. The turn never waits. A failed piece stays pending until the next wake.
 4. **Batches of up to 100 pieces per call** (agreed): `embed_tokens` and `embed_duration_ms` are split between the pieces of a batch in proportion to their text length.
-5. **`memory_history` piece text** (agreed) is the prompt line: `easy_target (coach note): Easy pace 6:10/km. Reason: HR falling at the same pace`.
+5. **`memory_archive` piece text** (agreed) is the prompt line: `easy_target (coach note): Easy pace 6:10/km. Reason: HR falling at the same pace`.
 6. **Long text** (agreed): the first 8,000 characters are embedded; `documents.text` keeps the full text.
 7. **Storage and score** (agreed): float32, little-endian, in the BLOB; cosine similarity. Only pieces with the current `embedding_model` are searched.
 8. **Cutoff** (agreed): setting `SEARCH_CUTOFF`, default 0.35.
-9. **`search_past` arguments** (agreed): `query` (required); `kind` (optional: `user_message`, `model_reply`, `memory_history`); `from` / `to` (optional `YYYY-MM-DD`, local, same rules as the data tools). Without dates: all time.
-10. **The current chat is left out** (agreed): one condition in the search query (`kind = 'memory_history' OR messages.chat_id <> ?`). The turn loop passes the chat id to the tool code; the model never sends it.
+9. **`search_past` arguments** (agreed): `query` (required); `kind` (optional: `user_message`, `model_reply`, `memory_archive`); `from` / `to` (optional `YYYY-MM-DD`, local, same rules as the data tools). Without dates: all time.
+10. **The current chat is left out** (agreed): one condition in the search query (`kind = 'memory_archive' OR messages.chat_id <> ?`). The turn loop passes the chat id to the tool code; the model never sends it.
 11. **`search_past` result** (agreed): up to 5 hits, best first; text cut to 500 characters; score rounded to 2 decimals; `chat_id` on message hits; dates `YYYY-MM-DD HH:MM:SS` local.
     ```json
     {
@@ -80,7 +80,7 @@ N1–N8 agreed 2026-12-10 (N1: local `YYYY-MM-DD HH:MM:SS`, as in 3c decision 7)
           "score": 0.61
         },
         {
-          "kind": "memory_history",
+          "kind": "memory_archive",
           "date": "2026-03-01 00:00:00",
           "approx": true,
           "text": "injury_ankle (fact): Left ankle sore since March, no hills",
@@ -129,7 +129,7 @@ N1–N8 agreed 2026-12-10 (N1: local `YYYY-MM-DD HH:MM:SS`, as in 3c decision 7)
     - A hit's date is when it was said (approx when worked out). Say when something was said if it matters.
     ```
 18. **Tool descriptions** (agreed): the description says what the tool does and returns; each parameter is explained only in the schema.
-    - `search_past` description: "Searches my past chat messages, your past final replies and old memory entries by meaning. Leaves out the current chat. Returns up to 5 hits, best first, each with date, approx, kind, text, link_id, chat_id (messages only) and score; 'no matches' when nothing is close." Schema: `query` (required) "what to look for, in plain words"; `kind` "only this kind: user_message, model_reply or memory_history"; `from` "first day, local YYYY-MM-DD"; `to` "last day, local YYYY-MM-DD".
+    - `search_past` description: "Searches my past chat messages, your past final replies and old memory entries by meaning. Leaves out the current chat. Returns up to 5 hits, best first, each with date, approx, kind, text, link_id, chat_id (messages only) and score; 'no matches' when nothing is close." Schema: `query` (required) "what to look for, in plain words"; `kind` "only this kind: user_message, model_reply or memory_archive"; `from` "first day, local YYYY-MM-DD"; `to` "last day, local YYYY-MM-DD".
     - `get_chat` description: "Returns one past chat: my messages, your final replies and action lines for tool calls, oldest first. No tool results; read numbers again with the data tools." Schema: `id` (required) "chat_id from a search_past hit".
     - `remember` and `forget` (3c decision 36) are trimmed the same way: the descriptions keep what the tool does and returns; the parameter rules stay only in their schemas.
 19. **Status endpoint** (agreed): `GET /api/search/status`, called by hand and documented in the README:
@@ -146,6 +146,8 @@ N1–N8 agreed 2026-12-10 (N1: local `YYYY-MM-DD HH:MM:SS`, as in 3c decision 7)
 20. **The status endpoint needs login** (agreed), like every other route. The README shows logging in with curl and calling it with the cookie.
 21. **`search_past` `kind` schema has an enum** (agreed in build) of the three kinds, like `remember`.
 22. **`get_chat` `chat` header keys come sorted** (agreed in build): `id`, `started_at`, `title`; the decision 13 example order does not bind.
+23. **Kind `memory_history` renamed `memory_archive`** (agreed in build), to match the table it comes from.
+24. **A `memory_archive` piece's reason is `archive_reason`** (agreed in build): why the entry was replaced or removed, not why it was saved. No reason part when `archive_reason` is empty. Changes decision 5's example: `easy_target (coach note): Easy pace 6:10/km. Reason: new pace after the 10k test`.
 
 ## Tasks
 
@@ -191,7 +193,7 @@ Behaviour: `POST <base>/embeddings` with `{"model": ..., "input": [...]}`; vecto
   const (
   	KindUserMessage   = "user_message"
   	KindModelReply    = "model_reply"
-  	KindMemoryHistory = "memory_history"
+  	KindMemoryArchive = "memory_archive"
   )
   type Document struct {
   	ID       int64
@@ -200,7 +202,7 @@ Behaviour: `POST <base>/embeddings` with `{"model": ..., "input": [...]}`; vecto
   	Approx   bool
   	Text     string
   	LinkID   int64
-  	ChatID   int64 // message pieces only; 0 for memory_history
+  	ChatID   int64 // message pieces only; 0 for memory_archive
   }
   type Embedded struct {
   	ID         int64
@@ -232,16 +234,16 @@ Schema (00010): `documents` with the design's columns (`id`, `kind`, `date`, `ap
 
 Behaviour:
 - `appendMessage` (inside its transaction): a user row → `user_message` piece; an assistant row with content, no tool calls and not `is_error` → `model_reply` piece. `date` = `created_at` in the store's zone, `approx` false, `link_id` = the message id.
-- Archiving a chat entry (all four paths through `copyChatEntry`) writes a `memory_history` piece for the new archive row: `link_id` = its id; `date` and `approx` = the entry's; text = `key (fact): text` or `key (coach note): text`, plus `. Reason: <reason>` when there is one (decision 5).
+- Archiving a chat entry (all four paths through `copyChatEntry`) writes a `memory_archive` piece for the new archive row: `link_id` = its id; `date` and `approx` = the entry's; text = `key (fact): text` or `key (coach note): text`, plus `. Reason: <reason>` when there is one (decision 5).
 - Pending = `embedded_at` empty or `embedding_model` ≠ `model` (N3). `SearchCandidates` returns embedded pieces with `embedding_model = model`, the filter applied (`from`/`to` as `date >= 'from 00:00:00'` and `date <= 'to 23:59:59'`), message pieces joined to `messages` for `ChatID`.
 
 - [ ] **Step 1: Write the failing tests:**
   - `TestUserMessageWritesPiece`, `TestFinalReplyWritesPiece`, `TestToolCallRowWritesNoPiece` (in-between text with tool calls), `TestErrorRowWritesNoPiece` (Review Focus 3).
   - `TestPieceDateIsLocal` (a UTC `created_at` stored as local text in a non-UTC test zone).
-  - `TestArchiveWritesMemoryHistoryPiece` (remember replace, forget, page edit, page delete — Review Focus 5; text with and without reason; entry date and approx kept).
+  - `TestArchiveWritesMemoryArchivePiece` (remember replace, forget, page edit, page delete — Review Focus 5; text with and without reason; entry date and approx kept).
   - `TestPendingDocuments` (new, embedded with an old model → pending; embedded with the current → not).
   - `TestSaveEmbeddingsAndCounts`, `TestRecordEmbeddingError`.
-  - `TestSearchCandidatesFilters` (kind, from/to edges, current model only, SkipChat leaves out that chat's pieces but keeps memory_history).
+  - `TestSearchCandidatesFilters` (kind, from/to edges, current model only, SkipChat leaves out that chat's pieces but keeps memory_archive).
 - [ ] **Step 2: Run** `go test ./internal/store/` — expected: FAIL.
 - [ ] **Step 3: Implement**, and update every `store.Open` caller.
 - [ ] **Step 4: Run** `go test ./...` — expected: PASS.
@@ -322,7 +324,7 @@ Behaviour:
   (Tools only run when the chat model is connected, which uses the same key, so `searcher` is never unconnected during a turn.)
 
 Behaviour:
-- `search_past` (decisions 9–12): check arguments like the data tools (`bad_arguments`, `bad_range`); embed the query (`embed_failed` with the provider's message on failure, logged like other tool errors); score every candidate; keep score > cutoff; best 5, ties by newer date; text cut to 500 characters; score rounded to 2 decimals; `chat_id` omitted for `memory_history`. No hits: `{"hits": [], "note": "no matches"}`.
+- `search_past` (decisions 9–12): check arguments like the data tools (`bad_arguments`, `bad_range`); embed the query (`embed_failed` with the provider's message on failure, logged like other tool errors); score every candidate; keep score > cutoff; best 5, ties by newer date; text cut to 500 characters; score rounded to 2 decimals; `chat_id` omitted for `memory_archive`. No hits: `{"hits": [], "note": "no matches"}`.
 - `get_chat` (decision 13, N7): rows of the chat oldest first; user rows → `user`; assistant rows with content, no tool calls, not error → `assistant`; each successful tool row → `action` with `ActionLine(tool_name, tool_args)`; cut keeps the newest (existing cut helper). Unknown id → `not_found`. Dates local `YYYY-MM-DD HH:MM:SS`.
 - Schemas and descriptions exactly as decision 18.
 
@@ -332,7 +334,7 @@ Behaviour:
   - `TestSearchPastFilters` (kind, from/to; bad kind → `bad_arguments`; from > to → `bad_range`).
   - `TestSearchPastSkipsCurrentChat` (Review Focus 4).
   - `TestSearchPastCurrentModelOnly` (Review Focus 2: a piece with an old model's vector is not scored).
-  - `TestSearchPastEmbedFailed`, `TestSearchPastTextCut`, `TestSearchPastMemoryHistoryHasNoChatID`.
+  - `TestSearchPastEmbedFailed`, `TestSearchPastTextCut`, `TestSearchPastMemoryArchiveHasNoChatID`.
   - `TestGetChat` (exact JSON for a chat with a user row, a tool call with in-between text, a successful and a failed tool row, a final reply), `TestGetChatNotFound`.
   - `TestActionLine` (same cases as `rowText.test.ts`, plus the Task 5 search lines).
 - [ ] **Step 2: Run** `go test ./internal/chat/` — expected: FAIL.

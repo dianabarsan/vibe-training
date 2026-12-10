@@ -208,7 +208,7 @@ type archiveRow struct {
 }
 
 // copyChatEntry copies the chat entries matching where (one condition, one
-// argument) to the archive and writes their memory_history pieces. It returns ErrNotFound when none matches.
+// argument) to the archive and writes their memory_archive pieces. It returns ErrNotFound when none matches.
 func (archive archiveRow) copyChatEntry(ctx context.Context, tx *sql.Tx, where string, arg any) error {
 	var lastID int64
 	err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(id), 0) FROM memory_archive`).Scan(&lastID)
