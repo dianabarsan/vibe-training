@@ -192,8 +192,8 @@ cover Garmin data: the model reads numbers through the data tools.
 A background worker turns your texts into vectors with an embeddings model
 (`EMBEDDING_MODEL`, same provider and key as the chat). It starts with the app
 and embeds new texts as they come, then embeds older ones in batches. Search
-needs `LLM_API_KEY`. A hit must score at least `SEARCH_CUTOFF` (0 to 1, default
-0.35).
+needs `LLM_API_KEY`. A hit must score above `SEARCH_CUTOFF` (0 up to, but not including, 1,
+default 0.35).
 
 To change the model, set `EMBEDDING_MODEL` in `.env` and restart. Every piece is
 then embedded again in the background, and the server logs progress (one line
@@ -299,7 +299,7 @@ Settings are environment variables. They live in `.env`. `.env.example` lists th
 | `LLM_API_KEY`       | no       | Key for that API (OpenRouter: https://openrouter.ai/keys). Empty means the Chat page says "LLM not connected". Keep it private.                                   |
 | `LLM_MODEL`         | no       | Model name. Default `google/gemini-3.8-flash`. It must support tool calling.                                                                                      |
 | `EMBEDDING_MODEL`   | no       | Embeddings model for searching past talk, on the same provider and key as the chat. Default `openai/text-embedding-3-small`.                                      |
-| `SEARCH_CUTOFF`     | no       | Lowest similarity, 0 to 1, a search hit may have. Default `0.35`.                                                                                                 |
+| `SEARCH_CUTOFF`     | no       | A search hit must score above this, 0 up to, but not including, 1. Default `0.35`.                                                                                                 |
 | `DATABASE_PATH`     | no       | Where the SQLite file lives. Default `data/vibe-training.db`; the Docker image sets `/data/vibe-training.db`.                                                     |
 | `TZ`                | no       | Time zone for your calendar days, an IANA name such as `Europe/Bucharest`. Default: the server's zone (UTC in Docker).                                            |
 

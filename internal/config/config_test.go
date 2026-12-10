@@ -261,7 +261,7 @@ func TestLoadSearchCutoff(t *testing.T) {
 	}{
 		{"valid number is read", "0.5", 0.5, false},
 		{"zero is allowed", "0", 0, false},
-		{"one is allowed", "1", 1, false},
+		{"one is rejected", "1", 0, true},
 		{"text is rejected", "abc", 0, true},
 		{"above one is rejected", "1.5", 0, true},
 		{"below zero is rejected", "-0.1", 0, true},

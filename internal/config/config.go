@@ -20,7 +20,7 @@ const (
 	defaultLLMModel      = "google/gemini-3.8-flash"
 	// defaultEmbeddingModel is the model that turns text into vectors for search.
 	defaultEmbeddingModel = "openai/text-embedding-3-small"
-	// defaultSearchCutoff is the lowest similarity (0 to 1) a search hit may have.
+	// defaultSearchCutoff is the similarity (0 up to, not including, 1) a search hit must exceed.
 	defaultSearchCutoff = "0.35"
 )
 
@@ -40,7 +40,7 @@ type Config struct {
 	LLMModel  string
 	// EmbeddingModel is used on the same provider as the chat model.
 	EmbeddingModel string
-	// SearchCutoff is the lowest similarity (0 to 1) a search hit may have.
+	// SearchCutoff is the similarity (0 up to, not including, 1) a search hit must exceed.
 	SearchCutoff float64
 	// Location is the zone used for calendar days; the server's local zone
 	// unless TZ names another one.
@@ -126,11 +126,11 @@ func cookieSecure(value string) (bool, error) {
 	return secure, nil
 }
 
-// searchCutoff parses SEARCH_CUTOFF, a number from 0 to 1.
+// searchCutoff parses SEARCH_CUTOFF, a number from 0 up to, not including, 1.
 func searchCutoff(value string) (float64, error) {
 	cutoff, err := strconv.ParseFloat(value, 64)
-	if err != nil || math.IsNaN(cutoff) || cutoff < 0 || cutoff > 1 {
-		return 0, fmt.Errorf("SEARCH_CUTOFF must be a number between 0 and 1, got %q", value)
+	if err != nil || math.IsNaN(cutoff) || cutoff < 0 || cutoff >= 1 {
+		return 0, fmt.Errorf("SEARCH_CUTOFF must be a number from 0 up to, but not including, 1, got %q", value)
 	}
 	return cutoff, nil
 }
