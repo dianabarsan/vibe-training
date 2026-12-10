@@ -22,6 +22,7 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
 	"github.com/dianabarsan/vibe-training/internal/llm"
 	"github.com/dianabarsan/vibe-training/internal/memory"
+	"github.com/dianabarsan/vibe-training/internal/search"
 	"github.com/dianabarsan/vibe-training/internal/server"
 	"github.com/dianabarsan/vibe-training/internal/store"
 	"github.com/dianabarsan/vibe-training/web"
@@ -90,23 +91,30 @@ func runWithStore(ctx context.Context, cfg config.Config, logger *slog.Logger) e
 	// Deferred after the worker's, like chats.Shutdown below: a running split
 	// ends before the worker and the database go.
 	defer splitter.Shutdown()
+	embedder := search.NewEmbedder(db, model, cfg.EmbeddingModel, time.Now)
+	embedder.Start()
+	// Deferred like the splitter's: a running embeddings call is cancelled
+	// before the worker and the database go.
+	defer embedder.Shutdown()
 
-	chats := newChats(cfg, db, worker, model)
+	chats := newChats(cfg, db, worker, embedder, model)
 	// Deferred after the worker's, so it runs first: by then the HTTP server
 	// has drained, so no message is being sent, and running turns end before
 	// the worker and the database go.
 	defer chats.Shutdown()
 
-	memories := server.NewLiveMemory(splitter, db, time.Now)
+	memories := server.NewLiveMemory(splitter, db, embedder, time.Now)
 	data := server.NewDataSource(worker, db)
 
 	return serve(ctx, newHTTPServer(cfg, data, chats, memories), logger)
 }
 
-// llmModel is the one LLM client, serving chat and the about-me split.
+// llmModel is the one LLM client, serving chat, the about-me split and
+// embeddings.
 type llmModel interface {
 	chat.Model
 	memory.Model
+	search.Model
 }
 
 // newModel returns the LLM client, or an untyped nil without an LLM key: a nil
@@ -119,8 +127,23 @@ func newModel(cfg config.Config) llmModel {
 }
 
 // newChats builds the chat service. Without a model it answers "not connected".
-func newChats(cfg config.Config, db *store.Store, worker *garminsync.Worker, model llmModel) *server.LiveChats {
-	service := chat.NewService(db, model, chat.NewTools(db, cfg.Location, time.Now), worker, cfg.Location, time.Now)
+// Each saved row wakes embedder.
+func newChats(
+	cfg config.Config,
+	db *store.Store,
+	worker *garminsync.Worker,
+	embedder *search.Embedder,
+	model llmModel,
+) *server.LiveChats {
+	service := chat.NewService(
+		db,
+		model,
+		chat.NewTools(db, cfg.Location, time.Now),
+		worker,
+		embedder,
+		cfg.Location,
+		time.Now,
+	)
 	return server.NewLiveChats(service, db)
 }
 
