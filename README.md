@@ -17,13 +17,13 @@ computer for now) with your own password and keys. Each copy has one user.
 
 ## Status
 
-Stages 1 and 2 of 10 are done, and stage 3 is partly done: login, Garmin data in (a Data page showing the
-sync), chat with your data (a Chat page), and memory (a Memory page). Search of
-past chats is next. The stages:
+Stages 1 to 3 of 10 are done: login, Garmin data in (a Data page showing the
+sync), chat with your data (a Chat page), memory (a Memory page), and search of
+past chats. The stages:
 
 1. Bare app: Go server and React page in one program, with login.
 2. Garmin data in: 12-month backfill and ongoing sync, stored in SQLite.
-3. Chat with context: 3a design, 3b chat with data and 3c memory are done; past search is next.
+3. Chat with context: 3a design, 3b chat with data, 3c memory and 3d past search are done.
 4. Model evals: compare models on my data and set the default model.
 5. Dashboards and calculations: training history and health status.
 6. Strength load, basic: exercise-to-muscle mapping, load per muscle, "days since X".
@@ -185,16 +185,21 @@ you refer to something from before ("my ankle again"), it calls `search_past`
 with a few words. It finds your past messages, its own past final replies and
 memory entries that were replaced or deleted, by meaning, and shows up to 5
 hits with the date each was said. It leaves out the chat you are in. To read
-around a hit it calls `get_chat` with the hit's chat. Both calls show as lines in the
-chat, for example `search_past "ankle pain"` or `get_chat 7`. Search does not
+around a hit it calls `get_chat` with the hit's chat. Both calls show as lines
+in the chat, for example `search_past "ankle pain"` or `get_chat 7`. Search does not
 cover Garmin data: the model reads numbers through the data tools.
 
 A background worker turns your texts into vectors with an embeddings model
 (`EMBEDDING_MODEL`, same provider and key as the chat). It starts with the app
 and embeds new texts as they come, then embeds older ones in batches. Search
 needs `LLM_API_KEY`. A hit must score at least `SEARCH_CUTOFF` (0 to 1, default
-0.35). If you change `EMBEDDING_MODEL`, everything is embedded again with the
-new model.
+0.35).
+
+To change the model, set `EMBEDDING_MODEL` in `.env` and restart. Every piece is
+then embedded again in the background, and the server logs progress (one line
+per 100 pieces, plus a line at the end or on a failure). Chat keeps working the
+whole time, but `search_past` finds only the pieces already embedded with the
+new model until the job ends. Check progress with the status route below.
 
 To see how far the worker has got, call `GET /api/search/status` by hand. It
 needs login. Log in with curl, which keeps the cookie in a file (on
