@@ -12,7 +12,7 @@ import (
 // openStore opens a fresh store in a temporary folder and closes it after the test.
 func openStore(t *testing.T) *store.Store {
 	t.Helper()
-	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
+	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"), testZone())
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
@@ -49,4 +49,10 @@ func mustUpsert(t *testing.T, db *store.Store, activity store.Activity) bool {
 		t.Fatalf("UpsertActivity(%d): %v", activity.ID, err)
 	}
 	return changed
+}
+
+// testZone is a fixed zone that is not UTC, so tests notice a missing
+// conversion to local time.
+func testZone() *time.Location {
+	return time.FixedZone("test", 2*3600)
 }

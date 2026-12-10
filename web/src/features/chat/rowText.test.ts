@@ -43,6 +43,27 @@ test.each([
   ["get_hrv", '{"from": "2026-12-01"}', "get_hrv 2026-12-01"],
   ["get_vo2max", "{}", "get_vo2max"],
   [
+    "search_past",
+    JSON.stringify({ query: "ankle pain" }),
+    'search_past "ankle pain"',
+  ],
+  [
+    "search_past",
+    JSON.stringify({
+      query: "ankle pain",
+      kind: "user_message",
+      from: "2026-10-01",
+      to: "2026-11-30",
+    }),
+    'search_past "ankle pain" user_message 2026-10-01 – 2026-11-30',
+  ],
+  [
+    "search_past",
+    JSON.stringify({ kind: "user_message" }),
+    "search_past user_message",
+  ],
+  ["get_chat", JSON.stringify({ id: 7 }), "get_chat 7"],
+  [
     "remember",
     JSON.stringify({
       kind: "coach_note",

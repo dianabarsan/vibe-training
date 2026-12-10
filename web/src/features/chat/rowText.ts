@@ -27,8 +27,8 @@ const memoryLineArgs: Record<string, { verb: string; detail: string }> = {
 };
 
 /**
- * One line naming a tool call: the tool, then its id, date range, type and
- * "(full)", e.g. "get_sleep 2026-12-01 – 2026-12-08" or "get_activity 123 (full)".
+ * One line naming a tool call: the tool, then its id, search query and kind,
+ * date range, type and "(full)", e.g. "get_sleep 2026-12-01 – 2026-12-08" or "get_activity 123 (full)".
  * The memory tools read "Saved <key>: <text>" and "Forgot <key>: <reason>",
  * unless the call failed.
  */
@@ -48,9 +48,12 @@ export function actionLine(
   }
   const from = stringArg(args, "from");
   const to = stringArg(args, "to");
+  const query = toolName === "search_past" ? stringArg(args, "query") : "";
   const parts = [
     toolName,
     typeof args.id === "number" ? String(args.id) : "",
+    query !== "" ? `"${query}"` : "",
+    toolName === "search_past" ? stringArg(args, "kind") : "",
     from !== "" && to !== "" ? `${from} – ${to}` : from || to,
     stringArg(args, "type"),
     args.full === true ? "(full)" : "",

@@ -17,8 +17,12 @@ import (
 const (
 	// callTimeout bounds one model call; the caller's context can cancel sooner.
 	callTimeout = 120 * time.Second
-	// maxResponseBytes caps how much of a provider response is read.
+	// maxResponseBytes caps how much of a chat response is read.
 	maxResponseBytes = 4 << 20
+	// maxEmbeddingsResponseBytes caps an embeddings response: a batch of 100
+	// vectors of a large model (3072-4096 dimensions) is well over 4 MiB.
+	maxEmbeddingsResponseBytes = 32 << 20
+	chatPath                   = "/chat/completions"
 )
 
 // emptyParameters is the schema for a tool that takes no arguments.
@@ -26,8 +30,6 @@ var emptyParameters = json.RawMessage(`{
   "type": "object",
   "properties": {}
 }`)
-
-var errResponseTooLarge = fmt.Errorf("model response too large (over %d bytes)", maxResponseBytes)
 
 // Message is one chat message. Arguments of tool calls are raw JSON text.
 type Message struct {
@@ -80,11 +82,13 @@ type Client struct {
 	apiKey     string
 	model      string
 	httpClient *http.Client
+	// now is the clock; tests replace it.
+	now func() time.Time
 }
 
 // New returns a client for baseURL (without a trailing /chat/completions).
 func New(baseURL, apiKey, model string, httpClient *http.Client) *Client {
-	return &Client{baseURL: strings.TrimRight(baseURL, "/"), apiKey: apiKey, model: model, httpClient: httpClient}
+	return &Client{baseURL: strings.TrimRight(baseURL, "/"), apiKey: apiKey, model: model, httpClient: httpClient, now: time.Now}
 }
 
 // Chat sends the conversation and returns the model's reply. It does not
@@ -102,24 +106,35 @@ func (client *Client) ForceTool(ctx context.Context, messages []Message, tool To
 }
 
 func (client *Client) send(ctx context.Context, request wireRequest) (Reply, error) {
+	body, err := client.call(ctx, chatPath, request, maxResponseBytes)
+	if err != nil {
+		return Reply{}, err
+	}
+	return parseReply(body)
+}
+
+// call posts request as JSON to path under the provider's base URL, with the
+// call timeout, and returns the body of a successful answer, read up to limit
+// bytes. A non-2xx status or an error object inside a 200 is a *ProviderError.
+func (client *Client) call(ctx context.Context, path string, request any, limit int) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
 
 	payload, err := json.Marshal(request)
 	if err != nil {
-		return Reply{}, fmt.Errorf("encode chat request: %w", err)
+		return nil, fmt.Errorf("encode request: %w", err)
 	}
-	body, status, err := client.post(ctx, payload)
+	body, status, err := client.post(ctx, path, payload, limit)
 	if err != nil {
-		return Reply{}, err
+		return nil, err
 	}
 	if status < 200 || status > 299 {
-		return Reply{}, newProviderError(status, body)
+		return nil, newProviderError(status, body)
 	}
 	if providerErr, ok := embeddedError(status, body); ok {
-		return Reply{}, providerErr
+		return nil, providerErr
 	}
-	return parseReply(body)
+	return body, nil
 }
 
 // embeddedError detects providers that answer 200 with an error object.
@@ -133,10 +148,11 @@ func embeddedError(status int, body []byte) (*ProviderError, bool) {
 	return newProviderError(status, body), true
 }
 
-func (client *Client) post(ctx context.Context, payload []byte) ([]byte, int, error) {
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, client.baseURL+"/chat/completions", bytes.NewReader(payload))
+// post sends payload and reads at most limit bytes of the answer.
+func (client *Client) post(ctx context.Context, path string, payload []byte, limit int) ([]byte, int, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, client.baseURL+path, bytes.NewReader(payload))
 	if err != nil {
-		return nil, 0, fmt.Errorf("build chat request: %w", err)
+		return nil, 0, fmt.Errorf("build request: %w", err)
 	}
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Authorization", "Bearer "+client.apiKey)
@@ -145,12 +161,12 @@ func (client *Client) post(ctx context.Context, payload []byte) ([]byte, int, er
 		return nil, 0, fmt.Errorf("call model provider: %w", err)
 	}
 	defer response.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(response.Body, maxResponseBytes+1))
+	body, err := io.ReadAll(io.LimitReader(response.Body, int64(limit)+1))
 	if err != nil {
 		return nil, 0, fmt.Errorf("read model response: %w", err)
 	}
-	if len(body) > maxResponseBytes {
-		return nil, 0, errResponseTooLarge
+	if len(body) > limit {
+		return nil, 0, fmt.Errorf("model response too large (over %d bytes)", limit)
 	}
 	return body, response.StatusCode, nil
 }

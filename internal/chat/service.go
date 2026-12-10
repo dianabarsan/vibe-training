@@ -41,6 +41,12 @@ type SyncState interface {
 	Status(ctx context.Context) garminsync.Status
 }
 
+// Waker is told after each saved row, so new pieces get embedded;
+// *search.Embedder satisfies it.
+type Waker interface {
+	Wake()
+}
+
 // Service runs chat turns in the background, one per chat at a time, and
 // streams saved rows to listeners.
 type Service struct {
@@ -48,6 +54,7 @@ type Service struct {
 	model    Model
 	tools    *Tools
 	sync     SyncState
+	waker    Waker
 	location *time.Location
 	now      func() time.Time
 
@@ -61,12 +68,14 @@ type Service struct {
 	chats  map[int64]*chatState
 }
 
-// NewService returns a service. A nil model means not connected.
+// NewService returns a service. A nil model means not connected; a nil waker
+// is never told.
 func NewService(
 	db *store.Store,
 	model Model,
 	tools *Tools,
 	sync SyncState,
+	waker Waker,
 	location *time.Location,
 	now func() time.Time,
 ) *Service {
@@ -76,6 +85,7 @@ func NewService(
 		model:    model,
 		tools:    tools,
 		sync:     sync,
+		waker:    waker,
 		location: location,
 		now:      now,
 		ctx:      ctx,
@@ -99,6 +109,7 @@ func (service *Service) Start(ctx context.Context, text string) (store.Chat, err
 	if err != nil {
 		return store.Chat{}, fmt.Errorf("start chat: %w", err)
 	}
+	service.wake()
 	state := service.addState(created.ID, newChatState(1))
 	state.mu.Lock()
 	defer state.mu.Unlock()
@@ -301,8 +312,16 @@ func (service *Service) saveLocked(
 	if err != nil {
 		return store.Message{}, err
 	}
+	service.wake()
 	state.publishLocked(Event{Kind: EventRow, Row: &saved})
 	return saved, nil
+}
+
+// wake tells the waker, if any, that a row was saved.
+func (service *Service) wake() {
+	if service.waker != nil {
+		service.waker.Wake()
+	}
 }
 
 // save is saveLocked taking state.mu itself.

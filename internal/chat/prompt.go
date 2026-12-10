@@ -31,6 +31,11 @@ const memoryRules = `- Save facts about me and your coaching judgments with reme
 - If a key is under both headings with different values, tell me and ask which is right.
 - Use forget when an entry is no longer true, with the reason.`
 
+// searchRules follow memoryRules in the Rules list (plan decision 17).
+const searchRules = `- When I refer to something from before, or you need my history (injuries, past advice, what I said), call search_past before answering. Use get_chat to read around a hit.
+- search_past finds my past messages, your past final replies and old memory entries. It does not search Garmin data; use the data tools for numbers.
+- A hit's date is when it was said (approx when worked out). Say when something was said if it matters.`
+
 // roundCapMessage goes to the model in the call after the last allowed round.
 const roundCapMessage = "You have used the 8 tool rounds this turn allows. Answer now with what you have."
 
@@ -44,7 +49,7 @@ func systemPrompt(
 	memories []store.Memory,
 ) string {
 	today := now.In(location).Format("Monday, 2006-01-02, 15:04") + " (" + location.String() + ")"
-	prompt := fmt.Sprintf(promptTemplate, today, dataState(fresh), typeList) + "\n" + memoryRules
+	prompt := fmt.Sprintf(promptTemplate, today, dataState(fresh), typeList) + "\n" + memoryRules + "\n" + searchRules
 	if lines := memoryLines(memories); lines != "" {
 		prompt += "\n\n" + lines
 	}

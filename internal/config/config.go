@@ -4,6 +4,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -17,6 +18,10 @@ const (
 	minSessionSecretSize = 32
 	defaultLLMBaseURL    = "https://openrouter.ai/api/v1"
 	defaultLLMModel      = "google/gemini-3.8-flash"
+	// defaultEmbeddingModel is the model that turns text into vectors for search.
+	defaultEmbeddingModel = "openai/text-embedding-3-small"
+	// defaultSearchCutoff is the similarity (0 up to, not including, 1) a search hit must exceed.
+	defaultSearchCutoff = "0.35"
 )
 
 // Config holds every per-copy setting. Its secret fields must never be logged
@@ -33,6 +38,10 @@ type Config struct {
 	// LLMAPIKey is a secret. Empty means the chat model is not connected.
 	LLMAPIKey string
 	LLMModel  string
+	// EmbeddingModel is used on the same provider as the chat model.
+	EmbeddingModel string
+	// SearchCutoff is the similarity (0 up to, not including, 1) a search hit must exceed.
+	SearchCutoff float64
 	// Location is the zone used for calendar days; the server's local zone
 	// unless TZ names another one.
 	Location *time.Location
@@ -42,19 +51,21 @@ type Config struct {
 // every problem at once, so a new user can fix all settings in one go.
 func Load(getenv func(string) string) (Config, error) {
 	cfg := Config{
-		Port:          withDefault(getenv("PORT"), defaultPort),
-		PasswordHash:  getenv("APP_PASSWORD_HASH"),
-		SessionSecret: []byte(getenv("SESSION_SECRET")),
-		GarminAPIKey:  getenv("GARMIN_API_KEY"),
-		DatabasePath:  withDefault(getenv("DATABASE_PATH"), defaultDatabasePath),
-		LLMBaseURL:    withDefault(getenv("LLM_BASE_URL"), defaultLLMBaseURL),
-		LLMAPIKey:     getenv("LLM_API_KEY"),
-		LLMModel:      withDefault(getenv("LLM_MODEL"), defaultLLMModel),
+		Port:           withDefault(getenv("PORT"), defaultPort),
+		PasswordHash:   getenv("APP_PASSWORD_HASH"),
+		SessionSecret:  []byte(getenv("SESSION_SECRET")),
+		GarminAPIKey:   getenv("GARMIN_API_KEY"),
+		DatabasePath:   withDefault(getenv("DATABASE_PATH"), defaultDatabasePath),
+		LLMBaseURL:     withDefault(getenv("LLM_BASE_URL"), defaultLLMBaseURL),
+		LLMAPIKey:      getenv("LLM_API_KEY"),
+		LLMModel:       withDefault(getenv("LLM_MODEL"), defaultLLMModel),
+		EmbeddingModel: withDefault(getenv("EMBEDDING_MODEL"), defaultEmbeddingModel),
 	}
-	var locErr, cookieErr error
+	var locErr, cookieErr, cutoffErr error
 	cfg.Location, locErr = location(getenv("TZ"))
 	cfg.CookieSecure, cookieErr = cookieSecure(getenv("COOKIE_SECURE"))
-	err := errors.Join(locErr, checkPasswordHash(cfg.PasswordHash), checkSessionSecret(cfg.SessionSecret), cookieErr)
+	cfg.SearchCutoff, cutoffErr = searchCutoff(withDefault(getenv("SEARCH_CUTOFF"), defaultSearchCutoff))
+	err := errors.Join(locErr, checkPasswordHash(cfg.PasswordHash), checkSessionSecret(cfg.SessionSecret), cookieErr, cutoffErr)
 	if err != nil {
 		return Config{}, err
 	}
@@ -113,4 +124,13 @@ func cookieSecure(value string) (bool, error) {
 		return true, fmt.Errorf("COOKIE_SECURE must be true or false: %w", err)
 	}
 	return secure, nil
+}
+
+// searchCutoff parses SEARCH_CUTOFF, a number from 0 up to, not including, 1.
+func searchCutoff(value string) (float64, error) {
+	cutoff, err := strconv.ParseFloat(value, 64)
+	if err != nil || math.IsNaN(cutoff) || cutoff < 0 || cutoff >= 1 {
+		return 0, fmt.Errorf("SEARCH_CUTOFF must be a number from 0 up to, but not including, 1, got %q", value)
+	}
+	return cutoff, nil
 }

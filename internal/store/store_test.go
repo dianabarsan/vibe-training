@@ -14,7 +14,7 @@ import (
 // openAndClose opens the store at path, runs use on it, then closes it.
 func openAndClose(t *testing.T, path string, use func(db *store.Store)) {
 	t.Helper()
-	db, err := store.Open(t.Context(), path)
+	db, err := store.Open(t.Context(), path, time.UTC)
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
@@ -69,7 +69,7 @@ func TestOpenUnwritableFolder(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			db, err := store.Open(t.Context(), test.path)
+			db, err := store.Open(t.Context(), test.path, time.UTC)
 			if err == nil {
 				_ = db.Close() // the test fails anyway; the close error adds nothing
 				t.Fatal("Open succeeded, want error")
@@ -83,7 +83,7 @@ func TestOpenUnwritableFolder(t *testing.T) {
 
 func TestOpenRejectsQuestionMarkInPath(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "a?b.db")
-	db, err := store.Open(t.Context(), path)
+	db, err := store.Open(t.Context(), path, time.UTC)
 	if err == nil {
 		_ = db.Close() // the test fails anyway; the close error adds nothing
 		t.Fatal("Open succeeded, want error")

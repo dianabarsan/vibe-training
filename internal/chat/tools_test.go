@@ -28,7 +28,7 @@ func TestDefinitions(t *testing.T) {
 			t.Errorf("%s has no description", definition.Name)
 		}
 	}
-	want := []string{"list_activities", "get_activity", "get_sleep", "get_daily", "get_hrv", "get_vo2max", "remember", "forget", "get_about_me_history"}
+	want := []string{"list_activities", "get_activity", "get_sleep", "get_daily", "get_hrv", "get_vo2max", "remember", "forget", "get_about_me_history", "search_past", "get_chat"}
 	if !slices.Equal(names, want) {
 		t.Errorf("names = %v, want %v", names, want)
 	}
@@ -91,7 +91,7 @@ func TestToolMissingFieldsOmitted(t *testing.T) {
 			[]string{"date", "deviceRemCapable"},
 		},
 	} {
-		result := tools.Run(t.Context(), call.name, call.arguments)
+		result := tools.Run(t.Context(), 0, call.name, call.arguments)
 		if strings.Contains(result.Content, "null") || result.ErrCode != "" {
 			t.Errorf("%s(%s) = %s %s", call.name, call.arguments, result.ErrCode, result.Content)
 		}
@@ -130,7 +130,7 @@ func TestToolResultCut(t *testing.T) {
 			),
 		)
 	}
-	result := tools.Run(t.Context(), "list_activities", `{"from": "2026-01-01", "to": "2026-12-31"}`)
+	result := tools.Run(t.Context(), 0, "list_activities", `{"from": "2026-01-01", "to": "2026-12-31"}`)
 	if result.ErrCode != "truncated" || len(result.Content) > 20000 || result.ErrMessage == "" {
 		t.Fatalf(
 			"code %q, message %q, %d chars; want truncated within 20000",
@@ -171,11 +171,11 @@ func TestToolActivityTooLong(t *testing.T) {
 		),
 	)
 	runFailing(t, tools, "get_activity", `{"id": 501}`, "truncated")
-	result := tools.Run(t.Context(), "get_activity", `{"id": 501}`)
+	result := tools.Run(t.Context(), 0, "get_activity", `{"id": 501}`)
 	if body := decode(t, result.Content); body["note"] != "result cut; narrow the range" {
 		t.Errorf("note = %v, want the cut note", body["note"])
 	}
-	list := tools.Run(t.Context(), "list_activities", `{"from": "2026-12-01", "to": "2026-12-01"}`)
+	list := tools.Run(t.Context(), 0, "list_activities", `{"from": "2026-12-01", "to": "2026-12-01"}`)
 	body := decode(t, list.Content)
 	if list.ErrCode != "truncated" || len(items(t, body, "activities")) != 0 || len(list.Content) > 20000 {
 		t.Errorf("list of one oversized item: code %q, %s; want truncated, empty list", list.ErrCode, list.Content)
@@ -245,7 +245,7 @@ func TestToolStoreFailure(t *testing.T) {
 		{"get_activity", `{"id": 1}`},
 		{"get_vo2max", `{"from": "2026-12-01", "to": "2026-12-02"}`},
 	} {
-		result := tools.Run(t.Context(), call.name, call.arguments)
+		result := tools.Run(t.Context(), 0, call.name, call.arguments)
 		if result.ErrCode != "read_failed" || !strings.Contains(result.ErrMessage, "closed") {
 			t.Errorf("%s: code %q, message %q; want read_failed with the cause", call.name, result.ErrCode, result.ErrMessage)
 		}

@@ -29,12 +29,12 @@ Rules:
 - Ask the tools for the narrowest date range that answers the question.
 - If your own calculation disagrees with a number the app gives, say so plainly: it means a fault somewhere.
 - When data is stale or a tool says something is missing, say that the newest data may be missing.
-- Activity types: use these keys for list_activities' type filter: mobility (1), running (1; 2 incl. children), strength_training (1), trail_running (1).` + "\n" + memoryRules
+- Activity types: use these keys for list_activities' type filter: mobility (1), running (1; 2 incl. children), strength_training (1), trail_running (1).` + "\n" + memoryRules + "\n" + searchRules
 		if got := harness.model.calls()[0][0]; got.Role != "system" || got.Content != want {
 			t.Errorf("system prompt =\n%s\nwant\n%s", got.Content, want)
 		}
-		if tools := harness.model.toolsOf(0); len(tools) != 9 {
-			t.Errorf("tools sent = %d, want 9", len(tools))
+		if tools := harness.model.toolsOf(0); len(tools) != 11 {
+			t.Errorf("tools sent = %d, want 11", len(tools))
 		}
 	})
 }
@@ -147,6 +147,11 @@ const memoryRules = `- Save facts about me and your coaching judgments with reme
 - If a key is under both headings with different values, tell me and ask which is right.
 - Use forget when an entry is no longer true, with the reason.`
 
+// searchRules are the decision 17 rules, as they end the Rules list.
+const searchRules = `- When I refer to something from before, or you need my history (injuries, past advice, what I said), call search_past before answering. Use get_chat to read around a hit.
+- search_past finds my past messages, your past final replies and old memory entries. It does not search Garmin data; use the data tools for numbers.
+- A hit's date is when it was said (approx when worked out). Say when something was said if it matters.`
+
 // storeBlockEntries saves an about-me version and its split entries.
 func storeBlockEntries(t *testing.T, db *store.Store, entries ...store.Memory) {
 	t.Helper()
@@ -196,7 +201,7 @@ func TestPromptMemorySection(t *testing.T) {
 
 		prompt := firstPrompt(t, harness)
 
-		want := memoryRules + `
+		want := memoryRules + "\n" + searchRules + `
 
 Memory:
 About me (from my block):
@@ -227,7 +232,7 @@ func TestPromptMemoryFactWithReasonAndNoDate(t *testing.T) {
 func TestPromptMemoryEmptyGroupsLeftOut(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		none := newHarness(t)
-		if prompt := firstPrompt(t, none); strings.Contains(prompt, "Memory:") || !strings.HasSuffix(prompt, memoryRules) {
+		if prompt := firstPrompt(t, none); strings.Contains(prompt, "Memory:") || !strings.HasSuffix(prompt, searchRules) {
 			t.Errorf("no entries: prompt should end with the rules and have no Memory:\n%s", prompt)
 		}
 
@@ -251,7 +256,7 @@ func TestPromptMemoryRules(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		prompt := firstPrompt(t, newHarness(t))
 
-		if !strings.Contains(prompt, "type filter: ") || !strings.Contains(prompt, ".\n"+memoryRules) {
+		if !strings.Contains(prompt, "type filter: ") || !strings.Contains(prompt, ".\n"+memoryRules+"\n"+searchRules) {
 			t.Errorf("prompt lacks the memory rules right after the activity types line:\n%s", prompt)
 		}
 	})

@@ -137,7 +137,7 @@ func dataServer(t *testing.T, data server.DataSource) (http.Handler, *http.Cooki
 	t.Helper()
 	cfg := testConfig(t)
 	cfg.GarminAPIKey = testGarminKey
-	handler := server.New(cfg, testFiles(), data, &fakeChat{}, &fakeMemory{})
+	handler := server.New(cfg, testFiles(), data, &fakeChat{}, &fakeMemory{}, &fakeSearch{})
 	return handler, loggedInCookie(t, handler)
 }
 

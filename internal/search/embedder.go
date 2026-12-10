@@ -1,0 +1,284 @@
+package search
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/dianabarsan/vibe-training/internal/llm"
+	"github.com/dianabarsan/vibe-training/internal/store"
+)
+
+const (
+	// BatchSize is the most pieces sent in one embeddings call (decision 4).
+	BatchSize = 100
+	// MaxEmbedChars is the most characters of a text that are embedded
+	// (decision 6).
+	MaxEmbedChars = 8000
+
+	errorTypeEmbedding = "embedding"
+)
+
+// ErrNotConnected is EmbedQuery's error when no LLM key is set.
+var ErrNotConnected = errors.New("embeddings not connected: set LLM_API_KEY")
+
+// Model is the embeddings client; *llm.Client satisfies it.
+type Model interface {
+	Embed(ctx context.Context, model string, texts []string) (llm.Embeddings, error)
+}
+
+// Status is the state of the pieces and the worker.
+type Status struct {
+	// Model is the embedding model in use.
+	Model string
+	// Embedded and Pending count the pieces with and without an embedding
+	// from Model.
+	Embedded, Pending int
+	// Running is true while the worker is embedding.
+	Running bool
+	// Error is the last failure's message, "" when the last batch was fine.
+	Error string
+}
+
+// Embedder embeds pending pieces in the background, one batch at a time.
+type Embedder struct {
+	db     *store.Store
+	client Model
+	model  string
+	now    func() time.Time
+
+	wake   chan struct{}
+	cancel context.CancelFunc
+	group  sync.WaitGroup
+
+	mu        sync.Mutex
+	running   bool
+	lastError string
+}
+
+// NewEmbedder returns an embedder that embeds with model. A nil client means
+// the LLM is not connected: pieces stay pending (decision 15).
+func NewEmbedder(db *store.Store, client Model, model string, now func() time.Time) *Embedder {
+	return &Embedder{
+		db:     db,
+		client: client,
+		model:  model,
+		now:    now,
+		wake:   make(chan struct{}, 1),
+	}
+}
+
+// Model returns the embedding model.
+func (embedder *Embedder) Model() string {
+	return embedder.model
+}
+
+// Start runs the loop and wakes it once, so pieces left pending by an earlier
+// run, a failure or a model change are embedded.
+func (embedder *Embedder) Start() {
+	ctx, cancel := context.WithCancel(context.Background())
+	embedder.cancel = cancel
+	embedder.group.Go(func() {
+		embedder.run(ctx)
+	})
+	embedder.Wake()
+}
+
+// Shutdown cancels a running call and waits for the loop to end.
+func (embedder *Embedder) Shutdown() {
+	if embedder.cancel != nil {
+		embedder.cancel()
+	}
+	embedder.group.Wait()
+}
+
+// Wake asks the loop to embed the pending pieces. It never blocks.
+func (embedder *Embedder) Wake() {
+	select {
+	case embedder.wake <- struct{}{}:
+	default:
+	}
+}
+
+// Status returns the piece counts for the current model and the worker state.
+func (embedder *Embedder) Status(ctx context.Context) (Status, error) {
+	embedded, pending, err := embedder.db.DocumentCounts(ctx, embedder.model)
+	if err != nil {
+		return Status{}, err
+	}
+	embedder.mu.Lock()
+	defer embedder.mu.Unlock()
+	return Status{
+		Model:    embedder.model,
+		Embedded: embedded,
+		Pending:  pending,
+		Running:  embedder.running,
+		Error:    embedder.lastError,
+	}, nil
+}
+
+// EmbedQuery returns the vector of text, cut to MaxEmbedChars characters.
+func (embedder *Embedder) EmbedQuery(ctx context.Context, text string) ([]float32, error) {
+	if embedder.client == nil {
+		return nil, ErrNotConnected
+	}
+	result, err := embedder.client.Embed(ctx, embedder.model, []string{cut(text)})
+	if err != nil {
+		return nil, err
+	}
+	return result.Vectors[0], nil
+}
+
+func (embedder *Embedder) run(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-embedder.wake:
+			embedder.round(ctx)
+		}
+	}
+}
+
+// round embeds pending pieces until none is left. A failure ends it and is
+// kept for Status; a cancelled call records nothing.
+func (embedder *Embedder) round(ctx context.Context) {
+	if embedder.client == nil {
+		return
+	}
+	embedder.setRunning(true)
+	defer embedder.setRunning(false)
+	if err := embedder.embedPending(ctx); err != nil && ctx.Err() == nil {
+		slog.Error("embedding failed", "model", embedder.model, "error", err)
+		embedder.mu.Lock()
+		embedder.lastError = err.Error()
+		embedder.mu.Unlock()
+	}
+}
+
+func (embedder *Embedder) setRunning(running bool) {
+	embedder.mu.Lock()
+	defer embedder.mu.Unlock()
+	embedder.running = running
+}
+
+// embedPending embeds the pending pieces in batches of BatchSize, logging the
+// progress after each batch (decision 14).
+func (embedder *Embedder) embedPending(ctx context.Context) error {
+	_, total, err := embedder.db.DocumentCounts(ctx, embedder.model)
+	if err != nil {
+		return err
+	}
+	for done := 0; done < total; {
+		pieces, err := embedder.db.PendingDocuments(ctx, embedder.model, BatchSize)
+		if err != nil {
+			return err
+		}
+		if len(pieces) == 0 {
+			return nil
+		}
+		if err := embedder.embedBatch(ctx, pieces); err != nil {
+			return err
+		}
+		done += len(pieces)
+		slog.Info("embedding", "done", done, "total", total, "model", embedder.model)
+	}
+	return nil
+}
+
+// embedBatch embeds pieces in one call and saves the vectors, with the call's
+// tokens and duration split by text length (decision 4). A failed call is
+// recorded as an errors row linked to the first piece (N4).
+func (embedder *Embedder) embedBatch(ctx context.Context, pieces []store.Document) error {
+	texts := make([]string, len(pieces))
+	lengths := make([]int, len(pieces))
+	for index, piece := range pieces {
+		texts[index] = cut(piece.Text)
+		lengths[index] = utf8.RuneCountInString(texts[index])
+	}
+	result, err := embedder.client.Embed(ctx, embedder.model, texts)
+	if err != nil {
+		if ctx.Err() != nil {
+			return err
+		}
+		return embedder.recordFailure(ctx, err, pieces)
+	}
+	at := embedder.now()
+	tokens := shares(result.Tokens, lengths)
+	durations := shares(int(result.Duration.Milliseconds()), lengths)
+	embedded := make([]store.Embedded, len(pieces))
+	for index, piece := range pieces {
+		embedded[index] = store.Embedded{
+			ID:         piece.ID,
+			Vector:     Encode(result.Vectors[index]),
+			Model:      embedder.model,
+			At:         at,
+			Tokens:     tokens[index],
+			DurationMS: durations[index],
+		}
+	}
+	if err := embedder.db.SaveEmbeddings(ctx, embedded); err != nil {
+		return err
+	}
+	embedder.mu.Lock()
+	embedder.lastError = ""
+	embedder.mu.Unlock()
+	return nil
+}
+
+// recordFailure stores the errors row of a failed call over pieces: code
+// http_<status> with the provider's body, timeout, or failed. It returns the
+// call's error with the row's message.
+func (embedder *Embedder) recordFailure(ctx context.Context, err error, pieces []store.Document) error {
+	failure := store.Error{
+		At:      embedder.now(),
+		Type:    errorTypeEmbedding,
+		Code:    "failed",
+		Message: fmt.Sprintf("%v (%d pieces)", err, len(pieces)),
+		LinkID:  pieces[0].ID,
+	}
+	if providerErr, ok := errors.AsType[*llm.ProviderError](err); ok {
+		failure.Code = fmt.Sprintf("http_%d", providerErr.Status)
+		failure.Detail = providerErr.Body
+	} else if errors.Is(err, context.DeadlineExceeded) {
+		failure.Code = "timeout"
+	}
+	if _, recordErr := embedder.db.RecordError(ctx, failure); recordErr != nil {
+		slog.Error("record embedding error", "error", recordErr)
+	}
+	return errors.New(failure.Message)
+}
+
+// shares splits total between pieces in proportion to their lengths: each
+// share is floored and the last piece gets the remainder, so the shares add
+// up to total. Texts that are all empty leave the whole total to the last.
+func shares(total int, lengths []int) []int {
+	sum := 0
+	for _, length := range lengths {
+		sum += length
+	}
+	result := make([]int, len(lengths))
+	given := 0
+	last := len(lengths) - 1
+	for index, length := range lengths[:last] {
+		if sum == 0 {
+			break
+		}
+		result[index] = total * length / sum
+		given += result[index]
+	}
+	result[last] = total - given
+	return result
+}
+
+// cut returns the first MaxEmbedChars characters of text.
+func cut(text string) string {
+	if utf8.RuneCountInString(text) <= MaxEmbedChars {
+		return text
+	}
+	return string([]rune(text)[:MaxEmbedChars])
+}

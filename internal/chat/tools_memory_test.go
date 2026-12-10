@@ -20,7 +20,7 @@ const (
 // runMemoryTool runs name and returns the whole result.
 func runMemoryTool(t *testing.T, tools *chat.Tools, name, arguments string) chat.ToolResult {
 	t.Helper()
-	result := tools.Run(t.Context(), name, arguments)
+	result := tools.Run(t.Context(), 0, name, arguments)
 	if result.ErrCode != "" {
 		t.Fatalf("%s(%s): %s: %s", name, arguments, result.ErrCode, result.ErrMessage)
 	}
@@ -126,7 +126,7 @@ func TestRememberCoachNoteNeedsReason(t *testing.T) {
 		"bad_arguments",
 	)
 
-	result := tools.Run(t.Context(), "remember", `{"kind":"coach_note","key":"easy_target","text":"x"}`)
+	result := tools.Run(t.Context(), 0, "remember", `{"kind":"coach_note","key":"easy_target","text":"x"}`)
 	if result.ErrMessage != "a coach_note needs a reason" || result.Memory != nil {
 		t.Errorf("result = %+v, want the reason message and no change", result)
 	}
@@ -142,7 +142,7 @@ func TestRememberBadKind(t *testing.T) {
 func TestRememberBadEntry(t *testing.T) {
 	tools, _ := newTools(t)
 
-	result := tools.Run(t.Context(), "remember", `{"kind":"fact","key":"Bad Key","text":"x"}`)
+	result := tools.Run(t.Context(), 0, "remember", `{"kind":"fact","key":"Bad Key","text":"x"}`)
 
 	if result.ErrCode != "bad_arguments" || result.ErrMessage != `key "Bad Key" must be lowercase letters, digits and _, starting with a letter` {
 		t.Errorf("result = %+v, want bad_arguments with the CheckEntry message", result)
@@ -185,7 +185,7 @@ func TestForgetBlockKey(t *testing.T) {
 		t.Fatalf("WriteSplit: %v", err)
 	}
 
-	result := tools.Run(t.Context(), "forget", `{"key":"goal","reason":"done"}`)
+	result := tools.Run(t.Context(), 0, "forget", `{"key":"goal","reason":"done"}`)
 
 	if result.ErrCode != "not_found" || result.ErrMessage != "goal is from your about-me block; only you can change it" {
 		t.Errorf("result = %+v, want the block message", result)
@@ -195,7 +195,7 @@ func TestForgetBlockKey(t *testing.T) {
 func TestForgetUnknownKey(t *testing.T) {
 	tools, _ := newTools(t)
 
-	result := tools.Run(t.Context(), "forget", `{"key":"nothing","reason":"x"}`)
+	result := tools.Run(t.Context(), 0, "forget", `{"key":"nothing","reason":"x"}`)
 
 	if result.ErrCode != "not_found" || result.ErrMessage != "no memory entry nothing" || result.Memory != nil {
 		t.Errorf("result = %+v, want not_found 'no memory entry nothing'", result)
@@ -206,7 +206,7 @@ func TestForgetNeedsReason(t *testing.T) {
 	tools, db := newTools(t)
 	addChatEntry(t, db, store.Memory{Key: "bench_default", Text: "Bench 40 kg"})
 
-	result := tools.Run(t.Context(), "forget", `{"key":"bench_default","reason":" "}`)
+	result := tools.Run(t.Context(), 0, "forget", `{"key":"bench_default","reason":" "}`)
 
 	if result.ErrCode != "bad_arguments" || result.ErrMessage != "reason is required" {
 		t.Errorf("result = %+v, want bad_arguments 'reason is required'", result)
@@ -242,7 +242,7 @@ func TestAboutMeHistoryCutNote(t *testing.T) {
 		}
 	}
 
-	result := tools.Run(t.Context(), "get_about_me_history", `{}`)
+	result := tools.Run(t.Context(), 0, "get_about_me_history", `{}`)
 
 	if result.ErrCode != "truncated" {
 		t.Fatalf("code = %q, want truncated", result.ErrCode)
@@ -271,7 +271,7 @@ func TestMemoryToolsOffered(t *testing.T) {
 	for _, definition := range definitions {
 		names = append(names, definition.Name)
 	}
-	if len(names) != 9 || names[6] != "remember" || names[7] != "forget" || names[8] != "get_about_me_history" {
+	if len(names) != 11 || names[6] != "remember" || names[7] != "forget" || names[8] != "get_about_me_history" {
 		t.Errorf("tools = %v, want the six data tools then remember, forget, get_about_me_history", names)
 	}
 }
@@ -438,11 +438,34 @@ func TestRememberReasonRules(t *testing.T) {
 	}
 
 	long := `{"kind":"fact","key":"note","text":"x","reason":"` + strings.Repeat("a", 301) + `"}`
-	failed := tools.Run(t.Context(), "remember", long)
+	failed := tools.Run(t.Context(), 0, "remember", long)
 	if failed.ErrCode != "bad_arguments" || failed.ErrMessage != "reason is 301 characters, over 300" || failed.Memory != nil {
 		t.Errorf("result = %+v, want bad_arguments with the reason message", failed)
 	}
 
 	accepted := `{"kind":"fact","key":"note","text":"x","reason":"` + strings.Repeat("ă", 300) + `"}`
 	runMemoryTool(t, tools, "remember", accepted)
+}
+
+func TestMemoryToolDescriptions(t *testing.T) {
+	tools, _ := newTools(t)
+	definitions, err := tools.Definitions(t.Context())
+	if err != nil {
+		t.Fatalf("Definitions: %v", err)
+	}
+	got := map[string]string{}
+	for _, definition := range definitions {
+		got[definition.Name] = definition.Description
+	}
+	want := map[string]string{
+		"remember": "Saves an entry to memory; an existing entry with the same key is replaced. " +
+			"Returns the saved key and the replaced text, if any.",
+		"forget": "Removes a chat entry from memory. Entries from my about-me block can't be removed. " +
+			"Returns the removed text.",
+	}
+	for name, description := range want {
+		if got[name] != description {
+			t.Errorf("%s description = %q, want %q", name, got[name], description)
+		}
+	}
 }

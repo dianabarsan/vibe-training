@@ -96,7 +96,7 @@ func assertJSONEqual(t *testing.T, got, want string) {
 
 func memoryHandler(t *testing.T, fake *fakeMemory) (http.Handler, *http.Cookie) {
 	t.Helper()
-	handler := server.New(testConfig(t), testFiles(), &fakeData{}, &fakeChat{}, fake)
+	handler := server.New(testConfig(t), testFiles(), &fakeData{}, &fakeChat{}, fake, &fakeSearch{})
 	return handler, loggedInCookie(t, handler)
 }
 
@@ -192,7 +192,7 @@ func TestGetMemoryTimesInLocation(t *testing.T) {
 		SplitStatus: store.SplitFailed,
 		SplitError:  "bad",
 	}}
-	handler := server.New(cfg, testFiles(), &fakeData{}, &fakeChat{}, fake)
+	handler := server.New(cfg, testFiles(), &fakeData{}, &fakeChat{}, fake, &fakeSearch{})
 
 	rec := do(handler, dataRequest(http.MethodGet, "/api/memory", loggedInCookie(t, handler)))
 
@@ -474,10 +474,33 @@ func TestMemoryRoutesNeedLogin(t *testing.T) {
 	}
 }
 
-// TestLiveMemory runs the routes over the real store and a splitter without a
-// model: the save is stored pending, the edit archives the old entry.
-func TestLiveMemory(t *testing.T) {
-	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
+// fakeWaker records, at each Wake, how many memory_archive pieces were
+// pending then.
+type fakeWaker struct {
+	t       *testing.T
+	db      *store.Store
+	history []int
+}
+
+func (waker *fakeWaker) Wake() {
+	pieces, err := waker.db.PendingDocuments(waker.t.Context(), "embed-model", 100)
+	if err != nil {
+		waker.t.Errorf("PendingDocuments: %v", err)
+	}
+	count := 0
+	for _, piece := range pieces {
+		if piece.Kind == store.KindMemoryArchive {
+			count++
+		}
+	}
+	waker.history = append(waker.history, count)
+}
+
+// liveMemoryHandler returns the app over the real store, a splitter without a
+// model and a fake waker, with a logged-in cookie.
+func liveMemoryHandler(t *testing.T) (http.Handler, *http.Cookie, *store.Store, *fakeWaker) {
+	t.Helper()
+	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"), time.UTC)
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
@@ -487,8 +510,64 @@ func TestLiveMemory(t *testing.T) {
 		}
 	})
 	splitter := memory.NewSplitter(db, nil, time.UTC, time.Now)
-	handler := server.New(testConfig(t), testFiles(), &fakeData{}, &fakeChat{}, server.NewLiveMemory(splitter, db, time.Now))
-	cookie := loggedInCookie(t, handler)
+	waker := &fakeWaker{t: t, db: db}
+	handler := server.New(
+		testConfig(t),
+		testFiles(),
+		&fakeData{},
+		&fakeChat{},
+		server.NewLiveMemory(splitter, db, waker, time.Now),
+		&fakeSearch{},
+	)
+	return handler, loggedInCookie(t, handler), db, waker
+}
+
+// addChatEntry saves a chat entry through a remember row and returns its
+// /api/memory path.
+func addChatEntry(t *testing.T, db *store.Store) string {
+	t.Helper()
+	chat, _, err := db.CreateChat(t.Context(), "t", store.Message{Role: "user", CreatedAt: time.Now()})
+	if err != nil {
+		t.Fatalf("CreateChat: %v", err)
+	}
+	_, err = db.AddMessageWithMemory(
+		t.Context(),
+		store.Message{ChatID: chat.ID, Turn: 1, Role: "tool", CreatedAt: time.Now()},
+		store.MemoryChange{Remember: &store.Memory{Key: "knee", Kind: store.KindFact, Text: "old"}},
+	)
+	if err != nil {
+		t.Fatalf("AddMessageWithMemory: %v", err)
+	}
+	entries, err := db.Memories(t.Context())
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("memories = %+v, %v", entries, err)
+	}
+	return "/api/memory/" + strconv.FormatInt(entries[0].ID, 10)
+}
+
+// TestMemoryEditWakes checks an edit and a delete wake the embedder once
+// their memory_archive piece is stored, and a failed one does not (Review
+// Focus 5).
+func TestMemoryEditWakes(t *testing.T) {
+	handler, cookie, db, waker := liveMemoryHandler(t)
+	path := addChatEntry(t, db)
+
+	edit := send(handler, cookie, http.MethodPut, path, `{"text": "new"}`)
+	unknown := send(handler, cookie, http.MethodDelete, "/api/memory/9999", "")
+	deleted := send(handler, cookie, http.MethodDelete, path, "")
+
+	if edit.Code != http.StatusNoContent || unknown.Code != http.StatusNotFound || deleted.Code != http.StatusNoContent {
+		t.Fatalf("statuses = %d, %d, %d; want 204, 404, 204", edit.Code, unknown.Code, deleted.Code)
+	}
+	if !reflect.DeepEqual(waker.history, []int{1, 2}) {
+		t.Errorf("pending memory_archive pieces at each wake = %v, want 1, 2", waker.history)
+	}
+}
+
+// TestLiveMemory runs the routes over the real store and a splitter without a
+// model: the save is stored pending, the edit archives the old entry.
+func TestLiveMemory(t *testing.T) {
+	handler, cookie, db, _ := liveMemoryHandler(t)
 
 	rec := send(handler, cookie, http.MethodPut, "/api/memory/me", `{"text": "  hello  "}`)
 	if rec.Code != http.StatusNoContent {
@@ -519,23 +598,7 @@ func TestLiveMemory(t *testing.T) {
 		t.Fatalf("delete unknown status = %d, want 404", rec.Code)
 	}
 
-	chat, _, err := db.CreateChat(t.Context(), "t", store.Message{Role: "user", CreatedAt: time.Now()})
-	if err != nil {
-		t.Fatalf("CreateChat: %v", err)
-	}
-	_, err = db.AddMessageWithMemory(
-		t.Context(),
-		store.Message{ChatID: chat.ID, Turn: 1, Role: "tool", CreatedAt: time.Now()},
-		store.MemoryChange{Remember: &store.Memory{Key: "knee", Kind: store.KindFact, Text: "old"}},
-	)
-	if err != nil {
-		t.Fatalf("AddMessageWithMemory: %v", err)
-	}
-	entries, err := db.Memories(t.Context())
-	if err != nil || len(entries) != 1 {
-		t.Fatalf("memories = %+v, %v", entries, err)
-	}
-	path := "/api/memory/" + strconv.FormatInt(entries[0].ID, 10)
+	path := addChatEntry(t, db)
 	rec = send(handler, cookie, http.MethodPut, path, `{"text": "new", "archive_reason": "fix"}`)
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("edit status = %d: %s", rec.Code, rec.Body)

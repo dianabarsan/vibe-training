@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dianabarsan/vibe-training/internal/chat"
 	"github.com/dianabarsan/vibe-training/internal/memory"
 	"github.com/dianabarsan/vibe-training/internal/store"
 )
@@ -38,13 +39,16 @@ type MemoryService interface {
 // LiveMemory joins the splitter and the store behind MemoryService.
 type LiveMemory struct {
 	*memory.Splitter
-	db  *store.Store
-	now func() time.Time
+	db    *store.Store
+	waker chat.Waker
+	now   func() time.Time
 }
 
-// NewLiveMemory returns the MemoryService over splitter and db.
-func NewLiveMemory(splitter *memory.Splitter, db *store.Store, now func() time.Time) *LiveMemory {
-	return &LiveMemory{Splitter: splitter, db: db, now: now}
+// NewLiveMemory returns the MemoryService over splitter and db. waker is told
+// after each edit or delete, so the archived entry's piece gets embedded; it
+// must not be nil.
+func NewLiveMemory(splitter *memory.Splitter, db *store.Store, waker chat.Waker, now func() time.Time) *LiveMemory {
+	return &LiveMemory{Splitter: splitter, db: db, waker: waker, now: now}
 }
 
 // NewestAboutMe returns the newest version, or store.ErrNotFound.
@@ -62,14 +66,22 @@ func (live *LiveMemory) Memories(ctx context.Context) ([]store.Memory, error) {
 	return live.db.Memories(ctx)
 }
 
-// EditMemory changes a chat entry, archiving the old one.
+// EditMemory changes a chat entry, archiving the old one, and wakes the waker.
 func (live *LiveMemory) EditMemory(ctx context.Context, id int64, edit store.MemoryEdit) error {
-	return live.db.EditMemory(ctx, id, edit, live.now())
+	return live.wakeAfter(live.db.EditMemory(ctx, id, edit, live.now()))
 }
 
-// DeleteMemory archives and deletes a chat entry.
+// DeleteMemory archives and deletes a chat entry, and wakes the waker.
 func (live *LiveMemory) DeleteMemory(ctx context.Context, id int64) error {
-	return live.db.DeleteMemory(ctx, id, live.now())
+	return live.wakeAfter(live.db.DeleteMemory(ctx, id, live.now()))
+}
+
+// wakeAfter wakes the waker unless err is set, and returns err.
+func (live *LiveMemory) wakeAfter(err error) error {
+	if err == nil {
+		live.waker.Wake()
+	}
+	return err
 }
 
 type memoryHandlers struct {

@@ -76,7 +76,7 @@ func TestSendChecks(t *testing.T) {
 func TestNotConnected(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		tools, db := newTools(t)
-		service := chat.NewService(db, nil, tools, &fakeSync{}, testZone, steppingClock())
+		service := chat.NewService(db, nil, tools, &fakeSync{}, nil, testZone, steppingClock())
 		t.Cleanup(service.Shutdown)
 
 		if service.Connected() {
@@ -98,6 +98,21 @@ func TestConnected(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		if !newHarness(t).service.Connected() {
 			t.Error("not Connected with a model")
+		}
+	})
+}
+
+// TestChatSaveWakes checks the service wakes the embedder after each saved
+// row, once the row and its piece are stored (Review Focus 5).
+func TestChatSaveWakes(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t, step{reply: answer("first")}, step{reply: answer("second")})
+
+		started := harness.start(t, "hi")
+		harness.send(t, started.ID, "again")
+
+		if got := harness.waker.wakes(); !slices.Equal(got, []int{1, 2, 3, 4}) {
+			t.Errorf("pending at each wake = %v, want 1, 2, 3, 4", got)
 		}
 	})
 }

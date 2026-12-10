@@ -170,7 +170,7 @@ func TestListActivitiesFields(t *testing.T) {
 		},
 	)
 	wantKeys(t, strength, "id", "start", "type", "name", "duration", "avg_hr", "training_load", "aerobic_te")
-	wantNoPrivateData(t, tools.Run(t.Context(), "list_activities", `{"from": "2026-12-01", "to": "2026-12-31"}`).Content)
+	wantNoPrivateData(t, tools.Run(t.Context(), 0, "list_activities", `{"from": "2026-12-01", "to": "2026-12-31"}`).Content)
 }
 
 func TestListActivitiesTypeFilter(t *testing.T) {
@@ -416,7 +416,7 @@ func TestGetActivityNeverSendsName(t *testing.T) {
 	storeAll(t, db)
 	for _, id := range []string{"101", "102", "201", "301"} {
 		for _, full := range []string{"false", "true"} {
-			result := tools.Run(t.Context(), "get_activity", `{"id": `+id+`, "full": `+full+`}`)
+			result := tools.Run(t.Context(), 0, "get_activity", `{"id": `+id+`, "full": `+full+`}`)
 			if result.ErrCode != "" {
 				t.Fatalf("get_activity %s: %s", id, result.ErrMessage)
 			}

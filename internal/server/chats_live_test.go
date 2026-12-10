@@ -32,11 +32,27 @@ func (idleSync) Status(context.Context) garminsync.Status {
 // liveChats returns the real chat service over a fresh store.
 func liveChats(t *testing.T, model chat.Model) (*server.LiveChats, *store.Store) {
 	t.Helper()
-	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
+	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"), time.UTC)
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
-	service := chat.NewService(db, model, chat.NewTools(db, time.UTC, time.Now), idleSync{}, time.UTC, time.Now)
+	// These tests never search, so the tools get no searcher.
+	tools := chat.NewTools(
+		db,
+		time.UTC,
+		time.Now,
+		nil,
+		0,
+	)
+	service := chat.NewService(
+		db,
+		model,
+		tools,
+		idleSync{},
+		nil,
+		time.UTC,
+		time.Now,
+	)
 	t.Cleanup(func() {
 		service.Shutdown()
 		if err := db.Close(); err != nil {
@@ -60,7 +76,7 @@ func seqsOf(text string) []string {
 func TestStreamTwoClients(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		live, _ := liveChats(t, answerModel{})
-		handler := server.New(testConfig(t), testFiles(), &fakeData{}, live, &fakeMemory{})
+		handler := server.New(testConfig(t), testFiles(), &fakeData{}, live, &fakeMemory{}, &fakeSearch{})
 		cookie := loggedInCookie(t, handler)
 
 		created := post(handler, cookie, "/api/chats", `{"text":"hi"}`)

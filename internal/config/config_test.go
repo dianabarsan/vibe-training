@@ -238,3 +238,53 @@ func TestLoadLLMOverrides(t *testing.T) {
 		t.Errorf("LLM settings not read: %q %q %q", cfg.LLMBaseURL, cfg.LLMAPIKey, cfg.LLMModel)
 	}
 }
+
+func TestLoadEmbeddingDefaults(t *testing.T) {
+	cfg, err := config.Load(env(validEnv()))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.EmbeddingModel != "openai/text-embedding-3-small" {
+		t.Errorf("EmbeddingModel = %q", cfg.EmbeddingModel)
+	}
+	if cfg.SearchCutoff != 0.35 {
+		t.Errorf("SearchCutoff = %v, want 0.35", cfg.SearchCutoff)
+	}
+}
+
+func TestLoadSearchCutoff(t *testing.T) {
+	tests := []struct {
+		name    string
+		value   string
+		want    float64
+		wantErr bool
+	}{
+		{"valid number is read", "0.5", 0.5, false},
+		{"zero is allowed", "0", 0, false},
+		{"one is rejected", "1", 0, true},
+		{"text is rejected", "abc", 0, true},
+		{"above one is rejected", "1.5", 0, true},
+		{"below zero is rejected", "-0.1", 0, true},
+		{"not a number is rejected", "NaN", 0, true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			vars := validEnv()
+			vars["SEARCH_CUTOFF"] = test.value
+			vars["EMBEDDING_MODEL"] = "other/model"
+			cfg, err := config.Load(env(vars))
+			if test.wantErr {
+				if err == nil || !strings.Contains(err.Error(), "SEARCH_CUTOFF") {
+					t.Fatalf("err = %v, want it to name SEARCH_CUTOFF", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if cfg.SearchCutoff != test.want || cfg.EmbeddingModel != "other/model" {
+				t.Errorf("got cutoff %v model %q", cfg.SearchCutoff, cfg.EmbeddingModel)
+			}
+		})
+	}
+}

@@ -3,6 +3,7 @@ package chat_test
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -99,11 +100,37 @@ func (sync *fakeSync) once(hook func()) {
 	sync.hook = hook
 }
 
-// harness is a service over a fresh store with a fake model and sync.
+// fakeWaker records, at each Wake, how many pieces were pending then.
+type fakeWaker struct {
+	t       *testing.T
+	db      *store.Store
+	mu      sync.Mutex
+	pending []int
+}
+
+func (waker *fakeWaker) Wake() {
+	pieces, err := waker.db.PendingDocuments(waker.t.Context(), testEmbedModel, 100)
+	if err != nil {
+		waker.t.Errorf("PendingDocuments: %v", err)
+	}
+	waker.mu.Lock()
+	defer waker.mu.Unlock()
+	waker.pending = append(waker.pending, len(pieces))
+}
+
+// wakes returns the pending count seen at each Wake so far.
+func (waker *fakeWaker) wakes() []int {
+	waker.mu.Lock()
+	defer waker.mu.Unlock()
+	return slices.Clone(waker.pending)
+}
+
+// harness is a service over a fresh store with a fake model, sync and waker.
 type harness struct {
 	db      *store.Store
 	model   *fakeModel
 	sync    *fakeSync
+	waker   *fakeWaker
 	service *chat.Service
 }
 
@@ -112,8 +139,21 @@ type harness struct {
 func newHarness(t *testing.T, script ...step) *harness {
 	t.Helper()
 	tools, db := newTools(t)
-	built := &harness{db: db, model: &fakeModel{script: script}, sync: &fakeSync{}}
-	built.service = chat.NewService(db, built.model, tools, built.sync, testZone, steppingClock())
+	built := &harness{
+		db:    db,
+		model: &fakeModel{script: script},
+		sync:  &fakeSync{},
+		waker: &fakeWaker{t: t, db: db},
+	}
+	built.service = chat.NewService(
+		db,
+		built.model,
+		tools,
+		built.sync,
+		built.waker,
+		testZone,
+		steppingClock(),
+	)
 	t.Cleanup(built.service.Shutdown)
 	return built
 }

@@ -161,7 +161,7 @@ func TestGetDailyShallow(t *testing.T) {
 func TestGetDailyFull(t *testing.T) {
 	tools, db := newTools(t)
 	addHealth(t, db, "daily", "2026-12-03", dailyJSON)
-	result := tools.Run(t.Context(), "get_daily", `{"from": "2026-12-03", "to": "2026-12-03", "full": true}`)
+	result := tools.Run(t.Context(), 0, "get_daily", `{"from": "2026-12-03", "to": "2026-12-03", "full": true}`)
 	for _, gone := range []string{"uuid", "userProfilePk", "deviceId"} {
 		if strings.Contains(result.Content, gone) {
 			t.Errorf("full day keeps %s: %s", gone, result.Content)
