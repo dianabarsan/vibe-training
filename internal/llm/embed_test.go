@@ -1,0 +1,121 @@
+package llm_test
+
+import (
+	"errors"
+	"io"
+	"net/http"
+	"reflect"
+	"testing"
+
+	"github.com/dianabarsan/vibe-training/internal/llm"
+)
+
+func TestEmbedSendsModelAndInput(t *testing.T) {
+	var gotPath, gotAuth, gotBody string
+	client := newServer(t, func(writer http.ResponseWriter, request *http.Request) {
+		gotPath = request.URL.Path
+		gotAuth = request.Header.Get("Authorization")
+		raw, _ := io.ReadAll(request.Body)
+		gotBody = string(raw)
+		_, _ = io.WriteString(writer, `{
+  "data": [
+    {"index": 0, "embedding": [0.5, 0.25]}
+  ],
+  "usage": {"prompt_tokens": 7}
+}`)
+	})
+
+	result, err := client.Embed(t.Context(), "embed/model", []string{"hello"})
+	if err != nil {
+		t.Fatalf("Embed: %v", err)
+	}
+	if gotPath != "/embeddings" {
+		t.Errorf("path = %q", gotPath)
+	}
+	if gotAuth != "Bearer "+testKey {
+		t.Errorf("auth = %q", gotAuth)
+	}
+	if want := `{"model":"embed/model","input":["hello"]}`; gotBody != want {
+		t.Errorf("body = %s, want %s", gotBody, want)
+	}
+	if want := [][]float32{{0.5, 0.25}}; !reflect.DeepEqual(result.Vectors, want) {
+		t.Errorf("vectors = %v, want %v", result.Vectors, want)
+	}
+	if result.Tokens != 7 {
+		t.Errorf("tokens = %d, want 7", result.Tokens)
+	}
+}
+
+func TestEmbedOrdersByIndex(t *testing.T) {
+	client := newServer(t, func(writer http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(writer, `{
+  "data": [
+    {"index": 1, "embedding": [2]},
+    {"index": 0, "embedding": [1]}
+  ]
+}`)
+	})
+
+	result, err := client.Embed(t.Context(), "m", []string{"a", "b"})
+	if err != nil {
+		t.Fatalf("Embed: %v", err)
+	}
+	if want := [][]float32{{1}, {2}}; !reflect.DeepEqual(result.Vectors, want) {
+		t.Errorf("vectors = %v, want %v", result.Vectors, want)
+	}
+	if result.Tokens != 0 {
+		t.Errorf("tokens = %d, want 0 when usage is absent", result.Tokens)
+	}
+}
+
+func TestEmbedProviderError(t *testing.T) {
+	tests := []struct {
+		name   string
+		status int
+		body   string
+	}{
+		{"error status", http.StatusUnauthorized, `{"error": {"code": "bad_key", "message": "no access"}}`},
+		{"error inside 200", http.StatusOK, `{"error": {"code": "bad_key", "message": "no access"}}`},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			client := newServer(t, func(writer http.ResponseWriter, _ *http.Request) {
+				writer.WriteHeader(test.status)
+				_, _ = io.WriteString(writer, test.body)
+			})
+
+			_, err := client.Embed(t.Context(), "m", []string{"a"})
+
+			providerErr, ok := errors.AsType[*llm.ProviderError](err)
+			if !ok {
+				t.Fatalf("err = %v, want *ProviderError", err)
+			}
+			if providerErr.Status != test.status || providerErr.Code != "bad_key" || providerErr.Message != "no access" {
+				t.Errorf("provider error = %+v", providerErr)
+			}
+		})
+	}
+}
+
+func TestEmbedWrongCount(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+	}{
+		{"fewer vectors than inputs", `{"data": [{"index": 0, "embedding": [1]}]}`},
+		{"index out of range", `{"data": [{"index": 0, "embedding": [1]}, {"index": 5, "embedding": [2]}]}`},
+		{"duplicate index", `{"data": [{"index": 0, "embedding": [1]}, {"index": 0, "embedding": [2]}]}`},
+		{"bad json", `not json`},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			client := newServer(t, func(writer http.ResponseWriter, _ *http.Request) {
+				_, _ = io.WriteString(writer, test.body)
+			})
+
+			if _, err := client.Embed(t.Context(), "m", []string{"a", "b"}); err == nil {
+				t.Error("want an error")
+			}
+		})
+	}
+}

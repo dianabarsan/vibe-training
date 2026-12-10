@@ -19,6 +19,7 @@ const (
 	callTimeout = 120 * time.Second
 	// maxResponseBytes caps how much of a provider response is read.
 	maxResponseBytes = 4 << 20
+	chatPath         = "/chat/completions"
 )
 
 // emptyParameters is the schema for a tool that takes no arguments.
@@ -102,24 +103,35 @@ func (client *Client) ForceTool(ctx context.Context, messages []Message, tool To
 }
 
 func (client *Client) send(ctx context.Context, request wireRequest) (Reply, error) {
+	body, err := client.call(ctx, chatPath, request)
+	if err != nil {
+		return Reply{}, err
+	}
+	return parseReply(body)
+}
+
+// call posts request as JSON to path under the provider's base URL, with the
+// call timeout, and returns the body of a successful answer. A non-2xx status
+// or an error object inside a 200 is a *ProviderError.
+func (client *Client) call(ctx context.Context, path string, request any) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
 
 	payload, err := json.Marshal(request)
 	if err != nil {
-		return Reply{}, fmt.Errorf("encode chat request: %w", err)
+		return nil, fmt.Errorf("encode request: %w", err)
 	}
-	body, status, err := client.post(ctx, payload)
+	body, status, err := client.post(ctx, path, payload)
 	if err != nil {
-		return Reply{}, err
+		return nil, err
 	}
 	if status < 200 || status > 299 {
-		return Reply{}, newProviderError(status, body)
+		return nil, newProviderError(status, body)
 	}
 	if providerErr, ok := embeddedError(status, body); ok {
-		return Reply{}, providerErr
+		return nil, providerErr
 	}
-	return parseReply(body)
+	return body, nil
 }
 
 // embeddedError detects providers that answer 200 with an error object.
@@ -133,10 +145,10 @@ func embeddedError(status int, body []byte) (*ProviderError, bool) {
 	return newProviderError(status, body), true
 }
 
-func (client *Client) post(ctx context.Context, payload []byte) ([]byte, int, error) {
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, client.baseURL+"/chat/completions", bytes.NewReader(payload))
+func (client *Client) post(ctx context.Context, path string, payload []byte) ([]byte, int, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, client.baseURL+path, bytes.NewReader(payload))
 	if err != nil {
-		return nil, 0, fmt.Errorf("build chat request: %w", err)
+		return nil, 0, fmt.Errorf("build request: %w", err)
 	}
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Authorization", "Bearer "+client.apiKey)
