@@ -36,7 +36,7 @@ type wireEmbedResponse struct {
 // Embed turns texts into vectors with model, on the same provider as Chat. It
 // does not retry. A different number of vectors than inputs is an error.
 func (client *Client) Embed(ctx context.Context, model string, texts []string) (Embeddings, error) {
-	started := time.Now()
+	started := client.now()
 	body, err := client.call(ctx, embeddingsPath, wireEmbedRequest{Model: model, Input: texts})
 	if err != nil {
 		return Embeddings{}, err
@@ -58,6 +58,6 @@ func (client *Client) Embed(ctx context.Context, model string, texts []string) (
 	return Embeddings{
 		Vectors:  vectors,
 		Tokens:   response.Usage.PromptTokens,
-		Duration: time.Since(started),
+		Duration: client.now().Sub(started),
 	}, nil
 }

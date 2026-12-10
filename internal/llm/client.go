@@ -81,11 +81,13 @@ type Client struct {
 	apiKey     string
 	model      string
 	httpClient *http.Client
+	// now is the clock; tests replace it.
+	now func() time.Time
 }
 
 // New returns a client for baseURL (without a trailing /chat/completions).
 func New(baseURL, apiKey, model string, httpClient *http.Client) *Client {
-	return &Client{baseURL: strings.TrimRight(baseURL, "/"), apiKey: apiKey, model: model, httpClient: httpClient}
+	return &Client{baseURL: strings.TrimRight(baseURL, "/"), apiKey: apiKey, model: model, httpClient: httpClient, now: time.Now}
 }
 
 // Chat sends the conversation and returns the model's reply. It does not

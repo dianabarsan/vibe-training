@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/llm"
 )
@@ -117,5 +118,25 @@ func TestEmbedWrongCount(t *testing.T) {
 				t.Error("want an error")
 			}
 		})
+	}
+}
+
+func TestEmbedDuration(t *testing.T) {
+	client := newServer(t, func(writer http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(writer, `{"data": [{"index": 0, "embedding": [1]}]}`)
+	})
+	clock := time.Date(2026, 12, 10, 8, 0, 0, 0, time.UTC)
+	client.SetClock(func() time.Time {
+		current := clock
+		clock = clock.Add(3 * time.Second)
+		return current
+	})
+
+	result, err := client.Embed(t.Context(), "m", []string{"a"})
+	if err != nil {
+		t.Fatalf("Embed: %v", err)
+	}
+	if result.Duration != 3*time.Second {
+		t.Errorf("Duration = %v, want 3s", result.Duration)
 	}
 }
