@@ -1,6 +1,7 @@
 package chat_test
 
 import (
+	"context"
 	"encoding/json"
 	"maps"
 	"path/filepath"
@@ -19,10 +20,41 @@ var testZone = time.FixedZone("test", 2*60*60)
 // ownerValues are the person-name values in the fixtures; none may reach the model.
 var ownerValues = []string{"Ana Runner", "ana_runner", "profile.png"}
 
-// newTools opens an empty store and returns tools over it.
+// testEmbedModel is the embedding model of the fake searcher and the waker.
+const testEmbedModel = "embed-model"
+
+// testCutoff is the search cutoff newTools uses.
+const testCutoff = 0.35
+
+// fakeSearcher embeds every query as queryVector, or fails with err.
+type fakeSearcher struct {
+	err error
+}
+
+// queryVector is the fake searcher's vector for every query.
+var queryVector = []float32{1, 0}
+
+func (searcher *fakeSearcher) EmbedQuery(context.Context, string) ([]float32, error) {
+	if searcher.err != nil {
+		return nil, searcher.err
+	}
+	return queryVector, nil
+}
+
+func (searcher *fakeSearcher) Model() string { return testEmbedModel }
+
+// newTools opens an empty store and returns tools over it, with a working
+// fake searcher and testCutoff.
 func newTools(t *testing.T) (*chat.Tools, *store.Store) {
 	t.Helper()
-	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"), time.UTC)
+	return newToolsWith(t, &fakeSearcher{}, testCutoff)
+}
+
+// newToolsWith opens an empty store and returns tools over it that search
+// with searcher and cutoff.
+func newToolsWith(t *testing.T, searcher chat.Searcher, cutoff float64) (*chat.Tools, *store.Store) {
+	t.Helper()
+	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"), testZone)
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
@@ -31,7 +63,14 @@ func newTools(t *testing.T) (*chat.Tools, *store.Store) {
 			t.Errorf("close store: %v", err)
 		}
 	})
-	return chat.NewTools(db, testZone, func() time.Time { return testNow }), db
+	tools := chat.NewTools(
+		db,
+		testZone,
+		func() time.Time { return testNow },
+		searcher,
+		cutoff,
+	)
+	return tools, db
 }
 
 // addActivity stores an activity with the given ids, type, start and raw JSON.
@@ -64,7 +103,7 @@ func at(day, clock string) time.Time {
 // runTool runs a tool that must succeed and decodes its result.
 func runTool(t *testing.T, tools *chat.Tools, name, arguments string) map[string]any {
 	t.Helper()
-	result := tools.Run(t.Context(), name, arguments)
+	result := tools.Run(t.Context(), 0, name, arguments)
 	if result.ErrCode != "" {
 		t.Fatalf("%s(%s): %s: %s", name, arguments, result.ErrCode, result.ErrMessage)
 	}
@@ -74,7 +113,7 @@ func runTool(t *testing.T, tools *chat.Tools, name, arguments string) map[string
 // runFailing runs a tool that must fail with code and checks the error body.
 func runFailing(t *testing.T, tools *chat.Tools, name, arguments, code string) {
 	t.Helper()
-	result := tools.Run(t.Context(), name, arguments)
+	result := tools.Run(t.Context(), 0, name, arguments)
 	if result.ErrCode != code {
 		t.Fatalf("%s(%s) code = %q, want %q (content %s)", name, arguments, result.ErrCode, code, result.Content)
 	}
