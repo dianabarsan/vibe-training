@@ -13,7 +13,7 @@ import (
 
 func openTestStore(t *testing.T) *Store {
 	t.Helper()
-	store, err := Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
+	store, err := Open(t.Context(), filepath.Join(t.TempDir(), "test.db"), time.FixedZone("test", 2*3600))
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}

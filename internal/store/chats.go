@@ -72,7 +72,7 @@ func (store *Store) CreateChat(ctx context.Context, title string, first Message)
 			return err
 		}
 		first.ChatID, first.Seq, first.Turn = chat.ID, 1, 1
-		first.ID, err = insertMessage(ctx, tx, first)
+		first.ID, err = insertMessage(ctx, tx, store.location, first)
 		return err
 	})
 	if err != nil {
@@ -89,7 +89,7 @@ func (store *Store) CreateChat(ctx context.Context, title string, first Message)
 func (store *Store) AddMessage(ctx context.Context, message Message) (Message, error) {
 	err := store.inTx(ctx, func(tx *sql.Tx) error {
 		var err error
-		message, err = appendMessage(ctx, tx, message)
+		message, err = appendMessage(ctx, tx, store.location, message)
 		return err
 	})
 	if err != nil {
@@ -108,7 +108,7 @@ func (store *Store) AddErrorMessage(ctx context.Context, message Message, failur
 		if message.ErrorID, err = insertError(ctx, tx, failure); err != nil {
 			return err
 		}
-		if message, err = appendMessage(ctx, tx, message); err != nil {
+		if message, err = appendMessage(ctx, tx, store.location, message); err != nil {
 			return err
 		}
 		_, err = tx.ExecContext(ctx, `UPDATE errors SET link_id = ? WHERE id = ?`, message.ID, message.ErrorID)
@@ -124,7 +124,12 @@ func (store *Store) AddErrorMessage(ctx context.Context, message Message, failur
 
 // appendMessage inserts message after the chat's last one and moves the
 // chat's last_message_at; the returned message has its ID and Seq.
-func appendMessage(ctx context.Context, tx *sql.Tx, message Message) (Message, error) {
+func appendMessage(
+	ctx context.Context,
+	tx *sql.Tx,
+	location *time.Location,
+	message Message,
+) (Message, error) {
 	err := tx.QueryRowContext(
 		ctx,
 		`SELECT COALESCE(MAX(seq), 0) + 1 FROM messages WHERE chat_id = ?`,
@@ -133,7 +138,7 @@ func appendMessage(ctx context.Context, tx *sql.Tx, message Message) (Message, e
 	if err != nil {
 		return Message{}, err
 	}
-	if message.ID, err = insertMessage(ctx, tx, message); err != nil {
+	if message.ID, err = insertMessage(ctx, tx, location, message); err != nil {
 		return Message{}, err
 	}
 	_, err = tx.ExecContext(
@@ -145,7 +150,8 @@ func appendMessage(ctx context.Context, tx *sql.Tx, message Message) (Message, e
 	return message, err
 }
 
-func insertMessage(ctx context.Context, tx *sql.Tx, message Message) (int64, error) {
+// insertMessage stores message and, when it is worth searching, its piece.
+func insertMessage(ctx context.Context, tx *sql.Tx, location *time.Location, message Message) (int64, error) {
 	var id int64
 	err := tx.QueryRowContext(
 		ctx,
@@ -173,7 +179,11 @@ func insertMessage(ctx context.Context, tx *sql.Tx, message Message) (int64, err
 		message.DataFresh,
 		formatTime(message.CreatedAt),
 	).Scan(&id)
-	return id, err
+	if err != nil {
+		return 0, err
+	}
+	message.ID = id
+	return id, insertMessagePiece(ctx, tx, location, message)
 }
 
 // nullableID stores 0 as NULL, for ids that point at another table.

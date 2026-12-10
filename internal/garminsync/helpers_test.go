@@ -408,7 +408,7 @@ type harness struct {
 func newHarness(t *testing.T) *harness {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "test.db")
-	db, err := store.Open(t.Context(), path)
+	db, err := store.Open(t.Context(), path, time.UTC)
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}

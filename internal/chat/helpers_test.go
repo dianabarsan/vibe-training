@@ -22,7 +22,7 @@ var ownerValues = []string{"Ana Runner", "ana_runner", "profile.png"}
 // newTools opens an empty store and returns tools over it.
 func newTools(t *testing.T) (*chat.Tools, *store.Store) {
 	t.Helper()
-	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
+	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"), time.UTC)
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}

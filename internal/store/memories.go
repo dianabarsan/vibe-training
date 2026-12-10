@@ -122,7 +122,7 @@ func (store *Store) AddMessageWithMemory(
 ) (Message, error) {
 	err := store.inTx(ctx, func(tx *sql.Tx) error {
 		var err error
-		if message, err = appendMessage(ctx, tx, message); err != nil {
+		if message, err = appendMessage(ctx, tx, store.location, message); err != nil {
 			return err
 		}
 		return applyMemoryChange(ctx, tx, message, change)
@@ -208,8 +208,13 @@ type archiveRow struct {
 }
 
 // copyChatEntry copies the chat entries matching where (one condition, one
-// argument) to the archive. It returns ErrNotFound when none matches.
+// argument) to the archive and writes their memory_history pieces. It returns ErrNotFound when none matches.
 func (archive archiveRow) copyChatEntry(ctx context.Context, tx *sql.Tx, where string, arg any) error {
+	var lastID int64
+	err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(id), 0) FROM memory_archive`).Scan(&lastID)
+	if err != nil {
+		return err
+	}
 	result, err := tx.ExecContext(
 		ctx,
 		`
@@ -234,7 +239,7 @@ func (archive archiveRow) copyChatEntry(ctx context.Context, tx *sql.Tx, where s
 	if copied == 0 {
 		return ErrNotFound
 	}
-	return nil
+	return insertArchivePieces(ctx, tx, lastID)
 }
 
 func (archive archiveRow) deleteChatEntry(ctx context.Context, tx *sql.Tx, where string, arg any) error {

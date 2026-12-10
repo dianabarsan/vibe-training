@@ -325,7 +325,7 @@ func TestDataResponsesNeverContainGarminKey(t *testing.T) {
 
 func realDataSource(t *testing.T) (server.DataSource, *store.Store) {
 	t.Helper()
-	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
+	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"), time.UTC)
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}

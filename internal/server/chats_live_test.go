@@ -32,7 +32,7 @@ func (idleSync) Status(context.Context) garminsync.Status {
 // liveChats returns the real chat service over a fresh store.
 func liveChats(t *testing.T, model chat.Model) (*server.LiveChats, *store.Store) {
 	t.Helper()
-	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
+	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"), time.UTC)
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}

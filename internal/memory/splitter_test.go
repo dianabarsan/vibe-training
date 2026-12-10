@@ -63,7 +63,7 @@ func entry(key, text string) map[string]any {
 
 func openStore(t *testing.T) *store.Store {
 	t.Helper()
-	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
+	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"), time.UTC)
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
@@ -457,7 +457,7 @@ func TestSaveEmptyTextNoCall(t *testing.T) {
 
 func TestClosedStoreErrors(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
+		db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"), time.UTC)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -482,7 +482,7 @@ func TestClosedStoreErrors(t *testing.T) {
 
 func TestStoreFailureWhileSplittingStopsTheRound(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
+		db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"), time.UTC)
 		if err != nil {
 			t.Fatal(err)
 		}

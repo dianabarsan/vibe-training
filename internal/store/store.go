@@ -37,19 +37,22 @@ const (
 // Store is the app's database. It is safe for concurrent use.
 type Store struct {
 	db *sql.DB
+	// location turns instants into the local dates of search pieces.
+	location *time.Location
 }
 
 // Open creates path's folder if needed, opens the SQLite database there and
-// applies any pending migrations. Every error names path.
-func Open(ctx context.Context, path string) (*Store, error) {
-	store, err := open(ctx, path)
+// applies any pending migrations. location is the zone of the local dates
+// kept in searchable pieces. Every error names path.
+func Open(ctx context.Context, path string, location *time.Location) (*Store, error) {
+	store, err := open(ctx, path, location)
 	if err != nil {
 		return nil, fmt.Errorf("open database %s: %w", path, err)
 	}
 	return store, nil
 }
 
-func open(ctx context.Context, path string) (*Store, error) {
+func open(ctx context.Context, path string, location *time.Location) (*Store, error) {
 	// The driver reads everything after '?' as connection settings.
 	if strings.ContainsRune(path, '?') {
 		return nil, errors.New("path must not contain '?'")
@@ -72,7 +75,7 @@ func open(ctx context.Context, path string) (*Store, error) {
 	if err := migrate(ctx, db); err != nil {
 		return nil, errors.Join(err, db.Close())
 	}
-	return &Store{db: db}, nil
+	return &Store{db: db, location: location}, nil
 }
 
 func migrate(ctx context.Context, db *sql.DB) error {

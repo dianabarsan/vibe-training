@@ -477,7 +477,7 @@ func TestMemoryRoutesNeedLogin(t *testing.T) {
 // TestLiveMemory runs the routes over the real store and a splitter without a
 // model: the save is stored pending, the edit archives the old entry.
 func TestLiveMemory(t *testing.T) {
-	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
+	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"), time.UTC)
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}

@@ -66,7 +66,7 @@ func run(args []string) error {
 // runWithStore opens the database and serves until ctx ends, closing the
 // database last.
 func runWithStore(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
-	db, err := store.Open(ctx, cfg.DatabasePath)
+	db, err := store.Open(ctx, cfg.DatabasePath, cfg.Location)
 	if err != nil {
 		return fmt.Errorf("DATABASE_PATH: %w", err)
 	}
