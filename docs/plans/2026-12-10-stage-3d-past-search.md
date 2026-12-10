@@ -144,6 +144,8 @@ N1–N8 agreed 2026-12-10 (N1: local `YYYY-MM-DD HH:MM:SS`, as in 3c decision 7)
     ```
     `embedded`: pieces embedded with the current model; `pending`: pieces not yet embedded with it (new, failed or old model); `running`: the worker is working; `error`: the last failure's message, "" when the last run was fine.
 20. **The status endpoint needs login** (agreed), like every other route. The README shows logging in with curl and calling it with the cookie.
+21. **`search_past` `kind` schema has an enum** (agreed in build) of the three kinds, like `remember`.
+22. **`get_chat` `chat` header keys come sorted** (agreed in build): `id`, `started_at`, `title`; the decision 13 example order does not bind.
 
 ## Tasks
 
