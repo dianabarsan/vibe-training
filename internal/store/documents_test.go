@@ -156,6 +156,7 @@ func TestArchiveWritesMemoryHistoryPiece(t *testing.T) {
 		Key:    "knee",
 		Kind:   store.KindFact,
 		Text:   "left knee hurts on downhills",
+		Reason: "felt it twice",
 		Date:   "2026-11-20 08:00:00",
 		Approx: true,
 	}
@@ -173,7 +174,7 @@ func TestArchiveWritesMemoryHistoryPiece(t *testing.T) {
 				replacement.Text = "knee is fine"
 				remember(t, db, chatID, replacement, "")
 			},
-			want: "2026-11-20 08:00:00|knee (fact): left knee hurts on downhills",
+			want: "2026-11-20 08:00:00|knee (fact): left knee hurts on downhills. Reason: felt it twice",
 		},
 		{
 			name: "forget with a reason",
@@ -188,7 +189,7 @@ func TestArchiveWritesMemoryHistoryPiece(t *testing.T) {
 					t.Fatalf("AddMessageWithMemory: %v", err)
 				}
 			},
-			want: "2026-11-20 08:00:00|knee (fact): left knee hurts on downhills. Reason: healed",
+			want: "2026-11-20 08:00:00|knee (fact): left knee hurts on downhills. Reason: felt it twice",
 		},
 		{
 			name: "page edit keeps the entry date",
@@ -199,7 +200,7 @@ func TestArchiveWritesMemoryHistoryPiece(t *testing.T) {
 					t.Fatalf("EditMemory: %v", err)
 				}
 			},
-			want: "2026-11-20 08:00:00|knee (fact): left knee hurts on downhills",
+			want: "2026-11-20 08:00:00|knee (fact): left knee hurts on downhills. Reason: felt it twice",
 		},
 		{
 			name: "page delete of a coach note",
@@ -209,7 +210,7 @@ func TestArchiveWritesMemoryHistoryPiece(t *testing.T) {
 					t.Fatalf("DeleteMemory: %v", err)
 				}
 			},
-			want: "2026-11-20 08:00:00|knee (coach note): left knee hurts on downhills",
+			want: "2026-11-20 08:00:00|knee (coach note): left knee hurts on downhills. Reason: felt it twice",
 		},
 	}
 	for _, test := range tests {
@@ -389,5 +390,25 @@ func TestSearchCandidatesChatID(t *testing.T) {
 
 	if err != nil || len(candidates) != 1 || candidates[0].ChatID != chat.ID {
 		t.Errorf("candidates = %+v, %v, want chat %d", candidates, err, chat.ID)
+	}
+}
+
+func TestArchivePieceWithoutEntryReasonHasNoReasonPart(t *testing.T) {
+	db := openStore(t)
+	chat, _ := mustCreateChat(t, db, "chat")
+	seedEntry(t, db, chat.ID, store.Memory{Key: "knee", Kind: store.KindFact, Text: "sore", Date: "2026-11-20 08:00:00"}, "")
+	_, err := db.AddMessageWithMemory(
+		t.Context(),
+		store.Message{ChatID: chat.ID, Turn: 1, Role: "tool", CreatedAt: memoryAt},
+		store.MemoryChange{Forget: "knee", Reason: "archive why"},
+	)
+	if err != nil {
+		t.Fatalf("AddMessageWithMemory: %v", err)
+	}
+
+	got := pieceTexts(pendingPieces(t, db), store.KindMemoryHistory)
+
+	if want := []string{"2026-11-20 08:00:00|knee (fact): sore"}; !slices.Equal(got, want) {
+		t.Errorf("memory_history = %q, want %q", got, want)
 	}
 }

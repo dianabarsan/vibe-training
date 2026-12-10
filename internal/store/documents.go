@@ -94,7 +94,7 @@ func insertMessagePiece(ctx context.Context, tx *sql.Tx, location *time.Location
 func insertArchivePieces(ctx context.Context, tx *sql.Tx, afterID int64) error {
 	rows, err := tx.QueryContext(
 		ctx,
-		`SELECT id, key, kind, text, archive_reason, date, approx FROM memory_archive WHERE id > ? ORDER BY id`,
+		`SELECT id, key, kind, text, reason, date, approx FROM memory_archive WHERE id > ? ORDER BY id`,
 		afterID,
 	)
 	if err != nil {
