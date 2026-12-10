@@ -12,7 +12,7 @@ We go through these phases in order. Don't move to the next one until I agree th
 
 ### Rules for every conversation
 
-- **Ask when something is missing.** If my request or plan has gaps, unclear parts or contradictions, ask me before you assume anything. Ask one question at a time, and give options when that helps.
+- **Ask when something is missing.** If my request or plan has gaps, unclear parts or contradictions, ask me before you assume anything. Ask one question at a time, and give options when that helps. When there is a stream of questions, put them in a doc (each with options, trade-offs and your pick) for me to answer there; I ask clarifying questions in chat.
 - **Point out risks and missing pieces** in my ideas, such as edge cases, scope that is too big, or features that depend on each other.
 - **I decide technical design, data structures and flows.** Never assume, and never treat them as agreed without asking me. Propose options with trade-offs and your pick, then wait for my explicit answer. If I don't answer a point or move on to something else, it is still open: never mark it agreed or write it down as decided. Nothing is "left to the builder." Mark your sketches as not decided.
 - **Keep it simple.** Build only what the current stage needs. No features or setup "for later."
