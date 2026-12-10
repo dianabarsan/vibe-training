@@ -97,28 +97,19 @@ func insertArchivePieces(ctx context.Context, tx *sql.Tx, afterID int64) error {
 		`SELECT id, key, kind, text, reason, date, approx FROM memory_archive WHERE id > ? ORDER BY id`,
 		afterID,
 	)
+	pieces, err := scanAll(rows, err, func(rows *sql.Rows) (Document, error) {
+		var (
+			piece             Document
+			key, kind, reason string
+			date              sql.NullString
+		)
+		err := rows.Scan(&piece.LinkID, &key, &kind, &piece.Text, &reason, &date, &piece.Approx)
+		piece.Kind, piece.Date = KindMemoryHistory, date.String
+		piece.Text = memoryPieceText(key, kind, piece.Text, reason)
+		return piece, err
+	})
 	if err != nil {
 		return fmt.Errorf("read archived entries: %w", err)
-	}
-	var pieces []Document
-	for rows.Next() {
-		var (
-			piece                   Document
-			key, kind, reason, date sql.NullString
-		)
-		if err := rows.Scan(&piece.LinkID, &key, &kind, &piece.Text, &reason, &date, &piece.Approx); err != nil {
-			_ = rows.Close()
-			return fmt.Errorf("scan archived entry: %w", err)
-		}
-		piece.Kind, piece.Date = KindMemoryHistory, date.String
-		piece.Text = memoryPieceText(key.String, kind.String, piece.Text, reason.String)
-		pieces = append(pieces, piece)
-	}
-	if err := rows.Close(); err != nil {
-		return err
-	}
-	if err := rows.Err(); err != nil {
-		return err
 	}
 	for _, piece := range pieces {
 		if err := insertPiece(ctx, tx, piece); err != nil {
@@ -149,7 +140,9 @@ func (store *Store) PendingDocuments(ctx context.Context, model string, limit in
 		`SELECT d.id, d.kind, d.date, d.approx, d.text, d.link_id, m.chat_id
 		FROM documents d LEFT JOIN messages m ON d.kind <> ? AND m.id = d.link_id
 		WHERE `+pendingWhere+` ORDER BY d.id LIMIT ?`,
-		KindMemoryHistory, model, limit,
+		KindMemoryHistory,
+		model,
+		limit,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("pending documents: %w", err)
@@ -158,50 +151,38 @@ func (store *Store) PendingDocuments(ctx context.Context, model string, limit in
 }
 
 func (store *Store) queryDocuments(ctx context.Context, query string, args ...any) ([]Document, error) {
-	candidates, err := store.queryCandidates(ctx, false, query, args...)
-	if err != nil {
-		return nil, err
-	}
-	pieces := make([]Document, len(candidates))
-	for i, candidate := range candidates {
-		pieces[i] = candidate.Document
-	}
-	return pieces, nil
+	rows, err := store.db.QueryContext(ctx, query, args...)
+	return scanAll(rows, err, func(rows *sql.Rows) (Document, error) {
+		var piece Document
+		return piece, scanDocument(rows, &piece)
+	})
 }
 
-// queryCandidates runs query, whose columns are the Document ones in field
-// order, followed by the embedding when withVector.
-func (store *Store) queryCandidates(
-	ctx context.Context,
-	withVector bool,
-	query string,
-	args ...any,
-) ([]Candidate, error) {
+// queryCandidates runs query, whose columns are the Document ones followed by
+// the embedding.
+func (store *Store) queryCandidates(ctx context.Context, query string, args ...any) ([]Candidate, error) {
 	rows, err := store.db.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, err
+	return scanAll(rows, err, func(rows *sql.Rows) (Candidate, error) {
+		var candidate Candidate
+		return candidate, scanDocument(rows, &candidate.Document, &candidate.Vector)
+	})
+}
+
+// scanDocument reads the Document columns of the current row, then extra.
+func scanDocument(rows *sql.Rows, piece *Document, extra ...any) error {
+	var (
+		date   sql.NullString
+		chatID sql.NullInt64
+	)
+	dest := append(
+		[]any{&piece.ID, &piece.Kind, &date, &piece.Approx, &piece.Text, &piece.LinkID, &chatID},
+		extra...,
+	)
+	if err := rows.Scan(dest...); err != nil {
+		return err
 	}
-	defer func() { _ = rows.Close() }()
-	var candidates []Candidate
-	for rows.Next() {
-		var (
-			candidate Candidate
-			date      sql.NullString
-			chatID    sql.NullInt64
-		)
-		dest := []any{
-			&candidate.ID, &candidate.Kind, &date, &candidate.Approx, &candidate.Text, &candidate.LinkID, &chatID,
-		}
-		if withVector {
-			dest = append(dest, &candidate.Vector)
-		}
-		if err := rows.Scan(dest...); err != nil {
-			return nil, err
-		}
-		candidate.Date, candidate.ChatID = date.String, chatID.Int64
-		candidates = append(candidates, candidate)
-	}
-	return candidates, rows.Err()
+	piece.Date, piece.ChatID = date.String, chatID.Int64
+	return nil
 }
 
 // SaveEmbeddings stores every embedding in one transaction.
@@ -212,7 +193,12 @@ func (store *Store) SaveEmbeddings(ctx context.Context, embedded []Embedded) err
 				ctx,
 				`UPDATE documents SET embedding = ?, embedding_model = ?, embedded_at = ?, embed_tokens = ?,
 					embed_duration_ms = ? WHERE id = ?`,
-				item.Vector, item.Model, formatTime(item.At), item.Tokens, item.DurationMS, item.ID,
+				item.Vector,
+				item.Model,
+				formatTime(item.At),
+				item.Tokens,
+				item.DurationMS,
+				item.ID,
 			)
 			if err != nil {
 				return fmt.Errorf("document %d: %w", item.ID, err)
@@ -233,7 +219,8 @@ func (store *Store) DocumentCounts(ctx context.Context, model string) (embedded,
 		ctx,
 		`SELECT COALESCE(SUM(CASE WHEN `+pendingWhere+` THEN 0 ELSE 1 END), 0),
 			COALESCE(SUM(CASE WHEN `+pendingWhere+` THEN 1 ELSE 0 END), 0) FROM documents`,
-		model, model,
+		model,
+		model,
 	).Scan(&embedded, &pending)
 	if err != nil {
 		return 0, 0, fmt.Errorf("count documents: %w", err)
@@ -263,7 +250,7 @@ func (store *Store) SearchCandidates(ctx context.Context, model string, filter S
 		query += ` AND (m.chat_id IS NULL OR m.chat_id <> ?)`
 		args = append(args, filter.SkipChat)
 	}
-	candidates, err := store.queryCandidates(ctx, true, query+` ORDER BY d.id`, args...)
+	candidates, err := store.queryCandidates(ctx, query+` ORDER BY d.id`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("search candidates: %w", err)
 	}

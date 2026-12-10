@@ -137,11 +137,6 @@ func pieceTexts(pieces []store.Document, kind string) []string {
 	return texts
 }
 
-func seedEntry(t *testing.T, db *store.Store, chatID int64, entry store.Memory, reason string) {
-	t.Helper()
-	remember(t, db, chatID, entry, reason)
-}
-
 func firstChatEntryID(t *testing.T, db *store.Store) int64 {
 	t.Helper()
 	memories, err := db.Memories(t.Context())
@@ -219,7 +214,7 @@ func TestArchiveWritesMemoryHistoryPiece(t *testing.T) {
 			chat, _ := mustCreateChat(t, db, "chat")
 			seeded := entry
 			seeded.Kind = test.kind
-			seedEntry(t, db, chat.ID, seeded, "")
+			remember(t, db, chat.ID, seeded, "")
 
 			test.do(t, db, chat.ID)
 
@@ -228,9 +223,13 @@ func TestArchiveWritesMemoryHistoryPiece(t *testing.T) {
 			if !slices.Equal(got, []string{test.want}) {
 				t.Errorf("memory_history = %q, want %q", got, test.want)
 			}
+			archiveID, err := db.LastArchiveID(t.Context())
+			if err != nil {
+				t.Fatalf("LastArchiveID: %v", err)
+			}
 			for _, piece := range pieces {
-				if piece.Kind == store.KindMemoryHistory && (!piece.Approx || piece.ChatID != 0 || piece.LinkID == 0) {
-					t.Errorf("piece = %+v, want approx, no chat, a link", piece)
+				if piece.Kind == store.KindMemoryHistory && (!piece.Approx || piece.ChatID != 0 || piece.LinkID != archiveID) {
+					t.Errorf("piece = %+v, want approx, no chat, link %d", piece, archiveID)
 				}
 			}
 		})
@@ -338,7 +337,7 @@ func TestSearchCandidatesFilters(t *testing.T) {
 	addAt(t, db, chatB.ID, "assistant", "b-reply", utc(3, 8, 0, 0))                                 // 12-03 10:00:00
 	addAt(t, db, chatB.ID, "user", "b-stale", utc(2, 8, 0, 0))
 	entry := store.Memory{Key: "k", Kind: store.KindFact, Text: "t", Date: "2026-12-01 12:00:00"}
-	seedEntry(t, db, chatB.ID, entry, "")
+	remember(t, db, chatB.ID, entry, "")
 	entry.Text = "t2"
 	remember(t, db, chatB.ID, entry, "")
 	var batch []store.Embedded
@@ -396,7 +395,7 @@ func TestSearchCandidatesChatID(t *testing.T) {
 func TestArchivePieceWithoutEntryReasonHasNoReasonPart(t *testing.T) {
 	db := openStore(t)
 	chat, _ := mustCreateChat(t, db, "chat")
-	seedEntry(t, db, chat.ID, store.Memory{Key: "knee", Kind: store.KindFact, Text: "sore", Date: "2026-11-20 08:00:00"}, "")
+	remember(t, db, chat.ID, store.Memory{Key: "knee", Kind: store.KindFact, Text: "sore", Date: "2026-11-20 08:00:00"}, "")
 	_, err := db.AddMessageWithMemory(
 		t.Context(),
 		store.Message{ChatID: chat.ID, Turn: 1, Role: "tool", CreatedAt: memoryAt},
