@@ -107,6 +107,9 @@ func TestEmbedWrongCount(t *testing.T) {
 		{"fewer vectors than inputs", `{"data": [{"index": 0, "embedding": [1]}]}`},
 		{"index out of range", `{"data": [{"index": 0, "embedding": [1]}, {"index": 5, "embedding": [2]}]}`},
 		{"duplicate index", `{"data": [{"index": 0, "embedding": [1]}, {"index": 0, "embedding": [2]}]}`},
+		{"empty embedding", `{"data": [{"index": 0, "embedding": [1]}, {"index": 1, "embedding": []}]}`},
+		{"null embedding", `{"data": [{"index": 0, "embedding": [1]}, {"index": 1, "embedding": null}]}`},
+		{"duplicate index after empty", `{"data": [{"index": 0, "embedding": []}, {"index": 0, "embedding": [2]}]}`},
 		{"bad json", `not json`},
 	}
 	for _, test := range tests {

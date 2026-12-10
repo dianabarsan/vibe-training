@@ -58,6 +58,9 @@ func (client *Client) Embed(ctx context.Context, model string, texts []string) (
 		if item.Index < 0 || item.Index >= len(texts) || vectors[item.Index] != nil {
 			return Embeddings{}, fmt.Errorf("embeddings response has an unexpected index %d", item.Index)
 		}
+		if len(item.Embedding) == 0 {
+			return Embeddings{}, fmt.Errorf("embeddings response has an empty vector at index %d", item.Index)
+		}
 		vectors[item.Index] = item.Embedding
 	}
 	return Embeddings{

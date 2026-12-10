@@ -29,8 +29,12 @@ func Decode(blob []byte) []float32 {
 }
 
 // Cosine returns the cosine similarity of two vectors of the same length:
-// 1 for the same direction, 0 for orthogonal ones.
+// 1 for the same direction, 0 for orthogonal ones. Vectors of different
+// lengths score 0.
 func Cosine(first, second []float32) float64 {
+	if len(first) != len(second) {
+		return 0
+	}
 	var dot, firstNorm, secondNorm float64
 	for index, value := range first {
 		dot += float64(value) * float64(second[index])
