@@ -105,7 +105,7 @@ func (fake *fakeChat) Messages(_ context.Context, _ int64, afterSeq int) ([]stor
 // chatHandler returns the app over fake, and a logged-in cookie.
 func chatHandler(t *testing.T, fake *fakeChat) (http.Handler, *http.Cookie) {
 	t.Helper()
-	handler := server.New(testConfig(t), testFiles(), &fakeData{}, fake)
+	handler := server.New(testConfig(t), testFiles(), &fakeData{}, fake, &fakeMemory{})
 	return handler, loggedInCookie(t, handler)
 }
 

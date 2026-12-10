@@ -34,7 +34,7 @@ function RowBody({ row, isInBetween }: ChatRowProps) {
   if (row.role === "tool") {
     return (
       <small>
-        {actionLine(row.toolName, row.toolArgs)}
+        {actionLine(row.toolName, row.toolArgs, row.isError)}
         {row.isError && ` ${texts.toolError} ${row.errorMessage}`}
       </small>
     );

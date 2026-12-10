@@ -4,6 +4,7 @@ import { ChatPage } from "./features/chat/ChatPage";
 import { DataPage } from "./features/data/DataPage";
 import { Home } from "./features/home/Home";
 import { LoginForm } from "./features/login/LoginForm";
+import { MemoryPage } from "./features/memory/MemoryPage";
 import { useSyncTimer } from "./features/sync/useSyncTimer";
 import { createQueryClient } from "./queryClient";
 
@@ -12,7 +13,7 @@ type SessionProps = {
 };
 
 /** The page shown while logged in. */
-type Page = "home" | "data" | "chat";
+type Page = "home" | "data" | "chat" | "memory";
 
 type SessionState = Page | "loggedOut";
 
@@ -72,11 +73,13 @@ function LoggedIn({ page, onLoggedOut, onOpen }: LoggedInProps) {
   const goHome = () => onOpen("home");
   if (page === "data") return <DataPage onBack={goHome} onSync={startSync} />;
   if (page === "chat") return <ChatPage onBack={goHome} onSync={startSync} />;
+  if (page === "memory") return <MemoryPage onBack={goHome} />;
   return (
     <Home
       onLoggedOut={onLoggedOut}
       onOpenData={() => onOpen("data")}
       onOpenChat={() => onOpen("chat")}
+      onOpenMemory={() => onOpen("memory")}
     />
   );
 }

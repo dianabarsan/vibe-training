@@ -116,7 +116,7 @@ func TestStartChatChecks(t *testing.T) {
 		{"too long", `{"text":"x"}`, chat.ErrTextTooLong, http.StatusBadRequest, "over"},
 		{"bad json", `{"text":`, nil, http.StatusBadRequest, "bad request"},
 		{"unknown field", `{"x":1}`, nil, http.StatusBadRequest, "bad request"},
-		{"body over 16 KB", `{"text":"` + strings.Repeat("a", 16<<10) + `"}`, nil, http.StatusBadRequest, "bad request"},
+		{"body over 16 KB", `{"text":"` + strings.Repeat("a", 16<<10) + `"}`, nil, http.StatusRequestEntityTooLarge, "too large"},
 		{"not connected", `{"text":"hi"}`, chat.ErrNotConnected, http.StatusServiceUnavailable, "LLM not connected: set LLM_API_KEY"},
 		{"store failure", `{"text":"hi"}`, errors.New("disk"), http.StatusInternalServerError, "internal error"},
 	} {
@@ -153,7 +153,7 @@ func TestSendMessageChecks(t *testing.T) {
 		{"empty", "/api/chats/1/messages", `{"text":" "}`, chat.ErrTextEmpty, http.StatusBadRequest},
 		{"too long", "/api/chats/1/messages", `{"text":"x"}`, chat.ErrTextTooLong, http.StatusBadRequest},
 		{"bad json", "/api/chats/1/messages", `nope`, nil, http.StatusBadRequest},
-		{"body over 16 KB", "/api/chats/1/messages", `{"text":"` + strings.Repeat("a", 16<<10) + `"}`, nil, http.StatusBadRequest},
+		{"body over 16 KB", "/api/chats/1/messages", `{"text":"` + strings.Repeat("a", 16<<10) + `"}`, nil, http.StatusRequestEntityTooLarge},
 		{"bad id", "/api/chats/abc/messages", `{"text":"hi"}`, nil, http.StatusBadRequest},
 		{"not connected", "/api/chats/1/messages", `{"text":"hi"}`, chat.ErrNotConnected, http.StatusServiceUnavailable},
 		{"store failure", "/api/chats/1/messages", `{"text":"hi"}`, errors.New("disk"), http.StatusInternalServerError},

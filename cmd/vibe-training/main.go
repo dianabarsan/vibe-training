@@ -21,6 +21,7 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/config"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
 	"github.com/dianabarsan/vibe-training/internal/llm"
+	"github.com/dianabarsan/vibe-training/internal/memory"
 	"github.com/dianabarsan/vibe-training/internal/server"
 	"github.com/dianabarsan/vibe-training/internal/store"
 	"github.com/dianabarsan/vibe-training/web"
@@ -83,33 +84,58 @@ func runWithStore(ctx context.Context, cfg config.Config, logger *slog.Logger) e
 	worker := newWorker(cfg, db, logger)
 	workerDone.Go(func() { worker.Run(workerCtx) })
 
-	chats := newChats(cfg, db, worker)
+	model := newModel(cfg)
+	splitter := memory.NewSplitter(db, model, cfg.Location, time.Now)
+	splitter.Start()
+	// Deferred after the worker's, like chats.Shutdown below: a running split
+	// ends before the worker and the database go.
+	defer splitter.Shutdown()
+
+	chats := newChats(cfg, db, worker, model)
 	// Deferred after the worker's, so it runs first: by then the HTTP server
 	// has drained, so no message is being sent, and running turns end before
 	// the worker and the database go.
 	defer chats.Shutdown()
 
-	return serve(ctx, newHTTPServer(cfg, server.NewDataSource(worker, db), chats), logger)
+	memories := server.NewLiveMemory(splitter, db, time.Now)
+	data := server.NewDataSource(worker, db)
+
+	return serve(ctx, newHTTPServer(cfg, data, chats, memories), logger)
 }
 
-// newChats builds the chat service. Without an LLM key it gets no model and
-// answers "not connected".
-func newChats(cfg config.Config, db *store.Store, worker *garminsync.Worker) *server.LiveChats {
-	var model chat.Model
-	if cfg.LLMAPIKey != "" {
-		model = llm.New(cfg.LLMBaseURL, cfg.LLMAPIKey, cfg.LLMModel, &http.Client{})
+// llmModel is the one LLM client, serving chat and the about-me split.
+type llmModel interface {
+	chat.Model
+	memory.Model
+}
+
+// newModel returns the LLM client, or an untyped nil without an LLM key: a nil
+// *llm.Client inside the interface would pass the services' nil checks.
+func newModel(cfg config.Config) llmModel {
+	if cfg.LLMAPIKey == "" {
+		return nil
 	}
-	service := chat.NewService(db, model, chat.NewTools(db, cfg.Location), worker, cfg.Location, time.Now)
+	return llm.New(cfg.LLMBaseURL, cfg.LLMAPIKey, cfg.LLMModel, &http.Client{})
+}
+
+// newChats builds the chat service. Without a model it answers "not connected".
+func newChats(cfg config.Config, db *store.Store, worker *garminsync.Worker, model llmModel) *server.LiveChats {
+	service := chat.NewService(db, model, chat.NewTools(db, cfg.Location, time.Now), worker, cfg.Location, time.Now)
 	return server.NewLiveChats(service, db)
 }
 
 // newHTTPServer returns the app's HTTP server, with every timeout set. Chat
 // streams clear their own write deadline. When shutdown starts the streams
 // end, so they don't hold it up for the full wait.
-func newHTTPServer(cfg config.Config, data server.DataSource, chats *server.LiveChats) *http.Server {
+func newHTTPServer(
+	cfg config.Config,
+	data server.DataSource,
+	chats *server.LiveChats,
+	memories server.MemoryService,
+) *http.Server {
 	httpServer := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           server.New(cfg, web.Dist, data, chats),
+		Handler:           server.New(cfg, web.Dist, data, chats, memories),
 		ReadHeaderTimeout: readHeaderTimeout,
 		ReadTimeout:       readTimeout,
 		WriteTimeout:      writeTimeout,

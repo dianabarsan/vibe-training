@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -222,15 +221,11 @@ func (handlers *chatHandlers) get(writer http.ResponseWriter, request *http.Requ
 	)
 }
 
-// readText reads and decodes a {"text"} body, answering 400 itself on failure.
-// The length rules are the chat service's.
+// readText reads a {"text"} body through readBody. The length rules are the
+// chat service's.
 func readText(writer http.ResponseWriter, request *http.Request) (string, bool) {
-	request.Body = http.MaxBytesReader(writer, request.Body, maxChatBodyBytes)
-	decoder := json.NewDecoder(request.Body)
-	decoder.DisallowUnknownFields()
 	var body textRequest
-	if err := decoder.Decode(&body); err != nil {
-		writeError(writer, http.StatusBadRequest, "bad request")
+	if !readBody(writer, request, &body) {
 		return "", false
 	}
 	return body.Text, true

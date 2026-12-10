@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -442,5 +443,83 @@ func TestChatNullParametersSendEmptySchema(t *testing.T) {
 	}
 	if !strings.Contains(body, `"parameters":{"type":"object","properties":{}}`) {
 		t.Errorf("body = %s", body)
+	}
+}
+
+func TestForceToolSendsToolChoice(t *testing.T) {
+	var body map[string]any
+	client := newServer(t, func(writer http.ResponseWriter, request *http.Request) {
+		if err := json.NewDecoder(request.Body).Decode(&body); err != nil {
+			t.Errorf("decode request: %v", err)
+		}
+		io.WriteString(
+			writer,
+			`{
+  "model": "m",
+  "choices": [
+    {
+      "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "c1",
+            "type": "function",
+            "function": {
+              "name": "save_entries",
+              "arguments": "{\"entries\":[]}"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}`,
+		)
+	})
+	tool := llm.Tool{Name: "save_entries", Description: "Save", Parameters: json.RawMessage(`{"type": "object"}`)}
+	reply, err := client.ForceTool(context.Background(), []llm.Message{{Role: "user", Content: "q"}}, tool)
+	if err != nil {
+		t.Fatalf("ForceTool: %v", err)
+	}
+	wantChoice := map[string]any{
+		"type":     "function",
+		"function": map[string]any{"name": "save_entries"},
+	}
+	if !reflect.DeepEqual(body["tool_choice"], wantChoice) {
+		t.Errorf("tool_choice = %v", body["tool_choice"])
+	}
+	if tools, _ := body["tools"].([]any); len(tools) != 1 {
+		t.Errorf("tools = %v", body["tools"])
+	}
+	want := llm.ToolCall{ID: "c1", Name: "save_entries", Arguments: `{"entries":[]}`}
+	if len(reply.ToolCalls) != 1 || reply.ToolCalls[0] != want {
+		t.Errorf("reply = %+v", reply)
+	}
+}
+
+func TestForceToolProviderError(t *testing.T) {
+	client := newServer(t, func(writer http.ResponseWriter, request *http.Request) {
+		writer.WriteHeader(http.StatusBadGateway)
+		io.WriteString(writer, `{"error": "down"}`)
+	})
+	_, err := client.ForceTool(context.Background(), nil, llm.Tool{Name: "save_entries"})
+	var providerErr *llm.ProviderError
+	if !errors.As(err, &providerErr) || providerErr.Status != http.StatusBadGateway {
+		t.Errorf("error = %v", err)
+	}
+}
+
+func TestChatOmitsToolChoice(t *testing.T) {
+	var body map[string]any
+	client := newServer(t, func(writer http.ResponseWriter, request *http.Request) {
+		json.NewDecoder(request.Body).Decode(&body)
+		io.WriteString(writer, `{"choices": [{"message": {"content": "hi"}}]}`)
+	})
+	if _, err := client.Chat(context.Background(), []llm.Message{{Role: "user", Content: "q"}}, nil); err != nil {
+		t.Fatalf("Chat: %v", err)
+	}
+	if _, found := body["tool_choice"]; found {
+		t.Errorf("Chat sent tool_choice: %v", body["tool_choice"])
 	}
 }

@@ -3,6 +3,8 @@
 Status: approved · 2026-12-08
 Parent design: `docs/designs/2026-12-04-training-app-design.md` (this stage replaces the old order; see "Changes to the main design")
 
+**Build order** (decided 2026-12-09): stage 3 is built as four plans: 3a sync and errors (done), 3b chat with data (done), **3c memory**, 3d past search. Search was split out of 3c so memory can be used sooner.
+
 ## Why
 
 The experience depends on how well the model handles context: what it always knows about me, what it can find from the past, and how it reads my training data. Summaries, dashboards and run suggestions will all be shaped by what we learn here, so the context framework comes first, before the dashboards and before any summaries.

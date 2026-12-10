@@ -90,10 +90,22 @@ func New(baseURL, apiKey, model string, httpClient *http.Client) *Client {
 // Chat sends the conversation and returns the model's reply. It does not
 // retry. A timeout or cancellation wraps the context error.
 func (client *Client) Chat(ctx context.Context, messages []Message, tools []Tool) (Reply, error) {
+	return client.send(ctx, client.buildRequest(messages, tools))
+}
+
+// ForceTool is Chat with one tool the model must call (tool_choice), for
+// callers that need structured output. It does not retry.
+func (client *Client) ForceTool(ctx context.Context, messages []Message, tool Tool) (Reply, error) {
+	request := client.buildRequest(messages, []Tool{tool})
+	request.ToolChoice = &wireToolChoice{Type: "function", Function: wireToolChoiceFunction{Name: tool.Name}}
+	return client.send(ctx, request)
+}
+
+func (client *Client) send(ctx context.Context, request wireRequest) (Reply, error) {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
 
-	payload, err := json.Marshal(client.buildRequest(messages, tools))
+	payload, err := json.Marshal(request)
 	if err != nil {
 		return Reply{}, fmt.Errorf("encode chat request: %w", err)
 	}
@@ -147,6 +159,17 @@ type wireRequest struct {
 	Model    string        `json:"model"`
 	Messages []wireMessage `json:"messages"`
 	Tools    []wireTool    `json:"tools,omitempty"`
+	// ToolChoice is only set by ForceTool.
+	ToolChoice *wireToolChoice `json:"tool_choice,omitempty"`
+}
+
+type wireToolChoice struct {
+	Type     string                 `json:"type"`
+	Function wireToolChoiceFunction `json:"function"`
+}
+
+type wireToolChoiceFunction struct {
+	Name string `json:"name"`
 }
 
 type wireMessage struct {

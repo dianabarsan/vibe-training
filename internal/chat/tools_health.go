@@ -130,7 +130,9 @@ type shallowItem func(item map[string]any, rec record)
 // as date; full items are the cleaned stored record when full is set.
 func (tools *Tools) healthList(
 	ctx context.Context,
-	arguments, kind, key string,
+	arguments string,
+	kind string,
+	key string,
 	full *cleaner,
 	shallow shallowItem,
 ) (any, error) {

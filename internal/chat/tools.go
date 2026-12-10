@@ -45,18 +45,23 @@ type ToolResult struct {
 	Content    string
 	ErrCode    string
 	ErrMessage string
+	// Memory is the change a successful remember or forget makes; it is saved
+	// in the same transaction as the tool row. nil for every other result.
+	Memory *store.MemoryChange
 }
 
-// Tools reads the owner's stored Garmin data for the model.
+// Tools reads the owner's stored Garmin data and memory for the model.
 type Tools struct {
 	store    *store.Store
 	location *time.Location
+	now      func() time.Time
 }
 
-// NewTools returns the data tools over db. location is the owner's zone,
-// used for times Garmin stores as epoch milliseconds.
-func NewTools(db *store.Store, location *time.Location) *Tools {
-	return &Tools{store: db, location: location}
+// NewTools returns the tools over db. location is the owner's zone, used for
+// times Garmin stores as epoch milliseconds and for dates shown to the model.
+// now is the clock remember uses for an entry without a date.
+func NewTools(db *store.Store, location *time.Location, now func() time.Time) *Tools {
+	return &Tools{store: db, location: location, now: now}
 }
 
 // toolError is a failed call: its code and a message the model can read.
@@ -202,6 +207,9 @@ var toolSpecs = []toolSpec{
 		parameters: rangeParameters,
 		run:        (*Tools).getVO2Max,
 	},
+	memorySpecs[0],
+	memorySpecs[1],
+	memorySpecs[2],
 }
 
 // Definitions returns the tools for the model. list_activities' description
@@ -281,6 +289,11 @@ func (tools *Tools) Run(ctx context.Context, name, arguments string) ToolResult 
 		if err != nil {
 			return errorResult(err)
 		}
+		if change, ok := body.(memoryResult); ok {
+			result := encodeResult(change.body)
+			result.Memory = &change.change
+			return result
+		}
 		return encodeResult(body)
 	}
 	return errorResult(failed(codeUnknownTool, "unknown tool %q", name))
@@ -311,6 +324,16 @@ func errorContent(message string) string {
 type listResult struct {
 	key   string
 	items []map[string]any
+	// cutHint ends the cut texts; "" means the ranged tools' "narrow the range".
+	cutHint string
+}
+
+// hint returns what the cut texts tell the model to do.
+func (list listResult) hint() string {
+	if list.cutHint == "" {
+		return "narrow the range"
+	}
+	return list.cutHint
 }
 
 // encodeResult encodes body as JSON, cutting a list that doesn't fit.
@@ -349,18 +372,20 @@ func encodeList(list listResult) ToolResult {
 	if len(whole) <= maxResultBytes {
 		return ToolResult{Content: string(whole)}
 	}
-	first := newestThatFit(list.key, encoded)
+	note := "result cut; " + list.hint()
+	first := newestThatFit(list.key, note, encoded)
 	cut, err := json.Marshal(map[string]any{
 		list.key: encoded[first:],
-		"note":   cutNote,
+		"note":   note,
 	})
 	if err != nil {
 		return errorResult(err)
 	}
 	message := fmt.Sprintf(
-		"result cut to the newest %d of %d items; narrow the range",
+		"result cut to the newest %d of %d items; %s",
 		len(encoded)-first,
 		len(encoded),
+		list.hint(),
 	)
 	return ToolResult{
 		Content:    string(cut),
@@ -371,8 +396,8 @@ func encodeList(list listResult) ToolResult {
 
 // newestThatFit returns the index of the oldest item that still fits when the
 // newest items are kept with the cut note, within maxResultBytes.
-func newestThatFit(key string, encoded []json.RawMessage) int {
-	empty, _ := json.Marshal(map[string]any{key: []any{}, "note": cutNote}) // strings and an empty list always encode
+func newestThatFit(key, note string, encoded []json.RawMessage) int {
+	empty, _ := json.Marshal(map[string]any{key: []any{}, "note": note}) // strings and an empty list always encode
 	size, first := len(empty), len(encoded)
 	for first > 0 {
 		next := size + len(encoded[first-1])

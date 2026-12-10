@@ -73,7 +73,8 @@ func (service *Service) runTurn(chatID int64, turn int, state *chatState) error 
 func (service *Service) callModel(
 	ctx context.Context,
 	chatID int64,
-	turn, round int,
+	turn int,
+	round int,
 	state *chatState,
 ) (store.Message, []llm.ToolCall, error) {
 	status := service.sync.Status(ctx)
@@ -98,17 +99,35 @@ func (service *Service) callModel(
 	applyStatus(&row, status)
 	if callErr != nil {
 		row.IsError = true
-		_, err := service.save(ctx, state, row, modelError(callErr, finished))
+		_, err := service.save(
+			ctx,
+			state,
+			row,
+			modelError(callErr, finished),
+			nil,
+		)
 		return store.Message{}, nil, err
 	}
 	if strings.TrimSpace(reply.Content) == "" && len(reply.ToolCalls) == 0 {
 		row.IsError = true
-		_, err := service.save(ctx, state, row, emptyReplyError(finished))
+		_, err := service.save(
+			ctx,
+			state,
+			row,
+			emptyReplyError(finished),
+			nil,
+		)
 		return store.Message{}, nil, err
 	}
 	row.Content, row.ToolCalls, row.Model = reply.Content, encodeCalls(reply.ToolCalls), reply.Model
 	row.TokensIn, row.TokensOut = reply.TokensIn, reply.TokensOut
-	saved, err := service.save(ctx, state, row, nil)
+	saved, err := service.save(
+		ctx,
+		state,
+		row,
+		nil,
+		nil,
+	)
 	if err != nil {
 		return store.Message{}, nil, err
 	}
@@ -120,7 +139,8 @@ func (service *Service) callModel(
 func (service *Service) conversation(
 	ctx context.Context,
 	chatID int64,
-	turn, round int,
+	turn int,
+	round int,
 	status garminsync.Status,
 ) ([]llm.Message, []llm.Tool, error) {
 	rows, err := service.store.Messages(ctx, chatID, 0)
@@ -135,7 +155,17 @@ func (service *Service) conversation(
 	if err != nil {
 		return nil, nil, err
 	}
-	prompt := systemPrompt(service.now(), service.location, status.LastSyncDone, typeList)
+	memories, err := service.store.Memories(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	prompt := systemPrompt(
+		service.now(),
+		service.location,
+		status.LastSyncDone,
+		typeList,
+		memories,
+	)
 	messages := append([]llm.Message{{Role: roleSystem, Content: prompt}}, replayed...)
 	if round > roundCap {
 		messages = append(messages, llm.Message{Role: roleSystem, Content: roundCapMessage})
@@ -182,7 +212,13 @@ func (service *Service) runTools(
 				Message:  result.ErrMessage,
 			}
 		}
-		if _, err := service.save(ctx, state, row, failure); err != nil {
+		if _, err := service.save(
+			ctx,
+			state,
+			row,
+			failure,
+			result.Memory,
+		); err != nil {
 			return err
 		}
 	}
