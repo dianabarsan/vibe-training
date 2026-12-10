@@ -113,7 +113,7 @@ type rememberArguments struct {
 }
 
 // remember saves a chat entry. Its result names the text it replaced.
-func (tools *Tools) remember(ctx context.Context, arguments string) (any, error) {
+func (tools *Tools) remember(ctx context.Context, _ int64, arguments string) (any, error) {
 	var parsed rememberArguments
 	if err := decodeArguments(arguments, &parsed); err != nil {
 		return nil, err
@@ -167,7 +167,7 @@ type forgetArguments struct {
 }
 
 // forget removes a chat entry. A block entry can't be removed by the model.
-func (tools *Tools) forget(ctx context.Context, arguments string) (any, error) {
+func (tools *Tools) forget(ctx context.Context, _ int64, arguments string) (any, error) {
 	var parsed forgetArguments
 	if err := decodeArguments(arguments, &parsed); err != nil {
 		return nil, err
@@ -213,7 +213,7 @@ func (tools *Tools) chatEntry(ctx context.Context, key string) (*store.Memory, e
 }
 
 // getAboutMeHistory returns every about-me version, oldest first.
-func (tools *Tools) getAboutMeHistory(ctx context.Context, arguments string) (any, error) {
+func (tools *Tools) getAboutMeHistory(ctx context.Context, _ int64, arguments string) (any, error) {
 	var parsed struct{}
 	if err := decodeArguments(arguments, &parsed); err != nil {
 		return nil, err

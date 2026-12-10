@@ -138,7 +138,13 @@ func newChats(
 	service := chat.NewService(
 		db,
 		model,
-		chat.NewTools(db, cfg.Location, time.Now),
+		chat.NewTools(
+			db,
+			cfg.Location,
+			time.Now,
+			embedder,
+			cfg.SearchCutoff,
+		),
 		worker,
 		embedder,
 		cfg.Location,

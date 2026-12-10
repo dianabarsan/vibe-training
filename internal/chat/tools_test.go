@@ -28,7 +28,7 @@ func TestDefinitions(t *testing.T) {
 			t.Errorf("%s has no description", definition.Name)
 		}
 	}
-	want := []string{"list_activities", "get_activity", "get_sleep", "get_daily", "get_hrv", "get_vo2max", "remember", "forget", "get_about_me_history"}
+	want := []string{"list_activities", "get_activity", "get_sleep", "get_daily", "get_hrv", "get_vo2max", "remember", "forget", "get_about_me_history", "search_past", "get_chat"}
 	if !slices.Equal(names, want) {
 		t.Errorf("names = %v, want %v", names, want)
 	}

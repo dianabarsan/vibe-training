@@ -271,7 +271,7 @@ func TestMemoryToolsOffered(t *testing.T) {
 	for _, definition := range definitions {
 		names = append(names, definition.Name)
 	}
-	if len(names) != 9 || names[6] != "remember" || names[7] != "forget" || names[8] != "get_about_me_history" {
+	if len(names) != 11 || names[6] != "remember" || names[7] != "forget" || names[8] != "get_about_me_history" {
 		t.Errorf("tools = %v, want the six data tools then remember, forget, get_about_me_history", names)
 	}
 }

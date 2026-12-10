@@ -183,7 +183,7 @@ func (service *Service) runTools(
 	for _, call := range calls {
 		status := service.sync.Status(ctx)
 		started := service.now()
-		result := service.tools.Run(ctx, call.Name, call.Arguments)
+		result := service.tools.Run(ctx, assistant.ChatID, call.Name, call.Arguments)
 		finished := service.now()
 		if ctx.Err() != nil {
 			return nil

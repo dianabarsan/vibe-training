@@ -33,8 +33,8 @@ Rules:
 		if got := harness.model.calls()[0][0]; got.Role != "system" || got.Content != want {
 			t.Errorf("system prompt =\n%s\nwant\n%s", got.Content, want)
 		}
-		if tools := harness.model.toolsOf(0); len(tools) != 9 {
-			t.Errorf("tools sent = %d, want 9", len(tools))
+		if tools := harness.model.toolsOf(0); len(tools) != 11 {
+			t.Errorf("tools sent = %d, want 11", len(tools))
 		}
 	})
 }

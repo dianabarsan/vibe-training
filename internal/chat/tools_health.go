@@ -167,7 +167,7 @@ func (tools *Tools) healthList(
 	return list, nil
 }
 
-func (tools *Tools) getSleep(ctx context.Context, arguments string) (any, error) {
+func (tools *Tools) getSleep(ctx context.Context, _ int64, arguments string) (any, error) {
 	asLocal := numeric(func(ms float64) any { return localTime(time.UnixMilli(int64(ms)).In(tools.location)) })
 	times := []field{{"start", "sleepStartTimestampGMT", asLocal}, {"end", "sleepEndTimestampGMT", asLocal}}
 	return tools.healthList(ctx, arguments, kindSleep, "nights", &sleepFull, func(item map[string]any, rec record) {
@@ -176,7 +176,7 @@ func (tools *Tools) getSleep(ctx context.Context, arguments string) (any, error)
 	})
 }
 
-func (tools *Tools) getDaily(ctx context.Context, arguments string) (any, error) {
+func (tools *Tools) getDaily(ctx context.Context, _ int64, arguments string) (any, error) {
 	return tools.healthList(ctx, arguments, kindDaily, "days", &healthFull, func(item map[string]any, rec record) {
 		pickInto(item, rec, dailyFields)
 		if share := pickInto(map[string]any{}, rec, stressShareFields); len(share) > 0 {
@@ -187,13 +187,13 @@ func (tools *Tools) getDaily(ctx context.Context, arguments string) (any, error)
 
 // getHRV and getVO2Max keep nothing beyond their picked fields, so full is
 // the same as shallow.
-func (tools *Tools) getHRV(ctx context.Context, arguments string) (any, error) {
+func (tools *Tools) getHRV(ctx context.Context, _ int64, arguments string) (any, error) {
 	return tools.healthList(ctx, arguments, kindHRV, "days", nil, func(item map[string]any, rec record) {
 		pickInto(item, rec, hrvFields)
 	})
 }
 
-func (tools *Tools) getVO2Max(ctx context.Context, arguments string) (any, error) {
+func (tools *Tools) getVO2Max(ctx context.Context, _ int64, arguments string) (any, error) {
 	return tools.healthList(ctx, arguments, kindVO2Max, "days", nil, func(item map[string]any, rec record) {
 		pickInto(item, rec, vo2maxFields)
 	})

@@ -109,7 +109,7 @@ type fakeWaker struct {
 }
 
 func (waker *fakeWaker) Wake() {
-	pieces, err := waker.db.PendingDocuments(waker.t.Context(), "embed-model", 100)
+	pieces, err := waker.db.PendingDocuments(waker.t.Context(), testEmbedModel, 100)
 	if err != nil {
 		waker.t.Errorf("PendingDocuments: %v", err)
 	}

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"strings"
 	"time"
 
@@ -24,6 +25,7 @@ const (
 	codeUnknownTool  = "unknown_tool"
 	codeBadArguments = "bad_arguments"
 	codeReadFailed   = "read_failed"
+	codeEmbedFailed  = "embed_failed"
 )
 
 const (
@@ -55,13 +57,28 @@ type Tools struct {
 	store    *store.Store
 	location *time.Location
 	now      func() time.Time
+	searcher Searcher
+	cutoff   float64
 }
 
 // NewTools returns the tools over db. location is the owner's zone, used for
 // times Garmin stores as epoch milliseconds and for dates shown to the model.
-// now is the clock remember uses for an entry without a date.
-func NewTools(db *store.Store, location *time.Location, now func() time.Time) *Tools {
-	return &Tools{store: db, location: location, now: now}
+// now is the clock remember uses for an entry without a date. search_past
+// embeds its query with searcher and keeps hits scoring above cutoff.
+func NewTools(
+	db *store.Store,
+	location *time.Location,
+	now func() time.Time,
+	searcher Searcher,
+	cutoff float64,
+) *Tools {
+	return &Tools{
+		store:    db,
+		location: location,
+		now:      now,
+		searcher: searcher,
+		cutoff:   cutoff,
+	}
 }
 
 // toolError is a failed call: its code and a message the model can read.
@@ -77,7 +94,8 @@ func failed(code, format string, args ...any) error {
 }
 
 // handler runs one tool on its raw arguments and returns its result body.
-type handler func(tools *Tools, ctx context.Context, arguments string) (any, error)
+// chatID is the chat the call belongs to.
+type handler func(tools *Tools, ctx context.Context, chatID int64, arguments string) (any, error)
 
 // toolSpec is one tool as the model sees it, with its handler.
 type toolSpec struct {
@@ -210,6 +228,8 @@ var toolSpecs = []toolSpec{
 	memorySpecs[0],
 	memorySpecs[1],
 	memorySpecs[2],
+	searchSpecs[0],
+	searchSpecs[1],
 }
 
 // Definitions returns the tools for the model. list_activities' description
@@ -280,12 +300,13 @@ func typeCountLabels(types []store.TypeCount) []string {
 
 // Run runs the named tool on its JSON arguments. It never fails: problems come
 // back as a result with an error code and {"error": "..."} as content.
-func (tools *Tools) Run(ctx context.Context, name, arguments string) ToolResult {
+// chatID is the chat the call belongs to; search_past leaves it out.
+func (tools *Tools) Run(ctx context.Context, chatID int64, name, arguments string) ToolResult {
 	for _, spec := range toolSpecs {
 		if spec.name != name {
 			continue
 		}
-		body, err := spec.run(tools, ctx, arguments)
+		body, err := spec.run(tools, ctx, chatID, arguments)
 		if err != nil {
 			return errorResult(err)
 		}
@@ -326,6 +347,22 @@ type listResult struct {
 	items []map[string]any
 	// cutHint ends the cut texts; "" means the ranged tools' "narrow the range".
 	cutHint string
+	// fields are the body's other top-level fields, kept whole when the list is cut.
+	fields map[string]any
+}
+
+// object is the list's JSON body: its fields, items under key and the note
+// when there is one.
+func (list listResult) object(items []json.RawMessage, note string) map[string]any {
+	object := maps.Clone(list.fields)
+	if object == nil {
+		object = map[string]any{}
+	}
+	object[list.key] = items
+	if note != "" {
+		object["note"] = note
+	}
+	return object
 }
 
 // hint returns what the cut texts tell the model to do.
@@ -365,7 +402,7 @@ func encodeList(list listResult) ToolResult {
 		}
 		encoded[index] = content
 	}
-	whole, err := json.Marshal(map[string]any{list.key: encoded})
+	whole, err := json.Marshal(list.object(encoded, ""))
 	if err != nil {
 		return errorResult(err)
 	}
@@ -373,11 +410,8 @@ func encodeList(list listResult) ToolResult {
 		return ToolResult{Content: string(whole)}
 	}
 	note := "result cut; " + list.hint()
-	first := newestThatFit(list.key, note, encoded)
-	cut, err := json.Marshal(map[string]any{
-		list.key: encoded[first:],
-		"note":   note,
-	})
+	first := newestThatFit(list, note, encoded)
+	cut, err := json.Marshal(list.object(encoded[first:], note))
 	if err != nil {
 		return errorResult(err)
 	}
@@ -396,8 +430,8 @@ func encodeList(list listResult) ToolResult {
 
 // newestThatFit returns the index of the oldest item that still fits when the
 // newest items are kept with the cut note, within maxResultBytes.
-func newestThatFit(key, note string, encoded []json.RawMessage) int {
-	empty, _ := json.Marshal(map[string]any{key: []any{}, "note": note}) // strings and an empty list always encode
+func newestThatFit(list listResult, note string, encoded []json.RawMessage) int {
+	empty, _ := json.Marshal(list.object([]json.RawMessage{}, note)) // fields hold strings and numbers: always encodes
 	size, first := len(empty), len(encoded)
 	for first > 0 {
 		next := size + len(encoded[first-1])

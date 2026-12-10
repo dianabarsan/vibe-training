@@ -36,7 +36,23 @@ func liveChats(t *testing.T, model chat.Model) (*server.LiveChats, *store.Store)
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
-	service := chat.NewService(db, model, chat.NewTools(db, time.UTC, time.Now), idleSync{}, nil, time.UTC, time.Now)
+	// These tests never search, so the tools get no searcher.
+	tools := chat.NewTools(
+		db,
+		time.UTC,
+		time.Now,
+		nil,
+		0,
+	)
+	service := chat.NewService(
+		db,
+		model,
+		tools,
+		idleSync{},
+		nil,
+		time.UTC,
+		time.Now,
+	)
 	t.Cleanup(func() {
 		service.Shutdown()
 		if err := db.Close(); err != nil {

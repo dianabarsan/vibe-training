@@ -175,7 +175,7 @@ type listArguments struct {
 	Type string `json:"type"`
 }
 
-func (tools *Tools) listActivities(ctx context.Context, arguments string) (any, error) {
+func (tools *Tools) listActivities(ctx context.Context, _ int64, arguments string) (any, error) {
 	var parsed listArguments
 	if err := decodeArguments(arguments, &parsed); err != nil {
 		return nil, err
@@ -209,7 +209,7 @@ type activityArguments struct {
 	Full bool   `json:"full"`
 }
 
-func (tools *Tools) getActivity(ctx context.Context, arguments string) (any, error) {
+func (tools *Tools) getActivity(ctx context.Context, _ int64, arguments string) (any, error) {
 	var parsed activityArguments
 	if err := decodeArguments(arguments, &parsed); err != nil {
 		return nil, err
