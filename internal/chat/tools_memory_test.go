@@ -421,3 +421,23 @@ func TestRememberJoinsLineBreaks(t *testing.T) {
 		}
 	}
 }
+
+func TestRememberReasonRules(t *testing.T) {
+	tools, _ := newTools(t)
+	result := runMemoryTool(t, tools, "remember", `{"kind":"coach_note","key":"note","text":"x","reason":"a\nb"}`)
+	if result.Memory == nil || result.Memory.Remember == nil || result.Memory.Remember.Reason != "a b" {
+		t.Errorf("Memory = %+v, want reason %q", result.Memory, "a b")
+	}
+	if result.Memory.Reason != "a b" {
+		t.Errorf("change reason = %q, want %q", result.Memory.Reason, "a b")
+	}
+
+	long := `{"kind":"fact","key":"note","text":"x","reason":"` + strings.Repeat("a", 301) + `"}`
+	failed := tools.Run(t.Context(), "remember", long)
+	if failed.ErrCode != "bad_arguments" || failed.ErrMessage != "reason is 301 characters, over 300" || failed.Memory != nil {
+		t.Errorf("result = %+v, want bad_arguments with the reason message", failed)
+	}
+
+	accepted := `{"kind":"fact","key":"note","text":"x","reason":"` + strings.Repeat("ă", 300) + `"}`
+	runMemoryTool(t, tools, "remember", accepted)
+}

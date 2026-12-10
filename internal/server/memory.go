@@ -257,7 +257,12 @@ func (handlers *memoryHandlers) put(writer http.ResponseWriter, request *http.Re
 		writeError(writer, http.StatusBadRequest, err.Error())
 		return
 	}
-	if found.Kind == store.KindCoachNote && strings.TrimSpace(body.Reason) == "" {
+	body.Reason, err = memory.CheckReason(body.Reason)
+	if err != nil {
+		writeError(writer, http.StatusBadRequest, err.Error())
+		return
+	}
+	if found.Kind == store.KindCoachNote && body.Reason == "" {
 		writeError(writer, http.StatusBadRequest, "a coach_note needs a reason")
 		return
 	}

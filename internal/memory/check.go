@@ -53,6 +53,16 @@ func CheckEntry(key, text, date string, approx bool) (string, error) {
 	return stored, nil
 }
 
+// CheckReason joins the line breaks of an entry's reason, trims it and
+// checks its length (decision 39). It returns the reason as stored.
+func CheckReason(reason string) (string, error) {
+	reason = OneLine(reason)
+	if count := utf8.RuneCountInString(reason); count > MaxTextChars {
+		return "", fmt.Errorf("reason is %d characters, over %d", count, MaxTextChars)
+	}
+	return reason, nil
+}
+
 func checkDate(date string) (string, error) {
 	if date == "" {
 		return "", nil

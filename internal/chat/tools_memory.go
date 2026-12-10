@@ -121,7 +121,12 @@ func (tools *Tools) remember(ctx context.Context, arguments string) (any, error)
 	if parsed.Kind != store.KindFact && parsed.Kind != store.KindCoachNote {
 		return nil, failed(codeBadArguments, "kind must be fact or coach_note")
 	}
-	if parsed.Kind == store.KindCoachNote && strings.TrimSpace(parsed.Reason) == "" {
+	reason, err := memory.CheckReason(parsed.Reason)
+	if err != nil {
+		return nil, failed(codeBadArguments, "%v", err)
+	}
+	parsed.Reason = reason
+	if parsed.Kind == store.KindCoachNote && parsed.Reason == "" {
 		return nil, failed(codeBadArguments, "a coach_note needs a reason")
 	}
 	parsed.Text = memory.OneLine(parsed.Text)

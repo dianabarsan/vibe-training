@@ -136,3 +136,17 @@ func TestOneLine(t *testing.T) {
 		})
 	}
 }
+
+func TestCheckReason(t *testing.T) {
+	got, err := memory.CheckReason(" a\r\nb\n")
+	if err != nil || got != "a b" {
+		t.Errorf("CheckReason = %q, %v, want %q", got, err, "a b")
+	}
+	if _, err := memory.CheckReason(strings.Repeat("ă", 300)); err != nil {
+		t.Errorf("300 characters: %v", err)
+	}
+	_, err = memory.CheckReason(strings.Repeat("ă", 301))
+	if err == nil || err.Error() != "reason is 301 characters, over 300" {
+		t.Errorf("301 characters: err = %v, want the reason message", err)
+	}
+}

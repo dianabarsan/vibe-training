@@ -568,3 +568,29 @@ func TestPutMemoryJoinsLineBreaks(t *testing.T) {
 		}
 	}
 }
+
+func TestPutMemoryReasonRules(t *testing.T) {
+	fake := &fakeMemory{memories: []store.Memory{chatEntry(store.KindCoachNote)}}
+	handler, cookie := memoryHandler(t, fake)
+
+	rec := send(handler, cookie, http.MethodPut, "/api/memory/7", `{"text": "x", "reason": "a\nb"}`)
+	if rec.Code != http.StatusNoContent || fake.gotEdit.Reason != "a b" {
+		t.Fatalf("status = %d reason = %q, want 204 and %q", rec.Code, fake.gotEdit.Reason, "a b")
+	}
+
+	rec = send(handler, cookie, http.MethodPut, "/api/memory/7", `{"text": "x", "reason": "`+strings.Repeat("ă", 300)+`"}`)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("300 characters: status = %d, want 204: %s", rec.Code, rec.Body)
+	}
+
+	edits := fake.edits
+	rec = send(handler, cookie, http.MethodPut, "/api/memory/7", `{"text": "x", "reason": "`+strings.Repeat("a", 301)+`"}`)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("301 characters: status = %d, want 400", rec.Code)
+	}
+	var got map[string]string
+	decode(t, rec, &got)
+	if got["error"] != "reason is 301 characters, over 300" || fake.edits != edits {
+		t.Fatalf("error = %q edits = %d, want the reason message and no edit", got["error"], fake.edits)
+	}
+}
