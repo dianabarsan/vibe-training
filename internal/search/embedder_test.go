@@ -455,8 +455,9 @@ func TestShutdownMidCall(t *testing.T) {
 	})
 }
 
-// TestStoreFailures checks that a failed database read or write ends the
-// round without stopping the loop.
+// TestStoreFailures checks that a closed store, before the round or during
+// the call (save, record error), ends the round without a panic or hang; Status
+// then reports the closed store.
 func TestStoreFailures(t *testing.T) {
 	closing := func(db *store.Store, then answer) answer {
 		return func(ctx context.Context, texts []string) (llm.Embeddings, error) {
@@ -495,6 +496,38 @@ func TestStoreFailures(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestPendingReadFailure checks a failed PendingDocuments read ends the round
+// before any call and is kept for Status.Error.
+func TestPendingReadFailure(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		db, path := openStore(t)
+		addPieces(t, db, "one")
+		// PendingDocuments joins messages; DocumentCounts does not.
+		conn, err := sql.Open("sqlite", path)
+		if err != nil {
+			t.Fatalf("sql.Open: %v", err)
+		}
+		if _, err := conn.ExecContext(t.Context(), `ALTER TABLE messages RENAME TO gone`); err != nil {
+			t.Fatalf("rename messages: %v", err)
+		}
+		if err := conn.Close(); err != nil {
+			t.Fatal(err)
+		}
+		model := &fakeModel{}
+		embedder := newEmbedder(db, model, testModel)
+
+		runOnce(embedder)
+
+		if calls := model.calls(); len(calls) != 0 {
+			t.Errorf("calls = %v, want none", calls)
+		}
+		got := status(t, embedder)
+		if got.Pending != 1 || !strings.Contains(got.Error, "pending documents") {
+			t.Errorf("status = %+v, want 1 pending and the read error", got)
+		}
+	})
 }
 
 func TestEmbedQuery(t *testing.T) {

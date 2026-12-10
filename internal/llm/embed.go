@@ -37,7 +37,12 @@ type wireEmbedResponse struct {
 // does not retry. A different number of vectors than inputs is an error.
 func (client *Client) Embed(ctx context.Context, model string, texts []string) (Embeddings, error) {
 	started := client.now()
-	body, err := client.call(ctx, embeddingsPath, wireEmbedRequest{Model: model, Input: texts})
+	body, err := client.call(
+		ctx,
+		embeddingsPath,
+		wireEmbedRequest{Model: model, Input: texts},
+		maxEmbeddingsResponseBytes,
+	)
 	if err != nil {
 		return Embeddings{}, err
 	}

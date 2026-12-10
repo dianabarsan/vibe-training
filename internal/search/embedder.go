@@ -185,7 +185,7 @@ func (embedder *Embedder) embedPending(ctx context.Context) error {
 			return err
 		}
 		done += len(pieces)
-		slog.Info(fmt.Sprintf("embedding: %d / %d", done, total), "model", embedder.model)
+		slog.Info("embedding", "done", done, "total", total, "model", embedder.model)
 	}
 	return nil
 }

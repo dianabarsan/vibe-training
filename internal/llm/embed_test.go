@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -138,5 +139,35 @@ func TestEmbedDuration(t *testing.T) {
 	}
 	if result.Duration != 3*time.Second {
 		t.Errorf("Duration = %v, want 3s", result.Duration)
+	}
+}
+
+// TestEmbedReadsLargeResponse checks an embeddings answer over the 4 MiB chat
+// cap is still read: 100 vectors of a large model are bigger than that.
+func TestEmbedReadsLargeResponse(t *testing.T) {
+	padding := strings.Repeat(" ", 5<<20)
+	client := newServer(t, func(writer http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(writer, `{"data": [{"index": 0, "embedding": [1]}]`+padding+`}`)
+	})
+
+	result, err := client.Embed(t.Context(), "m", []string{"a"})
+	if err != nil {
+		t.Fatalf("Embed: %v", err)
+	}
+	if want := [][]float32{{1}}; !reflect.DeepEqual(result.Vectors, want) {
+		t.Errorf("vectors = %v, want %v", result.Vectors, want)
+	}
+}
+
+// TestEmbedResponseTooLarge checks an answer over the 32 MiB embeddings cap
+// fails.
+func TestEmbedResponseTooLarge(t *testing.T) {
+	client := newServer(t, func(writer http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(writer, strings.Repeat("x", 33<<20))
+	})
+
+	_, err := client.Embed(t.Context(), "m", []string{"a"})
+	if err == nil || !strings.Contains(err.Error(), "too large (over 33554432 bytes)") {
+		t.Errorf("err = %v, want too large", err)
 	}
 }

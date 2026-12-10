@@ -45,7 +45,8 @@ type LiveMemory struct {
 }
 
 // NewLiveMemory returns the MemoryService over splitter and db. waker is told
-// after each edit or delete, so the archived entry's piece gets embedded.
+// after each edit or delete, so the archived entry's piece gets embedded; it
+// must not be nil.
 func NewLiveMemory(splitter *memory.Splitter, db *store.Store, waker chat.Waker, now func() time.Time) *LiveMemory {
 	return &LiveMemory{Splitter: splitter, db: db, waker: waker, now: now}
 }
