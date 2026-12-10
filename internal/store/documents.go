@@ -89,8 +89,8 @@ func insertMessagePiece(ctx context.Context, tx *sql.Tx, location *time.Location
 	})
 }
 
-// insertArchivePieces writes the memory_archive piece of every memory_archive
-// row with an id above afterID.
+// insertArchivePieces writes a memory_archive piece for every row of the
+// memory_archive table with an id above afterID.
 func insertArchivePieces(ctx context.Context, tx *sql.Tx, afterID int64) error {
 	rows, err := tx.QueryContext(
 		ctx,

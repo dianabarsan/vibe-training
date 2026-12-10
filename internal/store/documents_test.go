@@ -362,7 +362,7 @@ func TestSearchCandidatesFilters(t *testing.T) {
 		{"from edge", store.SearchFilter{From: "2026-12-02"}, []string{"b-reply", "b-user"}},
 		{"to edge", store.SearchFilter{To: "2026-12-01"}, []string{"a-reply", "a-start", "k (fact): t"}},
 		{"single day", store.SearchFilter{From: "2026-12-02", To: "2026-12-02"}, []string{"b-user"}},
-		{"skip chat keeps memory history", store.SearchFilter{SkipChat: chatA.ID}, []string{"b-reply", "b-user", "k (fact): t"}},
+		{"skip chat keeps memory archive", store.SearchFilter{SkipChat: chatA.ID}, []string{"b-reply", "b-user", "k (fact): t"}},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

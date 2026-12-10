@@ -25,7 +25,7 @@
 1. A message saved while the embeddings provider is down: the message and its piece are saved, the piece stays pending, an `errors` row is written, and the next message's wake embeds it. Test in Task 3.
 2. `EMBEDDING_MODEL` changed between runs: on start every piece with the old model is embedded again; meanwhile `search_past` only scores pieces with the new model. Test in Task 3 (worker) and Task 4 (search).
 3. An in-between assistant text (written alongside tool calls) or a failed assistant row: no piece. Test in Task 2.
-4. `search_past` in a chat whose own messages match best: they are left out; hits come from other chats and memory history. Test in Task 4.
+4. `search_past` in a chat whose own messages match best: they are left out; hits come from other chats and the memory archive. Test in Task 4.
 5. A memory entry edited on the Memory page (not by the model): its old version still becomes a `memory_archive` piece and the worker is woken. Test in Task 2 (piece) and Task 3 (wake).
 
 ## Open points
@@ -356,7 +356,7 @@ Behaviour:
 - Prompt: decision 17's three lines appended to the rules list.
 - `remember` / `forget` descriptions: N8 text.
 - Page action lines (decision 16): `search_past "ankle pain"`, `search_past "ankle pain" user_message 2026-10-01 – 2026-11-30`, `get_chat 7`. The Go `ActionLine` (Task 4) gives the same.
-- README: `EMBEDDING_MODEL`, `SEARCH_CUTOFF`; changing the model (restart, watch the logs, chat keeps working with thinner search); the status endpoint with curl login (decision 20); Privacy: message texts, final replies, memory history and each search query go to the embeddings provider; Status line.
+- README: `EMBEDDING_MODEL`, `SEARCH_CUTOFF`; changing the model (restart, watch the logs, chat keeps working with thinner search); the status endpoint with curl login (decision 20); Privacy: message texts, final replies, archived memory entries and each search query go to the embeddings provider; Status line.
 
 - [ ] **Step 1: Write the failing tests:** `TestSearchStatus` (exact JSON), `TestSearchStatusNeedsLogin` (401); `TestPromptHasSearchRules`; `TestMemoryToolDescriptions` (N8 text); `rowText.test.ts` cases for the three lines.
 - [ ] **Step 2: Run** `make test` — expected: FAIL.
