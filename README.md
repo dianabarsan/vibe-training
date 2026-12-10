@@ -178,6 +178,50 @@ You can edit or delete those on the Memory page.
 Without `LLM_API_KEY` the About me text is saved and the page says "not split
 yet: LLM not connected". It is split at the first start with a key.
 
+## Searching past talk
+
+The model can look back through your past chats and old memory entries. When
+you refer to something from before ("my ankle again"), it calls `search_past`
+with a few words. It finds your past messages, its own past final replies and
+memory entries that were replaced or deleted, by meaning, and shows up to 5
+hits with the date each was said. It leaves out the chat you are in. To read
+around a hit it calls `get_chat` with the hit's chat. Both calls show as lines in the
+chat, for example `search_past "ankle pain"` or `get_chat 7`. Search does not
+cover Garmin data: the model reads numbers through the data tools.
+
+A background worker turns your texts into vectors with an embeddings model
+(`EMBEDDING_MODEL`, same provider and key as the chat). It starts with the app
+and embeds new texts as they come, then embeds older ones in batches. Search
+needs `LLM_API_KEY`. A hit must score at least `SEARCH_CUTOFF` (0 to 1, default
+0.35). If you change `EMBEDDING_MODEL`, everything is embedded again with the
+new model.
+
+To see how far the worker has got, call `GET /api/search/status` by hand. It
+needs login. Log in with curl, which keeps the cookie in a file (on
+`http://localhost` set `COOKIE_SECURE=false`, so curl keeps it), then call the
+route with it:
+
+```sh
+curl -c cookies.txt -H 'Content-Type: application/json' \
+  -d '{"password":"YOUR_PASSWORD"}' http://localhost:47813/api/login
+curl -b cookies.txt http://localhost:47813/api/search/status
+```
+
+```json
+{
+  "model": "openai/text-embedding-3-small",
+  "embedded": 1240,
+  "pending": 2560,
+  "running": true,
+  "error": ""
+}
+```
+
+`embedded` counts the texts embedded with the current model. `pending` counts
+the ones not yet embedded with it (new, failed or from an old model). `running`
+is true while the worker is working. `error` is the last failure's message, and
+empty when the last run was fine.
+
 ## Privacy
 
 The chat sends data to the model provider (OpenRouter by default).
@@ -188,6 +232,8 @@ The chat sends data to the model provider (OpenRouter by default).
 - **Also goes to the provider:** your About me text and your memory entries
   (keys and texts) in each split call, and your memory entries in every chat
   call.
+- **Also goes to the provider:** your past messages, the model's final replies
+  and replaced or deleted memory entries, for embedding, and each search query.
 - **Never goes:** your name from Garmin's owner fields, GPS data, your Garmin
   key and your app password. The LLM key itself is sent to the provider, as
   your login there. Anything you type, or put in an activity name, does go.
@@ -244,9 +290,11 @@ Settings are environment variables. They live in `.env`. `.env.example` lists th
 | `SESSION_SECRET`    | yes      | Secret that signs login cookies. At least 32 bytes; generate it with `openssl rand -base64 48`. Keep it private.                                                  |
 | `COOKIE_SECURE`     | no       | Default `true`, so the login cookie is sent only over HTTPS. Set `false` only when you run on `http://localhost`, where browsers would otherwise drop the cookie. |
 | `GARMIN_API_KEY`    | no       | Garmin Personal API key from https://connect.garmin.com/app/settings/personalApiToken. Empty means not connected. Keep it private.                                |
-| `LLM_BASE_URL`      | no       | Base URL of an OpenAI-compatible chat API. Default `https://openrouter.ai/api/v1`. A local server such as Ollama keeps chat data on your machine.                  |
-| `LLM_API_KEY`       | no       | Key for that API (OpenRouter: https://openrouter.ai/keys). Empty means the Chat page says "LLM not connected". Keep it private.                                    |
-| `LLM_MODEL`         | no       | Model name. Default `google/gemini-3.8-flash`. It must support tool calling.                                                                                       |
+| `LLM_BASE_URL`      | no       | Base URL of an OpenAI-compatible chat API. Default `https://openrouter.ai/api/v1`. A local server such as Ollama keeps chat data on your machine.                 |
+| `LLM_API_KEY`       | no       | Key for that API (OpenRouter: https://openrouter.ai/keys). Empty means the Chat page says "LLM not connected". Keep it private.                                   |
+| `LLM_MODEL`         | no       | Model name. Default `google/gemini-3.8-flash`. It must support tool calling.                                                                                      |
+| `EMBEDDING_MODEL`   | no       | Embeddings model for searching past talk, on the same provider and key as the chat. Default `openai/text-embedding-3-small`.                                      |
+| `SEARCH_CUTOFF`     | no       | Lowest similarity, 0 to 1, a search hit may have. Default `0.35`.                                                                                                 |
 | `DATABASE_PATH`     | no       | Where the SQLite file lives. Default `data/vibe-training.db`; the Docker image sets `/data/vibe-training.db`.                                                     |
 | `TZ`                | no       | Time zone for your calendar days, an IANA name such as `Europe/Bucharest`. Default: the server's zone (UTC in Docker).                                            |
 

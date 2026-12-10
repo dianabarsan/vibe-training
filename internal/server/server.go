@@ -12,8 +12,8 @@ import (
 // New returns the app's handler, protected against cross-site requests.
 // files holds the built web app, served for every path outside /api/. data
 // backs the /api/data routes, chats the /api/chats routes and memory the
-// /api/memory routes.
-func New(cfg config.Config, files fs.FS, data DataSource, chats ChatService, memory MemoryService) http.Handler {
+// /api/memory routes and searchStatus the /api/search/status route.
+func New(cfg config.Config, files fs.FS, data DataSource, chats ChatService, memory MemoryService, searchStatus SearchStatusSource) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", healthz)
 
@@ -29,6 +29,7 @@ func New(cfg config.Config, files fs.FS, data DataSource, chats ChatService, mem
 		location = time.UTC
 	}
 	memoryRoutes := &memoryHandlers{memory: memory, location: location}
+	searchRoutes := &searchHandlers{source: searchStatus}
 	for pattern, handler := range map[string]http.HandlerFunc{
 		"GET /api/data/status":                 handlers.status,
 		"GET /api/data/activities":             handlers.activities,
@@ -46,6 +47,7 @@ func New(cfg config.Config, files fs.FS, data DataSource, chats ChatService, mem
 		"GET /api/memory/me/versions":          memoryRoutes.versions,
 		"PUT /api/memory/me":                   memoryRoutes.putAboutMe,
 		"POST /api/memory/me/split":            memoryRoutes.splitAgain,
+		"GET /api/search/status":               searchRoutes.status,
 		"PUT /api/memory/{id}":                 memoryRoutes.put,
 		"DELETE /api/memory/{id}":              memoryRoutes.delete,
 	} {

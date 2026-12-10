@@ -96,7 +96,7 @@ func assertJSONEqual(t *testing.T, got, want string) {
 
 func memoryHandler(t *testing.T, fake *fakeMemory) (http.Handler, *http.Cookie) {
 	t.Helper()
-	handler := server.New(testConfig(t), testFiles(), &fakeData{}, &fakeChat{}, fake)
+	handler := server.New(testConfig(t), testFiles(), &fakeData{}, &fakeChat{}, fake, &fakeSearch{})
 	return handler, loggedInCookie(t, handler)
 }
 
@@ -192,7 +192,7 @@ func TestGetMemoryTimesInLocation(t *testing.T) {
 		SplitStatus: store.SplitFailed,
 		SplitError:  "bad",
 	}}
-	handler := server.New(cfg, testFiles(), &fakeData{}, &fakeChat{}, fake)
+	handler := server.New(cfg, testFiles(), &fakeData{}, &fakeChat{}, fake, &fakeSearch{})
 
 	rec := do(handler, dataRequest(http.MethodGet, "/api/memory", loggedInCookie(t, handler)))
 
@@ -517,6 +517,7 @@ func liveMemoryHandler(t *testing.T) (http.Handler, *http.Cookie, *store.Store, 
 		&fakeData{},
 		&fakeChat{},
 		server.NewLiveMemory(splitter, db, waker, time.Now),
+		&fakeSearch{},
 	)
 	return handler, loggedInCookie(t, handler), db, waker
 }

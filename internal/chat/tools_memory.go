@@ -22,11 +22,8 @@ type memoryResult struct {
 var memorySpecs = [3]toolSpec{
 	{
 		name: "remember",
-		description: "Saves an entry to memory. kind: fact (about me) or coach_note (your judgment). " +
-			"key: lowercase letters, digits and _, starting with a letter, max 40 characters; the same key replaces the entry. " +
-			"text: max 300 characters. reason: required for coach_note. " +
-			"date: when it became true, local YYYY-MM-DD HH:MM:SS or YYYY-MM-DD; default now. " +
-			"approx: true when you worked the date out; only with date.",
+		description: "Saves an entry to memory; an existing entry with the same key is replaced. " +
+			"Returns the saved key and the replaced text, if any.",
 		parameters: `{
   "type": "object",
   "properties": {
@@ -69,8 +66,8 @@ var memorySpecs = [3]toolSpec{
 	},
 	{
 		name: "forget",
-		description: "Removes a chat entry from memory. reason is required. " +
-			"Entries from my about-me block can't be removed. Returns the removed text.",
+		description: "Removes a chat entry from memory. Entries from my about-me block can't be removed. " +
+			"Returns the removed text.",
 		parameters: `{
   "type": "object",
   "properties": {

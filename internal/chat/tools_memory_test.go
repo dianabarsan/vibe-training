@@ -446,3 +446,26 @@ func TestRememberReasonRules(t *testing.T) {
 	accepted := `{"kind":"fact","key":"note","text":"x","reason":"` + strings.Repeat("ă", 300) + `"}`
 	runMemoryTool(t, tools, "remember", accepted)
 }
+
+func TestMemoryToolDescriptions(t *testing.T) {
+	tools, _ := newTools(t)
+	definitions, err := tools.Definitions(t.Context())
+	if err != nil {
+		t.Fatalf("Definitions: %v", err)
+	}
+	got := map[string]string{}
+	for _, definition := range definitions {
+		got[definition.Name] = definition.Description
+	}
+	want := map[string]string{
+		"remember": "Saves an entry to memory; an existing entry with the same key is replaced. " +
+			"Returns the saved key and the replaced text, if any.",
+		"forget": "Removes a chat entry from memory. Entries from my about-me block can't be removed. " +
+			"Returns the removed text.",
+	}
+	for name, description := range want {
+		if got[name] != description {
+			t.Errorf("%s description = %q, want %q", name, got[name], description)
+		}
+	}
+}

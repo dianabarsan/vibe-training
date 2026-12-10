@@ -106,7 +106,7 @@ func runWithStore(ctx context.Context, cfg config.Config, logger *slog.Logger) e
 	memories := server.NewLiveMemory(splitter, db, embedder, time.Now)
 	data := server.NewDataSource(worker, db)
 
-	return serve(ctx, newHTTPServer(cfg, data, chats, memories), logger)
+	return serve(ctx, newHTTPServer(cfg, data, chats, memories, embedder), logger)
 }
 
 // llmModel is the one LLM client, serving chat, the about-me split and
@@ -161,10 +161,11 @@ func newHTTPServer(
 	data server.DataSource,
 	chats *server.LiveChats,
 	memories server.MemoryService,
+	searchStatus server.SearchStatusSource,
 ) *http.Server {
 	httpServer := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           server.New(cfg, web.Dist, data, chats, memories),
+		Handler:           server.New(cfg, web.Dist, data, chats, memories, searchStatus),
 		ReadHeaderTimeout: readHeaderTimeout,
 		ReadTimeout:       readTimeout,
 		WriteTimeout:      writeTimeout,

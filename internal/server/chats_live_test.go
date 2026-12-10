@@ -76,7 +76,7 @@ func seqsOf(text string) []string {
 func TestStreamTwoClients(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		live, _ := liveChats(t, answerModel{})
-		handler := server.New(testConfig(t), testFiles(), &fakeData{}, live, &fakeMemory{})
+		handler := server.New(testConfig(t), testFiles(), &fakeData{}, live, &fakeMemory{}, &fakeSearch{})
 		cookie := loggedInCookie(t, handler)
 
 		created := post(handler, cookie, "/api/chats", `{"text":"hi"}`)
