@@ -1,0 +1,16 @@
+# air config for `make dev`: rebuilds and restarts the Go server when Go code
+# or a migration changes. The React app is reloaded by Vite, so web/ is skipped.
+tmp_dir = "tmp"
+
+[build]
+cmd = "go build -o ./tmp/vibe-training ./cmd/vibe-training"
+entrypoint = ["./tmp/vibe-training"]
+include_ext = ["go", "sql"]
+exclude_dir = ["data", "tmp", "web"]
+exclude_regex = ["_test\\.go$"]
+# SIGINT lets the server shut down cleanly; wait out its 10s shutdown timeout.
+send_interrupt = true
+kill_delay = "11s"
+
+[misc]
+clean_on_exit = true
