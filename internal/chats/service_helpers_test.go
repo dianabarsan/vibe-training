@@ -13,6 +13,7 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/errorlog"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
+	"github.com/dianabarsan/vibe-training/internal/history"
 	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 )
 
@@ -110,9 +111,9 @@ type fakeWaker struct {
 }
 
 func (waker *fakeWaker) Wake() {
-	pieces, err := waker.database.PendingDocuments(waker.t.Context(), testEmbedModel, 100)
+	pieces, err := history.Pending(waker.t.Context(), waker.database, testEmbedModel, 100)
 	if err != nil {
-		waker.t.Errorf("PendingDocuments: %v", err)
+		waker.t.Errorf("Pending: %v", err)
 	}
 	waker.mu.Lock()
 	defer waker.mu.Unlock()

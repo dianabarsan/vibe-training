@@ -20,10 +20,10 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/garminconnector"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
+	"github.com/dianabarsan/vibe-training/internal/history"
 	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 	"github.com/dianabarsan/vibe-training/internal/llmtools"
 	"github.com/dianabarsan/vibe-training/internal/memories"
-	"github.com/dianabarsan/vibe-training/internal/search"
 	"github.com/dianabarsan/vibe-training/internal/server"
 	"github.com/dianabarsan/vibe-training/web"
 )
@@ -87,24 +87,25 @@ func startFeatures(cfg config.Config, database *db.DB) ([]server.Feature, func()
 	model := newModel(cfg)
 	garmin := newGarmin(cfg)
 
+	// Chat and memories wake history after each saved row (plan P5).
+	waker := history.NewWaker()
+
 	garminSync := garminsync.Start(env, model, garmin)
-	embedder := search.NewEmbedder(database, model, cfg.EmbeddingModel, time.Now)
-	embedder.Start()
-	// The embedder is the waker until history owns it (refactor Task 12).
-	memoryFeature := memories.Start(env, model, garmin, embedder)
+	historyFeature := history.Start(env, model, garmin, waker)
+	memoryFeature := memories.Start(env, model, garmin, waker)
 	tools := llmtools.Build(env, model, garmin)
-	chatFeature := chats.Start(env, model, garmin, embedder, garminSync, tools)
+	chatFeature := chats.Start(env, model, garmin, waker, garminSync, tools)
 
 	features := []server.Feature{
 		garminSync,
 		chatFeature,
 		memoryFeature,
-		server.SearchRoutes(embedder),
+		historyFeature,
 	}
 	shutdown := func() {
 		chatFeature.Shutdown()
 		memoryFeature.Shutdown()
-		embedder.Shutdown()
+		historyFeature.Shutdown()
 		garminSync.Shutdown()
 	}
 	return features, shutdown
@@ -116,7 +117,7 @@ type llmModel interface {
 	llmconnector.Model
 	chats.Model
 	memories.Model
-	search.Model
+	history.Model
 }
 
 // newModel returns the LLM client, or an untyped nil without an LLM key: a nil

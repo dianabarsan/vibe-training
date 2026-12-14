@@ -1,4 +1,4 @@
-package db
+package history
 
 import (
 	"context"
@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/dianabarsan/vibe-training/internal/db"
 )
 
 // Kinds of searchable piece.
@@ -15,11 +17,11 @@ const (
 	KindMemoryArchive = "memory_archive"
 )
 
-// PieceDateLayout is the layout of documents.date and memory entry dates.
-const PieceDateLayout = time.DateTime
+// DateLayout is the layout of documents.date and memory entry dates.
+const DateLayout = time.DateTime
 
-// Document is one searchable piece of past talk.
-type Document struct {
+// Piece is one searchable piece of past talk.
+type Piece struct {
 	ID     int64
 	Kind   string
 	Date   string // local "YYYY-MM-DD HH:MM:SS", "" when undated
@@ -39,22 +41,9 @@ type Embedded struct {
 	DurationMS int
 }
 
-// Candidate is an embedded piece with its vector.
-type Candidate struct {
-	Document
-	Vector []byte
-}
-
-// SearchFilter narrows SearchCandidates. The zero value keeps every piece.
-type SearchFilter struct {
-	Kind     string // "" = any
-	From, To string // local YYYY-MM-DD; "" = open
-	SkipChat int64  // pieces of this chat are left out; 0 = none
-}
-
-// InsertPiece stores one piece, not yet embedded, in the caller's
-// transaction. TODO(refactor Task 12): becomes history.Add.
-func InsertPiece(ctx context.Context, tx *sql.Tx, piece Document) error {
+// Add stores one piece, not yet embedded, in the caller's transaction, so
+// the piece is kept only when the caller's row is.
+func Add(ctx context.Context, tx *sql.Tx, piece Piece) error {
 	_, err := tx.ExecContext(
 		ctx,
 		`INSERT INTO documents (kind, date, approx, text, link_id) VALUES (?, ?, ?, ?, ?)`,
@@ -70,17 +59,17 @@ func InsertPiece(ctx context.Context, tx *sql.Tx, piece Document) error {
 	return nil
 }
 
-// InsertArchivePieces writes a memory_archive piece for every row of the
+// AddArchivePieces writes a memory_archive piece for every row of the
 // memory_archive table with an id above afterID, in the caller's transaction.
-func InsertArchivePieces(ctx context.Context, tx *sql.Tx, afterID int64) error {
+func AddArchivePieces(ctx context.Context, tx *sql.Tx, afterID int64) error {
 	rows, err := tx.QueryContext(
 		ctx,
 		`SELECT id, key, kind, text, archive_reason, date, approx FROM memory_archive WHERE id > ? ORDER BY id`,
 		afterID,
 	)
-	pieces, err := ScanAll(rows, err, func(rows *sql.Rows) (Document, error) {
+	pieces, err := db.ScanAll(rows, err, func(rows *sql.Rows) (Piece, error) {
 		var (
-			piece             Document
+			piece             Piece
 			key, kind, reason string
 			date              sql.NullString
 		)
@@ -93,7 +82,7 @@ func InsertArchivePieces(ctx context.Context, tx *sql.Tx, afterID int64) error {
 		return fmt.Errorf("read archived entries: %w", err)
 	}
 	for _, piece := range pieces {
-		if err := InsertPiece(ctx, tx, piece); err != nil {
+		if err := Add(ctx, tx, piece); err != nil {
 			return err
 		}
 	}
@@ -113,11 +102,12 @@ func memoryPieceText(key, kind, text, reason string) string {
 
 const pendingWhere = `embedded_at = '' OR embedding_model <> ?`
 
-// PendingDocuments returns up to limit pieces that have no embedding from
-// model, oldest first.
-func (database *DB) PendingDocuments(ctx context.Context, model string, limit int) ([]Document, error) {
-	pieces, err := database.queryDocuments(
+// Pending returns up to limit pieces that have no embedding from model,
+// oldest first.
+func Pending(ctx context.Context, database *db.DB, model string, limit int) ([]Piece, error) {
+	pieces, err := queryPieces(
 		ctx,
+		database,
 		`SELECT d.id, d.kind, d.date, d.approx, d.text, d.link_id, m.chat_id
 		FROM documents d LEFT JOIN messages m ON d.kind <> ? AND m.id = d.link_id
 		WHERE `+pendingWhere+` ORDER BY d.id LIMIT ?`,
@@ -131,28 +121,17 @@ func (database *DB) PendingDocuments(ctx context.Context, model string, limit in
 	return pieces, nil
 }
 
-func (database *DB) queryDocuments(ctx context.Context, query string, args ...any) ([]Document, error) {
-	rows, err := database.conn.QueryContext(ctx, query, args...)
-	return ScanAll(rows, err, func(rows *sql.Rows) (Document, error) {
-		var piece Document
-		err := scanDocument(rows, &piece)
+func queryPieces(ctx context.Context, database *db.DB, query string, args ...any) ([]Piece, error) {
+	rows, err := database.SQL().QueryContext(ctx, query, args...)
+	return db.ScanAll(rows, err, func(rows *sql.Rows) (Piece, error) {
+		var piece Piece
+		err := ScanPiece(rows, &piece)
 		return piece, err
 	})
 }
 
-// queryCandidates runs query, whose columns are the Document ones followed by
-// the embedding.
-func (database *DB) queryCandidates(ctx context.Context, query string, args ...any) ([]Candidate, error) {
-	rows, err := database.conn.QueryContext(ctx, query, args...)
-	return ScanAll(rows, err, func(rows *sql.Rows) (Candidate, error) {
-		var candidate Candidate
-		err := scanDocument(rows, &candidate.Document, &candidate.Vector)
-		return candidate, err
-	})
-}
-
-// scanDocument reads the Document columns of the current row, then extra.
-func scanDocument(rows *sql.Rows, piece *Document, extra ...any) error {
+// ScanPiece reads the Piece columns of the current row, then extra.
+func ScanPiece(rows *sql.Rows, piece *Piece, extra ...any) error {
 	var (
 		date   sql.NullString
 		chatID sql.NullInt64
@@ -169,7 +148,7 @@ func scanDocument(rows *sql.Rows, piece *Document, extra ...any) error {
 }
 
 // SaveEmbeddings stores every embedding in one transaction.
-func (database *DB) SaveEmbeddings(ctx context.Context, embedded []Embedded) error {
+func SaveEmbeddings(ctx context.Context, database *db.DB, embedded []Embedded) error {
 	err := database.InTx(ctx, func(tx *sql.Tx) error {
 		for _, item := range embedded {
 			_, err := tx.ExecContext(
@@ -178,7 +157,7 @@ func (database *DB) SaveEmbeddings(ctx context.Context, embedded []Embedded) err
 					embed_duration_ms = ? WHERE id = ?`,
 				item.Vector,
 				item.Model,
-				FormatTime(item.At),
+				db.FormatTime(item.At),
 				item.Tokens,
 				item.DurationMS,
 				item.ID,
@@ -195,10 +174,10 @@ func (database *DB) SaveEmbeddings(ctx context.Context, embedded []Embedded) err
 	return nil
 }
 
-// DocumentCounts returns how many pieces have an embedding from model and how
-// many do not.
-func (database *DB) DocumentCounts(ctx context.Context, model string) (embedded, pending int, err error) {
-	err = database.conn.QueryRowContext(
+// Counts returns how many pieces have an embedding from model and how many
+// do not.
+func Counts(ctx context.Context, database *db.DB, model string) (embedded, pending int, err error) {
+	err = database.SQL().QueryRowContext(
 		ctx,
 		`SELECT COALESCE(SUM(CASE WHEN `+pendingWhere+` THEN 0 ELSE 1 END), 0),
 			COALESCE(SUM(CASE WHEN `+pendingWhere+` THEN 1 ELSE 0 END), 0) FROM documents`,
@@ -209,35 +188,6 @@ func (database *DB) DocumentCounts(ctx context.Context, model string) (embedded,
 		return 0, 0, fmt.Errorf("count documents: %w", err)
 	}
 	return embedded, pending, nil
-}
-
-// SearchCandidates returns the pieces embedded by model that pass filter.
-func (database *DB) SearchCandidates(ctx context.Context, model string, filter SearchFilter) ([]Candidate, error) {
-	query := `SELECT d.id, d.kind, d.date, d.approx, d.text, d.link_id, m.chat_id, d.embedding
-		FROM documents d LEFT JOIN messages m ON d.kind <> ? AND m.id = d.link_id
-		WHERE d.embedded_at <> '' AND d.embedding_model = ?`
-	args := []any{KindMemoryArchive, model}
-	if filter.Kind != "" {
-		query += ` AND d.kind = ?`
-		args = append(args, filter.Kind)
-	}
-	if filter.From != "" {
-		query += ` AND d.date >= ?`
-		args = append(args, filter.From+" 00:00:00")
-	}
-	if filter.To != "" {
-		query += ` AND d.date <= ?`
-		args = append(args, filter.To+" 23:59:59")
-	}
-	if filter.SkipChat != 0 {
-		query += ` AND (m.chat_id IS NULL OR m.chat_id <> ?)`
-		args = append(args, filter.SkipChat)
-	}
-	candidates, err := database.queryCandidates(ctx, query+` ORDER BY d.id`, args...)
-	if err != nil {
-		return nil, fmt.Errorf("search candidates: %w", err)
-	}
-	return candidates, nil
 }
 
 // nullableText stores "" as NULL.

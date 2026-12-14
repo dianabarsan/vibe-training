@@ -204,7 +204,7 @@ per 100 pieces, plus a line at the end or on a failure). Chat keeps working the
 whole time, but `search_past` finds only the pieces already embedded with the
 new model until the job ends. Check progress with the status route below.
 
-To see how far the worker has got, call `GET /api/search/status` by hand. It
+To see how far the worker has got, call `GET /api/history/status` by hand. It
 needs login. Log in with curl, which keeps the cookie in a file (on
 `http://localhost` set `COOKIE_SECURE=false`, so curl keeps it), then call the
 route with it:
@@ -212,7 +212,7 @@ route with it:
 ```sh
 curl -c cookies.txt -H 'Content-Type: application/json' \
   -d '{"password":"YOUR_PASSWORD"}' http://localhost:47813/api/login
-curl -b cookies.txt http://localhost:47813/api/search/status
+curl -b cookies.txt http://localhost:47813/api/history/status
 ```
 
 ```json

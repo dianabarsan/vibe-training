@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dianabarsan/vibe-training/internal/db"
+	"github.com/dianabarsan/vibe-training/internal/history"
 	"github.com/dianabarsan/vibe-training/internal/llmtools"
 	"github.com/dianabarsan/vibe-training/internal/search"
 )
@@ -126,7 +126,7 @@ func (tools *Tools) searchPast(ctx context.Context, chatID int64, arguments stri
 	if err != nil {
 		return nil, llmtools.Failed(llmtools.CodeEmbedFailed, "embedding the query failed: %v", err)
 	}
-	candidates, err := tools.database.SearchCandidates(ctx, tools.searcher.Model(), filter)
+	candidates, err := searchCandidates(ctx, tools.database, tools.searcher.Model(), filter)
 	if err != nil {
 		return nil, err
 	}
@@ -139,28 +139,28 @@ func (tools *Tools) searchPast(ctx context.Context, chatID int64, arguments stri
 
 // parseSearch checks search_past's arguments: a query, a known kind and,
 // when dates are given, a range checked like the data tools'.
-func parseSearch(arguments string) (string, db.SearchFilter, error) {
+func parseSearch(arguments string) (string, searchFilter, error) {
 	var parsed searchArguments
 	if err := llmtools.DecodeArguments(arguments, &parsed); err != nil {
-		return "", db.SearchFilter{}, err
+		return "", searchFilter{}, err
 	}
 	if strings.TrimSpace(parsed.Query) == "" {
-		return "", db.SearchFilter{}, llmtools.Failed(llmtools.CodeBadArguments, "query is required")
+		return "", searchFilter{}, llmtools.Failed(llmtools.CodeBadArguments, "query is required")
 	}
 	switch parsed.Kind {
-	case "", db.KindUserMessage, db.KindModelReply, db.KindMemoryArchive:
+	case "", history.KindUserMessage, history.KindModelReply, history.KindMemoryArchive:
 	default:
-		return "", db.SearchFilter{}, llmtools.Failed(
+		return "", searchFilter{}, llmtools.Failed(
 			llmtools.CodeBadArguments,
 			"kind %q is not user_message, model_reply or memory_archive",
 			parsed.Kind,
 		)
 	}
-	filter := db.SearchFilter{Kind: parsed.Kind}
+	filter := searchFilter{Kind: parsed.Kind}
 	if parsed.From != "" || parsed.To != "" {
 		days, err := llmtools.CheckRange(parsed.From, parsed.To)
 		if err != nil {
-			return "", db.SearchFilter{}, err
+			return "", searchFilter{}, err
 		}
 		filter.From, filter.To = days.From, days.To
 	}
@@ -169,16 +169,16 @@ func parseSearch(arguments string) (string, db.SearchFilter, error) {
 
 // bestHits returns the candidates scoring above the cutoff, best first and
 // newer first on a tie, at most maxHits.
-func (tools *Tools) bestHits(vector []float32, candidates []db.Candidate) []searchHit {
+func (tools *Tools) bestHits(vector []float32, candidates []candidate) []searchHit {
 	type scored struct {
-		piece db.Document
+		piece history.Piece
 		score float64
 	}
 	var kept []scored
-	for _, candidate := range candidates {
-		score := search.Cosine(vector, search.Decode(candidate.Vector))
+	for _, found := range candidates {
+		score := search.Cosine(vector, history.Decode(found.Vector))
 		if score > tools.cutoff {
-			kept = append(kept, scored{piece: candidate.Document, score: score})
+			kept = append(kept, scored{piece: found.Piece, score: score})
 		}
 	}
 	slices.SortStableFunc(kept, func(first, second scored) int {

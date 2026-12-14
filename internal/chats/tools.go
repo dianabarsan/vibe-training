@@ -16,10 +16,10 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/formatters"
 	"github.com/dianabarsan/vibe-training/internal/garminconnector"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
+	"github.com/dianabarsan/vibe-training/internal/history"
 	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 	"github.com/dianabarsan/vibe-training/internal/llmtools"
 	"github.com/dianabarsan/vibe-training/internal/memories"
-	"github.com/dianabarsan/vibe-training/internal/search"
 )
 
 const (
@@ -77,7 +77,7 @@ func init() {
 // buildTools is chat's tool builder: the data, memory and search tools over
 // env's database. search_past embeds its query with model.
 func buildTools(env llmtools.Env, model llmconnector.Model, _ garminconnector.Garmin) []llmtools.Tool {
-	searcher := search.NewEmbedder(env.DB, model, env.Config.EmbeddingModel, env.Now)
+	searcher := history.NewEmbedder(env.DB, model, env.Config.EmbeddingModel, env.Now)
 	return NewTools(env.DB, env.Config.Location, env.Now, searcher, env.Config.SearchCutoff).List()
 }
 

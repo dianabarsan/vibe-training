@@ -15,6 +15,7 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/config"
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/errorlog"
+	"github.com/dianabarsan/vibe-training/internal/history"
 	"github.com/dianabarsan/vibe-training/internal/llmtools"
 	"github.com/dianabarsan/vibe-training/internal/memories"
 )
@@ -28,13 +29,13 @@ type fakeWaker struct {
 }
 
 func (waker *fakeWaker) Wake() {
-	pieces, err := waker.database.PendingDocuments(waker.t.Context(), "embed-model", 100)
+	pieces, err := history.Pending(waker.t.Context(), waker.database, "embed-model", 100)
 	if err != nil {
-		waker.t.Errorf("PendingDocuments: %v", err)
+		waker.t.Errorf("Pending: %v", err)
 	}
 	count := 0
 	for _, piece := range pieces {
-		if piece.Kind == db.KindMemoryArchive {
+		if piece.Kind == history.KindMemoryArchive {
 			count++
 		}
 	}

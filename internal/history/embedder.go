@@ -1,4 +1,6 @@
-package search
+// Package history keeps the searchable pieces of past talk and embeds them
+// in the background.
+package history
 
 import (
 	"context"
@@ -52,7 +54,6 @@ type Embedder struct {
 	model    string
 	now      func() time.Time
 
-	wake   chan struct{}
 	cancel context.CancelFunc
 	group  sync.WaitGroup
 
@@ -62,14 +63,14 @@ type Embedder struct {
 }
 
 // NewEmbedder returns an embedder that embeds with model. A nil client means
-// the LLM is not connected: pieces stay pending (decision 15).
+// the LLM is not connected: pieces stay pending (decision 15). Only a started
+// embedder embeds pieces; any embedder embeds queries.
 func NewEmbedder(database *db.DB, client Model, model string, now func() time.Time) *Embedder {
 	return &Embedder{
 		database: database,
 		client:   client,
 		model:    model,
 		now:      now,
-		wake:     make(chan struct{}, 1),
 	}
 }
 
@@ -78,15 +79,16 @@ func (embedder *Embedder) Model() string {
 	return embedder.model
 }
 
-// Start runs the loop and wakes it once, so pieces left pending by an earlier
-// run, a failure or a model change are embedded.
-func (embedder *Embedder) Start() {
+// Start runs the loop, which embeds the pending pieces each time waker is
+// woken, and wakes it once, so pieces left pending by an earlier run, a
+// failure or a model change are embedded.
+func (embedder *Embedder) Start(waker *Waker) {
 	ctx, cancel := context.WithCancel(context.Background())
 	embedder.cancel = cancel
 	embedder.group.Go(func() {
-		embedder.run(ctx)
+		embedder.run(ctx, waker)
 	})
-	embedder.Wake()
+	waker.Wake()
 }
 
 // Shutdown cancels a running call and waits for the loop to end.
@@ -97,17 +99,9 @@ func (embedder *Embedder) Shutdown() {
 	embedder.group.Wait()
 }
 
-// Wake asks the loop to embed the pending pieces. It never blocks.
-func (embedder *Embedder) Wake() {
-	select {
-	case embedder.wake <- struct{}{}:
-	default:
-	}
-}
-
 // Status returns the piece counts for the current model and the worker state.
 func (embedder *Embedder) Status(ctx context.Context) (Status, error) {
-	embedded, pending, err := embedder.database.DocumentCounts(ctx, embedder.model)
+	embedded, pending, err := Counts(ctx, embedder.database, embedder.model)
 	if err != nil {
 		return Status{}, err
 	}
@@ -134,12 +128,12 @@ func (embedder *Embedder) EmbedQuery(ctx context.Context, text string) ([]float3
 	return result.Vectors[0], nil
 }
 
-func (embedder *Embedder) run(ctx context.Context) {
+func (embedder *Embedder) run(ctx context.Context, waker *Waker) {
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-embedder.wake:
+		case <-waker.signal:
 			embedder.round(ctx)
 		}
 	}
@@ -170,12 +164,12 @@ func (embedder *Embedder) setRunning(running bool) {
 // embedPending embeds the pending pieces in batches of BatchSize, logging the
 // progress after each batch (decision 14).
 func (embedder *Embedder) embedPending(ctx context.Context) error {
-	_, total, err := embedder.database.DocumentCounts(ctx, embedder.model)
+	_, total, err := Counts(ctx, embedder.database, embedder.model)
 	if err != nil {
 		return err
 	}
 	for done := 0; done < total; {
-		pieces, err := embedder.database.PendingDocuments(ctx, embedder.model, BatchSize)
+		pieces, err := Pending(ctx, embedder.database, embedder.model, BatchSize)
 		if err != nil {
 			return err
 		}
@@ -194,7 +188,7 @@ func (embedder *Embedder) embedPending(ctx context.Context) error {
 // embedBatch embeds pieces in one call and saves the vectors, with the call's
 // tokens and duration split by text length (decision 4). A failed call is
 // recorded as an errors row linked to the first piece (N4).
-func (embedder *Embedder) embedBatch(ctx context.Context, pieces []db.Document) error {
+func (embedder *Embedder) embedBatch(ctx context.Context, pieces []Piece) error {
 	texts := make([]string, len(pieces))
 	lengths := make([]int, len(pieces))
 	for index, piece := range pieces {
@@ -211,9 +205,9 @@ func (embedder *Embedder) embedBatch(ctx context.Context, pieces []db.Document) 
 	at := embedder.now()
 	tokens := shares(result.Tokens, lengths)
 	durations := shares(int(result.Duration.Milliseconds()), lengths)
-	embedded := make([]db.Embedded, len(pieces))
+	embedded := make([]Embedded, len(pieces))
 	for index, piece := range pieces {
-		embedded[index] = db.Embedded{
+		embedded[index] = Embedded{
 			ID:         piece.ID,
 			Vector:     Encode(result.Vectors[index]),
 			Model:      embedder.model,
@@ -222,7 +216,7 @@ func (embedder *Embedder) embedBatch(ctx context.Context, pieces []db.Document) 
 			DurationMS: durations[index],
 		}
 	}
-	if err := embedder.database.SaveEmbeddings(ctx, embedded); err != nil {
+	if err := SaveEmbeddings(ctx, embedder.database, embedded); err != nil {
 		return err
 	}
 	embedder.mu.Lock()
@@ -234,7 +228,7 @@ func (embedder *Embedder) embedBatch(ctx context.Context, pieces []db.Document) 
 // recordFailure stores the errors row of a failed call over pieces: code
 // http_<status> with the provider's body, timeout, or failed. It returns the
 // call's error with the row's message.
-func (embedder *Embedder) recordFailure(ctx context.Context, err error, pieces []db.Document) error {
+func (embedder *Embedder) recordFailure(ctx context.Context, err error, pieces []Piece) error {
 	failure := errorlog.Error{
 		At:      embedder.now(),
 		Type:    errorTypeEmbedding,

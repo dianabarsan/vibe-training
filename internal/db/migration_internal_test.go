@@ -222,3 +222,33 @@ func movedErrors(t *testing.T, conn *sql.DB) []movedError {
 	}
 	return moved
 }
+
+func TestMigrationFailsWhenActivityTypesCannotBeWritten(t *testing.T) {
+	for _, column := range []string{"type_id", "parent_type_key"} {
+		t.Run(column, func(t *testing.T) {
+			conn := openAtVersion(t, priorVersion)
+			insertOldActivity(t, conn, 1, "running", `{"activityType": {"typeId": 1, "parentTypeId": 17}}`)
+			if _, err := conn.ExecContext(
+				t.Context(),
+				"CREATE TRIGGER no_updates BEFORE UPDATE OF "+column+" ON activities BEGIN SELECT RAISE(ABORT, 'no updates'); END",
+			); err != nil {
+				t.Fatalf("create trigger: %v", err)
+			}
+
+			if err := migrate(t.Context(), conn); err == nil {
+				t.Errorf("migrate succeeded though %s could not be written", column)
+			}
+		})
+	}
+}
+
+func TestMigrationFailsWhenActivitiesCannotBeRead(t *testing.T) {
+	conn := openAtVersion(t, priorVersion)
+	if _, err := conn.ExecContext(t.Context(), "ALTER TABLE activities RENAME COLUMN raw TO raw_gone"); err != nil {
+		t.Fatalf("rename raw: %v", err)
+	}
+
+	if err := migrate(t.Context(), conn); err == nil {
+		t.Error("migrate succeeded though activities could not be read")
+	}
+}

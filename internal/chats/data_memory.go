@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/db"
+	"github.com/dianabarsan/vibe-training/internal/history"
 	"github.com/dianabarsan/vibe-training/internal/memories"
 )
 
@@ -87,7 +88,7 @@ func (archive archiveRow) copyChatEntry(ctx context.Context, tx *sql.Tx, where s
 	if copied == 0 {
 		return db.ErrNotFound
 	}
-	return db.InsertArchivePieces(ctx, tx, lastID)
+	return history.AddArchivePieces(ctx, tx, lastID)
 }
 
 func (archive archiveRow) deleteChatEntry(ctx context.Context, tx *sql.Tx, where string, arg any) error {

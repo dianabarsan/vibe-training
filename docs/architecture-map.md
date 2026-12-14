@@ -274,5 +274,5 @@ Everything under `/api/` except login and logout needs the login cookie.
 | `POST /api/memory/me/split` | run the split again | `about_me`, `memories` |
 | `PUT /api/memory/{id}` | edit an entry | `memories`, `memory_archive`, `documents` |
 | `DELETE /api/memory/{id}` | delete an entry | `memories`, `memory_archive`, `documents` |
-| `GET /api/search/status` | embedding progress (by hand, curl) | `documents` |
+| `GET /api/history/status` | embedding progress (by hand, curl) | `documents` |
 | `/` | the built React page | — |

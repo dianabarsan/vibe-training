@@ -1,4 +1,4 @@
-package search_test
+package history_test
 
 import (
 	"context"
@@ -17,8 +17,8 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/chats"
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/errorlog"
+	"github.com/dianabarsan/vibe-training/internal/history"
 	"github.com/dianabarsan/vibe-training/internal/llmconnector"
-	"github.com/dianabarsan/vibe-training/internal/search"
 )
 
 const testModel = "embed-v1"
@@ -103,7 +103,7 @@ func openStore(t *testing.T) (*db.DB, string) {
 
 // addPieces saves texts as the user messages of one new chat; each gets a
 // piece. It returns the pending pieces, oldest first.
-func addPieces(t *testing.T, database *db.DB, texts ...string) []db.Document {
+func addPieces(t *testing.T, database *db.DB, texts ...string) []history.Piece {
 	t.Helper()
 	conversation, _, err := chats.CreateChat(t.Context(), database, "chat", chats.Message{Role: "user", Content: texts[0], CreatedAt: testNow})
 	if err != nil {
@@ -124,27 +124,27 @@ func addPieces(t *testing.T, database *db.DB, texts ...string) []db.Document {
 	return pending(t, database, testModel)
 }
 
-func pending(t *testing.T, database *db.DB, model string) []db.Document {
+func pending(t *testing.T, database *db.DB, model string) []history.Piece {
 	t.Helper()
-	pieces, err := database.PendingDocuments(t.Context(), model, 1000)
+	pieces, err := history.Pending(t.Context(), database, model, 1000)
 	if err != nil {
-		t.Fatalf("PendingDocuments: %v", err)
+		t.Fatalf("Pending: %v", err)
 	}
 	return pieces
 }
 
-func newEmbedder(database *db.DB, client search.Model, model string) *search.Embedder {
-	return search.NewEmbedder(database, client, model, func() time.Time { return testNow })
+func newEmbedder(database *db.DB, client history.Model, model string) *history.Embedder {
+	return history.NewEmbedder(database, client, model, func() time.Time { return testNow })
 }
 
 // runOnce starts embedder, lets its first round end and shuts it down.
-func runOnce(embedder *search.Embedder) {
-	embedder.Start()
+func runOnce(embedder *history.Embedder) {
+	embedder.Start(history.NewWaker())
 	synctest.Wait()
 	embedder.Shutdown()
 }
 
-func status(t *testing.T, embedder *search.Embedder) search.Status {
+func status(t *testing.T, embedder *history.Embedder) history.Status {
 	t.Helper()
 	got, err := embedder.Status(t.Context())
 	if err != nil {
@@ -160,6 +160,13 @@ func embeddingErrors(t *testing.T, database *db.DB) []errorlog.Error {
 		t.Fatalf("Errors: %v", err)
 	}
 	return rows
+}
+
+// storedVector is one embedded piece's text and stored vector.
+type storedVector struct {
+	id   int64
+	text string
+	blob []byte
 }
 
 // storedEmbedding is the embedding columns of one documents row.
@@ -226,7 +233,7 @@ func TestEmbedsPendingInBatches(t *testing.T) {
 		if names := model.modelNames(); slices.ContainsFunc(names, func(name string) bool { return name != testModel }) {
 			t.Errorf("models = %v, want %q only", names, testModel)
 		}
-		if got := status(t, embedder); got != (search.Status{Model: testModel, Embedded: 250}) {
+		if got := status(t, embedder); got != (history.Status{Model: testModel, Embedded: 250}) {
 			t.Errorf("status = %+v, want 250 embedded, 0 pending", got)
 		}
 		stored := storedEmbeddings(t, path)
@@ -240,20 +247,24 @@ func TestEmbedsPendingInBatches(t *testing.T) {
 		if tokens != 30 || ms != 3000 {
 			t.Errorf("totals = %d tokens, %d ms; want the calls' 30 and 3000", tokens, ms)
 		}
-		candidates, err := database.SearchCandidates(t.Context(), testModel, db.SearchFilter{})
+		rows, err := database.SQL().QueryContext(t.Context(), `SELECT id, text, embedding FROM documents WHERE embedding_model = ?`, testModel)
+		vectors, err := db.ScanAll(rows, err, func(rows *sql.Rows) (storedVector, error) {
+			var row storedVector
+			return row, rows.Scan(&row.id, &row.text, &row.blob)
+		})
 		if err != nil {
-			t.Fatalf("SearchCandidates: %v", err)
+			t.Fatalf("read vectors: %v", err)
 		}
-		if len(candidates) != 250 {
-			t.Fatalf("candidates = %d, want 250", len(candidates))
+		if len(vectors) != 250 {
+			t.Fatalf("embedded pieces = %d, want 250", len(vectors))
 		}
-		for _, candidate := range candidates {
+		for _, row := range vectors {
 			want := []float32{
-				float32(utf8.RuneCountInString(candidate.Text)),
+				float32(utf8.RuneCountInString(row.text)),
 				1,
 			}
-			if got := search.Decode(candidate.Vector); !slices.Equal(got, want) {
-				t.Fatalf("piece %d vector = %v, want %v", candidate.ID, got, want)
+			if got := history.Decode(row.blob); !slices.Equal(got, want) {
+				t.Fatalf("piece %d vector = %v, want %v", row.id, got, want)
 			}
 		}
 	})
@@ -308,12 +319,12 @@ func TestLongTextCut(t *testing.T) {
 		if len(calls) != 1 || calls[0][0] != strings.Repeat("é", 8000) {
 			t.Fatalf("sent %d calls, want 1 with the first 8,000 characters", len(calls))
 		}
-		candidates, err := database.SearchCandidates(t.Context(), testModel, db.SearchFilter{})
-		if err != nil || len(candidates) != 1 {
-			t.Fatalf("SearchCandidates = %d, %v; want 1", len(candidates), err)
+		var stored string
+		if err := database.SQL().QueryRowContext(t.Context(), `SELECT text FROM documents`).Scan(&stored); err != nil {
+			t.Fatalf("read piece: %v", err)
 		}
-		if candidates[0].Text != long {
-			t.Errorf("stored text has %d characters, want the full 9,000", utf8.RuneCountInString(candidates[0].Text))
+		if stored != long {
+			t.Errorf("stored text has %d characters, want the full 9,000", utf8.RuneCountInString(stored))
 		}
 	})
 }
@@ -325,7 +336,8 @@ func TestFailureLeavesPendingAndRecords(t *testing.T) {
 		providerErr := &llmconnector.ProviderError{Status: 503, Message: "down", Body: `{"error": "down"}`}
 		model := &fakeModel{script: []answer{failing(providerErr)}}
 		embedder := newEmbedder(database, model, testModel)
-		embedder.Start()
+		waker := history.NewWaker()
+		embedder.Start(waker)
 		t.Cleanup(embedder.Shutdown)
 		synctest.Wait()
 
@@ -349,15 +361,15 @@ func TestFailureLeavesPendingAndRecords(t *testing.T) {
 		if rows[0] != want {
 			t.Errorf("error = %+v, want %+v", rows[0], want)
 		}
-		wantStatus := search.Status{Model: testModel, Pending: 3, Error: want.Message}
+		wantStatus := history.Status{Model: testModel, Pending: 3, Error: want.Message}
 		if got := status(t, embedder); got != wantStatus {
 			t.Errorf("status = %+v, want %+v", got, wantStatus)
 		}
 
-		embedder.Wake()
+		waker.Wake()
 		synctest.Wait()
 
-		if got := status(t, embedder); got != (search.Status{Model: testModel, Embedded: 3}) {
+		if got := status(t, embedder); got != (history.Status{Model: testModel, Embedded: 3}) {
 			t.Errorf("status after wake = %+v, want 3 embedded and no error", got)
 		}
 		if calls := model.calls(); len(calls) != 2 || !slices.Equal(calls[1], []string{"one", "two", "three"}) {
@@ -396,7 +408,7 @@ func TestModelChangeReembeds(t *testing.T) {
 		runOnce(newEmbedder(database, &fakeModel{}, "old"))
 		model := &fakeModel{}
 		embedder := newEmbedder(database, model, "new")
-		if got := status(t, embedder); got != (search.Status{Model: "new", Pending: 3}) {
+		if got := status(t, embedder); got != (history.Status{Model: "new", Pending: 3}) {
 			t.Errorf("status before start = %+v, want 3 pending", got)
 		}
 
@@ -405,7 +417,7 @@ func TestModelChangeReembeds(t *testing.T) {
 		if calls := model.calls(); len(calls) != 1 || len(calls[0]) != 3 || model.modelNames()[0] != "new" {
 			t.Fatalf("calls = %v, want one with all 3 pieces", calls)
 		}
-		if got := status(t, embedder); got != (search.Status{Model: "new", Embedded: 3}) {
+		if got := status(t, embedder); got != (history.Status{Model: "new", Embedded: 3}) {
 			t.Errorf("status = %+v, want 3 embedded", got)
 		}
 		if left := pending(t, database, "old"); len(left) != 3 {
@@ -422,10 +434,10 @@ func TestNotConnectedWaits(t *testing.T) {
 
 		runOnce(embedder)
 
-		if got := status(t, embedder); got != (search.Status{Model: testModel, Pending: 2}) {
+		if got := status(t, embedder); got != (history.Status{Model: testModel, Pending: 2}) {
 			t.Errorf("status = %+v, want 2 pending", got)
 		}
-		if _, err := embedder.EmbedQuery(t.Context(), "knee"); !errors.Is(err, search.ErrNotConnected) {
+		if _, err := embedder.EmbedQuery(t.Context(), "knee"); !errors.Is(err, history.ErrNotConnected) {
 			t.Errorf("EmbedQuery = %v, want ErrNotConnected", err)
 		}
 	})
@@ -440,7 +452,7 @@ func TestShutdownMidCall(t *testing.T) {
 			return llmconnector.Embeddings{}, ctx.Err()
 		}
 		embedder := newEmbedder(database, &fakeModel{script: []answer{blocked}}, testModel)
-		embedder.Start()
+		embedder.Start(history.NewWaker())
 		synctest.Wait()
 		if got := status(t, embedder); !got.Running {
 			t.Errorf("status during the call = %+v, want running", got)
@@ -448,7 +460,7 @@ func TestShutdownMidCall(t *testing.T) {
 
 		embedder.Shutdown()
 
-		if got := status(t, embedder); got != (search.Status{Model: testModel, Pending: 1}) {
+		if got := status(t, embedder); got != (history.Status{Model: testModel, Pending: 1}) {
 			t.Errorf("status = %+v, want 1 pending, not running, no error", got)
 		}
 		if rows := embeddingErrors(t, database); len(rows) != 0 {
@@ -500,13 +512,13 @@ func TestStoreFailures(t *testing.T) {
 	}
 }
 
-// TestPendingReadFailure checks a failed PendingDocuments read ends the round
+// TestPendingReadFailure checks a failed Pending read ends the round
 // before any call and is kept for Status.Error.
 func TestPendingReadFailure(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		database, path := openStore(t)
 		addPieces(t, database, "one")
-		// PendingDocuments joins messages; DocumentCounts does not.
+		// Pending joins messages; DocumentCounts does not.
 		conn, err := sql.Open("sqlite", path)
 		if err != nil {
 			t.Fatalf("sql.Open: %v", err)

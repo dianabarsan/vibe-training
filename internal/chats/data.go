@@ -8,6 +8,7 @@ import (
 
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/errorlog"
+	"github.com/dianabarsan/vibe-training/internal/history"
 	"github.com/dianabarsan/vibe-training/internal/memories"
 )
 
@@ -306,15 +307,15 @@ func insertMessagePiece(ctx context.Context, tx *sql.Tx, location *time.Location
 	var kind string
 	switch {
 	case message.Role == "user":
-		kind = db.KindUserMessage
+		kind = history.KindUserMessage
 	case message.Role == "assistant" && message.Content != "" && message.ToolCalls == "" && !message.IsError:
-		kind = db.KindModelReply
+		kind = history.KindModelReply
 	default:
 		return nil
 	}
-	return db.InsertPiece(ctx, tx, db.Document{
+	return history.Add(ctx, tx, history.Piece{
 		Kind:   kind,
-		Date:   message.CreatedAt.In(location).Format(db.PieceDateLayout),
+		Date:   message.CreatedAt.In(location).Format(history.DateLayout),
 		Text:   message.Content,
 		LinkID: message.ID,
 	})

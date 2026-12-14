@@ -17,8 +17,8 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/chats"
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/errorlog"
+	"github.com/dianabarsan/vibe-training/internal/history"
 	"github.com/dianabarsan/vibe-training/internal/memories"
-	"github.com/dianabarsan/vibe-training/internal/search"
 )
 
 // scoreVector is a unit vector whose cosine with queryVector is score.
@@ -33,24 +33,24 @@ func scoreVector(score float64) []float32 {
 // vector scoring that much against queryVector. Other pieces stay pending.
 func embedPending(t *testing.T, database *db.DB, model string, scores map[string]float64) {
 	t.Helper()
-	pieces, err := database.PendingDocuments(t.Context(), model, 100)
+	pieces, err := history.Pending(t.Context(), database, model, 100)
 	if err != nil {
 		t.Fatalf("PendingDocuments: %v", err)
 	}
-	var embedded []db.Embedded
+	var embedded []history.Embedded
 	for _, piece := range pieces {
 		score, ok := scores[piece.Text]
 		if !ok {
 			continue
 		}
-		embedded = append(embedded, db.Embedded{
+		embedded = append(embedded, history.Embedded{
 			ID:     piece.ID,
-			Vector: search.Encode(scoreVector(score)),
+			Vector: history.Encode(scoreVector(score)),
 			Model:  model,
 			At:     testNow,
 		})
 	}
-	if err := database.SaveEmbeddings(t.Context(), embedded); err != nil {
+	if err := history.SaveEmbeddings(t.Context(), database, embedded); err != nil {
 		t.Fatalf("SaveEmbeddings: %v", err)
 	}
 }
@@ -314,7 +314,7 @@ func TestSearchPastMemoryArchiveHasNoChatID(t *testing.T) {
 		"easy pace?": 0.61,
 	}
 	embedPending(t, database, testEmbedModel, scores)
-	pieces, err := database.SearchCandidates(t.Context(), testEmbedModel, db.SearchFilter{Kind: db.KindMemoryArchive})
+	pieces, err := chats.SearchCandidates(t.Context(), database, testEmbedModel, chats.SearchFilter{Kind: history.KindMemoryArchive})
 	if err != nil || len(pieces) != 1 {
 		t.Fatalf("memory pieces = %v, %v; want one", pieces, err)
 	}

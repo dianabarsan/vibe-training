@@ -23,10 +23,3 @@ func openTestStore(t *testing.T) *DB {
 	})
 	return database
 }
-
-func execSQL(t *testing.T, database *DB, query string) {
-	t.Helper()
-	if _, err := database.conn.ExecContext(t.Context(), query); err != nil {
-		t.Fatalf("%s: %v", query, err)
-	}
-}

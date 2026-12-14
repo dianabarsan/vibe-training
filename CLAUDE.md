@@ -73,8 +73,9 @@ Refactor in progress: the code is moving from one package per kind of code (`ser
 - `internal/errorlog/`: the `errors` table; `Add` takes a `*sql.DB` or the caller's `*sql.Tx`.
 - `internal/formatters/`: units (km, pace, h:mm:ss) and tool action lines.
 - `internal/memories/`: the memory feature: the `about_me`, `memories` and `memory_archive` tables, the split worker, the `/api/memory` routes and the `remember`, `forget` and `get_about_me_history` tools.
-- `internal/search/`: background embedding of past talk, vector encoding and cosine score.
-- `internal/db/`: SQLite database, migrations and queries.
+- `internal/history/`: the history feature: the `documents` table (searchable pieces of past talk, `history.Add` in the caller's transaction), the waker, the background embedder, vector encoding and `GET /api/history/status`.
+- `internal/search/`: cosine score for `search_past` (the tool moves here in Task 13).
+- `internal/db/`: SQLite database, migrations and shared query helpers.
 - `internal/garminconnector/`: Garmin Connect API client; counts the requests it sends.
 - `internal/garminsync/`: the Garmin data feature: sync worker, the activity, split, health, progress and sync tables, the `/api/data` routes and the activity and health tools.
 - `web/`: the React app; `web/embed.go` embeds the built files with `go:embed`.

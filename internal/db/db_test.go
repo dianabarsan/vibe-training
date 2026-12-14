@@ -92,3 +92,15 @@ func TestOpenRejectsQuestionMarkInPath(t *testing.T) {
 		t.Errorf("error %q does not name path %q", err, path)
 	}
 }
+
+func TestOpenRejectsAFileThatIsNotADatabase(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "app.db")
+	if err := os.WriteFile(path, []byte(strings.Repeat("not a database ", 100)), 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+
+	if database, err := db.Open(t.Context(), path, time.UTC); err == nil {
+		_ = database.Close()
+		t.Fatal("Open succeeded on a file that is not a database")
+	}
+}
