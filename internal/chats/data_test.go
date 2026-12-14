@@ -2,12 +2,14 @@ package chats_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/chats"
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/errorlog"
+	"github.com/dianabarsan/vibe-training/internal/memories"
 )
 
 var chatStart = time.Date(2026, 12, 8, 9, 0, 0, 0, time.FixedZone("east", 2*3600))
@@ -194,10 +196,34 @@ func TestAddErrorMessageUnknownChat(t *testing.T) {
 	database := openStore(t)
 	message := chats.Message{ChatID: 99, Role: "tool", IsError: true, CreatedAt: chatStart}
 
-	if _, err := chats.AddErrorMessage(t.Context(), database, message, errorlog.Error{At: chatStart, Type: "tool"}); err == nil {
+	_, err := chats.AddErrorMessage(t.Context(), database, message, errorlog.Error{At: chatStart, Type: "tool"})
+	if err == nil {
 		t.Fatal("AddErrorMessage for an unknown chat: want an error")
+	}
+	if !strings.Contains(err.Error(), "chat 99") {
+		t.Errorf("error = %q, want it to name chat 99", err)
 	}
 	if recorded := listErrors(t, database, "tool", 10); len(recorded) != 0 {
 		t.Errorf("errors = %+v, want none left behind", recorded)
+	}
+}
+
+func TestAddToUnknownChatNamesTheChat(t *testing.T) {
+	database := openStore(t)
+	message := chats.Message{ChatID: 99, Role: "tool", CreatedAt: chatStart}
+	calls := map[string]func() error{
+		"AddMessage": func() error {
+			_, err := chats.AddMessage(t.Context(), database, message)
+			return err
+		},
+		"AddMessageWithMemory": func() error {
+			_, err := chats.AddMessageWithMemory(t.Context(), database, message, memories.Change{})
+			return err
+		},
+	}
+	for name, call := range calls {
+		if err := call(); err == nil || !strings.Contains(err.Error(), "chat 99") {
+			t.Errorf("%s error = %v, want it to name chat 99", name, err)
+		}
 	}
 }

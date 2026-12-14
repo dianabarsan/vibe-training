@@ -3,6 +3,23 @@
 Known problems we chose not to fix yet, each with what should make us look at
 it again. Newest first.
 
+## Chat sets the error's link itself (2026-12-14)
+
+**Where:** `AddErrorMessage` in chat's data file in `internal/chats`.
+
+**What:** a failed tool call saves an error row and a message row in one
+transaction, linked both ways. `errorlog.Add` writes the error row, but the
+link back to the message (`errors.link_id`) is set by an `UPDATE` in chat's
+own SQL, because the message id is only known after the error is saved.
+`errorlog` owns the `errors` table, so this breaks the refactor rule "writes go
+through the owner".
+
+**Why not fixed:** no agreed design yet for setting the link through
+`errorlog`.
+
+**Look again when:** the `errors` table or its link changes, or another
+feature needs to link an error to a row it saves.
+
 ## Chat writes the memory tables itself (2026-12-14)
 
 **Where:** chat's data file in `internal/chats` (refactor plan question P2).

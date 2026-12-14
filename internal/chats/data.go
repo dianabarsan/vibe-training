@@ -91,14 +91,16 @@ func CreateChat(ctx context.Context, database *db.DB, title string, first Messag
 // plus one, and the chat's last_message_at becomes message.CreatedAt. The
 // returned message has its ID and Seq.
 func AddMessage(ctx context.Context, database *db.DB, message Message) (Message, error) {
+	var saved Message
 	err := database.InTx(ctx, func(tx *sql.Tx) error {
 		var err error
-		message, err = appendMessage(ctx, tx, database.Location(), message)
+		saved, err = appendMessage(ctx, tx, database.Location(), message)
 		return err
 	})
 	if err != nil {
 		return Message{}, fmt.Errorf("add message to chat %d: %w", message.ChatID, err)
 	}
+	message = saved
 	message.CreatedAt = message.CreatedAt.UTC()
 	return message, nil
 }
@@ -107,20 +109,26 @@ func AddMessage(ctx context.Context, database *db.DB, message Message) (Message,
 // transaction, linked both ways: the message's ErrorID is the error's id and
 // the error's LinkID is the message's id.
 func AddErrorMessage(ctx context.Context, database *db.DB, message Message, failure errorlog.Error) (Message, error) {
+	var saved Message
 	err := database.InTx(ctx, func(tx *sql.Tx) error {
+		withError := message
 		var err error
-		if message.ErrorID, err = errorlog.Add(ctx, tx, failure); err != nil {
+		if withError.ErrorID, err = errorlog.Add(ctx, tx, failure); err != nil {
 			return err
 		}
-		if message, err = appendMessage(ctx, tx, database.Location(), message); err != nil {
+		if saved, err = appendMessage(ctx, tx, database.Location(), withError); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE errors SET link_id = ? WHERE id = ?`, message.ID, message.ErrorID)
+
+		// errorlog owns the errors table, but has no way yet to set the link
+		// afterwards; see docs/future-issues.md.
+		_, err = tx.ExecContext(ctx, `UPDATE errors SET link_id = ? WHERE id = ?`, saved.ID, saved.ErrorID)
 		return err
 	})
 	if err != nil {
 		return Message{}, fmt.Errorf("add error message to chat %d: %w", message.ChatID, err)
 	}
+	message = saved
 	message.CreatedAt = message.CreatedAt.UTC()
 	message.ErrorMessage = failure.Message
 	return message, nil
@@ -322,16 +330,18 @@ func AddMessageWithMemory(
 	message Message,
 	change memories.Change,
 ) (Message, error) {
+	var saved Message
 	err := database.InTx(ctx, func(tx *sql.Tx) error {
 		var err error
-		if message, err = appendMessage(ctx, tx, database.Location(), message); err != nil {
+		if saved, err = appendMessage(ctx, tx, database.Location(), message); err != nil {
 			return err
 		}
-		return applyMemoryChange(ctx, tx, message, change)
+		return applyMemoryChange(ctx, tx, saved, change)
 	})
 	if err != nil {
 		return Message{}, fmt.Errorf("add message to chat %d with memory: %w", message.ChatID, err)
 	}
+	message = saved
 	message.CreatedAt = message.CreatedAt.UTC()
 	return message, nil
 }

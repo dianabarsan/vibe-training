@@ -31,8 +31,8 @@ func testZone() *time.Location {
 	return time.FixedZone("test", 2*3600)
 }
 
-// TODO(refactor Tasks 10 and 12): these tests move to memories and history,
-// which then seed chats the same way.
+// TODO(refactor Task 12): these tests move to history,
+// which then seeds chats the same way.
 
 var chatStart = time.Date(2026, 12, 8, 9, 0, 0, 0, time.FixedZone("east", 2*3600))
 
