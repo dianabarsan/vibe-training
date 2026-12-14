@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/chat"
-	"github.com/dianabarsan/vibe-training/internal/store"
+	"github.com/dianabarsan/vibe-training/internal/db"
 )
 
 func TestStartTitle(t *testing.T) {
@@ -53,7 +53,7 @@ func TestSendChecks(t *testing.T) {
 			{"empty", started.ID, "", chat.ErrTextEmpty},
 			{"whitespace only", started.ID, " \n\t ", chat.ErrTextEmpty},
 			{"one past the limit", started.ID, strings.Repeat("é", 8001), chat.ErrTextTooLong},
-			{"unknown chat", started.ID + 1, "hi", store.ErrNotFound},
+			{"unknown chat", started.ID + 1, "hi", db.ErrNotFound},
 		}
 		for _, test := range tests {
 			if err := harness.service.Send(t.Context(), test.chatID, test.text); !errors.Is(err, test.want) {
@@ -75,8 +75,8 @@ func TestSendChecks(t *testing.T) {
 
 func TestNotConnected(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		tools, db := newTools(t)
-		service := chat.NewService(db, nil, tools, &fakeSync{}, nil, testZone, steppingClock())
+		tools, database := newTools(t)
+		service := chat.NewService(database, nil, tools, &fakeSync{}, nil, testZone, steppingClock())
 		t.Cleanup(service.Shutdown)
 
 		if service.Connected() {
@@ -88,7 +88,7 @@ func TestNotConnected(t *testing.T) {
 		if err := service.Send(t.Context(), 1, "hi"); !errors.Is(err, chat.ErrNotConnected) {
 			t.Errorf("Send = %v, want ErrNotConnected", err)
 		}
-		if chats, err := db.Chats(t.Context()); err != nil || len(chats) != 0 {
+		if chats, err := database.Chats(t.Context()); err != nil || len(chats) != 0 {
 			t.Errorf("Chats = %v, %v; want none", chats, err)
 		}
 	})
@@ -120,21 +120,21 @@ func TestChatSaveWakes(t *testing.T) {
 func TestStartStoreFailure(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
-		closeStore(t, harness.db)
+		closeStore(t, harness.database)
 
 		if _, err := harness.service.Start(t.Context(), "hi"); err == nil {
 			t.Error("Start with a closed store: want an error")
 		}
-		if err := harness.service.Send(t.Context(), 1, "hi"); err == nil || errors.Is(err, store.ErrNotFound) {
+		if err := harness.service.Send(t.Context(), 1, "hi"); err == nil || errors.Is(err, db.ErrNotFound) {
 			t.Errorf("Send with a closed store = %v, want a store error", err)
 		}
 	})
 }
 
 // closeStore closes db early; the cleanup's second close is harmless.
-func closeStore(t *testing.T, db *store.Store) {
+func closeStore(t *testing.T, database *db.DB) {
 	t.Helper()
-	if err := db.Close(); err != nil {
+	if err := database.Close(); err != nil {
 		t.Fatalf("close store: %v", err)
 	}
 }
@@ -220,7 +220,7 @@ func drain(t *testing.T, events <-chan chat.Event) []chat.Event {
 func TestReplayFillsMissingToolResult(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t, step{reply: answer("sorry, again")})
-		chatID := storeInterruptedChat(t, harness.db)
+		chatID := storeInterruptedChat(t, harness.database)
 
 		harness.send(t, chatID, "again")
 
@@ -244,15 +244,15 @@ func TestReplayFillsMissingToolResult(t *testing.T) {
 
 // storeInterruptedChat stores a chat whose server stopped between an
 // assistant row with two tool calls and the second tool row.
-func storeInterruptedChat(t *testing.T, db *store.Store) int64 {
+func storeInterruptedChat(t *testing.T, database *db.DB) int64 {
 	t.Helper()
-	started, _, err := db.CreateChat(t.Context(), "sleep", store.Message{Role: "user", Content: "sleep?", CreatedAt: testNow})
+	started, _, err := database.CreateChat(t.Context(), "sleep", db.Message{Role: "user", Content: "sleep?", CreatedAt: testNow})
 	if err != nil {
 		t.Fatalf("CreateChat: %v", err)
 	}
 	calls := `[{"id":"call_1","type":"function","function":{"name":"get_sleep","arguments":"{}"}},` +
 		`{"id":"call_2","type":"function","function":{"name":"get_hrv","arguments":"{}"}}]`
-	for _, row := range []store.Message{
+	for _, row := range []db.Message{
 		{ChatID: started.ID, Turn: 1, Round: 1, Role: "assistant", ToolCalls: calls, CreatedAt: testNow},
 		{
 			ChatID:     started.ID,
@@ -267,7 +267,7 @@ func storeInterruptedChat(t *testing.T, db *store.Store) int64 {
 			CreatedAt: testNow,
 		},
 	} {
-		if _, err := db.AddMessage(t.Context(), row); err != nil {
+		if _, err := database.AddMessage(t.Context(), row); err != nil {
 			t.Fatalf("AddMessage: %v", err)
 		}
 	}
@@ -277,12 +277,12 @@ func storeInterruptedChat(t *testing.T, db *store.Store) int64 {
 func TestReplayBadToolCallsEndsTurn(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
-		started, _, err := harness.db.CreateChat(t.Context(), "x", store.Message{Role: "user", Content: "x", CreatedAt: testNow})
+		started, _, err := harness.database.CreateChat(t.Context(), "x", db.Message{Role: "user", Content: "x", CreatedAt: testNow})
 		if err != nil {
 			t.Fatalf("CreateChat: %v", err)
 		}
-		broken := store.Message{ChatID: started.ID, Turn: 1, Role: "assistant", ToolCalls: "not json", CreatedAt: testNow}
-		if _, err := harness.db.AddMessage(t.Context(), broken); err != nil {
+		broken := db.Message{ChatID: started.ID, Turn: 1, Role: "assistant", ToolCalls: "not json", CreatedAt: testNow}
+		if _, err := harness.database.AddMessage(t.Context(), broken); err != nil {
 			t.Fatalf("AddMessage: %v", err)
 		}
 

@@ -1,0 +1,73 @@
+# Future issues
+
+Known problems we chose not to fix yet, each with what should make us look at
+it again. Newest first.
+
+## Chat writes the memory tables itself (2026-12-14)
+
+**Where:** chat's data file in `internal/chats` (refactor plan question P2).
+
+**What:** when the model calls `remember` or `forget`, chat saves the tool's
+message row and the memory change in one transaction, so the memory keeps the
+id of the message that made it (`memories.message_id`,
+`memory_archive.replaced_by_message_id`). To keep that, the SQL that writes
+`memories` and `memory_archive` lives in chat's data file, although
+`memories` owns those tables. This breaks the refactor rule "writes go
+through the owner".
+
+**Why not fixed:** no good way yet to save another feature's change inside
+chat's transaction and still keep the message id.
+
+**Look again when:** the memory tables change, or a second feature needs to
+write inside chat's transaction.
+
+## Action lines need rethinking (2026-12-13)
+
+**Where:** `internal/chat/actionline.go` (moving to `formatters/`, refactor
+decision 10).
+
+**What:** an action line is the short text a page shows for a tool call
+("checked your sleep"). Today one file knows the name of every tool. With
+tools moving into each feature's `tools.go`, a shared `formatters/` package
+would have to know every feature's tools.
+
+**Why not fixed:** to be rethought as its own topic; not decided how yet.
+
+**Look again when:** moving the tools into feature packages in the refactor.
+
+## A piece can wait for the next signal after a round ends (2026-12-13)
+
+**Where:** the embedding round in `internal/search` (refactor decision 9,
+code in `docs/designs/2026-12-13-embedding-round-code.md`).
+
+**What:** a round stops when the database returns 0 pending pieces, then
+marks itself not running. A piece written in between, whose signal arrives
+while the round still counts as running, has its signal skipped. It is
+embedded on the next signal or server start.
+
+**Why not fixed:** the window is milliseconds; accepted as a trade-off.
+
+**Look again when:** a message or memory version shows up in search later
+than expected, or chat traffic gets busy enough that it happens.
+
+## One bad piece fails a whole embedding batch (2026-12-13)
+
+**Where:** `internal/search/embedder.go`, `embedBatch` and `recordFailure`.
+
+**What:** up to 100 pieces (`BatchSize`) go to the embeddings API in one call,
+and the API fails the call as a whole: it has no per-input errors. Our own
+checks on the response (vector count, index, empty vector) also fail the
+whole batch. So one text the provider rejects fails all 100 pieces, they are
+all retried together, and the `errors` row links only to the batch's first
+piece.
+
+**Why not fixed:** we don't know yet how batches fail in practice, so any fix
+would be a guess. Decided in the refactor brainstorm
+(`docs/designs/2026-12-13-refactor-findings.md`).
+
+**Look again when:** the first `embedding` row shows up in the `errors` table.
+
+**What to inspect then:** the row holds the code (`http_<status>`, `timeout`
+or `failed`), the provider's response body in `detail`, the piece count, and
+the first piece's id in `link_id`. Batches are read oldest first, so the
+failed batch is that id and the next pending pieces up to the count.

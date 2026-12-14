@@ -3,7 +3,7 @@ package chat
 import (
 	"sync"
 
-	"github.com/dianabarsan/vibe-training/internal/store"
+	"github.com/dianabarsan/vibe-training/internal/db"
 )
 
 // Event kinds.
@@ -19,7 +19,7 @@ const listenerBuffer = 64
 // Event is one item of a chat's live stream.
 type Event struct {
 	Kind    string
-	Row     *store.Message
+	Row     *db.Message
 	Running bool
 }
 
@@ -61,7 +61,7 @@ func (state *chatState) setRunningLocked(running bool) {
 
 // listenLocked registers a listener whose stream starts with backlog and
 // the current turn state. state.mu must be held.
-func (state *chatState) listenLocked(backlog []store.Message) chan Event {
+func (state *chatState) listenLocked(backlog []db.Message) chan Event {
 	listener := make(chan Event, len(backlog)+1+listenerBuffer)
 	for index := range backlog {
 		listener <- Event{Kind: EventRow, Row: &backlog[index]}

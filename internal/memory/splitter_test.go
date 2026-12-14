@@ -11,9 +11,9 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/llm"
 	"github.com/dianabarsan/vibe-training/internal/memory"
-	"github.com/dianabarsan/vibe-training/internal/store"
 )
 
 var testZone = time.FixedZone("test", 2*60*60)
@@ -61,37 +61,37 @@ func entry(key, text string) map[string]any {
 	return map[string]any{"key": key, "text": text}
 }
 
-func openStore(t *testing.T) *store.Store {
+func openStore(t *testing.T) *db.DB {
 	t.Helper()
-	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"), time.UTC)
+	database, err := db.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"), time.UTC)
 	if err != nil {
-		t.Fatalf("store.Open: %v", err)
+		t.Fatalf("db.Open: %v", err)
 	}
 	t.Cleanup(func() {
-		if err := db.Close(); err != nil {
+		if err := database.Close(); err != nil {
 			t.Errorf("close store: %v", err)
 		}
 	})
-	return db
+	return database
 }
 
-func newSplitter(db *store.Store, model memory.Model) *memory.Splitter {
+func newSplitter(database *db.DB, model memory.Model) *memory.Splitter {
 	now := func() time.Time { return time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC) }
-	return memory.NewSplitter(db, model, testZone, now)
+	return memory.NewSplitter(database, model, testZone, now)
 }
 
-func newest(t *testing.T, db *store.Store) store.AboutMe {
+func newest(t *testing.T, database *db.DB) db.AboutMe {
 	t.Helper()
-	version, err := db.NewestAboutMe(t.Context())
+	version, err := database.NewestAboutMe(t.Context())
 	if err != nil {
 		t.Fatalf("NewestAboutMe: %v", err)
 	}
 	return version
 }
 
-func memories(t *testing.T, db *store.Store) []store.Memory {
+func memories(t *testing.T, database *db.DB) []db.Memory {
 	t.Helper()
-	list, err := db.Memories(t.Context())
+	list, err := database.Memories(t.Context())
 	if err != nil {
 		t.Fatalf("Memories: %v", err)
 	}
@@ -100,33 +100,33 @@ func memories(t *testing.T, db *store.Store) []store.Memory {
 
 // failedWith saves text, runs the splitter against model and returns the
 // failed version.
-func failedWith(t *testing.T, model *fakeModel) store.AboutMe {
+func failedWith(t *testing.T, model *fakeModel) db.AboutMe {
 	t.Helper()
 	version, _ := failedWithErrors(t, model)
 	return version
 }
 
 // failedWithErrors is failedWith, also returning the model error rows.
-func failedWithErrors(t *testing.T, model *fakeModel) (store.AboutMe, []store.Error) {
+func failedWithErrors(t *testing.T, model *fakeModel) (db.AboutMe, []db.Error) {
 	t.Helper()
-	var version store.AboutMe
-	var rows []store.Error
+	var version db.AboutMe
+	var rows []db.Error
 	synctest.Test(t, func(t *testing.T) {
-		db := openStore(t)
-		splitter := newSplitter(db, model)
+		database := openStore(t)
+		splitter := newSplitter(database, model)
 		splitter.Start()
 		if err := splitter.Save(t.Context(), "I run."); err != nil {
 			t.Fatalf("Save: %v", err)
 		}
 		synctest.Wait()
 		splitter.Shutdown()
-		version = newest(t, db)
+		version = newest(t, database)
 		var err error
-		if rows, err = db.Errors(t.Context(), "model", 10); err != nil {
+		if rows, err = database.Errors(t.Context(), "model", 10); err != nil {
 			t.Fatalf("Errors: %v", err)
 		}
 	})
-	if version.SplitStatus != store.SplitFailed {
+	if version.SplitStatus != db.SplitFailed {
 		t.Fatalf("status = %q, want failed", version.SplitStatus)
 	}
 	return version, rows
@@ -134,11 +134,11 @@ func failedWithErrors(t *testing.T, model *fakeModel) (store.AboutMe, []store.Er
 
 func TestSplitWritesEntries(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		db := openStore(t)
-		if _, err := db.AddAboutMe(t.Context(), "old", time.Now()); err != nil {
+		database := openStore(t)
+		if _, err := database.AddAboutMe(t.Context(), "old", time.Now()); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := db.WriteSplit(t.Context(), 1, []store.Memory{{Key: "zeta", Text: "Old fact"}}); err != nil {
+		if _, err := database.WriteSplit(t.Context(), 1, []db.Memory{{Key: "zeta", Text: "Old fact"}}); err != nil {
 			t.Fatal(err)
 		}
 		model := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
@@ -147,7 +147,7 @@ func TestSplitWritesEntries(t *testing.T) {
 				map[string]any{"key": "injury", "text": "Sore ankle", "date": "2026-03-01", "approx": true},
 			), nil),
 		}}
-		splitter := newSplitter(db, model)
+		splitter := newSplitter(database, model)
 		splitter.Start()
 		if err := splitter.Save(t.Context(), "  Marathon goal. Sore ankle since March.  "); err != nil {
 			t.Fatalf("Save: %v", err)
@@ -155,11 +155,11 @@ func TestSplitWritesEntries(t *testing.T) {
 		synctest.Wait()
 		splitter.Shutdown()
 
-		version := newest(t, db)
-		if version.SplitStatus != store.SplitDone || version.Text != "Marathon goal. Sore ankle since March." {
+		version := newest(t, database)
+		if version.SplitStatus != db.SplitDone || version.Text != "Marathon goal. Sore ankle since March." {
 			t.Errorf("version = %+v", version)
 		}
-		got := memories(t, db)
+		got := memories(t, database)
 		if len(got) != 2 || got[0].Key != "goal" || got[1].Key != "injury" {
 			t.Fatalf("memories = %+v", got)
 		}
@@ -171,17 +171,17 @@ func TestSplitWritesEntries(t *testing.T) {
 
 func TestSplitRequest(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		db := openStore(t)
-		if _, err := db.AddAboutMe(t.Context(), "old", time.Now()); err != nil {
+		database := openStore(t)
+		if _, err := database.AddAboutMe(t.Context(), "old", time.Now()); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := db.WriteSplit(t.Context(), 1, []store.Memory{{Key: "zeta", Text: "Old fact"}}); err != nil {
+		if _, err := database.WriteSplit(t.Context(), 1, []db.Memory{{Key: "zeta", Text: "Old fact"}}); err != nil {
 			t.Fatal(err)
 		}
 		model := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
 			replying(entriesReply(entry("goal", "Run a marathon")), nil),
 		}}
-		splitter := newSplitter(db, model)
+		splitter := newSplitter(database, model)
 		splitter.Start()
 		if err := splitter.Save(t.Context(), "Marathon goal. Sore ankle since March."); err != nil {
 			t.Fatalf("Save: %v", err)
@@ -210,11 +210,11 @@ func TestSplitRequest(t *testing.T) {
 
 func TestPromptWithoutEntriesSaysNone(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		db := openStore(t)
+		database := openStore(t)
 		model := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
 			replying(entriesReply(entry("goal", "x")), nil),
 		}}
-		splitter := newSplitter(db, model)
+		splitter := newSplitter(database, model)
 		splitter.Start()
 		if err := splitter.Save(t.Context(), "text"); err != nil {
 			t.Fatal(err)
@@ -229,7 +229,7 @@ func TestPromptWithoutEntriesSaysNone(t *testing.T) {
 
 func TestSaveWhileSplitRunsOnlyNewestWrites(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		db := openStore(t)
+		database := openStore(t)
 		release := make(chan struct{})
 		model := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
 			func(context.Context) (llm.Reply, error) {
@@ -238,7 +238,7 @@ func TestSaveWhileSplitRunsOnlyNewestWrites(t *testing.T) {
 			},
 			replying(entriesReply(entry("second", "From version two")), nil),
 		}}
-		splitter := newSplitter(db, model)
+		splitter := newSplitter(database, model)
 		splitter.Start()
 		if err := splitter.Save(t.Context(), "one"); err != nil {
 			t.Fatal(err)
@@ -251,15 +251,15 @@ func TestSaveWhileSplitRunsOnlyNewestWrites(t *testing.T) {
 		synctest.Wait()
 		splitter.Shutdown()
 
-		got := memories(t, db)
+		got := memories(t, database)
 		if len(got) != 1 || got[0].Key != "second" {
 			t.Errorf("memories = %+v", got)
 		}
-		versions, err := db.AboutMeVersions(t.Context())
+		versions, err := database.AboutMeVersions(t.Context())
 		if err != nil {
 			t.Fatal(err)
 		}
-		if versions[0].SplitStatus != store.SplitPending || versions[1].SplitStatus != store.SplitDone {
+		if versions[0].SplitStatus != db.SplitPending || versions[1].SplitStatus != db.SplitDone {
 			t.Errorf("versions = %+v", versions)
 		}
 		if model.calls() != 2 {
@@ -270,32 +270,32 @@ func TestSaveWhileSplitRunsOnlyNewestWrites(t *testing.T) {
 
 func TestShutdownMidSplitLeavesPending(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		db := openStore(t)
+		database := openStore(t)
 		model := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
 			func(ctx context.Context) (llm.Reply, error) {
 				<-ctx.Done()
 				return llm.Reply{}, ctx.Err()
 			},
 		}}
-		splitter := newSplitter(db, model)
+		splitter := newSplitter(database, model)
 		splitter.Start()
 		if err := splitter.Save(t.Context(), "text"); err != nil {
 			t.Fatal(err)
 		}
 		synctest.Wait()
 		splitter.Shutdown()
-		if version := newest(t, db); version.SplitStatus != store.SplitPending || version.SplitError != "" {
+		if version := newest(t, database); version.SplitStatus != db.SplitPending || version.SplitError != "" {
 			t.Errorf("version = %+v", version)
 		}
 
 		next := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
 			replying(entriesReply(entry("goal", "x")), nil),
 		}}
-		again := newSplitter(db, next)
+		again := newSplitter(database, next)
 		again.Start()
 		synctest.Wait()
 		again.Shutdown()
-		if version := newest(t, db); version.SplitStatus != store.SplitDone {
+		if version := newest(t, database); version.SplitStatus != db.SplitDone {
 			t.Errorf("status after restart = %q", version.SplitStatus)
 		}
 	})
@@ -312,24 +312,24 @@ func TestSplitWithoutToolCallFails(t *testing.T) {
 
 func TestSplitKeepsOldEntriesOnFailure(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		db := openStore(t)
-		if _, err := db.AddAboutMe(t.Context(), "old", time.Now()); err != nil {
+		database := openStore(t)
+		if _, err := database.AddAboutMe(t.Context(), "old", time.Now()); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := db.WriteSplit(t.Context(), 1, []store.Memory{{Key: "old_one", Text: "Old"}}); err != nil {
+		if _, err := database.WriteSplit(t.Context(), 1, []db.Memory{{Key: "old_one", Text: "Old"}}); err != nil {
 			t.Fatal(err)
 		}
 		model := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
 			replying(llm.Reply{}, nil),
 		}}
-		splitter := newSplitter(db, model)
+		splitter := newSplitter(database, model)
 		splitter.Start()
 		if err := splitter.Save(t.Context(), "new"); err != nil {
 			t.Fatal(err)
 		}
 		synctest.Wait()
 		splitter.Shutdown()
-		if got := memories(t, db); len(got) != 1 || got[0].Key != "old_one" {
+		if got := memories(t, database); len(got) != 1 || got[0].Key != "old_one" {
 			t.Errorf("memories = %+v", got)
 		}
 	})
@@ -386,18 +386,18 @@ func TestSplitProviderErrorFails(t *testing.T) {
 
 func TestSplitAgainRetries(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		db := openStore(t)
+		database := openStore(t)
 		model := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
 			replying(llm.Reply{}, errors.New("boom")),
 			replying(entriesReply(entry("goal", "x")), nil),
 		}}
-		splitter := newSplitter(db, model)
+		splitter := newSplitter(database, model)
 		splitter.Start()
 		if err := splitter.Save(t.Context(), "text"); err != nil {
 			t.Fatal(err)
 		}
 		synctest.Wait()
-		if version := newest(t, db); version.SplitStatus != store.SplitFailed {
+		if version := newest(t, database); version.SplitStatus != db.SplitFailed {
 			t.Fatalf("status = %q, want failed", version.SplitStatus)
 		}
 		if err := splitter.SplitAgain(t.Context()); err != nil {
@@ -405,10 +405,10 @@ func TestSplitAgainRetries(t *testing.T) {
 		}
 		synctest.Wait()
 		splitter.Shutdown()
-		if version := newest(t, db); version.SplitStatus != store.SplitDone {
+		if version := newest(t, database); version.SplitStatus != db.SplitDone {
 			t.Errorf("status = %q, want done", version.SplitStatus)
 		}
-		if err := splitter.SplitAgain(t.Context()); !errors.Is(err, store.ErrNotFailed) {
+		if err := splitter.SplitAgain(t.Context()); !errors.Is(err, db.ErrNotFailed) {
 			t.Errorf("SplitAgain on done = %v, want ErrNotFailed", err)
 		}
 	})
@@ -416,8 +416,8 @@ func TestSplitAgainRetries(t *testing.T) {
 
 func TestNotConnectedSaveStaysPending(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		db := openStore(t)
-		splitter := newSplitter(db, nil)
+		database := openStore(t)
+		splitter := newSplitter(database, nil)
 		if splitter.Connected() {
 			t.Error("Connected() = true without a model")
 		}
@@ -427,7 +427,7 @@ func TestNotConnectedSaveStaysPending(t *testing.T) {
 		}
 		synctest.Wait()
 		splitter.Shutdown()
-		if version := newest(t, db); version.SplitStatus != store.SplitPending {
+		if version := newest(t, database); version.SplitStatus != db.SplitPending {
 			t.Errorf("status = %q, want pending", version.SplitStatus)
 		}
 	})
@@ -435,18 +435,18 @@ func TestNotConnectedSaveStaysPending(t *testing.T) {
 
 func TestSaveEmptyTextNoCall(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		db := openStore(t)
+		database := openStore(t)
 		model := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
 			replying(llm.Reply{}, errors.New("must not be called")),
 		}}
-		splitter := newSplitter(db, model)
+		splitter := newSplitter(database, model)
 		splitter.Start()
 		if err := splitter.Save(t.Context(), " \n\t "); err != nil {
 			t.Fatal(err)
 		}
 		synctest.Wait()
 		splitter.Shutdown()
-		if version := newest(t, db); version.Text != "" || version.SplitStatus != store.SplitDone {
+		if version := newest(t, database); version.Text != "" || version.SplitStatus != db.SplitDone {
 			t.Errorf("version = %+v", version)
 		}
 		if model.calls() != 0 {
@@ -457,17 +457,17 @@ func TestSaveEmptyTextNoCall(t *testing.T) {
 
 func TestClosedStoreErrors(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"), time.UTC)
+		database, err := db.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"), time.UTC)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := db.Close(); err != nil {
+		if err := database.Close(); err != nil {
 			t.Fatal(err)
 		}
 		model := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
 			replying(llm.Reply{}, errors.New("must not be called")),
 		}}
-		splitter := newSplitter(db, model)
+		splitter := newSplitter(database, model)
 		splitter.Start()
 		synctest.Wait()
 		splitter.Shutdown()
@@ -482,17 +482,17 @@ func TestClosedStoreErrors(t *testing.T) {
 
 func TestStoreFailureWhileSplittingStopsTheRound(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"), time.UTC)
+		database, err := db.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"), time.UTC)
 		if err != nil {
 			t.Fatal(err)
 		}
 		model := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
 			func(context.Context) (llm.Reply, error) {
-				_ = db.Close() // the test closes the store on purpose; the close error adds nothing
+				_ = database.Close() // the test closes the store on purpose; the close error adds nothing
 				return entriesReply(entry("goal", "x")), nil
 			},
 		}}
-		splitter := newSplitter(db, model)
+		splitter := newSplitter(database, model)
 		splitter.Start()
 		if err := splitter.Save(t.Context(), "text"); err != nil {
 			t.Fatal(err)
@@ -508,18 +508,18 @@ func TestStoreFailureWhileSplittingStopsTheRound(t *testing.T) {
 func TestSplitJoinsLineBreaks(t *testing.T) {
 	for _, text := range []string{"a\nb", "a\r\nb", "  a b\n"} {
 		synctest.Test(t, func(t *testing.T) {
-			db := openStore(t)
+			database := openStore(t)
 			model := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
 				replying(entriesReply(entry("goal", text)), nil),
 			}}
-			splitter := newSplitter(db, model)
+			splitter := newSplitter(database, model)
 			splitter.Start()
 			if err := splitter.Save(t.Context(), "I run."); err != nil {
 				t.Fatalf("Save: %v", err)
 			}
 			synctest.Wait()
 			splitter.Shutdown()
-			list := memories(t, db)
+			list := memories(t, database)
 			if len(list) != 1 || list[0].Text != "a b" {
 				t.Errorf("memories = %+v, want one entry with text %q", list, "a b")
 			}
@@ -529,12 +529,12 @@ func TestSplitJoinsLineBreaks(t *testing.T) {
 
 func TestSaveUnchangedTextDoesNothing(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		db := openStore(t)
+		database := openStore(t)
 		model := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
 			replying(entriesReply(entry("goal", "run")), nil),
 			replying(llm.Reply{}, errors.New("must not be called")),
 		}}
-		splitter := newSplitter(db, model)
+		splitter := newSplitter(database, model)
 		splitter.Start()
 		if err := splitter.Save(t.Context(), "I run."); err != nil {
 			t.Fatalf("Save: %v", err)
@@ -545,7 +545,7 @@ func TestSaveUnchangedTextDoesNothing(t *testing.T) {
 		}
 		synctest.Wait()
 		splitter.Shutdown()
-		versions, err := db.AboutMeVersions(t.Context())
+		versions, err := database.AboutMeVersions(t.Context())
 		if err != nil {
 			t.Fatalf("AboutMeVersions: %v", err)
 		}
@@ -560,12 +560,12 @@ func TestSaveUnchangedTextDoesNothing(t *testing.T) {
 
 func TestSaveChangedTextAddsVersionAndSplits(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		db := openStore(t)
+		database := openStore(t)
 		model := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
 			replying(entriesReply(entry("goal", "run")), nil),
 			replying(entriesReply(entry("goal", "run more")), nil),
 		}}
-		splitter := newSplitter(db, model)
+		splitter := newSplitter(database, model)
 		splitter.Start()
 		for _, text := range []string{"I run.", "I run more."} {
 			if err := splitter.Save(t.Context(), text); err != nil {
@@ -574,7 +574,7 @@ func TestSaveChangedTextAddsVersionAndSplits(t *testing.T) {
 			synctest.Wait()
 		}
 		splitter.Shutdown()
-		versions, err := db.AboutMeVersions(t.Context())
+		versions, err := database.AboutMeVersions(t.Context())
 		if err != nil {
 			t.Fatalf("AboutMeVersions: %v", err)
 		}

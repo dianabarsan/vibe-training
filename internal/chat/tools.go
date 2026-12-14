@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/llm"
-	"github.com/dianabarsan/vibe-training/internal/store"
 )
 
 // Error codes a tool result can carry. Task 5 stores them on the errors row.
@@ -49,12 +49,12 @@ type ToolResult struct {
 	ErrMessage string
 	// Memory is the change a successful remember or forget makes; it is saved
 	// in the same transaction as the tool row. nil for every other result.
-	Memory *store.MemoryChange
+	Memory *db.MemoryChange
 }
 
 // Tools reads the owner's stored Garmin data and memory for the model.
 type Tools struct {
-	store    *store.Store
+	database *db.DB
 	location *time.Location
 	now      func() time.Time
 	searcher Searcher
@@ -66,14 +66,14 @@ type Tools struct {
 // now is the clock remember uses for an entry without a date. search_past
 // embeds its query with searcher and keeps hits scoring above cutoff.
 func NewTools(
-	db *store.Store,
+	database *db.DB,
 	location *time.Location,
 	now func() time.Time,
 	searcher Searcher,
 	cutoff float64,
 ) *Tools {
 	return &Tools{
-		store:    db,
+		database: database,
 		location: location,
 		now:      now,
 		searcher: searcher,
@@ -242,7 +242,7 @@ func (tools *Tools) Definitions(ctx context.Context) ([]llm.Tool, error) {
 // catalog returns the tool definitions and the stored activity type keys
 // with their counts ("running (12), strength_training (4)").
 func (tools *Tools) catalog(ctx context.Context) ([]llm.Tool, string, error) {
-	types, err := tools.store.ActivityTypes(ctx)
+	types, err := tools.database.ActivityTypes(ctx)
 	if err != nil {
 		return nil, "", fmt.Errorf("activity types: %w", err)
 	}
@@ -269,7 +269,7 @@ func (tools *Tools) catalog(ctx context.Context) ([]llm.Tool, string, error) {
 // typeCountLabels formats the stored type counts for the model. A parent key
 // shows its own count and the total with its children, because the filter
 // matches children too.
-func typeCountLabels(types []store.TypeCount) []string {
+func typeCountLabels(types []db.TypeCount) []string {
 	totals := make(map[string]int, len(types))
 	hasChildren := make(map[string]bool, len(types))
 	for _, typeCount := range types {

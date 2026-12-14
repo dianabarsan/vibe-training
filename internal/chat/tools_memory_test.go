@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/chat"
+	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/llm"
-	"github.com/dianabarsan/vibe-training/internal/store"
 )
 
 const (
@@ -28,24 +28,24 @@ func runMemoryTool(t *testing.T, tools *chat.Tools, name, arguments string) chat
 }
 
 // addChatEntry stores a chat entry directly.
-func addChatEntry(t *testing.T, db *store.Store, entry store.Memory) {
+func addChatEntry(t *testing.T, database *db.DB, entry db.Memory) {
 	t.Helper()
-	entry.Source = store.SourceChat
+	entry.Source = db.SourceChat
 	if entry.Kind == "" {
-		entry.Kind = store.KindFact
+		entry.Kind = db.KindFact
 	}
-	chatRow, _, err := db.CreateChat(
+	chatRow, _, err := database.CreateChat(
 		t.Context(),
 		"entry",
-		store.Message{Role: "user", Content: "hi", Turn: 1, CreatedAt: testNow},
+		db.Message{Role: "user", Content: "hi", Turn: 1, CreatedAt: testNow},
 	)
 	if err != nil {
 		t.Fatalf("CreateChat: %v", err)
 	}
-	_, err = db.AddMessageWithMemory(
+	_, err = database.AddMessageWithMemory(
 		t.Context(),
-		store.Message{ChatID: chatRow.ID, Role: "tool", ToolName: "remember", Turn: 1, Round: 1, CreatedAt: testNow},
-		store.MemoryChange{Remember: &entry},
+		db.Message{ChatID: chatRow.ID, Role: "tool", ToolName: "remember", Turn: 1, Round: 1, CreatedAt: testNow},
+		db.MemoryChange{Remember: &entry},
 	)
 	if err != nil {
 		t.Fatalf("AddMessageWithMemory: %v", err)
@@ -61,10 +61,10 @@ func TestRememberSavesEntry(t *testing.T) {
 	if _, found := decode(t, result.Content)["replaced"]; found {
 		t.Errorf("a new key has replaced: %s", result.Content)
 	}
-	want := store.Memory{
+	want := db.Memory{
 		Key:    "easy_target",
-		Kind:   store.KindCoachNote,
-		Source: store.SourceChat,
+		Kind:   db.KindCoachNote,
+		Source: db.SourceChat,
 		Text:   "Easy pace 6:00/km",
 		Reason: "HR falling",
 		Date:   "2026-12-09 07:44:00",
@@ -78,11 +78,11 @@ func TestRememberSavesEntry(t *testing.T) {
 }
 
 func TestRememberReplaced(t *testing.T) {
-	tools, db := newTools(t)
+	tools, database := newTools(t)
 	addChatEntry(
 		t,
-		db,
-		store.Memory{Key: "easy_target", Kind: store.KindCoachNote, Text: "Easy pace 6:10/km", Reason: "old"},
+		database,
+		db.Memory{Key: "easy_target", Kind: db.KindCoachNote, Text: "Easy pace 6:10/km", Reason: "old"},
 	)
 
 	result := runMemoryTool(t, tools, "remember", coachArguments)
@@ -155,29 +155,29 @@ func TestRememberBadEntry(t *testing.T) {
 }
 
 func TestForgetRemoves(t *testing.T) {
-	tools, db := newTools(t)
-	addChatEntry(t, db, store.Memory{Key: "bench_default", Text: "Bench 40 kg"})
+	tools, database := newTools(t)
+	addChatEntry(t, database, db.Memory{Key: "bench_default", Text: "Bench 40 kg"})
 
 	result := runMemoryTool(t, tools, "forget", `{"key":"bench_default","reason":"I changed gyms"}`)
 
 	wantValues(t, decode(t, result.Content), map[string]any{"removed": "Bench 40 kg"})
-	want := store.MemoryChange{Forget: "bench_default", Reason: "I changed gyms"}
+	want := db.MemoryChange{Forget: "bench_default", Reason: "I changed gyms"}
 	if result.Memory == nil || *result.Memory != want {
 		t.Errorf("Memory = %+v, want %+v", result.Memory, want)
 	}
 }
 
 func TestForgetBlockKey(t *testing.T) {
-	tools, db := newTools(t)
-	if _, err := db.AddAboutMe(t.Context(), "Goal: half", testNow); err != nil {
+	tools, database := newTools(t)
+	if _, err := database.AddAboutMe(t.Context(), "Goal: half", testNow); err != nil {
 		t.Fatalf("AddAboutMe: %v", err)
 	}
-	newest, err := db.NewestAboutMe(t.Context())
+	newest, err := database.NewestAboutMe(t.Context())
 	if err != nil {
 		t.Fatalf("NewestAboutMe: %v", err)
 	}
-	entries := []store.Memory{{Key: "goal", Kind: store.KindFact, Text: "Half marathon"}}
-	if _, err := db.WriteSplit(
+	entries := []db.Memory{{Key: "goal", Kind: db.KindFact, Text: "Half marathon"}}
+	if _, err := database.WriteSplit(
 		t.Context(),
 		newest.ID,
 		entries,
@@ -203,8 +203,8 @@ func TestForgetUnknownKey(t *testing.T) {
 }
 
 func TestForgetNeedsReason(t *testing.T) {
-	tools, db := newTools(t)
-	addChatEntry(t, db, store.Memory{Key: "bench_default", Text: "Bench 40 kg"})
+	tools, database := newTools(t)
+	addChatEntry(t, database, db.Memory{Key: "bench_default", Text: "Bench 40 kg"})
 
 	result := tools.Run(t.Context(), 0, "forget", `{"key":"bench_default","reason":" "}`)
 
@@ -214,11 +214,11 @@ func TestForgetNeedsReason(t *testing.T) {
 }
 
 func TestAboutMeHistoryOldestFirst(t *testing.T) {
-	tools, db := newTools(t)
-	if _, err := db.AddAboutMe(t.Context(), "First", time.Date(2026, 11, 1, 8, 30, 0, 0, time.UTC)); err != nil {
+	tools, database := newTools(t)
+	if _, err := database.AddAboutMe(t.Context(), "First", time.Date(2026, 11, 1, 8, 30, 0, 0, time.UTC)); err != nil {
 		t.Fatalf("AddAboutMe: %v", err)
 	}
-	if _, err := db.AddAboutMe(t.Context(), "", time.Date(2026, 12, 1, 23, 30, 0, 0, time.UTC)); err != nil {
+	if _, err := database.AddAboutMe(t.Context(), "", time.Date(2026, 12, 1, 23, 30, 0, 0, time.UTC)); err != nil {
 		t.Fatalf("AddAboutMe: %v", err)
 	}
 
@@ -233,11 +233,11 @@ func TestAboutMeHistoryOldestFirst(t *testing.T) {
 }
 
 func TestAboutMeHistoryCutNote(t *testing.T) {
-	tools, db := newTools(t)
+	tools, database := newTools(t)
 	const stored = 20
 	for index := range stored {
 		moment := time.Date(2026, 1, 1+index, 8, 0, 0, 0, time.UTC)
-		if _, err := db.AddAboutMe(t.Context(), strings.Repeat("about me ", 200), moment); err != nil {
+		if _, err := database.AddAboutMe(t.Context(), strings.Repeat("about me ", 200), moment); err != nil {
 			t.Fatalf("AddAboutMe: %v", err)
 		}
 	}
@@ -286,11 +286,11 @@ func TestRememberRowLinksEntry(t *testing.T) {
 
 		started := harness.start(t, "my easy pace is 6:00")
 
-		memories, err := harness.db.Memories(t.Context())
+		memories, err := harness.database.Memories(t.Context())
 		if err != nil || len(memories) != 1 {
 			t.Fatalf("Memories = %v, %v; want one", memories, err)
 		}
-		var toolRow store.Message
+		var toolRow db.Message
 		for _, row := range harness.rows(t, started.ID) {
 			if row.Role == "tool" {
 				toolRow = row
@@ -315,7 +315,7 @@ func TestFailedRememberSavesNothing(t *testing.T) {
 
 		started := harness.start(t, "remember this")
 
-		memories, err := harness.db.Memories(t.Context())
+		memories, err := harness.database.Memories(t.Context())
 		if err != nil || len(memories) != 0 {
 			t.Errorf("Memories = %v, %v; want none", memories, err)
 		}
@@ -337,11 +337,11 @@ func TestForgetArchivesWithToolRow(t *testing.T) {
 			step{reply: toolCall("call_1", "forget", `{"key":"bench_default","reason":"changed gyms"}`)},
 			step{reply: answer("done")},
 		)
-		addChatEntry(t, harness.db, store.Memory{Key: "bench_default", Text: "Bench 40 kg"})
+		addChatEntry(t, harness.database, db.Memory{Key: "bench_default", Text: "Bench 40 kg"})
 
 		harness.start(t, "forget my bench")
 
-		memories, err := harness.db.Memories(t.Context())
+		memories, err := harness.database.Memories(t.Context())
 		if err != nil || len(memories) != 0 {
 			t.Errorf("Memories = %v, %v; want none left", memories, err)
 		}
@@ -378,7 +378,7 @@ func TestTwoRemembersOnOneKeyInOneRound(t *testing.T) {
 			t.Errorf("first result = %v, want no replaced", results[0])
 		}
 		wantValues(t, results[1], map[string]any{"saved": "shoes", "replaced": "Prefers 4 mm drop"})
-		memories, err := harness.db.Memories(t.Context())
+		memories, err := harness.database.Memories(t.Context())
 		if err != nil || len(memories) != 1 || memories[0].Text != "Prefers 8 mm drop" {
 			t.Errorf("Memories = %v, %v; want only the second text", memories, err)
 		}

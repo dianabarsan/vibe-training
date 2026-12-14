@@ -20,7 +20,7 @@ func TestLoginSuccess(t *testing.T) {
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("status = %d, want 204", rec.Code)
 	}
-	cookie := findCookie(rec, sessionCookie)
+	cookie := findSessionCookie(rec)
 	if cookie == nil {
 		t.Fatal("no session cookie")
 	}
@@ -55,7 +55,7 @@ func TestLoginRejected(t *testing.T) {
 			if got := strings.TrimSpace(rec.Body.String()); got != test.wantBody {
 				t.Errorf("body = %s, want %s", got, test.wantBody)
 			}
-			if findCookie(rec, sessionCookie) != nil {
+			if findSessionCookie(rec) != nil {
 				t.Error("session cookie set on a rejected login")
 			}
 		})
@@ -77,7 +77,7 @@ func TestLoginRateLimited(t *testing.T) {
 	if got := strings.TrimSpace(limited.Body.String()); got != `{"error":"too many attempts, try again later"}` {
 		t.Errorf("limited body = %s", got)
 	}
-	if findCookie(limited, sessionCookie) != nil {
+	if findSessionCookie(limited) != nil {
 		t.Error("session cookie set on a limited login")
 	}
 	if other.Code != http.StatusNoContent {
@@ -185,7 +185,7 @@ func TestCookieNotSecureLocally(t *testing.T) {
 
 	rec := do(handler, loginRequest(passwordBody(testPassword), clientA))
 
-	cookie := findCookie(rec, sessionCookie)
+	cookie := findSessionCookie(rec)
 	if cookie == nil {
 		t.Fatal("no session cookie")
 	}
@@ -196,7 +196,7 @@ func TestCookieNotSecureLocally(t *testing.T) {
 
 func TestMe(t *testing.T) {
 	handler := server.New(testConfig(t), testFiles(), &fakeData{}, &fakeChat{}, &fakeMemory{}, &fakeSearch{})
-	login := findCookie(do(handler, loginRequest(passwordBody(testPassword), clientA)), sessionCookie)
+	login := findSessionCookie(do(handler, loginRequest(passwordBody(testPassword), clientA)))
 	if login == nil {
 		t.Fatal("no session cookie from login")
 	}
@@ -212,7 +212,7 @@ func TestMe(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodGet, "/api/me", nil)
+			req := httptest.NewRequest(http.MethodGet, "/api/me", http.NoBody)
 			if test.cookie != nil {
 				req.AddCookie(test.cookie)
 			}
@@ -231,7 +231,7 @@ func TestMe(t *testing.T) {
 
 func TestPasswordChangeEndsSessions(t *testing.T) {
 	cfg := testConfig(t)
-	login := findCookie(do(server.New(cfg, testFiles(), &fakeData{}, &fakeChat{}, &fakeMemory{}, &fakeSearch{}), loginRequest(passwordBody(testPassword), clientA)), sessionCookie)
+	login := findSessionCookie(do(server.New(cfg, testFiles(), &fakeData{}, &fakeChat{}, &fakeMemory{}, &fakeSearch{}), loginRequest(passwordBody(testPassword), clientA)))
 	if login == nil {
 		t.Fatal("no session cookie from login")
 	}
@@ -240,7 +240,7 @@ func TestPasswordChangeEndsSessions(t *testing.T) {
 		t.Fatalf("GenerateFromPassword: %v", err)
 	}
 	cfg.PasswordHash = string(newHash) // same SESSION_SECRET, new password
-	req := httptest.NewRequest(http.MethodGet, "/api/me", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/me", http.NoBody)
 	req.AddCookie(login)
 
 	rec := do(server.New(cfg, testFiles(), &fakeData{}, &fakeChat{}, &fakeMemory{}, &fakeSearch{}), req)
@@ -253,12 +253,12 @@ func TestPasswordChangeEndsSessions(t *testing.T) {
 func TestLogout(t *testing.T) {
 	handler := server.New(testConfig(t), testFiles(), &fakeData{}, &fakeChat{}, &fakeMemory{}, &fakeSearch{})
 
-	rec := do(handler, httptest.NewRequest(http.MethodPost, "/api/logout", nil))
+	rec := do(handler, httptest.NewRequest(http.MethodPost, "/api/logout", http.NoBody))
 
 	if rec.Code != http.StatusNoContent {
 		t.Errorf("status = %d, want 204", rec.Code)
 	}
-	cookie := findCookie(rec, sessionCookie)
+	cookie := findSessionCookie(rec)
 	if cookie == nil || cookie.MaxAge >= 0 {
 		t.Errorf("cookie = %+v, want session cookie with negative MaxAge", cookie)
 	}

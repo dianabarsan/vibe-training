@@ -13,17 +13,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/memory"
 	"github.com/dianabarsan/vibe-training/internal/server"
-	"github.com/dianabarsan/vibe-training/internal/store"
 )
 
 // fakeMemory is a scripted MemoryService. Zero value: nothing saved.
 type fakeMemory struct {
-	newest      store.AboutMe
+	newest      db.AboutMe
 	newestErr   error
-	versions    []store.AboutMe
-	memories    []store.Memory
+	versions    []db.AboutMe
+	memories    []db.Memory
 	saveErr     error
 	readErr     error
 	versionsErr error
@@ -33,30 +33,30 @@ type fakeMemory struct {
 	deleteErr   error
 	gotSaved    string
 	gotEditID   int64
-	gotEdit     store.MemoryEdit
+	gotEdit     db.MemoryEdit
 	gotDeleteID int64
 	edits       int
 	deletes     int
 }
 
-func (fake *fakeMemory) NewestAboutMe(context.Context) (store.AboutMe, error) {
+func (fake *fakeMemory) NewestAboutMe(context.Context) (db.AboutMe, error) {
 	if fake.readErr != nil {
-		return store.AboutMe{}, fake.readErr
+		return db.AboutMe{}, fake.readErr
 	}
 	if fake.newestErr != nil {
-		return store.AboutMe{}, fake.newestErr
+		return db.AboutMe{}, fake.newestErr
 	}
 	if fake.newest.ID == 0 {
-		return store.AboutMe{}, store.ErrNotFound
+		return db.AboutMe{}, db.ErrNotFound
 	}
 	return fake.newest, nil
 }
 
-func (fake *fakeMemory) AboutMeVersions(context.Context) ([]store.AboutMe, error) {
+func (fake *fakeMemory) AboutMeVersions(context.Context) ([]db.AboutMe, error) {
 	return fake.versions, fake.versionsErr
 }
 
-func (fake *fakeMemory) Memories(context.Context) ([]store.Memory, error) {
+func (fake *fakeMemory) Memories(context.Context) ([]db.Memory, error) {
 	return fake.memories, fake.memoriesErr
 }
 
@@ -67,7 +67,7 @@ func (fake *fakeMemory) Save(_ context.Context, text string) error {
 
 func (fake *fakeMemory) SplitAgain(context.Context) error { return fake.splitErr }
 
-func (fake *fakeMemory) EditMemory(_ context.Context, id int64, edit store.MemoryEdit) error {
+func (fake *fakeMemory) EditMemory(_ context.Context, id int64, edit db.MemoryEdit) error {
 	fake.edits++
 	fake.gotEditID, fake.gotEdit = id, edit
 	return fake.editErr
@@ -105,25 +105,25 @@ func send(handler http.Handler, cookie *http.Cookie, method, path, body string) 
 }
 
 // chatEntry is a stored chat entry the edit and delete tests work on.
-func chatEntry(kind string) store.Memory {
-	return store.Memory{ID: 7, Key: "easy_target", Kind: kind, Source: store.SourceChat, Text: "old"}
+func chatEntry(kind string) db.Memory {
+	return db.Memory{ID: 7, Key: "easy_target", Kind: kind, Source: db.SourceChat, Text: "old"}
 }
 
 func TestGetMemory(t *testing.T) {
 	fake := &fakeMemory{
-		newest: store.AboutMe{
+		newest: db.AboutMe{
 			ID:          5,
 			Text:        "Goal: half marathon",
 			CreatedAt:   time.Date(2026, 12, 9, 10, 14, 3, 0, time.UTC),
-			SplitStatus: store.SplitDone,
+			SplitStatus: db.SplitDone,
 		},
-		memories: []store.Memory{
-			{ID: 11, Key: "goal", Kind: store.KindFact, Source: store.SourceBlock, Text: "Half marathon", Date: "2026-04-12 00:00:00"},
+		memories: []db.Memory{
+			{ID: 11, Key: "goal", Kind: db.KindFact, Source: db.SourceBlock, Text: "Half marathon", Date: "2026-04-12 00:00:00"},
 			{
-				ID: 7, Key: "easy_target", Kind: store.KindCoachNote, Source: store.SourceChat,
+				ID: 7, Key: "easy_target", Kind: db.KindCoachNote, Source: db.SourceChat,
 				Text: "Easy pace 6:00/km", Reason: "HR falling", Date: "2026-11-20 19:05:42",
 			},
-			{ID: 8, Key: "knee", Kind: store.KindFact, Source: store.SourceChat, Text: "Left knee", Approx: false},
+			{ID: 8, Key: "knee", Kind: db.KindFact, Source: db.SourceChat, Text: "Left knee", Approx: false},
 		},
 	}
 	handler, cookie := memoryHandler(t, fake)
@@ -186,10 +186,10 @@ func TestGetMemoryTimesInLocation(t *testing.T) {
 	zone := time.FixedZone("test", 2*60*60)
 	cfg := testConfig(t)
 	cfg.Location = zone
-	fake := &fakeMemory{newest: store.AboutMe{
+	fake := &fakeMemory{newest: db.AboutMe{
 		ID:          1,
 		CreatedAt:   time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC),
-		SplitStatus: store.SplitFailed,
+		SplitStatus: db.SplitFailed,
 		SplitError:  "bad",
 	}}
 	handler := server.New(cfg, testFiles(), &fakeData{}, &fakeChat{}, fake, &fakeSearch{})
@@ -205,7 +205,7 @@ func TestGetMemoryTimesInLocation(t *testing.T) {
 }
 
 func TestGetVersionsNewestFirst(t *testing.T) {
-	fake := &fakeMemory{versions: []store.AboutMe{
+	fake := &fakeMemory{versions: []db.AboutMe{
 		{ID: 1, Text: "first", CreatedAt: time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)},
 		{ID: 2, Text: "", CreatedAt: time.Date(2026, 12, 2, 8, 0, 0, 0, time.UTC)},
 	}}
@@ -275,7 +275,7 @@ func TestSplitAgain(t *testing.T) {
 		want int
 	}{
 		{"failed", nil, http.StatusNoContent},
-		{"not failed", store.ErrNotFailed, http.StatusConflict},
+		{"not failed", db.ErrNotFailed, http.StatusConflict},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -291,7 +291,7 @@ func TestSplitAgain(t *testing.T) {
 }
 
 func TestPutMemory(t *testing.T) {
-	fake := &fakeMemory{memories: []store.Memory{chatEntry(store.KindCoachNote)}}
+	fake := &fakeMemory{memories: []db.Memory{chatEntry(db.KindCoachNote)}}
 	handler, cookie := memoryHandler(t, fake)
 	body := `{
   "text": "Easy pace 6:00/km",
@@ -306,7 +306,7 @@ func TestPutMemory(t *testing.T) {
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("status = %d, want 204: %s", rec.Code, rec.Body)
 	}
-	want := store.MemoryEdit{
+	want := db.MemoryEdit{
 		Text:          "Easy pace 6:00/km",
 		Reason:        "HR falling",
 		Date:          "2026-11-20 00:00:00",
@@ -327,14 +327,14 @@ func TestPutMemoryBadEntry(t *testing.T) {
 		body    string
 		message string
 	}{
-		{"empty text", store.KindFact, `{"text": ""}`, emptyErr.Error()},
-		{"approx without date", store.KindFact, `{"text": "x", "approx": true}`, approxErr.Error()},
-		{"coach note without reason", store.KindCoachNote, `{"text": "x"}`, "a coach_note needs a reason"},
-		{"coach note blank reason", store.KindCoachNote, `{"text": "x", "reason": "  "}`, "a coach_note needs a reason"},
+		{"empty text", db.KindFact, `{"text": ""}`, emptyErr.Error()},
+		{"approx without date", db.KindFact, `{"text": "x", "approx": true}`, approxErr.Error()},
+		{"coach note without reason", db.KindCoachNote, `{"text": "x"}`, "a coach_note needs a reason"},
+		{"coach note blank reason", db.KindCoachNote, `{"text": "x", "reason": "  "}`, "a coach_note needs a reason"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			fake := &fakeMemory{memories: []store.Memory{chatEntry(test.kind)}}
+			fake := &fakeMemory{memories: []db.Memory{chatEntry(test.kind)}}
 			handler, cookie := memoryHandler(t, fake)
 
 			rec := send(handler, cookie, http.MethodPut, "/api/memory/7", test.body)
@@ -355,7 +355,7 @@ func TestPutMemoryBadEntry(t *testing.T) {
 }
 
 func TestPutMemoryBlockEntry(t *testing.T) {
-	block := store.Memory{ID: 11, Key: "goal", Kind: store.KindFact, Source: store.SourceBlock, Text: "x"}
+	block := db.Memory{ID: 11, Key: "goal", Kind: db.KindFact, Source: db.SourceBlock, Text: "x"}
 	tests := []struct {
 		name string
 		path string
@@ -365,7 +365,7 @@ func TestPutMemoryBlockEntry(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			fake := &fakeMemory{memories: []store.Memory{block}}
+			fake := &fakeMemory{memories: []db.Memory{block}}
 			handler, cookie := memoryHandler(t, fake)
 
 			rec := send(handler, cookie, http.MethodPut, test.path, `{"text": "new"}`)
@@ -403,7 +403,7 @@ func TestDeleteMemory(t *testing.T) {
 		t.Fatalf("deleted %d, want 7", fake.gotDeleteID)
 	}
 
-	fake.deleteErr = store.ErrNotFound
+	fake.deleteErr = db.ErrNotFound
 	rec = send(handler, cookie, http.MethodDelete, "/api/memory/11", "")
 
 	if rec.Code != http.StatusNotFound {
@@ -413,7 +413,7 @@ func TestDeleteMemory(t *testing.T) {
 
 func TestMemoryServerErrors(t *testing.T) {
 	boom := errors.New("boom")
-	entry := []store.Memory{chatEntry(store.KindFact)}
+	entry := []db.Memory{chatEntry(db.KindFact)}
 	tests := []struct {
 		name   string
 		fake   *fakeMemory
@@ -477,19 +477,19 @@ func TestMemoryRoutesNeedLogin(t *testing.T) {
 // fakeWaker records, at each Wake, how many memory_archive pieces were
 // pending then.
 type fakeWaker struct {
-	t       *testing.T
-	db      *store.Store
-	history []int
+	t        *testing.T
+	database *db.DB
+	history  []int
 }
 
 func (waker *fakeWaker) Wake() {
-	pieces, err := waker.db.PendingDocuments(waker.t.Context(), "embed-model", 100)
+	pieces, err := waker.database.PendingDocuments(waker.t.Context(), "embed-model", 100)
 	if err != nil {
 		waker.t.Errorf("PendingDocuments: %v", err)
 	}
 	count := 0
 	for _, piece := range pieces {
-		if piece.Kind == store.KindMemoryArchive {
+		if piece.Kind == db.KindMemoryArchive {
 			count++
 		}
 	}
@@ -498,47 +498,47 @@ func (waker *fakeWaker) Wake() {
 
 // liveMemoryHandler returns the app over the real store, a splitter without a
 // model and a fake waker, with a logged-in cookie.
-func liveMemoryHandler(t *testing.T) (http.Handler, *http.Cookie, *store.Store, *fakeWaker) {
+func liveMemoryHandler(t *testing.T) (http.Handler, *http.Cookie, *db.DB, *fakeWaker) {
 	t.Helper()
-	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"), time.UTC)
+	database, err := db.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"), time.UTC)
 	if err != nil {
-		t.Fatalf("store.Open: %v", err)
+		t.Fatalf("db.Open: %v", err)
 	}
 	t.Cleanup(func() {
-		if err := db.Close(); err != nil {
+		if err := database.Close(); err != nil {
 			t.Errorf("close store: %v", err)
 		}
 	})
-	splitter := memory.NewSplitter(db, nil, time.UTC, time.Now)
-	waker := &fakeWaker{t: t, db: db}
+	splitter := memory.NewSplitter(database, nil, time.UTC, time.Now)
+	waker := &fakeWaker{t: t, database: database}
 	handler := server.New(
 		testConfig(t),
 		testFiles(),
 		&fakeData{},
 		&fakeChat{},
-		server.NewLiveMemory(splitter, db, waker, time.Now),
+		server.NewLiveMemory(splitter, database, waker, time.Now),
 		&fakeSearch{},
 	)
-	return handler, loggedInCookie(t, handler), db, waker
+	return handler, loggedInCookie(t, handler), database, waker
 }
 
 // addChatEntry saves a chat entry through a remember row and returns its
 // /api/memory path.
-func addChatEntry(t *testing.T, db *store.Store) string {
+func addChatEntry(t *testing.T, database *db.DB) string {
 	t.Helper()
-	chat, _, err := db.CreateChat(t.Context(), "t", store.Message{Role: "user", CreatedAt: time.Now()})
+	chat, _, err := database.CreateChat(t.Context(), "t", db.Message{Role: "user", CreatedAt: time.Now()})
 	if err != nil {
 		t.Fatalf("CreateChat: %v", err)
 	}
-	_, err = db.AddMessageWithMemory(
+	_, err = database.AddMessageWithMemory(
 		t.Context(),
-		store.Message{ChatID: chat.ID, Turn: 1, Role: "tool", CreatedAt: time.Now()},
-		store.MemoryChange{Remember: &store.Memory{Key: "knee", Kind: store.KindFact, Text: "old"}},
+		db.Message{ChatID: chat.ID, Turn: 1, Role: "tool", CreatedAt: time.Now()},
+		db.MemoryChange{Remember: &db.Memory{Key: "knee", Kind: db.KindFact, Text: "old"}},
 	)
 	if err != nil {
 		t.Fatalf("AddMessageWithMemory: %v", err)
 	}
-	entries, err := db.Memories(t.Context())
+	entries, err := database.Memories(t.Context())
 	if err != nil || len(entries) != 1 {
 		t.Fatalf("memories = %+v, %v", entries, err)
 	}
@@ -549,8 +549,8 @@ func addChatEntry(t *testing.T, db *store.Store) string {
 // their memory_archive piece is stored, and a failed one does not (Review
 // Focus 5).
 func TestMemoryEditWakes(t *testing.T) {
-	handler, cookie, db, waker := liveMemoryHandler(t)
-	path := addChatEntry(t, db)
+	handler, cookie, database, waker := liveMemoryHandler(t)
+	path := addChatEntry(t, database)
 
 	edit := send(handler, cookie, http.MethodPut, path, `{"text": "new"}`)
 	unknown := send(handler, cookie, http.MethodDelete, "/api/memory/9999", "")
@@ -567,7 +567,7 @@ func TestMemoryEditWakes(t *testing.T) {
 // TestLiveMemory runs the routes over the real store and a splitter without a
 // model: the save is stored pending, the edit archives the old entry.
 func TestLiveMemory(t *testing.T) {
-	handler, cookie, db, _ := liveMemoryHandler(t)
+	handler, cookie, database, _ := liveMemoryHandler(t)
 
 	rec := send(handler, cookie, http.MethodPut, "/api/memory/me", `{"text": "  hello  "}`)
 	if rec.Code != http.StatusNoContent {
@@ -582,7 +582,7 @@ func TestLiveMemory(t *testing.T) {
 		} `json:"about_me"`
 	}
 	decode(t, rec, &got)
-	if got.AboutMe.Text != "hello" || got.AboutMe.SplitStatus != store.SplitPending {
+	if got.AboutMe.Text != "hello" || got.AboutMe.SplitStatus != db.SplitPending {
 		t.Fatalf("about_me = %+v, want trimmed and pending", got.AboutMe)
 	}
 	rec = send(handler, cookie, http.MethodPost, "/api/memory/me/split", "")
@@ -598,7 +598,7 @@ func TestLiveMemory(t *testing.T) {
 		t.Fatalf("delete unknown status = %d, want 404", rec.Code)
 	}
 
-	path := addChatEntry(t, db)
+	path := addChatEntry(t, database)
 	rec = send(handler, cookie, http.MethodPut, path, `{"text": "new", "archive_reason": "fix"}`)
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("edit status = %d: %s", rec.Code, rec.Body)
@@ -611,14 +611,14 @@ func TestLiveMemory(t *testing.T) {
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("delete status = %d: %s", rec.Code, rec.Body)
 	}
-	if left, err := db.Memories(t.Context()); err != nil || len(left) != 0 {
+	if left, err := database.Memories(t.Context()); err != nil || len(left) != 0 {
 		t.Fatalf("memories after delete = %+v, %v", left, err)
 	}
 }
 
 func TestPutMemoryJoinsLineBreaks(t *testing.T) {
 	for _, text := range []string{`a\nb`, `a\r\nb`, `  a b\n`} {
-		fake := &fakeMemory{memories: []store.Memory{chatEntry(store.KindFact)}}
+		fake := &fakeMemory{memories: []db.Memory{chatEntry(db.KindFact)}}
 		handler, cookie := memoryHandler(t, fake)
 
 		rec := send(handler, cookie, http.MethodPut, "/api/memory/7", `{"text": "`+text+`"}`)
@@ -633,7 +633,7 @@ func TestPutMemoryJoinsLineBreaks(t *testing.T) {
 }
 
 func TestPutMemoryReasonRules(t *testing.T) {
-	fake := &fakeMemory{memories: []store.Memory{chatEntry(store.KindCoachNote)}}
+	fake := &fakeMemory{memories: []db.Memory{chatEntry(db.KindCoachNote)}}
 	handler, cookie := memoryHandler(t, fake)
 
 	rec := send(handler, cookie, http.MethodPut, "/api/memory/7", `{"text": "x", "reason": "a\nb"}`)

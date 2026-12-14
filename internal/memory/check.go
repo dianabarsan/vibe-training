@@ -2,6 +2,7 @@
 package memory
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -38,7 +39,7 @@ func CheckEntry(key, text, date string, approx bool) (string, error) {
 	}
 	count := utf8.RuneCountInString(text)
 	if strings.TrimSpace(text) == "" {
-		return "", fmt.Errorf("text is empty")
+		return "", errors.New("text is empty")
 	}
 	if count > MaxTextChars {
 		return "", fmt.Errorf("text is %d characters, over %d", count, MaxTextChars)
@@ -48,7 +49,7 @@ func CheckEntry(key, text, date string, approx bool) (string, error) {
 		return "", err
 	}
 	if approx && stored == "" {
-		return "", fmt.Errorf("approx needs a date")
+		return "", errors.New("approx needs a date")
 	}
 	return stored, nil
 }

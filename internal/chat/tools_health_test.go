@@ -6,8 +6,8 @@ import (
 )
 
 func TestGetSleepShallow(t *testing.T) {
-	tools, db := newTools(t)
-	addHealth(t, db, "sleep", "2026-12-03", sleepJSON("2026-12-03"))
+	tools, database := newTools(t)
+	addHealth(t, database, "sleep", "2026-12-03", sleepJSON("2026-12-03"))
 	nights := items(t, runTool(t, tools, "get_sleep", `{"from": "2026-12-01", "to": "2026-12-07"}`), "nights")
 	if len(nights) != 1 {
 		t.Fatalf("got %d nights, want 1", len(nights))
@@ -59,8 +59,8 @@ func TestGetSleepShallow(t *testing.T) {
 }
 
 func TestGetSleepFull(t *testing.T) {
-	tools, db := newTools(t)
-	addHealth(t, db, "sleep", "2026-12-03", sleepJSON("2026-12-03"))
+	tools, database := newTools(t)
+	addHealth(t, database, "sleep", "2026-12-03", sleepJSON("2026-12-03"))
 	nights := items(
 		t,
 		runTool(t, tools, "get_sleep", `{"from": "2026-12-03", "to": "2026-12-03", "full": true}`),
@@ -93,8 +93,8 @@ func TestGetSleepFull(t *testing.T) {
 }
 
 func TestGetDailyShallow(t *testing.T) {
-	tools, db := newTools(t)
-	addHealth(t, db, "daily", "2026-12-03", dailyJSON)
+	tools, database := newTools(t)
+	addHealth(t, database, "daily", "2026-12-03", dailyJSON)
 	days := items(t, runTool(t, tools, "get_daily", `{"from": "2026-12-03", "to": "2026-12-03"}`), "days")
 	wantKeys(
 		t,
@@ -159,8 +159,8 @@ func TestGetDailyShallow(t *testing.T) {
 }
 
 func TestGetDailyFull(t *testing.T) {
-	tools, db := newTools(t)
-	addHealth(t, db, "daily", "2026-12-03", dailyJSON)
+	tools, database := newTools(t)
+	addHealth(t, database, "daily", "2026-12-03", dailyJSON)
 	result := tools.Run(t.Context(), 0, "get_daily", `{"from": "2026-12-03", "to": "2026-12-03", "full": true}`)
 	for _, gone := range []string{"uuid", "userProfilePk", "deviceId"} {
 		if strings.Contains(result.Content, gone) {
@@ -182,13 +182,14 @@ func TestGetDailyFull(t *testing.T) {
 		t,
 		map[string]any{"events": events},
 		map[string]any{"events": []any{
-			map[string]any{"eventType": "SLEEP", "bodyBatteryImpact": 46}}},
+			map[string]any{"eventType": "SLEEP", "bodyBatteryImpact": 46},
+		}},
 	)
 }
 
 func TestGetHRV(t *testing.T) {
-	tools, db := newTools(t)
-	addHealth(t, db, "hrv", "2026-12-03", hrvJSON)
+	tools, database := newTools(t)
+	addHealth(t, database, "hrv", "2026-12-03", hrvJSON)
 	for _, full := range []string{"false", "true"} {
 		days := items(
 			t,
@@ -227,9 +228,9 @@ func TestGetHRV(t *testing.T) {
 }
 
 func TestGetVO2Max(t *testing.T) {
-	tools, db := newTools(t)
-	addHealth(t, db, "vo2max", "2026-12-03", vo2maxJSON)
-	addHealth(t, db, "vo2max", "2026-12-04", vo2maxCyclingJSON)
+	tools, database := newTools(t)
+	addHealth(t, database, "vo2max", "2026-12-03", vo2maxJSON)
+	addHealth(t, database, "vo2max", "2026-12-04", vo2maxCyclingJSON)
 	for _, full := range []string{"false", "true"} {
 		days := items(
 			t,

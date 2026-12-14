@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/dianabarsan/vibe-training/internal/store"
+	"github.com/dianabarsan/vibe-training/internal/db"
 )
 
 // runFields is the run rule's shallow field list.
@@ -72,12 +72,12 @@ var runFields = []string{
 
 // storeAll stores a run (101), a trail run under it (102), a strength session
 // (201) and a mobility session (301).
-func storeAll(t *testing.T, db *store.Store) {
+func storeAll(t *testing.T, database *db.DB) {
 	t.Helper()
 	addActivity(
 		t,
-		db,
-		store.Activity{
+		database,
+		db.Activity{
 			ID:           101,
 			StartLocal:   at("2026-12-03", "09:00:00"),
 			TypeKey:      "running",
@@ -89,8 +89,8 @@ func storeAll(t *testing.T, db *store.Store) {
 	)
 	addActivity(
 		t,
-		db,
-		store.Activity{
+		database,
+		db.Activity{
 			ID:           102,
 			StartLocal:   at("2026-12-03", "18:00:00"),
 			TypeKey:      "trail_running",
@@ -102,8 +102,8 @@ func storeAll(t *testing.T, db *store.Store) {
 	)
 	addActivity(
 		t,
-		db,
-		store.Activity{
+		database,
+		db.Activity{
 			ID:           201,
 			StartLocal:   at("2026-12-04", "18:00:00"),
 			TypeKey:      "strength_training",
@@ -115,8 +115,8 @@ func storeAll(t *testing.T, db *store.Store) {
 	)
 	addActivity(
 		t,
-		db,
-		store.Activity{
+		database,
+		db.Activity{
 			ID:           301,
 			StartLocal:   at("2026-12-05", "07:30:00"),
 			TypeKey:      "mobility",
@@ -129,8 +129,8 @@ func storeAll(t *testing.T, db *store.Store) {
 }
 
 func TestListActivitiesFields(t *testing.T) {
-	tools, db := newTools(t)
-	storeAll(t, db)
+	tools, database := newTools(t)
+	storeAll(t, database)
 	body := runTool(t, tools, "list_activities", `{"from": "2026-12-01", "to": "2026-12-31"}`)
 	activities := items(t, body, "activities")
 	if len(activities) != 4 {
@@ -174,8 +174,8 @@ func TestListActivitiesFields(t *testing.T) {
 }
 
 func TestListActivitiesTypeFilter(t *testing.T) {
-	tools, db := newTools(t)
-	storeAll(t, db)
+	tools, database := newTools(t)
+	storeAll(t, database)
 	for typeKey, wantIDs := range map[string][]float64{
 		"running":       {101, 102},
 		"trail_running": {102},
@@ -205,8 +205,8 @@ func TestListActivitiesTypeFilter(t *testing.T) {
 }
 
 func TestGetActivityRunShallow(t *testing.T) {
-	tools, db := newTools(t)
-	storeAll(t, db)
+	tools, database := newTools(t)
+	storeAll(t, database)
 	for _, id := range []string{"101", "102"} {
 		activity := object(t, runTool(t, tools, "get_activity", `{"id": `+id+`}`), "activity")
 		wantKeys(t, activity, runFields...)
@@ -256,13 +256,13 @@ func TestGetActivityRunShallow(t *testing.T) {
 }
 
 func TestGetActivityRunFull(t *testing.T) {
-	tools, db := newTools(t)
-	storeAll(t, db)
-	splits := []store.Split{
+	tools, database := newTools(t)
+	storeAll(t, database)
+	splits := []db.Split{
 		{Index: 1, DistanceM: 1000, DurationS: 330.4, AvgHR: 150, ElevGainM: sql.Null[float64]{V: 4.25, Valid: true}},
 		{Index: 2, DistanceM: 450, DurationS: 140, AvgHR: 160, Partial: true},
 	}
-	if err := db.ReplaceSplits(t.Context(), 101, splits); err != nil {
+	if err := database.ReplaceSplits(t.Context(), 101, splits); err != nil {
 		t.Fatalf("ReplaceSplits: %v", err)
 	}
 	activity := object(t, runTool(t, tools, "get_activity", `{"id": 101, "full": true}`), "activity")
@@ -285,8 +285,8 @@ func TestGetActivityRunFull(t *testing.T) {
 }
 
 func TestGetActivityStrength(t *testing.T) {
-	tools, db := newTools(t)
-	storeAll(t, db)
+	tools, database := newTools(t)
+	storeAll(t, database)
 	for _, arguments := range []string{`{"id": 201}`, `{"id": 201, "full": true}`} {
 		activity := object(t, runTool(t, tools, "get_activity", arguments), "activity")
 		wantKeys(
@@ -350,8 +350,8 @@ func TestGetActivityStrength(t *testing.T) {
 }
 
 func TestGetActivityDefaultRule(t *testing.T) {
-	tools, db := newTools(t)
-	storeAll(t, db)
+	tools, database := newTools(t)
+	storeAll(t, database)
 	activity := object(t, runTool(t, tools, "get_activity", `{"id": 301}`), "activity")
 	wantKeys(
 		t,
@@ -412,8 +412,8 @@ func TestGetActivityDefaultRule(t *testing.T) {
 }
 
 func TestGetActivityNeverSendsName(t *testing.T) {
-	tools, db := newTools(t)
-	storeAll(t, db)
+	tools, database := newTools(t)
+	storeAll(t, database)
 	for _, id := range []string{"101", "102", "201", "301"} {
 		for _, full := range []string{"false", "true"} {
 			result := tools.Run(t.Context(), 0, "get_activity", `{"id": `+id+`, "full": `+full+`}`)
@@ -426,11 +426,11 @@ func TestGetActivityNeverSendsName(t *testing.T) {
 }
 
 func TestActivityStartIsGarmins(t *testing.T) {
-	tools, db := newTools(t)
+	tools, database := newTools(t)
 	addActivity(
 		t,
-		db,
-		store.Activity{ID: 601, StartLocal: at("2026-12-06", "08:00:00"), TypeKey: "yoga", TypeID: 43},
+		database,
+		db.Activity{ID: 601, StartLocal: at("2026-12-06", "08:00:00"), TypeKey: "yoga", TypeID: 43},
 		`{
   "activityId": 601,
   "startTimeLocal": "2026-12-06 08:00:07.0"

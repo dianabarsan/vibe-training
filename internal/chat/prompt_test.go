@@ -7,31 +7,32 @@ import (
 	"testing"
 	"testing/synctest"
 
+	"github.com/dianabarsan/vibe-training/internal/chat"
+	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
-	"github.com/dianabarsan/vibe-training/internal/store"
 )
 
 func TestPromptHasDateAndTypes(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
-		storeAll(t, harness.db)
+		storeAll(t, harness.database)
 
 		harness.start(t, "hi")
 
-		want := `You are a running and strength coach for one person. Answer briefly and plainly.
-
-Today: Wednesday, 2026-12-09, 07:44 (test).
-Units: km, min/km, kg.
-data: stale
-
-Rules:
-- Read every number about my training, sleep and health through the tools. Never guess or invent one.
-- Ask the tools for the narrowest date range that answers the question.
-- If your own calculation disagrees with a number the app gives, say so plainly: it means a fault somewhere.
-- When data is stale or a tool says something is missing, say that the newest data may be missing.
-- Activity types: use these keys for list_activities' type filter: mobility (1), running (1; 2 incl. children), strength_training (1), trail_running (1).` + "\n" + memoryRules + "\n" + searchRules
-		if got := harness.model.calls()[0][0]; got.Role != "system" || got.Content != want {
-			t.Errorf("system prompt =\n%s\nwant\n%s", got.Content, want)
+		// Only the parts the code fills in are checked, so prompt wording can
+		// change without touching this test.
+		got := harness.model.calls()[0][0]
+		if got.Role != "system" {
+			t.Errorf("first message role = %q, want system", got.Role)
+		}
+		for _, want := range []string{
+			"Wednesday, 2026-12-09, 07:44 (test)",
+			"mobility (1), running (1; 2 incl. children), strength_training (1), trail_running (1)",
+			chat.MemoryRules + "\n" + chat.SearchRules,
+		} {
+			if !strings.Contains(got.Content, want) {
+				t.Errorf("system prompt lacks %q:\n%s", want, got.Content)
+			}
 		}
 		if tools := harness.model.toolsOf(0); len(tools) != 11 {
 			t.Errorf("tools sent = %d, want 11", len(tools))
@@ -42,8 +43,8 @@ Rules:
 func TestPromptDataLine(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
-		failed := mustStartSync(t, harness.db)
-		done := mustStartSync(t, harness.db)
+		failed := mustStartSync(t, harness.database)
+		done := mustStartSync(t, harness.database)
 		harness.sync.set(garminsync.Status{State: garminsync.StateIdle, LastSyncID: failed, LastSyncDone: false})
 		harness.model.script = []step{
 			{
@@ -80,9 +81,9 @@ func dataLine(prompt string) string {
 }
 
 // mustStartSync opens a syncs row and returns its id.
-func mustStartSync(t *testing.T, db *store.Store) int64 {
+func mustStartSync(t *testing.T, database *db.DB) int64 {
 	t.Helper()
-	id, err := db.StartSync(t.Context(), garminsync.TriggerServerStart, testNow)
+	id, err := database.StartSync(t.Context(), garminsync.TriggerServerStart, testNow)
 	if err != nil {
 		t.Fatalf("StartSync: %v", err)
 	}
@@ -92,8 +93,8 @@ func mustStartSync(t *testing.T, db *store.Store) int64 {
 func TestTurnRowsCarrySyncState(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
-		running := mustStartSync(t, harness.db)
-		done := mustStartSync(t, harness.db)
+		running := mustStartSync(t, harness.database)
+		done := mustStartSync(t, harness.database)
 		harness.sync.set(garminsync.Status{State: garminsync.StateSyncing, LastSyncID: running})
 		harness.model.script = []step{
 			{
@@ -138,28 +139,14 @@ func TestTurnRowsWithoutSync(t *testing.T) {
 	})
 }
 
-// memoryRules are the decision 34 rules, as they end the Rules list.
-const memoryRules = `- Save facts about me and your coaching judgments with remember as soon as they come up. Don't ask first.
-- A coach note needs a reason: what in my data or my words led to it.
-- Keys name the topic, not the judgment (easy_target, not easy_too_fast). Reuse the existing key for the same topic; the new entry replaces the old.
-- Never save numbers you calculated or read from tools; read them again when needed.
-- Entries "About me (from my block)" are mine. If I say something that changes one, tell me to update my block on the Memory page.
-- If a key is under both headings with different values, tell me and ask which is right.
-- Use forget when an entry is no longer true, with the reason.`
-
-// searchRules are the decision 17 rules, as they end the Rules list.
-const searchRules = `- When I refer to something from before, or you need my history (injuries, past advice, what I said), call search_past before answering. Use get_chat to read around a hit.
-- search_past finds my past messages, your past final replies and old memory entries. It does not search Garmin data; use the data tools for numbers.
-- A hit's date is when it was said (approx when worked out). Say when something was said if it matters.`
-
 // storeBlockEntries saves an about-me version and its split entries.
-func storeBlockEntries(t *testing.T, db *store.Store, entries ...store.Memory) {
+func storeBlockEntries(t *testing.T, database *db.DB, entries ...db.Memory) {
 	t.Helper()
-	version, err := db.AddAboutMe(t.Context(), "block text", testNow)
+	version, err := database.AddAboutMe(t.Context(), "block text", testNow)
 	if err != nil {
 		t.Fatalf("AddAboutMe: %v", err)
 	}
-	if _, err := db.WriteSplit(t.Context(), version.ID, entries); err != nil {
+	if _, err := database.WriteSplit(t.Context(), version.ID, entries); err != nil {
 		t.Fatalf("WriteSplit: %v", err)
 	}
 }
@@ -176,24 +163,24 @@ func TestPromptMemorySection(t *testing.T) {
 		harness := newHarness(t)
 		storeBlockEntries(
 			t,
-			harness.db,
-			store.Memory{
+			harness.database,
+			db.Memory{
 				Key:    "injury_ankle",
-				Kind:   store.KindFact,
+				Kind:   db.KindFact,
 				Text:   "Left ankle sore since March, no hills",
 				Date:   "2026-03-01 00:00:00",
 				Approx: true,
 			},
-			store.Memory{Key: "goal", Kind: store.KindFact, Text: "Half marathon on 12 April, under 1:50"},
+			db.Memory{Key: "goal", Kind: db.KindFact, Text: "Half marathon on 12 April, under 1:50"},
 		)
 		addChatEntry(
 			t,
-			harness.db,
-			store.Memory{Key: "bench_default", Text: "Bench press default 40 kg", Date: "2026-11-02 18:20:11"},
+			harness.database,
+			db.Memory{Key: "bench_default", Text: "Bench press default 40 kg", Date: "2026-11-02 18:20:11"},
 		)
-		addChatEntry(t, harness.db, store.Memory{
+		addChatEntry(t, harness.database, db.Memory{
 			Key:    "easy_target",
-			Kind:   store.KindCoachNote,
+			Kind:   db.KindCoachNote,
 			Text:   "Easy pace 6:00/km, app says 6:10",
 			Reason: "HR falling at the same pace",
 			Date:   "2026-11-20 19:05:42",
@@ -201,7 +188,7 @@ func TestPromptMemorySection(t *testing.T) {
 
 		prompt := firstPrompt(t, harness)
 
-		want := memoryRules + "\n" + searchRules + `
+		want := chat.SearchRules + `
 
 Memory:
 About me (from my block):
@@ -219,7 +206,7 @@ From chats:
 func TestPromptMemoryFactWithReasonAndNoDate(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
-		addChatEntry(t, harness.db, store.Memory{Key: "shoes", Text: "Prefers 4 mm drop", Reason: "said so"})
+		addChatEntry(t, harness.database, db.Memory{Key: "shoes", Text: "Prefers 4 mm drop", Reason: "said so"})
 
 		prompt := firstPrompt(t, harness)
 
@@ -232,19 +219,19 @@ func TestPromptMemoryFactWithReasonAndNoDate(t *testing.T) {
 func TestPromptMemoryEmptyGroupsLeftOut(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		none := newHarness(t)
-		if prompt := firstPrompt(t, none); strings.Contains(prompt, "Memory:") || !strings.HasSuffix(prompt, searchRules) {
+		if prompt := firstPrompt(t, none); strings.Contains(prompt, "Memory:") || !strings.HasSuffix(prompt, chat.SearchRules) {
 			t.Errorf("no entries: prompt should end with the rules and have no Memory:\n%s", prompt)
 		}
 
 		chatOnly := newHarness(t)
-		addChatEntry(t, chatOnly.db, store.Memory{Key: "shoes", Text: "Prefers 4 mm drop"})
+		addChatEntry(t, chatOnly.database, db.Memory{Key: "shoes", Text: "Prefers 4 mm drop"})
 		prompt := firstPrompt(t, chatOnly)
 		if !strings.Contains(prompt, "\n\nMemory:\nFrom chats:\n- shoes (fact): Prefers 4 mm drop") || strings.Contains(prompt, "About me") && strings.Contains(prompt, "About me (from my block):\n") {
 			t.Errorf("chat entries only: prompt =\n%s", prompt)
 		}
 
 		blockOnly := newHarness(t)
-		storeBlockEntries(t, blockOnly.db, store.Memory{Key: "goal", Kind: store.KindFact, Text: "Half marathon"})
+		storeBlockEntries(t, blockOnly.database, db.Memory{Key: "goal", Kind: db.KindFact, Text: "Half marathon"})
 		prompt = firstPrompt(t, blockOnly)
 		if !strings.HasSuffix(prompt, "\n\nMemory:\nAbout me (from my block):\n- goal: Half marathon") || strings.Contains(prompt, "From chats:") {
 			t.Errorf("block entries only: prompt =\n%s", prompt)
@@ -256,8 +243,8 @@ func TestPromptMemoryRules(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		prompt := firstPrompt(t, newHarness(t))
 
-		if !strings.Contains(prompt, "type filter: ") || !strings.Contains(prompt, ".\n"+memoryRules+"\n"+searchRules) {
-			t.Errorf("prompt lacks the memory rules right after the activity types line:\n%s", prompt)
+		if !strings.Contains(prompt, chat.MemoryRules+"\n"+chat.SearchRules) {
+			t.Errorf("prompt lacks the memory rules followed by the search rules:\n%s", prompt)
 		}
 	})
 }

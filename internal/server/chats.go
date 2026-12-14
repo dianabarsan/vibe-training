@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/chat"
-	"github.com/dianabarsan/vibe-training/internal/store"
+	"github.com/dianabarsan/vibe-training/internal/db"
 )
 
 const (
@@ -29,29 +29,29 @@ const (
 // ChatService is the chat the /api/chats routes use. *LiveChats is the real one.
 type ChatService interface {
 	Connected() bool
-	Start(ctx context.Context, text string) (store.Chat, error)
+	Start(ctx context.Context, text string) (db.Chat, error)
 	Send(ctx context.Context, chatID int64, text string) error
 	Running(chatID int64) bool
 	// Subscribe fails when the chat or its backlog can't be read.
 	Subscribe(ctx context.Context, chatID int64, afterSeq int) (<-chan chat.Event, func(), error)
 	// Closing is closed when the server shuts down, to end open streams.
 	Closing() <-chan struct{}
-	Chats(ctx context.Context) ([]store.Chat, error)
-	Chat(ctx context.Context, id int64) (store.Chat, error)
-	Messages(ctx context.Context, chatID int64, afterSeq int) ([]store.Message, error)
+	Chats(ctx context.Context) ([]db.Chat, error)
+	Chat(ctx context.Context, id int64) (db.Chat, error)
+	Messages(ctx context.Context, chatID int64, afterSeq int) ([]db.Message, error)
 }
 
 // LiveChats joins the chat service and the store behind ChatService.
 type LiveChats struct {
 	*chat.Service
-	db      *store.Store
-	closing chan struct{}
-	once    sync.Once
+	database *db.DB
+	closing  chan struct{}
+	once     sync.Once
 }
 
 // NewLiveChats returns the ChatService over service and db.
-func NewLiveChats(service *chat.Service, db *store.Store) *LiveChats {
-	return &LiveChats{Service: service, db: db, closing: make(chan struct{})}
+func NewLiveChats(service *chat.Service, database *db.DB) *LiveChats {
+	return &LiveChats{Service: service, database: database, closing: make(chan struct{})}
 }
 
 // EndStreams makes every open and later stream end. The HTTP server waits for
@@ -64,18 +64,18 @@ func (live *LiveChats) EndStreams() {
 func (live *LiveChats) Closing() <-chan struct{} { return live.closing }
 
 // Chats returns every chat, newest first.
-func (live *LiveChats) Chats(ctx context.Context) ([]store.Chat, error) {
-	return live.db.Chats(ctx)
+func (live *LiveChats) Chats(ctx context.Context) ([]db.Chat, error) {
+	return live.database.Chats(ctx)
 }
 
-// Chat returns one chat, or store.ErrNotFound.
-func (live *LiveChats) Chat(ctx context.Context, id int64) (store.Chat, error) {
-	return live.db.Chat(ctx, id)
+// Chat returns one chat, or db.ErrNotFound.
+func (live *LiveChats) Chat(ctx context.Context, id int64) (db.Chat, error) {
+	return live.database.Chat(ctx, id)
 }
 
 // Messages returns the rows of a chat after afterSeq.
-func (live *LiveChats) Messages(ctx context.Context, chatID int64, afterSeq int) ([]store.Message, error) {
-	return live.db.Messages(ctx, chatID, afterSeq)
+func (live *LiveChats) Messages(ctx context.Context, chatID int64, afterSeq int) ([]db.Message, error) {
+	return live.database.Messages(ctx, chatID, afterSeq)
 }
 
 type chatHandlers struct {
@@ -116,7 +116,7 @@ type textRequest struct {
 	Text string `json:"text"`
 }
 
-func toChatJSON(found store.Chat) chatJSON {
+func toChatJSON(found db.Chat) chatJSON {
 	return chatJSON{
 		ID:            found.ID,
 		Title:         found.Title,
@@ -125,7 +125,7 @@ func toChatJSON(found store.Chat) chatJSON {
 	}
 }
 
-func toRowJSON(row store.Message) rowJSON {
+func toRowJSON(row db.Message) rowJSON {
 	out := rowJSON{
 		ID:           row.ID,
 		Seq:          row.Seq,
@@ -247,7 +247,7 @@ func chatFailure(writer http.ResponseWriter, what string, err error) {
 		writeError(writer, http.StatusServiceUnavailable, chat.ErrNotConnected.Error())
 	case errors.Is(err, chat.ErrTextEmpty), errors.Is(err, chat.ErrTextTooLong):
 		writeError(writer, http.StatusBadRequest, err.Error())
-	case errors.Is(err, store.ErrNotFound):
+	case errors.Is(err, db.ErrNotFound):
 		writeError(writer, http.StatusNotFound, "chat not found")
 	default:
 		internalError(writer, what, err)

@@ -11,7 +11,39 @@ These rules apply to everything under `cmd/` and `internal/`. Reviewers check ev
 
 ## Style
 
-- **Formatting:** `gofmt` is the formatter. `go vet` and `staticcheck` must pass with no warnings. Don't silence a warning without a comment saying why.
+- **Linting and formatting:** golangci-lint (`.golangci.yml`, based on docker/compose's) is the linter and the formatter (gofumpt and gci). It must report nothing. A `//nolint` names the linter and says why.
+- **Imports:** three groups in this order: standard library, third-party, this module (gci).
+- **Line length:** at most 200 characters (lll).
+- **Complexity:** cognitive complexity at most 30 per function (gocognit). gocyclo is off on purpose: it charges a flat guard clause like a nested branch.
+- **Names:** descriptive names for variables, functions and types; say what a thing is or does (`appData`, `osDependentRunDir`), not a short code for it.
+- **Grouping:** functions that work together sit next to each other in the file, in the order they are read: a function, then the helpers it calls.
+- **Blank lines inside a function:** separate the logical steps with one blank line, so each block does one thing. Example (from docker/compose):
+
+  ```go
+  func osDependentRunDir() (string, error) {
+      flags := []uint32{windows.KF_FLAG_DEFAULT, windows.KF_FLAG_DEFAULT_PATH}
+      for _, flag := range flags {
+          p, _ := windows.KnownFolderPath(windows.FOLDERID_LocalAppData, flag|windows.KF_FLAG_DONT_VERIFY)
+          if p != "" {
+              return filepath.Join(p, "docker-compose"), nil
+          }
+      }
+
+      appData, ok := os.LookupEnv("LOCALAPPDATA")
+      if ok {
+          return filepath.Join(appData, "docker-compose"), nil
+      }
+
+      home, err := os.UserHomeDir()
+      if err != nil {
+          return "", err
+      }
+      return filepath.Join(home, "AppData", "Local", "docker-compose"), nil
+  }
+  ```
+
+  Each block tries one place: known folders, then the environment variable, then the home folder.
+- **Strings:** `fmt.Fprintf(w, ...)` over `w.WriteString(fmt.Sprintf(...))`.
 - **Modern Go:** use the language and standard library of the Go version in `go.mod` (`for i := range n`, `min`/`max`, `slices`/`maps`, iterators, `sync.WaitGroup.Go`). `go fix -diff ./...` (the built-in modernizers) must report nothing.
 - **Routing:** the standard `net/http.ServeMux` with method and path patterns (`mux.HandleFunc("POST /api/login", …)`, `r.PathValue("id")`). No third-party router.
 - **Logging:** `log/slog` only, with structured key/value fields (`slog.Info("sync done", "activities", n)`). Text handler. Never `fmt.Println` or the old `log` package for app logs.
@@ -25,7 +57,7 @@ These rules apply to everything under `cmd/` and `internal/`. Reviewers check ev
 
 ## Errors
 
-- Every error is handled or returned. Never `_ =` an error without a comment.
+- Every error is handled or returned. Never `_ =` an error without a comment. The only exceptions, set in `.golangci.yml`: closing `*sql.Rows` (we check `rows.Err()`), a `*sql.DB` or a body we only read, and `io.WriteString` in test handlers.
 - Wrap errors with context: `fmt.Errorf("fetch sleep for %s: %w", day, err)`. Use `errors.Is` and `errors.AsType` (or `errors.As`) for checks, never string matching. Combine several errors with `errors.Join`.
 - `panic` is only for programmer mistakes at startup, never for bad input or a failing network.
 - HTTP handlers turn errors into a status code and a JSON body `{"error": "..."}`. Internal details go to the log, not to the client.
@@ -45,12 +77,13 @@ These rules apply to everything under `cmd/` and `internal/`. Reviewers check ev
 
 - Anything shared between requests is guarded (mutex or channel) and covered by a test run with `-race`.
 - Code that depends on the current time takes a `now func() time.Time`, so tests control the clock. Code with goroutines, timers or tickers is tested inside `testing/synctest` (`synctest.Test`), which runs on a fake clock, so tests never `time.Sleep`.
-- Outgoing calls take a `context.Context` and respect cancellation and timeouts. Tests use `t.Context()`.
+- Outgoing calls take a `context.Context` and respect cancellation and timeouts. Tests use `t.Context()`, never `context.Background()` or `context.TODO()` (forbidigo).
 
 ## Dependencies
 
 - Standard library first. A new dependency needs a reason in the commit message: what it saves us, and why the standard library isn't enough.
-- **Tools** (`staticcheck`, `govulncheck`) are pinned in `go.mod` with the `tool` directive (`go get -tool honnef.co/go/tools/cmd/staticcheck@v0.8.2`) and run with `go tool staticcheck`. Their versions live in `go.mod`/`go.sum` next to everything else, and no one installs them by hand.
+- **Banned packages** (depguard, gomodguard): `io/ioutil`, `github.com/pkg/errors`, `gopkg.in/yaml.v2`, `golang.org/x/exp/maps`, `golang.org/x/exp/slices` (use the standard library or yaml.v3), and testify (use the standard `testing` package).
+- **Tools** (`golangci-lint`, `govulncheck`, `air`, `gotestsum`) are pinned in `go.mod` with the `tool` directive (`go get -tool github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest`) and run with `go tool golangci-lint`. Their versions live in `go.mod`/`go.sum` next to everything else, and no one installs them by hand.
 
 ## Testing
 
@@ -60,11 +93,11 @@ These rules apply to everything under `cmd/` and `internal/`. Reviewers check ev
 - **HTTP handlers** are tested with `httptest` through `server.New(...)`, the same way a browser hits them, including status codes, headers and cookies.
 - **No real network or Garmin calls** in normal tests. Use fakes or `httptest.Server`. Live tests (if any) sit behind a build tag (`-tags live`), as in `garmin-training`.
 - **Edge cases** are tested on purpose: empty input, malformed input, the limit and one past it, expiry exactly at the boundary, tampered data.
-- **Coverage:** `go test -race -cover ./...` runs on every check. Packages under `internal/` stay at **95% or more** of statements (`make test` fails below that), and new code shouldn't lower a package's coverage. `cmd/vibe-training` is outside the target: it holds only startup code. Coverage is a smoke alarm, not the goal. A reviewer can still ask for a missing behavior test above 95%.
+- **Coverage:** `make test-go` runs the tests with `-race -cover` on every check. Packages under `internal/` stay at **95% or more** of statements (`make test` fails below that), and new code shouldn't lower a package's coverage. `cmd/vibe-training` is outside the target: it holds only startup code. Coverage is a smoke alarm, not the goal. A reviewer can still ask for a missing behavior test above 95%.
 - Tests are readable on their own: setup, action, check. Shared setup goes in small helpers marked with `t.Helper()`.
 - **Test files match the file they test:** tests for `phases.go` live in `phases_test.go` (or `phases_internal_test.go` when they need the package's unexported names). Exceptions: `export_test.go` (the Go convention for exposing internals to tests) and one `helpers_test.go` per package for shared fakes and helpers, which holds no tests. A package with both external and internal tests may also have a `helpers_internal_test.go`, because the two test packages can't share helpers.
 
 ## Commands
 
-- `make lint`: `gofmt -l .` (must print nothing), `go vet ./...`, `go fix -diff ./...` (must print nothing), `go tool staticcheck ./...`, `go tool govulncheck ./...`
-- `make test`: `go test -race -cover ./...`
+- `make lint`: `go tool golangci-lint fmt --diff ./...` and `go fix -diff ./...` (both must print nothing), `go tool golangci-lint run ./...`, `go tool govulncheck ./...`
+- `make test-go` (also part of `make test`): `go tool gotestsum --format testname -- -count=1 -race -cover ./...`, one line per test as it finishes

@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/dianabarsan/vibe-training/internal/store"
+	"github.com/dianabarsan/vibe-training/internal/db"
 )
 
 // Sync outcomes, as recorded in the syncs table.
@@ -29,7 +29,7 @@ const errorTypeSync = "sync"
 // closeCrashedSyncs marks the syncs still open from before the restart as
 // failed: the server stopped without closing them.
 func (worker *Worker) closeCrashedSyncs(ctx context.Context) {
-	open, err := worker.store.OpenSyncs(ctx)
+	open, err := worker.database.OpenSyncs(ctx)
 	if err != nil {
 		worker.logUnlessStopped(ctx, "garmin sync: read open syncs", err)
 		return
@@ -37,7 +37,7 @@ func (worker *Worker) closeCrashedSyncs(ctx context.Context) {
 	for _, id := range open {
 		errorID := worker.recordError(
 			ctx,
-			store.Error{
+			db.Error{
 				At:      worker.now(),
 				Type:    errorTypeSync,
 				Code:    codeInterrupted,
@@ -45,7 +45,7 @@ func (worker *Worker) closeCrashedSyncs(ctx context.Context) {
 				LinkID:  id,
 			},
 		)
-		worker.closeSync(ctx, id, store.SyncEnd{Outcome: outcomeFailed, ErrorID: errorID, DurationUnknown: true})
+		worker.closeSync(ctx, id, db.SyncEnd{Outcome: outcomeFailed, ErrorID: errorID, DurationUnknown: true})
 	}
 }
 
@@ -56,7 +56,7 @@ func (worker *Worker) recordStart(ctx context.Context, run *syncRun, trigger str
 	if request.extend {
 		trigger = TriggerFetchYear
 	}
-	id, err := worker.store.StartSync(ctx, trigger, run.now())
+	id, err := worker.database.StartSync(ctx, trigger, run.now())
 	if err != nil {
 		worker.logUnlessStopped(ctx, "garmin sync: record sync start", err)
 		worker.keepRequest(request)
@@ -67,17 +67,17 @@ func (worker *Worker) recordStart(ctx context.Context, run *syncRun, trigger str
 }
 
 // closeSync closes the syncs row id with end, stamped now.
-func (worker *Worker) closeSync(ctx context.Context, id int64, end store.SyncEnd) {
+func (worker *Worker) closeSync(ctx context.Context, id int64, end db.SyncEnd) {
 	end.EndedAt = worker.now()
-	if err := worker.store.FinishSync(ctx, id, end); err != nil {
+	if err := worker.database.FinishSync(ctx, id, end); err != nil {
 		worker.log.Error("garmin sync: record sync end", "sync", id, "err", err)
 	}
 }
 
 // recordError stores syncError and returns its id, or 0 if it could not be
 // stored.
-func (worker *Worker) recordError(ctx context.Context, syncError store.Error) int64 {
-	id, err := worker.store.RecordError(ctx, syncError)
+func (worker *Worker) recordError(ctx context.Context, syncError db.Error) int64 {
+	id, err := worker.database.RecordError(ctx, syncError)
 	if err != nil {
 		worker.log.Error("garmin sync: record error", "code", syncError.Code, "err", err)
 		return 0
@@ -102,8 +102,8 @@ func (run *syncRun) setWindow() {
 }
 
 // end returns the run's syncs row end with outcome and errorID.
-func (run *syncRun) end(outcome string, errorID int64) store.SyncEnd {
-	return store.SyncEnd{
+func (run *syncRun) end(outcome string, errorID int64) db.SyncEnd {
+	return db.SyncEnd{
 		FromDay:    run.fromDay,
 		ToDay:      run.toDay,
 		Outcome:    outcome,
@@ -142,27 +142,27 @@ func (run *syncRun) throttled(ctx context.Context, phaseName, item string, err e
 		throttleWait,
 	)
 	detail := itemDetail{Phase: phaseName, Item: item, RequestsSoFar: requests}
-	if _, err := run.store.RecordError(ctx, run.syncError(codeThrottled, err.Error(), detail.String())); err != nil {
+	if _, err := run.database.RecordError(ctx, run.syncError(codeThrottled, err.Error(), detail.String())); err != nil {
 		return err
 	}
 	return errThrottled
 }
 
 // recordFailure counts a failed attempt at item, logs and records it. It
-// returns errRetryLater until the item has failed store.MaxAttempts times,
+// returns errRetryLater until the item has failed db.MaxAttempts times,
 // then nil.
 func (run *syncRun) recordFailure(ctx context.Context, phaseName, item string, err error) error {
-	attempts, storeErr := run.store.RecordFailure(ctx, item, err.Error())
+	attempts, storeErr := run.database.RecordFailure(ctx, item, err.Error())
 	if storeErr != nil {
 		return storeErr
 	}
 	run.log.Warn("garmin sync: item failed", "phase", phaseName, "item", item, "attempt", attempts, "err", err)
 	detail := itemDetail{Phase: phaseName, Item: item, Attempt: attempts, RequestsSoFar: run.counter.Count()}
-	id, storeErr := run.store.RecordError(ctx, run.syncError(codeFailed, err.Error(), detail.String()))
+	id, storeErr := run.database.RecordError(ctx, run.syncError(codeFailed, err.Error(), detail.String()))
 	if storeErr != nil {
 		return storeErr
 	}
-	if attempts >= store.MaxAttempts {
+	if attempts >= db.MaxAttempts {
 		return nil
 	}
 	if run.stopErrorID == 0 {
@@ -172,8 +172,8 @@ func (run *syncRun) recordFailure(ctx context.Context, phaseName, item string, e
 }
 
 // syncError returns an error of the run, stamped now.
-func (run *syncRun) syncError(code, message, detail string) store.Error {
-	return store.Error{
+func (run *syncRun) syncError(code, message, detail string) db.Error {
+	return db.Error{
 		At:      run.now(),
 		Type:    errorTypeSync,
 		Code:    code,

@@ -14,9 +14,9 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/llm"
 	"github.com/dianabarsan/vibe-training/internal/search"
-	"github.com/dianabarsan/vibe-training/internal/store"
 )
 
 const testModel = "embed-v1"
@@ -84,31 +84,31 @@ func (model *fakeModel) modelNames() []string {
 	return slices.Clone(model.models)
 }
 
-func openStore(t *testing.T) (*store.Store, string) {
+func openStore(t *testing.T) (*db.DB, string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "test.db")
-	db, err := store.Open(t.Context(), path, time.UTC)
+	database, err := db.Open(t.Context(), path, time.UTC)
 	if err != nil {
-		t.Fatalf("store.Open: %v", err)
+		t.Fatalf("db.Open: %v", err)
 	}
 	t.Cleanup(func() {
-		if err := db.Close(); err != nil {
+		if err := database.Close(); err != nil {
 			t.Errorf("close store: %v", err)
 		}
 	})
-	return db, path
+	return database, path
 }
 
 // addPieces saves texts as the user messages of one new chat; each gets a
 // piece. It returns the pending pieces, oldest first.
-func addPieces(t *testing.T, db *store.Store, texts ...string) []store.Document {
+func addPieces(t *testing.T, database *db.DB, texts ...string) []db.Document {
 	t.Helper()
-	chat, _, err := db.CreateChat(t.Context(), "chat", store.Message{Role: "user", Content: texts[0], CreatedAt: testNow})
+	chat, _, err := database.CreateChat(t.Context(), "chat", db.Message{Role: "user", Content: texts[0], CreatedAt: testNow})
 	if err != nil {
 		t.Fatalf("CreateChat: %v", err)
 	}
 	for _, text := range texts[1:] {
-		_, err := db.AddMessage(t.Context(), store.Message{
+		_, err := database.AddMessage(t.Context(), db.Message{
 			ChatID:    chat.ID,
 			Turn:      1,
 			Role:      "user",
@@ -119,20 +119,20 @@ func addPieces(t *testing.T, db *store.Store, texts ...string) []store.Document 
 			t.Fatalf("AddMessage: %v", err)
 		}
 	}
-	return pending(t, db, testModel)
+	return pending(t, database, testModel)
 }
 
-func pending(t *testing.T, db *store.Store, model string) []store.Document {
+func pending(t *testing.T, database *db.DB, model string) []db.Document {
 	t.Helper()
-	pieces, err := db.PendingDocuments(t.Context(), model, 1000)
+	pieces, err := database.PendingDocuments(t.Context(), model, 1000)
 	if err != nil {
 		t.Fatalf("PendingDocuments: %v", err)
 	}
 	return pieces
 }
 
-func newEmbedder(db *store.Store, client search.Model, model string) *search.Embedder {
-	return search.NewEmbedder(db, client, model, func() time.Time { return testNow })
+func newEmbedder(database *db.DB, client search.Model, model string) *search.Embedder {
+	return search.NewEmbedder(database, client, model, func() time.Time { return testNow })
 }
 
 // runOnce starts embedder, lets its first round end and shuts it down.
@@ -151,9 +151,9 @@ func status(t *testing.T, embedder *search.Embedder) search.Status {
 	return got
 }
 
-func embeddingErrors(t *testing.T, db *store.Store) []store.Error {
+func embeddingErrors(t *testing.T, database *db.DB) []db.Error {
 	t.Helper()
-	rows, err := db.Errors(t.Context(), "embedding", 10)
+	rows, err := database.Errors(t.Context(), "embedding", 10)
 	if err != nil {
 		t.Fatalf("Errors: %v", err)
 	}
@@ -200,14 +200,14 @@ func storedEmbeddings(t *testing.T, path string) map[int64]storedEmbedding {
 
 func TestEmbedsPendingInBatches(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		db, path := openStore(t)
+		database, path := openStore(t)
 		texts := make([]string, 250)
 		for index := range texts {
 			texts[index] = fmt.Sprintf("message %d", index)
 		}
-		addPieces(t, db, texts...)
+		addPieces(t, database, texts...)
 		model := &fakeModel{}
-		embedder := newEmbedder(db, model, testModel)
+		embedder := newEmbedder(database, model, testModel)
 
 		runOnce(embedder)
 
@@ -238,7 +238,7 @@ func TestEmbedsPendingInBatches(t *testing.T) {
 		if tokens != 30 || ms != 3000 {
 			t.Errorf("totals = %d tokens, %d ms; want the calls' 30 and 3000", tokens, ms)
 		}
-		candidates, err := db.SearchCandidates(t.Context(), testModel, store.SearchFilter{})
+		candidates, err := database.SearchCandidates(t.Context(), testModel, db.SearchFilter{})
 		if err != nil {
 			t.Fatalf("SearchCandidates: %v", err)
 		}
@@ -259,11 +259,11 @@ func TestEmbedsPendingInBatches(t *testing.T) {
 
 func TestTokensSplitByLength(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		db, path := openStore(t)
-		pieces := addPieces(t, db, "a", "bb", "ccc")
+		database, path := openStore(t)
+		pieces := addPieces(t, database, "a", "bb", "ccc")
 		model := &fakeModel{script: []answer{vectorsOf(10, time.Second)}}
 
-		runOnce(newEmbedder(db, model, testModel))
+		runOnce(newEmbedder(database, model, testModel))
 
 		stored := storedEmbeddings(t, path)
 		// 10 tokens and 1000 ms over lengths 1, 2, 3: floor of each share, the
@@ -280,10 +280,10 @@ func TestTokensSplitByLength(t *testing.T) {
 
 func TestEmptyTextsGiveTheLastPieceEverything(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		db, path := openStore(t)
-		pieces := addPieces(t, db, "", "")
+		database, path := openStore(t)
+		pieces := addPieces(t, database, "", "")
 
-		runOnce(newEmbedder(db, &fakeModel{}, testModel))
+		runOnce(newEmbedder(database, &fakeModel{}, testModel))
 
 		stored := storedEmbeddings(t, path)
 		first, last := stored[pieces[0].ID], stored[pieces[1].ID]
@@ -295,18 +295,18 @@ func TestEmptyTextsGiveTheLastPieceEverything(t *testing.T) {
 
 func TestLongTextCut(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		db, _ := openStore(t)
+		database, _ := openStore(t)
 		long := strings.Repeat("é", 9000)
-		addPieces(t, db, long)
+		addPieces(t, database, long)
 		model := &fakeModel{}
 
-		runOnce(newEmbedder(db, model, testModel))
+		runOnce(newEmbedder(database, model, testModel))
 
 		calls := model.calls()
 		if len(calls) != 1 || calls[0][0] != strings.Repeat("é", 8000) {
 			t.Fatalf("sent %d calls, want 1 with the first 8,000 characters", len(calls))
 		}
-		candidates, err := db.SearchCandidates(t.Context(), testModel, store.SearchFilter{})
+		candidates, err := database.SearchCandidates(t.Context(), testModel, db.SearchFilter{})
 		if err != nil || len(candidates) != 1 {
 			t.Fatalf("SearchCandidates = %d, %v; want 1", len(candidates), err)
 		}
@@ -318,20 +318,20 @@ func TestLongTextCut(t *testing.T) {
 
 func TestFailureLeavesPendingAndRecords(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		db, _ := openStore(t)
-		pieces := addPieces(t, db, "one", "two", "three")
+		database, _ := openStore(t)
+		pieces := addPieces(t, database, "one", "two", "three")
 		providerErr := &llm.ProviderError{Status: 503, Message: "down", Body: `{"error": "down"}`}
 		model := &fakeModel{script: []answer{failing(providerErr)}}
-		embedder := newEmbedder(db, model, testModel)
+		embedder := newEmbedder(database, model, testModel)
 		embedder.Start()
 		t.Cleanup(embedder.Shutdown)
 		synctest.Wait()
 
-		rows := embeddingErrors(t, db)
+		rows := embeddingErrors(t, database)
 		if len(rows) != 1 {
 			t.Fatalf("errors = %+v, want 1", rows)
 		}
-		want := store.Error{
+		want := db.Error{
 			ID:      rows[0].ID,
 			At:      testNow,
 			Type:    "embedding",
@@ -374,12 +374,12 @@ func TestFailureCodes(t *testing.T) {
 	}
 	for _, test := range tests {
 		synctest.Test(t, func(t *testing.T) {
-			db, _ := openStore(t)
-			addPieces(t, db, "one")
+			database, _ := openStore(t)
+			addPieces(t, database, "one")
 
-			runOnce(newEmbedder(db, &fakeModel{script: []answer{failing(test.err)}}, testModel))
+			runOnce(newEmbedder(database, &fakeModel{script: []answer{failing(test.err)}}, testModel))
 
-			rows := embeddingErrors(t, db)
+			rows := embeddingErrors(t, database)
 			if len(rows) != 1 || rows[0].Code != test.code || rows[0].Message != test.err.Error()+" (1 pieces)" {
 				t.Errorf("%v: errors = %+v, want code %q", test.err, rows, test.code)
 			}
@@ -389,11 +389,11 @@ func TestFailureCodes(t *testing.T) {
 
 func TestModelChangeReembeds(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		db, _ := openStore(t)
-		addPieces(t, db, "one", "two", "three")
-		runOnce(newEmbedder(db, &fakeModel{}, "old"))
+		database, _ := openStore(t)
+		addPieces(t, database, "one", "two", "three")
+		runOnce(newEmbedder(database, &fakeModel{}, "old"))
 		model := &fakeModel{}
-		embedder := newEmbedder(db, model, "new")
+		embedder := newEmbedder(database, model, "new")
 		if got := status(t, embedder); got != (search.Status{Model: "new", Pending: 3}) {
 			t.Errorf("status before start = %+v, want 3 pending", got)
 		}
@@ -406,7 +406,7 @@ func TestModelChangeReembeds(t *testing.T) {
 		if got := status(t, embedder); got != (search.Status{Model: "new", Embedded: 3}) {
 			t.Errorf("status = %+v, want 3 embedded", got)
 		}
-		if left := pending(t, db, "old"); len(left) != 3 {
+		if left := pending(t, database, "old"); len(left) != 3 {
 			t.Errorf("pending for old = %d, want 3: every piece now has the new model", len(left))
 		}
 	})
@@ -414,9 +414,9 @@ func TestModelChangeReembeds(t *testing.T) {
 
 func TestNotConnectedWaits(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		db, _ := openStore(t)
-		addPieces(t, db, "one", "two")
-		embedder := newEmbedder(db, nil, testModel)
+		database, _ := openStore(t)
+		addPieces(t, database, "one", "two")
+		embedder := newEmbedder(database, nil, testModel)
 
 		runOnce(embedder)
 
@@ -431,13 +431,13 @@ func TestNotConnectedWaits(t *testing.T) {
 
 func TestShutdownMidCall(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		db, _ := openStore(t)
-		addPieces(t, db, "one")
+		database, _ := openStore(t)
+		addPieces(t, database, "one")
 		blocked := func(ctx context.Context, _ []string) (llm.Embeddings, error) {
 			<-ctx.Done()
 			return llm.Embeddings{}, ctx.Err()
 		}
-		embedder := newEmbedder(db, &fakeModel{script: []answer{blocked}}, testModel)
+		embedder := newEmbedder(database, &fakeModel{script: []answer{blocked}}, testModel)
 		embedder.Start()
 		synctest.Wait()
 		if got := status(t, embedder); !got.Running {
@@ -449,7 +449,7 @@ func TestShutdownMidCall(t *testing.T) {
 		if got := status(t, embedder); got != (search.Status{Model: testModel, Pending: 1}) {
 			t.Errorf("status = %+v, want 1 pending, not running, no error", got)
 		}
-		if rows := embeddingErrors(t, db); len(rows) != 0 {
+		if rows := embeddingErrors(t, database); len(rows) != 0 {
 			t.Errorf("errors = %+v, want none", rows)
 		}
 	})
@@ -459,9 +459,9 @@ func TestShutdownMidCall(t *testing.T) {
 // the call (save, record error), ends the round without a panic or hang; Status
 // then reports the closed store.
 func TestStoreFailures(t *testing.T) {
-	closing := func(db *store.Store, then answer) answer {
+	closing := func(database *db.DB, then answer) answer {
 		return func(ctx context.Context, texts []string) (llm.Embeddings, error) {
-			if err := db.Close(); err != nil {
+			if err := database.Close(); err != nil {
 				return llm.Embeddings{}, err
 			}
 			return then(ctx, texts)
@@ -469,25 +469,25 @@ func TestStoreFailures(t *testing.T) {
 	}
 	tests := []struct {
 		name   string
-		answer func(db *store.Store) answer
+		answer func(database *db.DB) answer
 	}{
 		{"count", nil},
-		{"save", func(db *store.Store) answer { return closing(db, vectorsOf(1, time.Second)) }},
-		{"record error", func(db *store.Store) answer { return closing(db, failing(errors.New("down"))) }},
+		{"save", func(database *db.DB) answer { return closing(database, vectorsOf(1, time.Second)) }},
+		{"record error", func(database *db.DB) answer { return closing(database, failing(errors.New("down"))) }},
 	}
 	for _, test := range tests {
 		synctest.Test(t, func(t *testing.T) {
-			db, _ := openStore(t)
-			addPieces(t, db, "one")
+			database, _ := openStore(t)
+			addPieces(t, database, "one")
 			model := &fakeModel{}
 			if test.answer == nil {
-				if err := db.Close(); err != nil {
+				if err := database.Close(); err != nil {
 					t.Fatal(err)
 				}
 			} else {
-				model.script = []answer{test.answer(db)}
+				model.script = []answer{test.answer(database)}
 			}
-			embedder := newEmbedder(db, model, testModel)
+			embedder := newEmbedder(database, model, testModel)
 
 			runOnce(embedder)
 
@@ -502,8 +502,8 @@ func TestStoreFailures(t *testing.T) {
 // before any call and is kept for Status.Error.
 func TestPendingReadFailure(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		db, path := openStore(t)
-		addPieces(t, db, "one")
+		database, path := openStore(t)
+		addPieces(t, database, "one")
 		// PendingDocuments joins messages; DocumentCounts does not.
 		conn, err := sql.Open("sqlite", path)
 		if err != nil {
@@ -516,7 +516,7 @@ func TestPendingReadFailure(t *testing.T) {
 			t.Fatal(err)
 		}
 		model := &fakeModel{}
-		embedder := newEmbedder(db, model, testModel)
+		embedder := newEmbedder(database, model, testModel)
 
 		runOnce(embedder)
 
@@ -532,12 +532,11 @@ func TestPendingReadFailure(t *testing.T) {
 
 func TestEmbedQuery(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		db, _ := openStore(t)
+		database, _ := openStore(t)
 		model := &fakeModel{}
-		embedder := newEmbedder(db, model, testModel)
+		embedder := newEmbedder(database, model, testModel)
 
 		vector, err := embedder.EmbedQuery(t.Context(), strings.Repeat("é", 9000))
-
 		if err != nil {
 			t.Fatalf("EmbedQuery: %v", err)
 		}

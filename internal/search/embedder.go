@@ -9,8 +9,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/llm"
-	"github.com/dianabarsan/vibe-training/internal/store"
 )
 
 const (
@@ -46,10 +46,10 @@ type Status struct {
 
 // Embedder embeds pending pieces in the background, one batch at a time.
 type Embedder struct {
-	db     *store.Store
-	client Model
-	model  string
-	now    func() time.Time
+	database *db.DB
+	client   Model
+	model    string
+	now      func() time.Time
 
 	wake   chan struct{}
 	cancel context.CancelFunc
@@ -62,13 +62,13 @@ type Embedder struct {
 
 // NewEmbedder returns an embedder that embeds with model. A nil client means
 // the LLM is not connected: pieces stay pending (decision 15).
-func NewEmbedder(db *store.Store, client Model, model string, now func() time.Time) *Embedder {
+func NewEmbedder(database *db.DB, client Model, model string, now func() time.Time) *Embedder {
 	return &Embedder{
-		db:     db,
-		client: client,
-		model:  model,
-		now:    now,
-		wake:   make(chan struct{}, 1),
+		database: database,
+		client:   client,
+		model:    model,
+		now:      now,
+		wake:     make(chan struct{}, 1),
 	}
 }
 
@@ -106,7 +106,7 @@ func (embedder *Embedder) Wake() {
 
 // Status returns the piece counts for the current model and the worker state.
 func (embedder *Embedder) Status(ctx context.Context) (Status, error) {
-	embedded, pending, err := embedder.db.DocumentCounts(ctx, embedder.model)
+	embedded, pending, err := embedder.database.DocumentCounts(ctx, embedder.model)
 	if err != nil {
 		return Status{}, err
 	}
@@ -169,12 +169,12 @@ func (embedder *Embedder) setRunning(running bool) {
 // embedPending embeds the pending pieces in batches of BatchSize, logging the
 // progress after each batch (decision 14).
 func (embedder *Embedder) embedPending(ctx context.Context) error {
-	_, total, err := embedder.db.DocumentCounts(ctx, embedder.model)
+	_, total, err := embedder.database.DocumentCounts(ctx, embedder.model)
 	if err != nil {
 		return err
 	}
 	for done := 0; done < total; {
-		pieces, err := embedder.db.PendingDocuments(ctx, embedder.model, BatchSize)
+		pieces, err := embedder.database.PendingDocuments(ctx, embedder.model, BatchSize)
 		if err != nil {
 			return err
 		}
@@ -193,7 +193,7 @@ func (embedder *Embedder) embedPending(ctx context.Context) error {
 // embedBatch embeds pieces in one call and saves the vectors, with the call's
 // tokens and duration split by text length (decision 4). A failed call is
 // recorded as an errors row linked to the first piece (N4).
-func (embedder *Embedder) embedBatch(ctx context.Context, pieces []store.Document) error {
+func (embedder *Embedder) embedBatch(ctx context.Context, pieces []db.Document) error {
 	texts := make([]string, len(pieces))
 	lengths := make([]int, len(pieces))
 	for index, piece := range pieces {
@@ -210,9 +210,9 @@ func (embedder *Embedder) embedBatch(ctx context.Context, pieces []store.Documen
 	at := embedder.now()
 	tokens := shares(result.Tokens, lengths)
 	durations := shares(int(result.Duration.Milliseconds()), lengths)
-	embedded := make([]store.Embedded, len(pieces))
+	embedded := make([]db.Embedded, len(pieces))
 	for index, piece := range pieces {
-		embedded[index] = store.Embedded{
+		embedded[index] = db.Embedded{
 			ID:         piece.ID,
 			Vector:     Encode(result.Vectors[index]),
 			Model:      embedder.model,
@@ -221,7 +221,7 @@ func (embedder *Embedder) embedBatch(ctx context.Context, pieces []store.Documen
 			DurationMS: durations[index],
 		}
 	}
-	if err := embedder.db.SaveEmbeddings(ctx, embedded); err != nil {
+	if err := embedder.database.SaveEmbeddings(ctx, embedded); err != nil {
 		return err
 	}
 	embedder.mu.Lock()
@@ -233,8 +233,8 @@ func (embedder *Embedder) embedBatch(ctx context.Context, pieces []store.Documen
 // recordFailure stores the errors row of a failed call over pieces: code
 // http_<status> with the provider's body, timeout, or failed. It returns the
 // call's error with the row's message.
-func (embedder *Embedder) recordFailure(ctx context.Context, err error, pieces []store.Document) error {
-	failure := store.Error{
+func (embedder *Embedder) recordFailure(ctx context.Context, err error, pieces []db.Document) error {
+	failure := db.Error{
 		At:      embedder.now(),
 		Type:    errorTypeEmbedding,
 		Code:    "failed",
@@ -247,7 +247,7 @@ func (embedder *Embedder) recordFailure(ctx context.Context, err error, pieces [
 	} else if errors.Is(err, context.DeadlineExceeded) {
 		failure.Code = "timeout"
 	}
-	if _, recordErr := embedder.db.RecordError(ctx, failure); recordErr != nil {
+	if _, recordErr := embedder.database.RecordError(ctx, failure); recordErr != nil {
 		slog.Error("record embedding error", "error", recordErr)
 	}
 	return errors.New(failure.Message)

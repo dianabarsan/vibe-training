@@ -144,7 +144,7 @@ func (tools *Tools) healthList(
 	if err != nil {
 		return nil, err
 	}
-	stored, err := tools.store.HealthDays(ctx, kind, days.from, days.to)
+	stored, err := tools.database.HealthDays(ctx, kind, days.from, days.to)
 	if err != nil {
 		return nil, err
 	}

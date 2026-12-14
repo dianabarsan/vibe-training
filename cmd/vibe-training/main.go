@@ -19,12 +19,12 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/auth"
 	"github.com/dianabarsan/vibe-training/internal/chat"
 	"github.com/dianabarsan/vibe-training/internal/config"
+	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
 	"github.com/dianabarsan/vibe-training/internal/llm"
 	"github.com/dianabarsan/vibe-training/internal/memory"
 	"github.com/dianabarsan/vibe-training/internal/search"
 	"github.com/dianabarsan/vibe-training/internal/server"
-	"github.com/dianabarsan/vibe-training/internal/store"
 	"github.com/dianabarsan/vibe-training/web"
 )
 
@@ -67,12 +67,12 @@ func run(args []string) error {
 // runWithStore opens the database and serves until ctx ends, closing the
 // database last.
 func runWithStore(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
-	db, err := store.Open(ctx, cfg.DatabasePath, cfg.Location)
+	database, err := db.Open(ctx, cfg.DatabasePath, cfg.Location)
 	if err != nil {
 		return fmt.Errorf("DATABASE_PATH: %w", err)
 	}
 	defer func() {
-		if err := db.Close(); err != nil {
+		if err := database.Close(); err != nil {
 			logger.Error("close database", "err", err)
 		}
 	}()
@@ -82,29 +82,29 @@ func runWithStore(ctx context.Context, cfg config.Config, logger *slog.Logger) e
 	var workerDone sync.WaitGroup
 	defer workerDone.Wait()
 	defer stopWorker()
-	worker := newWorker(cfg, db, logger)
+	worker := newWorker(cfg, database, logger)
 	workerDone.Go(func() { worker.Run(workerCtx) })
 
 	model := newModel(cfg)
-	splitter := memory.NewSplitter(db, model, cfg.Location, time.Now)
+	splitter := memory.NewSplitter(database, model, cfg.Location, time.Now)
 	splitter.Start()
 	// Deferred after the worker's, like chats.Shutdown below: a running split
 	// ends before the worker and the database go.
 	defer splitter.Shutdown()
-	embedder := search.NewEmbedder(db, model, cfg.EmbeddingModel, time.Now)
+	embedder := search.NewEmbedder(database, model, cfg.EmbeddingModel, time.Now)
 	embedder.Start()
 	// Deferred like the splitter's: a running embeddings call is cancelled
 	// before the worker and the database go.
 	defer embedder.Shutdown()
 
-	chats := newChats(cfg, db, worker, embedder, model)
+	chats := newChats(cfg, database, worker, embedder, model)
 	// Deferred after the worker's, so it runs first: by then the HTTP server
 	// has drained, so no message is being sent, and running turns end before
 	// the worker and the database go.
 	defer chats.Shutdown()
 
-	memories := server.NewLiveMemory(splitter, db, embedder, time.Now)
-	data := server.NewDataSource(worker, db)
+	memories := server.NewLiveMemory(splitter, database, embedder, time.Now)
+	data := server.NewDataSource(worker, database)
 
 	return serve(ctx, newHTTPServer(cfg, data, chats, memories, embedder), logger)
 }
@@ -130,16 +130,16 @@ func newModel(cfg config.Config) llmModel {
 // Each saved row wakes embedder.
 func newChats(
 	cfg config.Config,
-	db *store.Store,
+	database *db.DB,
 	worker *garminsync.Worker,
 	embedder *search.Embedder,
 	model llmModel,
 ) *server.LiveChats {
 	service := chat.NewService(
-		db,
+		database,
 		model,
 		chat.NewTools(
-			db,
+			database,
 			cfg.Location,
 			time.Now,
 			embedder,
@@ -150,7 +150,7 @@ func newChats(
 		cfg.Location,
 		time.Now,
 	)
-	return server.NewLiveChats(service, db)
+	return server.NewLiveChats(service, database)
 }
 
 // newHTTPServer returns the app's HTTP server, with every timeout set. Chat
@@ -203,13 +203,13 @@ func serve(ctx context.Context, httpServer *http.Server, logger *slog.Logger) er
 
 // newWorker builds the sync worker. Without a Garmin key it gets no Garmin
 // client and reports "not connected".
-func newWorker(cfg config.Config, db *store.Store, logger *slog.Logger) *garminsync.Worker {
+func newWorker(cfg config.Config, database *db.DB, logger *slog.Logger) *garminsync.Worker {
 	counter := &garminsync.RequestCounter{}
 	var garmin garminsync.Garmin
 	if cfg.GarminAPIKey != "" {
 		garmin = garminsync.NewGarmin(cfg.GarminAPIKey, counter)
 	}
-	return garminsync.New(db, garmin, counter, cfg.Location, logger, time.Now)
+	return garminsync.New(database, garmin, counter, cfg.Location, logger, time.Now)
 }
 
 func newLogger() *slog.Logger {

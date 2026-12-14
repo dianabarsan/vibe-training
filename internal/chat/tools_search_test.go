@@ -15,8 +15,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/dianabarsan/vibe-training/internal/chat"
+	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/search"
-	"github.com/dianabarsan/vibe-training/internal/store"
 )
 
 // scoreVector is a unit vector whose cosine with queryVector is score.
@@ -29,37 +29,37 @@ func scoreVector(score float64) []float32 {
 
 // embedPending gives each piece pending for model whose text is in scores a
 // vector scoring that much against queryVector. Other pieces stay pending.
-func embedPending(t *testing.T, db *store.Store, model string, scores map[string]float64) {
+func embedPending(t *testing.T, database *db.DB, model string, scores map[string]float64) {
 	t.Helper()
-	pieces, err := db.PendingDocuments(t.Context(), model, 100)
+	pieces, err := database.PendingDocuments(t.Context(), model, 100)
 	if err != nil {
 		t.Fatalf("PendingDocuments: %v", err)
 	}
-	var embedded []store.Embedded
+	var embedded []db.Embedded
 	for _, piece := range pieces {
 		score, ok := scores[piece.Text]
 		if !ok {
 			continue
 		}
-		embedded = append(embedded, store.Embedded{
+		embedded = append(embedded, db.Embedded{
 			ID:     piece.ID,
 			Vector: search.Encode(scoreVector(score)),
 			Model:  model,
 			At:     testNow,
 		})
 	}
-	if err := db.SaveEmbeddings(t.Context(), embedded); err != nil {
+	if err := database.SaveEmbeddings(t.Context(), embedded); err != nil {
 		t.Fatalf("SaveEmbeddings: %v", err)
 	}
 }
 
 // startChat starts a chat with one user message at moment.
-func startChat(t *testing.T, db *store.Store, text string, moment time.Time) int64 {
+func startChat(t *testing.T, database *db.DB, text string, moment time.Time) int64 {
 	t.Helper()
-	started, _, err := db.CreateChat(
+	started, _, err := database.CreateChat(
 		t.Context(),
 		text,
-		store.Message{Role: "user", Content: text, Turn: 1, CreatedAt: moment},
+		db.Message{Role: "user", Content: text, Turn: 1, CreatedAt: moment},
 	)
 	if err != nil {
 		t.Fatalf("CreateChat: %v", err)
@@ -68,9 +68,9 @@ func startChat(t *testing.T, db *store.Store, text string, moment time.Time) int
 }
 
 // addRow adds message to its chat.
-func addRow(t *testing.T, db *store.Store, message store.Message) {
+func addRow(t *testing.T, database *db.DB, message db.Message) {
 	t.Helper()
-	if _, err := db.AddMessage(t.Context(), message); err != nil {
+	if _, err := database.AddMessage(t.Context(), message); err != nil {
 		t.Fatalf("AddMessage: %v", err)
 	}
 }
@@ -105,7 +105,7 @@ func pretty(t *testing.T, content string) string {
 }
 
 func TestSearchPastBestFive(t *testing.T) {
-	tools, db := newTools(t)
+	tools, database := newTools(t)
 	scores := map[string]float64{
 		"ninety":       0.9,
 		"eighty":       0.8,
@@ -122,9 +122,9 @@ func TestSearchPastBestFive(t *testing.T) {
 		if text == "sixty newer" {
 			moment = day.Add(time.Hour)
 		}
-		startChat(t, db, text, moment)
+		startChat(t, database, text, moment)
 	}
-	embedPending(t, db, testEmbedModel, scores)
+	embedPending(t, database, testEmbedModel, scores)
 
 	body := runTool(t, tools, "search_past", `{"query": "ankle"}`)
 
@@ -138,10 +138,10 @@ func TestSearchPastBestFive(t *testing.T) {
 }
 
 func TestSearchPastCutoff(t *testing.T) {
-	tools, db := newToolsWith(t, &fakeSearcher{}, 0.6)
-	startChat(t, db, "close but not enough", testNow)
-	startChat(t, db, "far", testNow)
-	embedPending(t, db, testEmbedModel, map[string]float64{"close but not enough": 0.59, "far": 0.1})
+	tools, database := newToolsWith(t, &fakeSearcher{}, 0.6)
+	startChat(t, database, "close but not enough", testNow)
+	startChat(t, database, "far", testNow)
+	embedPending(t, database, testEmbedModel, map[string]float64{"close but not enough": 0.59, "far": 0.1})
 
 	result := tools.Run(t.Context(), 0, "search_past", `{"query": "ankle"}`)
 
@@ -151,13 +151,13 @@ func TestSearchPastCutoff(t *testing.T) {
 }
 
 func TestSearchPastFilters(t *testing.T) {
-	tools, db := newTools(t)
+	tools, database := newTools(t)
 	early := time.Date(2026, 11, 2, 18, 20, 11, 0, testZone)
 	late := time.Date(2026, 12, 5, 9, 0, 0, 0, testZone)
-	chatID := startChat(t, db, "early question", early)
-	addRow(t, db, store.Message{ChatID: chatID, Role: "assistant", Content: "early reply", Turn: 1, Round: 1, CreatedAt: early})
-	startChat(t, db, "late question", late)
-	embedPending(t, db, testEmbedModel, map[string]float64{"early question": 0.9, "early reply": 0.8, "late question": 0.7})
+	chatID := startChat(t, database, "early question", early)
+	addRow(t, database, db.Message{ChatID: chatID, Role: "assistant", Content: "early reply", Turn: 1, Round: 1, CreatedAt: early})
+	startChat(t, database, "late question", late)
+	embedPending(t, database, testEmbedModel, map[string]float64{"early question": 0.9, "early reply": 0.8, "late question": 0.7})
 
 	tests := []struct {
 		name, arguments string
@@ -191,10 +191,10 @@ func TestSearchPastFilters(t *testing.T) {
 }
 
 func TestSearchPastSkipsCurrentChat(t *testing.T) {
-	tools, db := newTools(t)
-	current := startChat(t, db, "my ankle hurts today", testNow)
-	startChat(t, db, "ankle sore last month", testNow.AddDate(0, -1, 0))
-	embedPending(t, db, testEmbedModel, map[string]float64{"my ankle hurts today": 0.99, "ankle sore last month": 0.6})
+	tools, database := newTools(t)
+	current := startChat(t, database, "my ankle hurts today", testNow)
+	startChat(t, database, "ankle sore last month", testNow.AddDate(0, -1, 0))
+	embedPending(t, database, testEmbedModel, map[string]float64{"my ankle hurts today": 0.99, "ankle sore last month": 0.6})
 
 	result := tools.Run(t.Context(), current, "search_past", `{"query": "ankle"}`)
 
@@ -213,7 +213,7 @@ func TestSearchPastTurnPassesChatID(t *testing.T) {
 			step{
 				reply: toolCall("call_1", "search_past", `{"query": "ankle"}`),
 				before: func(context.Context) {
-					embedPending(t, built.db, testEmbedModel, map[string]float64{
+					embedPending(t, built.database, testEmbedModel, map[string]float64{
 						"ankle sore last month": 0.6,
 						"rest it":               0.5,
 						"my ankle hurts again":  0.99,
@@ -234,11 +234,11 @@ func TestSearchPastTurnPassesChatID(t *testing.T) {
 }
 
 func TestSearchPastCurrentModelOnly(t *testing.T) {
-	tools, db := newTools(t)
-	startChat(t, db, "embedded with the old model", testNow)
-	startChat(t, db, "embedded with the current model", testNow)
-	embedPending(t, db, "old-model", map[string]float64{"embedded with the old model": 0.99})
-	embedPending(t, db, testEmbedModel, map[string]float64{"embedded with the current model": 0.5})
+	tools, database := newTools(t)
+	startChat(t, database, "embedded with the old model", testNow)
+	startChat(t, database, "embedded with the current model", testNow)
+	embedPending(t, database, "old-model", map[string]float64{"embedded with the old model": 0.99})
+	embedPending(t, database, testEmbedModel, map[string]float64{"embedded with the current model": 0.5})
 
 	body := runTool(t, tools, "search_past", `{"query": "x"}`)
 
@@ -261,10 +261,10 @@ func TestSearchPastEmbedFailed(t *testing.T) {
 func TestSearchPastEmbedFailedIsLogged(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t, step{reply: toolCall("call_1", "search_past", `{"query": "ankle"}`)})
-		failing, db := newToolsWith(t, &fakeSearcher{err: errors.New("busy")}, testCutoff)
-		harness.db = db
+		failing, database := newToolsWith(t, &fakeSearcher{err: errors.New("busy")}, testCutoff)
+		harness.database = database
 		harness.service = chat.NewService(
-			db,
+			database,
 			harness.model,
 			failing,
 			harness.sync,
@@ -284,10 +284,10 @@ func TestSearchPastEmbedFailedIsLogged(t *testing.T) {
 }
 
 func TestSearchPastTextCut(t *testing.T) {
-	tools, db := newTools(t)
+	tools, database := newTools(t)
 	long := strings.Repeat("é", 600)
-	startChat(t, db, long, testNow)
-	embedPending(t, db, testEmbedModel, map[string]float64{long: 0.9})
+	startChat(t, database, long, testNow)
+	embedPending(t, database, testEmbedModel, map[string]float64{long: 0.9})
 
 	hits := items(t, runTool(t, tools, "search_past", `{"query": "x"}`), "hits")
 
@@ -298,25 +298,25 @@ func TestSearchPastTextCut(t *testing.T) {
 }
 
 func TestSearchPastMemoryArchiveHasNoChatID(t *testing.T) {
-	tools, db := newTools(t)
-	addChatEntry(t, db, store.Memory{
+	tools, database := newTools(t)
+	addChatEntry(t, database, db.Memory{
 		Key:    "easy_target",
-		Kind:   store.KindCoachNote,
+		Kind:   db.KindCoachNote,
 		Text:   "Easy pace 6:00/km",
 		Reason: "HR falling",
 	})
-	editOnlyEntry(t, db, store.MemoryEdit{Text: "Easy pace 6:10/km", Reason: "HR up", ArchiveReason: "HR up"})
-	chatID := startChat(t, db, "easy pace?", time.Date(2026, 11, 2, 18, 20, 11, 0, testZone))
+	editOnlyEntry(t, database, db.MemoryEdit{Text: "Easy pace 6:10/km", Reason: "HR up", ArchiveReason: "HR up"})
+	chatID := startChat(t, database, "easy pace?", time.Date(2026, 11, 2, 18, 20, 11, 0, testZone))
 	scores := map[string]float64{
 		"easy_target (coach note): Easy pace 6:00/km. Reason: HR up": 0.483,
 		"easy pace?": 0.61,
 	}
-	embedPending(t, db, testEmbedModel, scores)
-	pieces, err := db.SearchCandidates(t.Context(), testEmbedModel, store.SearchFilter{Kind: store.KindMemoryArchive})
+	embedPending(t, database, testEmbedModel, scores)
+	pieces, err := database.SearchCandidates(t.Context(), testEmbedModel, db.SearchFilter{Kind: db.KindMemoryArchive})
 	if err != nil || len(pieces) != 1 {
 		t.Fatalf("memory pieces = %v, %v; want one", pieces, err)
 	}
-	messageID := lastRowID(t, db, chatID)
+	messageID := lastRowID(t, database, chatID)
 
 	result := tools.Run(t.Context(), 0, "search_past", `{"query": "easy"}`)
 
@@ -347,21 +347,21 @@ func TestSearchPastMemoryArchiveHasNoChatID(t *testing.T) {
 }
 
 // editOnlyEntry edits the store's only memory entry, archiving its old version.
-func editOnlyEntry(t *testing.T, db *store.Store, edit store.MemoryEdit) {
+func editOnlyEntry(t *testing.T, database *db.DB, edit db.MemoryEdit) {
 	t.Helper()
-	entries, err := db.Memories(t.Context())
+	entries, err := database.Memories(t.Context())
 	if err != nil || len(entries) != 1 {
 		t.Fatalf("Memories = %v, %v; want one", entries, err)
 	}
-	if err := db.EditMemory(t.Context(), entries[0].ID, edit, testNow); err != nil {
+	if err := database.EditMemory(t.Context(), entries[0].ID, edit, testNow); err != nil {
 		t.Fatalf("EditMemory: %v", err)
 	}
 }
 
 // lastRowID returns the id of chatID's last row.
-func lastRowID(t *testing.T, db *store.Store, chatID int64) int64 {
+func lastRowID(t *testing.T, database *db.DB, chatID int64) int64 {
 	t.Helper()
-	rows, err := db.Messages(t.Context(), chatID, 0)
+	rows, err := database.Messages(t.Context(), chatID, 0)
 	if err != nil || len(rows) == 0 {
 		t.Fatalf("Messages: %v, %v", rows, err)
 	}
@@ -369,10 +369,10 @@ func lastRowID(t *testing.T, db *store.Store, chatID int64) int64 {
 }
 
 func TestGetChat(t *testing.T) {
-	tools, db := newTools(t)
+	tools, database := newTools(t)
 	start := time.Date(2026, 11, 2, 18, 20, 11, 0, testZone)
-	chatID := startChat(t, db, "My left ankle hurts after the long run", start)
-	addRow(t, db, store.Message{
+	chatID := startChat(t, database, "My left ankle hurts after the long run", start)
+	addRow(t, database, db.Message{
 		ChatID:    chatID,
 		Role:      "assistant",
 		Content:   "Let me look.",
@@ -381,7 +381,7 @@ func TestGetChat(t *testing.T) {
 		Round:     1,
 		CreatedAt: start.Add(2 * time.Second),
 	})
-	addRow(t, db, store.Message{
+	addRow(t, database, db.Message{
 		ChatID:    chatID,
 		Role:      "tool",
 		Content:   `{"id": 123}`,
@@ -391,9 +391,9 @@ func TestGetChat(t *testing.T) {
 		Round:     1,
 		CreatedAt: start.Add(4 * time.Second),
 	})
-	_, err := db.AddErrorMessage(
+	_, err := database.AddErrorMessage(
 		t.Context(),
-		store.Message{
+		db.Message{
 			ChatID:    chatID,
 			Role:      "tool",
 			Content:   `{"error": "bad"}`,
@@ -404,12 +404,12 @@ func TestGetChat(t *testing.T) {
 			Round:     1,
 			CreatedAt: start.Add(5 * time.Second),
 		},
-		store.Error{At: start, Type: "tool", ToolName: "get_sleep", Code: "bad_arguments", Message: "bad"},
+		db.Error{At: start, Type: "tool", ToolName: "get_sleep", Code: "bad_arguments", Message: "bad"},
 	)
 	if err != nil {
 		t.Fatalf("AddErrorMessage: %v", err)
 	}
-	addRow(t, db, store.Message{
+	addRow(t, database, db.Message{
 		ChatID:    chatID,
 		Role:      "assistant",
 		Content:   "Your long run was 21 km at 5:40/km ...",
@@ -457,10 +457,10 @@ func TestGetChatNotFound(t *testing.T) {
 }
 
 func TestGetChatCutKeepsNewest(t *testing.T) {
-	tools, db := newTools(t)
-	chatID := startChat(t, db, "first", testNow)
+	tools, database := newTools(t)
+	chatID := startChat(t, database, "first", testNow)
 	for index := range 60 {
-		addRow(t, db, store.Message{
+		addRow(t, database, db.Message{
 			ChatID:    chatID,
 			Role:      "user",
 			Content:   strings.Repeat("x", 500) + jsonText(t, index),

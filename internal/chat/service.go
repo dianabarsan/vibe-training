@@ -10,9 +10,9 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
 	"github.com/dianabarsan/vibe-training/internal/llm"
-	"github.com/dianabarsan/vibe-training/internal/store"
 )
 
 const (
@@ -50,7 +50,7 @@ type Waker interface {
 // Service runs chat turns in the background, one per chat at a time, and
 // streams saved rows to listeners.
 type Service struct {
-	store    *store.Store
+	database *db.DB
 	model    Model
 	tools    *Tools
 	sync     SyncState
@@ -71,20 +71,20 @@ type Service struct {
 // NewService returns a service. A nil model means not connected; a nil waker
 // is never told.
 func NewService(
-	db *store.Store,
+	database *db.DB,
 	model Model,
 	tools *Tools,
-	sync SyncState,
+	syncState SyncState,
 	waker Waker,
 	location *time.Location,
 	now func() time.Time,
 ) *Service {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Service{
-		store:    db,
+		database: database,
 		model:    model,
 		tools:    tools,
-		sync:     sync,
+		sync:     syncState,
 		waker:    waker,
 		location: location,
 		now:      now,
@@ -100,14 +100,14 @@ func (service *Service) Connected() bool {
 }
 
 // Start creates a chat with text as its first message and starts its turn.
-func (service *Service) Start(ctx context.Context, text string) (store.Chat, error) {
+func (service *Service) Start(ctx context.Context, text string) (db.Chat, error) {
 	if err := service.check(text); err != nil {
-		return store.Chat{}, err
+		return db.Chat{}, err
 	}
 	first := service.userMessage(0, 1, text, service.sync.Status(ctx))
-	created, _, err := service.store.CreateChat(ctx, title(text), first)
+	created, _, err := service.database.CreateChat(ctx, title(text), first)
 	if err != nil {
-		return store.Chat{}, fmt.Errorf("start chat: %w", err)
+		return db.Chat{}, fmt.Errorf("start chat: %w", err)
 	}
 	service.wake()
 	state := service.addState(created.ID, newChatState(1))
@@ -119,7 +119,7 @@ func (service *Service) Start(ctx context.Context, text string) (store.Chat, err
 
 // Send adds text to the chat as a new turn's message. During a running turn
 // it joins that turn's goroutine: the turn ends after its current round and
-// the new one follows (N4). An unknown chat gives store.ErrNotFound.
+// the new one follows (N4). An unknown chat gives db.ErrNotFound.
 func (service *Service) Send(ctx context.Context, chatID int64, text string) error {
 	if err := service.check(text); err != nil {
 		return err
@@ -182,7 +182,7 @@ func (service *Service) Subscribe(ctx context.Context, chatID int64, afterSeq in
 	if service.isClosed() {
 		return closedStream(), func() {}, nil
 	}
-	backlog, err := service.store.Messages(ctx, chatID, afterSeq)
+	backlog, err := service.database.Messages(ctx, chatID, afterSeq)
 	if err != nil {
 		service.logUnlessStopped("read chat stream backlog", chatID, err)
 		return nil, nil, fmt.Errorf("read chat %d stream backlog: %w", chatID, err)
@@ -224,15 +224,15 @@ func (service *Service) check(text string) error {
 }
 
 // userMessage builds a user row seen with the sync state status.
-func (service *Service) userMessage(chatID int64, turn int, text string, status garminsync.Status) store.Message {
-	message := store.Message{ChatID: chatID, Turn: turn, Role: roleUser, Content: text}
+func (service *Service) userMessage(chatID int64, turn int, text string, status garminsync.Status) db.Message {
+	message := db.Message{ChatID: chatID, Turn: turn, Role: roleUser, Content: text}
 	applyStatus(&message, status)
 	message.CreatedAt = service.now()
 	return message
 }
 
 // applyStatus sets message's sync fields from status (decision 13).
-func applyStatus(message *store.Message, status garminsync.Status) {
+func applyStatus(message *db.Message, status garminsync.Status) {
 	message.SyncID = status.LastSyncID
 	message.DataFresh = status.LastSyncDone
 }
@@ -245,10 +245,10 @@ func (service *Service) state(ctx context.Context, chatID int64) (*chatState, er
 	if state != nil {
 		return state, nil
 	}
-	if _, err := service.store.Chat(ctx, chatID); err != nil {
+	if _, err := service.database.Chat(ctx, chatID); err != nil {
 		return nil, err
 	}
-	rows, err := service.store.Messages(ctx, chatID, 0)
+	rows, err := service.database.Messages(ctx, chatID, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -295,22 +295,22 @@ func (service *Service) launchLocked(chatID int64, state *chatState) {
 func (service *Service) saveLocked(
 	ctx context.Context,
 	state *chatState,
-	message store.Message,
-	failure *store.Error,
-	change *store.MemoryChange,
-) (store.Message, error) {
-	var saved store.Message
+	message db.Message,
+	failure *db.Error,
+	change *db.MemoryChange,
+) (db.Message, error) {
+	var saved db.Message
 	var err error
 	switch {
 	case failure != nil:
-		saved, err = service.store.AddErrorMessage(ctx, message, *failure)
+		saved, err = service.database.AddErrorMessage(ctx, message, *failure)
 	case change != nil:
-		saved, err = service.store.AddMessageWithMemory(ctx, message, *change)
+		saved, err = service.database.AddMessageWithMemory(ctx, message, *change)
 	default:
-		saved, err = service.store.AddMessage(ctx, message)
+		saved, err = service.database.AddMessage(ctx, message)
 	}
 	if err != nil {
-		return store.Message{}, err
+		return db.Message{}, err
 	}
 	service.wake()
 	state.publishLocked(Event{Kind: EventRow, Row: &saved})
@@ -328,10 +328,10 @@ func (service *Service) wake() {
 func (service *Service) save(
 	ctx context.Context,
 	state *chatState,
-	message store.Message,
-	failure *store.Error,
-	change *store.MemoryChange,
-) (store.Message, error) {
+	message db.Message,
+	failure *db.Error,
+	change *db.MemoryChange,
+) (db.Message, error) {
 	state.mu.Lock()
 	defer state.mu.Unlock()
 	return service.saveLocked(ctx, state, message, failure, change)

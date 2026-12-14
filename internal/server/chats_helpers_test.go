@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/chat"
+	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/server"
-	"github.com/dianabarsan/vibe-training/internal/store"
 )
 
 // fakeChat is a scripted ChatService. Zero value: not connected, no chats.
@@ -20,8 +20,8 @@ type fakeChat struct {
 	mu sync.Mutex
 
 	connected bool
-	chats     []store.Chat
-	rows      []store.Message
+	chats     []db.Chat
+	rows      []db.Message
 	running   bool
 
 	startErr, sendErr                        error
@@ -40,12 +40,12 @@ type fakeChat struct {
 
 func (fake *fakeChat) Connected() bool { return fake.connected }
 
-func (fake *fakeChat) Start(_ context.Context, text string) (store.Chat, error) {
+func (fake *fakeChat) Start(_ context.Context, text string) (db.Chat, error) {
 	fake.mu.Lock()
 	defer fake.mu.Unlock()
 	fake.gotText = text
 	if fake.startErr != nil {
-		return store.Chat{}, fake.startErr
+		return db.Chat{}, fake.startErr
 	}
 	return fake.chats[0], nil
 }
@@ -76,24 +76,24 @@ func (fake *fakeChat) Subscribe(_ context.Context, chatID int64, afterSeq int) (
 
 func (fake *fakeChat) Closing() <-chan struct{} { return fake.closing }
 
-func (fake *fakeChat) Chats(context.Context) ([]store.Chat, error) {
+func (fake *fakeChat) Chats(context.Context) ([]db.Chat, error) {
 	return fake.chats, fake.chatsErr
 }
 
-func (fake *fakeChat) Chat(_ context.Context, id int64) (store.Chat, error) {
+func (fake *fakeChat) Chat(_ context.Context, id int64) (db.Chat, error) {
 	if fake.chatErr != nil {
-		return store.Chat{}, fake.chatErr
+		return db.Chat{}, fake.chatErr
 	}
 	for _, found := range fake.chats {
 		if found.ID == id {
 			return found, nil
 		}
 	}
-	return store.Chat{}, store.ErrNotFound
+	return db.Chat{}, db.ErrNotFound
 }
 
-func (fake *fakeChat) Messages(_ context.Context, _ int64, afterSeq int) ([]store.Message, error) {
-	var rows []store.Message
+func (fake *fakeChat) Messages(_ context.Context, _ int64, afterSeq int) ([]db.Message, error) {
+	var rows []db.Message
 	for _, row := range fake.rows {
 		if row.Seq > afterSeq {
 			rows = append(rows, row)
@@ -173,8 +173,8 @@ type stream struct {
 
 // openStream runs the stream request in a goroutine until cancel or the
 // handler ends.
-func openStream(handler http.Handler, cookie *http.Cookie, path string, headers ...string) *stream {
-	ctx, cancel := context.WithCancel(context.Background())
+func openStream(t *testing.T, handler http.Handler, cookie *http.Cookie, path string, headers ...string) *stream {
+	ctx, cancel := context.WithCancel(t.Context())
 	req := dataRequest(http.MethodGet, path, cookie).WithContext(ctx)
 	for index := 0; index+1 < len(headers); index += 2 {
 		req.Header.Set(headers[index], headers[index+1])

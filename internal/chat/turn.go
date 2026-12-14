@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
 	"github.com/dianabarsan/vibe-training/internal/llm"
-	"github.com/dianabarsan/vibe-training/internal/store"
 )
 
 const (
@@ -76,19 +76,19 @@ func (service *Service) callModel(
 	turn int,
 	round int,
 	state *chatState,
-) (store.Message, []llm.ToolCall, error) {
+) (db.Message, []llm.ToolCall, error) {
 	status := service.sync.Status(ctx)
 	messages, definitions, err := service.conversation(ctx, chatID, turn, round, status)
 	if err != nil {
-		return store.Message{}, nil, err
+		return db.Message{}, nil, err
 	}
 	started := service.now()
 	reply, callErr := service.model.Chat(ctx, messages, definitions)
 	finished := service.now()
 	if ctx.Err() != nil {
-		return store.Message{}, nil, nil // shut down: nothing more is saved (N6)
+		return db.Message{}, nil, nil // shut down: nothing more is saved (N6)
 	}
-	row := store.Message{
+	row := db.Message{
 		ChatID:     chatID,
 		Turn:       turn,
 		Round:      round,
@@ -106,7 +106,7 @@ func (service *Service) callModel(
 			modelError(callErr, finished),
 			nil,
 		)
-		return store.Message{}, nil, err
+		return db.Message{}, nil, err
 	}
 	if strings.TrimSpace(reply.Content) == "" && len(reply.ToolCalls) == 0 {
 		row.IsError = true
@@ -117,7 +117,7 @@ func (service *Service) callModel(
 			emptyReplyError(finished),
 			nil,
 		)
-		return store.Message{}, nil, err
+		return db.Message{}, nil, err
 	}
 	row.Content, row.ToolCalls, row.Model = reply.Content, encodeCalls(reply.ToolCalls), reply.Model
 	row.TokensIn, row.TokensOut = reply.TokensIn, reply.TokensOut
@@ -129,7 +129,7 @@ func (service *Service) callModel(
 		nil,
 	)
 	if err != nil {
-		return store.Message{}, nil, err
+		return db.Message{}, nil, err
 	}
 	return saved, reply.ToolCalls, nil
 }
@@ -143,7 +143,7 @@ func (service *Service) conversation(
 	round int,
 	status garminsync.Status,
 ) ([]llm.Message, []llm.Tool, error) {
-	rows, err := service.store.Messages(ctx, chatID, 0)
+	rows, err := service.database.Messages(ctx, chatID, 0)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -155,7 +155,7 @@ func (service *Service) conversation(
 	if err != nil {
 		return nil, nil, err
 	}
-	memories, err := service.store.Memories(ctx)
+	memories, err := service.database.Memories(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -176,7 +176,7 @@ func (service *Service) conversation(
 // runTools runs assistant's tool calls in order and saves a row for each.
 func (service *Service) runTools(
 	ctx context.Context,
-	assistant store.Message,
+	assistant db.Message,
 	calls []llm.ToolCall,
 	state *chatState,
 ) error {
@@ -188,7 +188,7 @@ func (service *Service) runTools(
 		if ctx.Err() != nil {
 			return nil
 		}
-		row := store.Message{
+		row := db.Message{
 			ChatID:     assistant.ChatID,
 			Turn:       assistant.Turn,
 			Round:      assistant.Round,
@@ -201,10 +201,10 @@ func (service *Service) runTools(
 			CreatedAt:  finished,
 		}
 		applyStatus(&row, status)
-		var failure *store.Error
+		var failure *db.Error
 		if result.ErrCode != "" {
 			row.IsError = true
-			failure = &store.Error{
+			failure = &db.Error{
 				At:       finished,
 				Type:     errorTypeTool,
 				ToolName: call.Name,
@@ -227,10 +227,10 @@ func (service *Service) runTools(
 
 // recordRoundCap logs the round_cap error, linked to the last allowed
 // round's assistant row (decision 24a).
-func (service *Service) recordRoundCap(ctx context.Context, assistant store.Message) error {
-	_, err := service.store.RecordError(
+func (service *Service) recordRoundCap(ctx context.Context, assistant db.Message) error {
+	_, err := service.database.RecordError(
 		ctx,
-		store.Error{
+		db.Error{
 			At:      service.now(),
 			Type:    errorTypeModel,
 			LinkID:  assistant.ID,
@@ -243,8 +243,8 @@ func (service *Service) recordRoundCap(ctx context.Context, assistant store.Mess
 
 // emptyReplyError is the errors row of a reply with no text and no tool
 // calls (decision 29).
-func emptyReplyError(at time.Time) *store.Error {
-	return &store.Error{
+func emptyReplyError(at time.Time) *db.Error {
+	return &db.Error{
 		At:      at,
 		Type:    errorTypeModel,
 		Code:    "empty_reply",
@@ -254,8 +254,8 @@ func emptyReplyError(at time.Time) *store.Error {
 
 // modelError is the errors row of a failed model call: code http_<status>
 // with the provider's body, timeout, or no code.
-func modelError(err error, at time.Time) *store.Error {
-	failure := &store.Error{At: at, Type: errorTypeModel, Message: err.Error()}
+func modelError(err error, at time.Time) *db.Error {
+	failure := &db.Error{At: at, Type: errorTypeModel, Message: err.Error()}
 	if providerErr, ok := errors.AsType[*llm.ProviderError](err); ok {
 		failure.Code = fmt.Sprintf("http_%d", providerErr.Status)
 		failure.Detail = providerErr.Body

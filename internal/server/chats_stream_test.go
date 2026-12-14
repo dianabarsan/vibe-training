@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/chat"
-	"github.com/dianabarsan/vibe-training/internal/store"
+	"github.com/dianabarsan/vibe-training/internal/db"
 )
 
 const heartbeatEvery = 25 * time.Second
@@ -18,7 +18,7 @@ const heartbeatEvery = 25 * time.Second
 func rowEvent(seq int, role, content string) chat.Event {
 	return chat.Event{
 		Kind: chat.EventRow,
-		Row:  &store.Message{ID: int64(100 + seq), Seq: seq, Turn: 1, Role: role, Content: content, CreatedAt: chatStart},
+		Row:  &db.Message{ID: int64(100 + seq), Seq: seq, Turn: 1, Role: role, Content: content, CreatedAt: chatStart},
 	}
 }
 
@@ -45,7 +45,7 @@ func TestStreamEvents(t *testing.T) {
 		)
 		handler, cookie := chatHandler(t, fake)
 
-		open := openStream(handler, cookie, "/api/chats/1/stream")
+		open := openStream(t, handler, cookie, "/api/chats/1/stream")
 		synctest.Wait()
 		open.cancel()
 		<-open.done
@@ -90,7 +90,7 @@ func TestStreamRowCarriesErrorMessage(t *testing.T) {
 		fake := streamFake(event)
 		handler, cookie := chatHandler(t, fake)
 
-		open := openStream(handler, cookie, "/api/chats/1/stream")
+		open := openStream(t, handler, cookie, "/api/chats/1/stream")
 		synctest.Wait()
 		open.cancel()
 		<-open.done
@@ -118,7 +118,7 @@ func TestStreamResume(t *testing.T) {
 			fake := streamFake()
 			handler, cookie := chatHandler(t, fake)
 
-			open := openStream(handler, cookie, "/api/chats/1/stream"+test.query, test.headers...)
+			open := openStream(t, handler, cookie, "/api/chats/1/stream"+test.query, test.headers...)
 			synctest.Wait()
 			open.cancel()
 			<-open.done
@@ -174,7 +174,7 @@ func TestStreamSubscribeFailureAnswers500(t *testing.T) {
 func TestStreamHeartbeat(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		handler, cookie := chatHandler(t, streamFake())
-		open := openStream(handler, cookie, "/api/chats/1/stream")
+		open := openStream(t, handler, cookie, "/api/chats/1/stream")
 
 		time.Sleep(heartbeatEvery - time.Second)
 		synctest.Wait()
@@ -206,7 +206,7 @@ func TestStreamEnds(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			fake := streamFake()
 			handler, cookie := chatHandler(t, fake)
-			open := openStream(handler, cookie, "/api/chats/1/stream")
+			open := openStream(t, handler, cookie, "/api/chats/1/stream")
 			synctest.Wait()
 
 			test.end(open, fake)
@@ -224,7 +224,7 @@ func TestStreamFlushesEachFrame(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fake := streamFake(rowEvent(1, "user", "a"), rowEvent(2, "assistant", "b"))
 		handler, cookie := chatHandler(t, fake)
-		open := openStream(handler, cookie, "/api/chats/1/stream")
+		open := openStream(t, handler, cookie, "/api/chats/1/stream")
 		synctest.Wait()
 		open.cancel()
 		<-open.done
@@ -241,7 +241,7 @@ func TestStreamFrameShape(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fake := streamFake(rowEvent(2, "user", "line one\nline two"))
 		handler, cookie := chatHandler(t, fake)
-		open := openStream(handler, cookie, "/api/chats/1/stream")
+		open := openStream(t, handler, cookie, "/api/chats/1/stream")
 		synctest.Wait()
 		open.cancel()
 		<-open.done
@@ -260,7 +260,7 @@ func TestStreamSetsDeadlinePerFrame(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fake := streamFake(rowEvent(1, "user", "a"))
 		handler, cookie := chatHandler(t, fake)
-		open := openStream(handler, cookie, "/api/chats/1/stream")
+		open := openStream(t, handler, cookie, "/api/chats/1/stream")
 		synctest.Wait()
 		time.Sleep(heartbeatEvery)
 		synctest.Wait()

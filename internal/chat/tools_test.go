@@ -7,12 +7,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dianabarsan/vibe-training/internal/store"
+	"github.com/dianabarsan/vibe-training/internal/db"
 )
 
 func TestDefinitions(t *testing.T) {
-	tools, db := newTools(t)
-	storeAll(t, db)
+	tools, database := newTools(t)
+	storeAll(t, database)
 	definitions, err := tools.Definitions(t.Context())
 	if err != nil {
 		t.Fatalf("Definitions: %v", err)
@@ -52,8 +52,8 @@ func TestDefinitions(t *testing.T) {
 }
 
 func TestDefinitionsStoreFailure(t *testing.T) {
-	tools, db := newTools(t)
-	if err := db.Close(); err != nil {
+	tools, database := newTools(t)
+	if err := database.Close(); err != nil {
 		t.Fatalf("close: %v", err)
 	}
 	if _, err := tools.Definitions(t.Context()); err == nil {
@@ -62,11 +62,11 @@ func TestDefinitionsStoreFailure(t *testing.T) {
 }
 
 func TestToolMissingFieldsOmitted(t *testing.T) {
-	tools, db := newTools(t)
+	tools, database := newTools(t)
 	addActivity(
 		t,
-		db,
-		store.Activity{
+		database,
+		db.Activity{
 			ID:         401,
 			StartLocal: at("2015-03-01", "10:00:00"),
 			TypeKey:    "running",
@@ -75,7 +75,7 @@ func TestToolMissingFieldsOmitted(t *testing.T) {
 		},
 		bareRunJSON,
 	)
-	addHealth(t, db, "sleep", "2015-03-01", emptySleepJSON)
+	addHealth(t, database, "sleep", "2015-03-01", emptySleepJSON)
 	activityKeys := []string{"id", "start", "type", "name"}
 	for _, call := range []struct {
 		name, arguments, list string
@@ -105,14 +105,14 @@ func TestToolMissingFieldsOmitted(t *testing.T) {
 }
 
 func TestToolResultCut(t *testing.T) {
-	tools, db := newTools(t)
+	tools, database := newTools(t)
 	longName := strings.Repeat("long run name ", 10)
 	const stored = 150
 	for index := range stored {
 		addActivity(
 			t,
-			db,
-			store.Activity{
+			database,
+			db.Activity{
 				ID:         int64(index + 1),
 				StartLocal: at("2026-06-01", "08:00:00").AddDate(0, 0, index),
 				TypeKey:    "running",
@@ -156,12 +156,12 @@ func TestToolResultCut(t *testing.T) {
 }
 
 func TestToolActivityTooLong(t *testing.T) {
-	tools, db := newTools(t)
+	tools, database := newTools(t)
 	place := strings.Repeat("far away ", 2500)
 	addActivity(
 		t,
-		db,
-		store.Activity{ID: 501, StartLocal: at("2026-12-01", "08:00:00"), TypeKey: "yoga", TypeID: 43},
+		database,
+		db.Activity{ID: 501, StartLocal: at("2026-12-01", "08:00:00"), TypeKey: "yoga", TypeID: 43},
 		fmt.Sprintf(
 			`{
   "activityId": 501,
@@ -236,8 +236,8 @@ func TestToolBadArguments(t *testing.T) {
 }
 
 func TestToolStoreFailure(t *testing.T) {
-	tools, db := newTools(t)
-	if err := db.Close(); err != nil {
+	tools, database := newTools(t)
+	if err := database.Close(); err != nil {
 		t.Fatalf("close: %v", err)
 	}
 	for _, call := range []struct{ name, arguments string }{

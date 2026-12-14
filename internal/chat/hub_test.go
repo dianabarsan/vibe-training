@@ -168,7 +168,7 @@ func TestSubscribeAfterShutdown(t *testing.T) {
 func TestSubscribeStoreFailure(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
-		closeStore(t, harness.db)
+		closeStore(t, harness.database)
 
 		if _, _, err := harness.service.Subscribe(t.Context(), 1, 0); err == nil {
 			t.Error("Subscribe on a failing store = nil error, want an error and no stream")

@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
-	"github.com/dianabarsan/vibe-training/internal/store"
 )
 
 // latestActivitiesLimit is how many activities the Data page lists.
@@ -41,8 +41,8 @@ type DataSource interface {
 	Stop()
 	FetchAnotherYear()
 	Summary(ctx context.Context) (DataSummary, error)
-	Latest(ctx context.Context, limit int) ([]store.Activity, error)
-	Splits(ctx context.Context, activityID int64) ([]store.Split, error)
+	Latest(ctx context.Context, limit int) ([]db.Activity, error)
+	Splits(ctx context.Context, activityID int64) ([]db.Split, error)
 }
 
 // dataHandlers serves the /api/data routes.
@@ -232,27 +232,27 @@ func nonNilMap(counts map[string]int) map[string]int {
 // workerData joins the sync worker and the store into a DataSource.
 type workerData struct {
 	*garminsync.Worker
-	db *store.Store
+	database *db.DB
 }
 
 // NewDataSource returns the DataSource backed by worker and db.
-func NewDataSource(worker *garminsync.Worker, db *store.Store) DataSource {
-	return workerData{Worker: worker, db: db}
+func NewDataSource(worker *garminsync.Worker, database *db.DB) DataSource {
+	return workerData{Worker: worker, database: database}
 }
 
 func (source workerData) Summary(ctx context.Context) (DataSummary, error) {
 	var summary DataSummary
 	var err error
-	if summary.Counts, err = source.db.ActivityCounts(ctx); err != nil {
+	if summary.Counts, err = source.database.ActivityCounts(ctx); err != nil {
 		return DataSummary{}, fmt.Errorf("activity counts: %w", err)
 	}
-	if summary.Health, err = source.db.HealthDayCounts(ctx); err != nil {
+	if summary.Health, err = source.database.HealthDayCounts(ctx); err != nil {
 		return DataSummary{}, fmt.Errorf("health counts: %w", err)
 	}
-	if summary.SplitsDone, summary.SplitsTotal, err = source.db.SplitCounts(ctx); err != nil {
+	if summary.SplitsDone, summary.SplitsTotal, err = source.database.SplitCounts(ctx); err != nil {
 		return DataSummary{}, fmt.Errorf("split counts: %w", err)
 	}
-	progress, err := source.db.GetProgress(ctx)
+	progress, err := source.database.GetProgress(ctx)
 	if err != nil {
 		return DataSummary{}, fmt.Errorf("sync progress: %w", err)
 	}
@@ -260,10 +260,10 @@ func (source workerData) Summary(ctx context.Context) (DataSummary, error) {
 	return summary, nil
 }
 
-func (source workerData) Latest(ctx context.Context, limit int) ([]store.Activity, error) {
-	return source.db.LatestActivities(ctx, limit)
+func (source workerData) Latest(ctx context.Context, limit int) ([]db.Activity, error) {
+	return source.database.LatestActivities(ctx, limit)
 }
 
-func (source workerData) Splits(ctx context.Context, id int64) ([]store.Split, error) {
-	return source.db.Splits(ctx, id)
+func (source workerData) Splits(ctx context.Context, id int64) ([]db.Split, error) {
+	return source.database.Splits(ctx, id)
 }

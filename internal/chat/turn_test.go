@@ -456,7 +456,7 @@ func TestTurnStoreFailureEndsTurn(t *testing.T) {
 		harness.model.script = []step{{
 			reply: answer("lost"),
 			before: func(context.Context) {
-				if err := harness.db.Close(); err != nil {
+				if err := harness.database.Close(); err != nil {
 					t.Errorf("close store: %v", err)
 				}
 			},

@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/llm"
-	"github.com/dianabarsan/vibe-training/internal/store"
 )
 
 // Model is the part of the LLM client the splitter uses.
@@ -28,7 +28,8 @@ const (
 	localTime       = "2006-01-02 15:04:05"
 )
 
-const saveEntriesDescription = "Saves the entries split from the about-me text. Each: key, text (max 300 characters), date (optional, local YYYY-MM-DD HH:MM:SS or YYYY-MM-DD), approx (only with date)."
+const saveEntriesDescription = "Saves the entries split from the about-me text. " +
+	"Each: key, text (max 300 characters), date (optional, local YYYY-MM-DD HH:MM:SS or YYYY-MM-DD), approx (only with date)."
 
 const saveEntriesSchema = `{
   "type": "object",
@@ -64,7 +65,8 @@ Rules:
 - Keys: lowercase letters, digits and _, starting with a letter, at most 40 characters. Keys name the topic (goal, injury_ankle, long_run_day).
 - Reuse a key from the current entries below when the topic matches.
 - Leave nothing out: every statement in my text goes into some entry.
-- date: when the thing became true, YYYY-MM-DD HH:MM:SS or YYYY-MM-DD. Leave it out when the text gives no time. Set approx true when you worked the date out from vague words ("since March", "last year").
+- date: when the thing became true, YYYY-MM-DD HH:MM:SS or YYYY-MM-DD. Leave it out when the text gives no time.
+  Set approx true when you worked the date out from vague words ("since March", "last year").
 
 Current entries:
 %s
@@ -75,7 +77,7 @@ My about-me text:
 // Splitter splits the newest about-me version into memory entries in the
 // background, one split at a time.
 type Splitter struct {
-	db       *store.Store
+	database *db.DB
 	model    Model
 	location *time.Location
 	now      func() time.Time
@@ -87,9 +89,9 @@ type Splitter struct {
 
 // NewSplitter returns a splitter. A nil model means the LLM is not
 // connected: versions stay pending.
-func NewSplitter(db *store.Store, model Model, location *time.Location, now func() time.Time) *Splitter {
+func NewSplitter(database *db.DB, model Model, location *time.Location, now func() time.Time) *Splitter {
 	return &Splitter{
-		db:       db,
+		database: database,
 		model:    model,
 		location: location,
 		now:      now,
@@ -123,16 +125,16 @@ func (splitter *Splitter) Shutdown() {
 // Save stores text (trimmed) as the newest about-me version and wakes the loop.
 func (splitter *Splitter) Save(ctx context.Context, text string) error {
 	text = strings.TrimSpace(text)
-	newest, err := splitter.db.NewestAboutMe(ctx)
+	newest, err := splitter.database.NewestAboutMe(ctx)
 	switch {
 	case err == nil:
 		if newest.Text == text {
 			return nil
 		}
-	case !errors.Is(err, store.ErrNotFound):
+	case !errors.Is(err, db.ErrNotFound):
 		return err
 	}
-	if _, err := splitter.db.AddAboutMe(ctx, text, splitter.now()); err != nil {
+	if _, err := splitter.database.AddAboutMe(ctx, text, splitter.now()); err != nil {
 		return err
 	}
 	splitter.wakeUp()
@@ -141,7 +143,7 @@ func (splitter *Splitter) Save(ctx context.Context, text string) error {
 
 // SplitAgain sets a failed newest version back to pending and wakes the loop.
 func (splitter *Splitter) SplitAgain(ctx context.Context) error {
-	if err := splitter.db.RetrySplit(ctx); err != nil {
+	if err := splitter.database.RetrySplit(ctx); err != nil {
 		return err
 	}
 	splitter.wakeUp()
@@ -174,8 +176,8 @@ func (splitter *Splitter) splitPending(ctx context.Context) {
 		return
 	}
 	for ctx.Err() == nil {
-		version, err := splitter.db.NewestAboutMe(ctx)
-		if errors.Is(err, store.ErrNotFound) {
+		version, err := splitter.database.NewestAboutMe(ctx)
+		if errors.Is(err, db.ErrNotFound) {
 			return
 		}
 		if err != nil {
@@ -184,7 +186,7 @@ func (splitter *Splitter) splitPending(ctx context.Context) {
 			}
 			return
 		}
-		if version.SplitStatus != store.SplitPending {
+		if version.SplitStatus != db.SplitPending {
 			return
 		}
 		if err := splitter.split(ctx, version); err != nil {
@@ -198,7 +200,7 @@ func (splitter *Splitter) splitPending(ctx context.Context) {
 
 // split asks the model to split version and records the outcome. A cancelled
 // call records nothing.
-func (splitter *Splitter) split(ctx context.Context, version store.AboutMe) error {
+func (splitter *Splitter) split(ctx context.Context, version db.AboutMe) error {
 	prompt, err := splitter.prompt(ctx, version.Text)
 	if err != nil {
 		return err
@@ -216,7 +218,7 @@ func (splitter *Splitter) split(ctx context.Context, version store.AboutMe) erro
 		return nil
 	}
 	if err != nil {
-		failure := store.Error{Code: codeSplitFailed, Message: err.Error()}
+		failure := db.Error{Code: codeSplitFailed, Message: err.Error()}
 		if providerErr, ok := errors.AsType[*llm.ProviderError](err); ok {
 			failure.Detail = providerErr.Body
 		}
@@ -224,26 +226,26 @@ func (splitter *Splitter) split(ctx context.Context, version store.AboutMe) erro
 	}
 	entries, err := splitter.entries(reply)
 	if err != nil {
-		return splitter.fail(ctx, version.ID, store.Error{Code: codeBadSplit, Message: err.Error()})
+		return splitter.fail(ctx, version.ID, db.Error{Code: codeBadSplit, Message: err.Error()})
 	}
-	_, err = splitter.db.WriteSplit(ctx, version.ID, entries)
+	_, err = splitter.database.WriteSplit(ctx, version.ID, entries)
 	return err
 }
 
-func (splitter *Splitter) fail(ctx context.Context, versionID int64, failure store.Error) error {
+func (splitter *Splitter) fail(ctx context.Context, versionID int64, failure db.Error) error {
 	failure.At = splitter.now()
-	_, err := splitter.db.FailSplit(ctx, versionID, failure)
+	_, err := splitter.database.FailSplit(ctx, versionID, failure)
 	return err
 }
 
 func (splitter *Splitter) prompt(ctx context.Context, block string) (string, error) {
-	memories, err := splitter.db.Memories(ctx)
+	memories, err := splitter.database.Memories(ctx)
 	if err != nil {
 		return "", err
 	}
 	slices.SortStableFunc(
 		memories,
-		func(first, second store.Memory) int {
+		func(first, second db.Memory) int {
 			return cmp.Compare(first.Key, second.Key)
 		},
 	)
@@ -268,7 +270,7 @@ type splitEntry struct {
 }
 
 // entries reads and checks the save_entries call of reply.
-func (splitter *Splitter) entries(reply llm.Reply) ([]store.Memory, error) {
+func (splitter *Splitter) entries(reply llm.Reply) ([]db.Memory, error) {
 	var call *llm.ToolCall
 	for index := range reply.ToolCalls {
 		if reply.ToolCalls[index].Name == saveEntriesTool {
@@ -292,9 +294,9 @@ func (splitter *Splitter) entries(reply llm.Reply) ([]store.Memory, error) {
 }
 
 // checkSplitEntries checks every entry and that no key is used twice.
-func checkSplitEntries(found []splitEntry) ([]store.Memory, error) {
+func checkSplitEntries(found []splitEntry) ([]db.Memory, error) {
 	seen := make(map[string]bool, len(found))
-	entries := make([]store.Memory, 0, len(found))
+	entries := make([]db.Memory, 0, len(found))
 	for index, entry := range found {
 		number := index + 1
 		text := OneLine(entry.Text)
@@ -306,7 +308,7 @@ func checkSplitEntries(found []splitEntry) ([]store.Memory, error) {
 			return nil, fmt.Errorf("entry %d: key %q is used twice", number, entry.Key)
 		}
 		seen[entry.Key] = true
-		entries = append(entries, store.Memory{
+		entries = append(entries, db.Memory{
 			Key:    entry.Key,
 			Text:   text,
 			Date:   date,

@@ -10,9 +10,9 @@ import (
 	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/chat"
+	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
 	"github.com/dianabarsan/vibe-training/internal/llm"
-	"github.com/dianabarsan/vibe-training/internal/store"
 )
 
 // turnTimeout bounds every wait for an event in these tests. The tests run in
@@ -77,39 +77,39 @@ type fakeSync struct {
 	hook   func()
 }
 
-func (sync *fakeSync) Status(context.Context) garminsync.Status {
-	sync.mu.Lock()
-	status, hook := sync.status, sync.hook
-	sync.hook = nil
-	sync.mu.Unlock()
+func (fake *fakeSync) Status(context.Context) garminsync.Status {
+	fake.mu.Lock()
+	status, hook := fake.status, fake.hook
+	fake.hook = nil
+	fake.mu.Unlock()
 	if hook != nil {
 		hook()
 	}
 	return status
 }
 
-func (sync *fakeSync) set(status garminsync.Status) {
-	sync.mu.Lock()
-	defer sync.mu.Unlock()
-	sync.status = status
+func (fake *fakeSync) set(status garminsync.Status) {
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	fake.status = status
 }
 
-func (sync *fakeSync) once(hook func()) {
-	sync.mu.Lock()
-	defer sync.mu.Unlock()
-	sync.hook = hook
+func (fake *fakeSync) once(hook func()) {
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	fake.hook = hook
 }
 
 // fakeWaker records, at each Wake, how many pieces were pending then.
 type fakeWaker struct {
-	t       *testing.T
-	db      *store.Store
-	mu      sync.Mutex
-	pending []int
+	t        *testing.T
+	database *db.DB
+	mu       sync.Mutex
+	pending  []int
 }
 
 func (waker *fakeWaker) Wake() {
-	pieces, err := waker.db.PendingDocuments(waker.t.Context(), testEmbedModel, 100)
+	pieces, err := waker.database.PendingDocuments(waker.t.Context(), testEmbedModel, 100)
 	if err != nil {
 		waker.t.Errorf("PendingDocuments: %v", err)
 	}
@@ -127,26 +127,26 @@ func (waker *fakeWaker) wakes() []int {
 
 // harness is a service over a fresh store with a fake model, sync and waker.
 type harness struct {
-	db      *store.Store
-	model   *fakeModel
-	sync    *fakeSync
-	waker   *fakeWaker
-	service *chat.Service
+	database *db.DB
+	model    *fakeModel
+	sync     *fakeSync
+	waker    *fakeWaker
+	service  *chat.Service
 }
 
 // newHarness builds a service whose model answers with script. The clock
 // moves 250 ms on every reading.
 func newHarness(t *testing.T, script ...step) *harness {
 	t.Helper()
-	tools, db := newTools(t)
+	tools, database := newTools(t)
 	built := &harness{
-		db:    db,
-		model: &fakeModel{script: script},
-		sync:  &fakeSync{},
-		waker: &fakeWaker{t: t, db: db},
+		database: database,
+		model:    &fakeModel{script: script},
+		sync:     &fakeSync{},
+		waker:    &fakeWaker{t: t, database: database},
 	}
 	built.service = chat.NewService(
-		db,
+		database,
 		built.model,
 		tools,
 		built.sync,
@@ -172,7 +172,7 @@ func steppingClock() func() time.Time {
 }
 
 // start starts a chat and waits for its turns to end.
-func (harness *harness) start(t *testing.T, text string) store.Chat {
+func (harness *harness) start(t *testing.T, text string) db.Chat {
 	t.Helper()
 	started, err := harness.service.Start(t.Context(), text)
 	if err != nil {
@@ -218,9 +218,9 @@ func nextEvent(t *testing.T, events <-chan chat.Event) chat.Event {
 }
 
 // rows returns every stored row of chatID.
-func (harness *harness) rows(t *testing.T, chatID int64) []store.Message {
+func (harness *harness) rows(t *testing.T, chatID int64) []db.Message {
 	t.Helper()
-	rows, err := harness.db.Messages(t.Context(), chatID, 0)
+	rows, err := harness.database.Messages(t.Context(), chatID, 0)
 	if err != nil {
 		t.Fatalf("Messages: %v", err)
 	}
@@ -230,7 +230,7 @@ func (harness *harness) rows(t *testing.T, chatID int64) []store.Message {
 // onlyChat returns the id of the store's single chat.
 func (harness *harness) onlyChat(ctx context.Context, t *testing.T) int64 {
 	t.Helper()
-	chats, err := harness.db.Chats(ctx)
+	chats, err := harness.database.Chats(ctx)
 	if err != nil || len(chats) != 1 {
 		t.Errorf("Chats = %v, %v; want one chat", chats, err)
 		return 0
@@ -239,9 +239,9 @@ func (harness *harness) onlyChat(ctx context.Context, t *testing.T) int64 {
 }
 
 // errorsOf returns the stored errors of errorType.
-func (harness *harness) errorsOf(t *testing.T, errorType string) []store.Error {
+func (harness *harness) errorsOf(t *testing.T, errorType string) []db.Error {
 	t.Helper()
-	recorded, err := harness.db.Errors(t.Context(), errorType, 100)
+	recorded, err := harness.database.Errors(t.Context(), errorType, 100)
 	if err != nil {
 		t.Fatalf("Errors: %v", err)
 	}
@@ -271,7 +271,7 @@ func roles(messages []llm.Message) []string {
 }
 
 // rowRoles lists the role and turn of each row as "user/1".
-func rowRoles(rows []store.Message) []string {
+func rowRoles(rows []db.Message) []string {
 	list := make([]string, 0, len(rows))
 	for _, row := range rows {
 		list = append(list, fmt.Sprintf("%s/%d", row.Role, row.Turn))

@@ -6,15 +6,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/memory"
-	"github.com/dianabarsan/vibe-training/internal/store"
 )
 
 // memoryResult is what a memory tool's handler returns: the body for the
 // model and the change to save with the tool row.
 type memoryResult struct {
 	body   any
-	change store.MemoryChange
+	change db.MemoryChange
 }
 
 // memorySpecs are the memory tools, in the order the model sees them after
@@ -115,7 +115,7 @@ func (tools *Tools) remember(ctx context.Context, _ int64, arguments string) (an
 	if err := decodeArguments(arguments, &parsed); err != nil {
 		return nil, err
 	}
-	if parsed.Kind != store.KindFact && parsed.Kind != store.KindCoachNote {
+	if parsed.Kind != db.KindFact && parsed.Kind != db.KindCoachNote {
 		return nil, failed(codeBadArguments, "kind must be fact or coach_note")
 	}
 	reason, err := memory.CheckReason(parsed.Reason)
@@ -123,7 +123,7 @@ func (tools *Tools) remember(ctx context.Context, _ int64, arguments string) (an
 		return nil, failed(codeBadArguments, "%v", err)
 	}
 	parsed.Reason = reason
-	if parsed.Kind == store.KindCoachNote && parsed.Reason == "" {
+	if parsed.Kind == db.KindCoachNote && parsed.Reason == "" {
 		return nil, failed(codeBadArguments, "a coach_note needs a reason")
 	}
 	parsed.Text = memory.OneLine(parsed.Text)
@@ -142,10 +142,10 @@ func (tools *Tools) remember(ctx context.Context, _ int64, arguments string) (an
 	if existing != nil {
 		body["replaced"] = existing.Text
 	}
-	entry := store.Memory{
+	entry := db.Memory{
 		Key:    parsed.Key,
 		Kind:   parsed.Kind,
-		Source: store.SourceChat,
+		Source: db.SourceChat,
 		Text:   parsed.Text,
 		Reason: parsed.Reason,
 		Date:   date,
@@ -153,7 +153,7 @@ func (tools *Tools) remember(ctx context.Context, _ int64, arguments string) (an
 	}
 	return memoryResult{
 		body:   body,
-		change: store.MemoryChange{Remember: &entry, Reason: parsed.Reason},
+		change: db.MemoryChange{Remember: &entry, Reason: parsed.Reason},
 	}, nil
 }
 
@@ -172,7 +172,7 @@ func (tools *Tools) forget(ctx context.Context, _ int64, arguments string) (any,
 	if strings.TrimSpace(parsed.Reason) == "" {
 		return nil, failed(codeBadArguments, "reason is required")
 	}
-	entries, err := tools.store.Memories(ctx)
+	entries, err := tools.database.Memories(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -181,10 +181,10 @@ func (tools *Tools) forget(ctx context.Context, _ int64, arguments string) (any,
 		if entry.Key != parsed.Key {
 			continue
 		}
-		if entry.Source == store.SourceChat {
+		if entry.Source == db.SourceChat {
 			return memoryResult{
 				body:   map[string]string{"removed": entry.Text},
-				change: store.MemoryChange{Forget: parsed.Key, Reason: parsed.Reason},
+				change: db.MemoryChange{Forget: parsed.Key, Reason: parsed.Reason},
 			}, nil
 		}
 		inBlock = true
@@ -196,13 +196,13 @@ func (tools *Tools) forget(ctx context.Context, _ int64, arguments string) (any,
 }
 
 // chatEntry returns the chat entry with key, or nil.
-func (tools *Tools) chatEntry(ctx context.Context, key string) (*store.Memory, error) {
-	entries, err := tools.store.Memories(ctx)
+func (tools *Tools) chatEntry(ctx context.Context, key string) (*db.Memory, error) {
+	entries, err := tools.database.Memories(ctx)
 	if err != nil {
 		return nil, err
 	}
 	for _, entry := range entries {
-		if entry.Source == store.SourceChat && entry.Key == key {
+		if entry.Source == db.SourceChat && entry.Key == key {
 			return &entry, nil
 		}
 	}
@@ -215,7 +215,7 @@ func (tools *Tools) getAboutMeHistory(ctx context.Context, _ int64, arguments st
 	if err := decodeArguments(arguments, &parsed); err != nil {
 		return nil, err
 	}
-	versions, err := tools.store.AboutMeVersions(ctx)
+	versions, err := tools.database.AboutMeVersions(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -235,10 +235,10 @@ func (tools *Tools) getAboutMeHistory(ctx context.Context, _ int64, arguments st
 
 // memoryLines is the prompt's memory section (decisions 8-10 and N8), or ""
 // when there are no entries. memories are sorted by source, then key.
-func memoryLines(memories []store.Memory) string {
+func memoryLines(memories []db.Memory) string {
 	var block, chats []string
 	for _, entry := range memories {
-		if entry.Source == store.SourceBlock {
+		if entry.Source == db.SourceBlock {
 			block = append(block, blockLine(entry))
 		} else {
 			chats = append(chats, chatLine(entry))
@@ -257,13 +257,13 @@ func memoryLines(memories []store.Memory) string {
 	return "Memory:\n" + strings.Join(sections, "\n")
 }
 
-func blockLine(entry store.Memory) string {
+func blockLine(entry db.Memory) string {
 	return fmt.Sprintf("- %s: %s%s", entry.Key, entry.Text, sinceSuffix(entry))
 }
 
-func chatLine(entry store.Memory) string {
+func chatLine(entry db.Memory) string {
 	kind := "fact"
-	if entry.Kind == store.KindCoachNote {
+	if entry.Kind == db.KindCoachNote {
 		kind = "coach note"
 	}
 	line := fmt.Sprintf("- %s (%s): %s", entry.Key, kind, entry.Text)
@@ -274,7 +274,7 @@ func chatLine(entry store.Memory) string {
 }
 
 // sinceSuffix is " (since <date>[, approx])", or "" for an undated entry.
-func sinceSuffix(entry store.Memory) string {
+func sinceSuffix(entry db.Memory) string {
 	if entry.Date == "" {
 		return ""
 	}

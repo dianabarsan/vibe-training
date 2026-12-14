@@ -12,9 +12,12 @@ We go through these phases in order. Don't move to the next one until I agree th
 
 ### Rules for every conversation
 
-- **Ask when something is missing.** If my request or plan has gaps, unclear parts or contradictions, ask me before you assume anything. Ask one question at a time, and give options when that helps. When there is a stream of questions, put them in a doc (each with options, trade-offs and your pick) for me to answer there; I ask clarifying questions in chat.
+- **Ask when something is missing.** If my request or plan has gaps, unclear parts or contradictions, ask me before you assume anything. Ask one question at a time. When there is a stream of questions, put them in a doc for me to answer there; I ask clarifying questions in chat.
+- **Ask, don't suggest.** When you find a problem or something to decide, describe it and ask me what I want. Don't offer options or your pick. I ask for your suggestions when I want them, and then you give options with trade-offs and your pick.
+- **Chat messages are at most 25 lines.** Anything longer (code walk-throughs, comparisons, lists of questions) goes in a doc in `docs/`, and the chat message points to it.
+- **Chat in caveman style:** short sentences, small words, no filler. Code, docs and commit messages stay in normal language.
 - **Point out risks and missing pieces** in my ideas, such as edge cases, scope that is too big, or features that depend on each other.
-- **I decide technical design, data structures and flows.** Never assume, and never treat them as agreed without asking me. Propose options with trade-offs and your pick, then wait for my explicit answer. If I don't answer a point or move on to something else, it is still open: never mark it agreed or write it down as decided. Nothing is "left to the builder." Mark your sketches as not decided.
+- **I decide technical design, data structures and flows.** Never assume, and never treat them as agreed without asking me. Wait for my explicit answer. If I don't answer a point or move on to something else, it is still open: never mark it agreed or write it down as decided. Nothing is "left to the builder." Mark your sketches as not decided.
 - **Keep it simple.** Build only what the current stage needs. No features or setup "for later."
 - **Record decisions.** When we agree on something important, write it down in `docs/` so it survives between sessions.
 - **Never run the app on port 8080 (or other conventional ports) locally.** The app uses 47813, the Vite dev server 47814.
@@ -26,6 +29,8 @@ Use the `superpowers:brainstorming` skill for planning and design work. If I sta
 > Tip: say "brainstorm" (or "use the brainstorming skill") so we go through it step by step.
 
 Then go ahead with the brainstorming skill unless I say no.
+
+In a brainstorm I lead: I choose the topics, their order and the ideas (features, layouts, parts). Follow my thread, ask open questions about what I raise, point out risks, and record decisions. Don't propose content or move on to the next topic yourself.
 
 After a design is approved, use `superpowers:writing-plans` to turn it into steps. Build them with `superpowers:subagent-driven-development` and `superpowers:test-driven-development`.
 
@@ -39,12 +44,14 @@ After a design is approved, use `superpowers:writing-plans` to turn it into step
 - `docs/designs/` holds the approved design documents.
 - `docs/plans/` holds the step-by-step plans for building.
 - `docs/guidelines/` holds the coding guidelines and the review process.
+- `docs/future-issues.md` tracks known problems we chose not to fix yet, each with when to look again.
 - `CLAUDE.md` is this file. Keep it short, and update it when the technology, project layout or commands are decided.
 
 ## Technology
 
 - Backend: Go, standard web server, one program that also serves the built React files.
 - Frontend: React with Vite.
+- Go dev tools, pinned in `go.mod` with the `tool` directive: golangci-lint (`.golangci.yml`, based on docker/compose's), gotestsum (test output), air (`make dev` restarts), govulncheck.
 - Garmin: `github.com/dianabarsan/garmin-training/garmin-connect` (tagged releases); `garmin-mcp` for LLM tool calls.
 - LLM: OpenAI-compatible chat API with tool calling (OpenRouter first).
 - Database: a SQLite file, standard SQL only, migrations with a tool that also supports Postgres.
@@ -53,21 +60,24 @@ After a design is approved, use `superpowers:writing-plans` to turn it into step
 
 ## Project layout
 
+Refactor in progress: the code is moving from one package per kind of code (`server`, `store`, `chat`) to one package per feature. Decisions so far are in `docs/designs/2026-12-13-refactor-findings.md`. The list below is the layout today.
+
 - `cmd/vibe-training/`: startup (config, server, shutdown) and the `hash-password` command.
 - `internal/auth/`, `internal/config/`, `internal/server/`: Go packages, one per area.
 - `internal/llm/`: OpenAI-compatible chat client.
 - `internal/chat/`: chat turns, data tools, live stream hub.
 - `internal/memory/`: memory entry checks and the about-me split.
 - `internal/search/`: background embedding of past talk, vector encoding and cosine score.
-- `internal/store/`: SQLite database, migrations and queries.
+- `internal/db/`: SQLite database, migrations and queries.
 - `internal/garminsync/`: backfill and ongoing sync of Garmin data into the store.
 - `web/`: the React app; `web/embed.go` embeds the built files with `go:embed`.
 
 ## Commands
 
 - `make test`: Go and web tests (also builds the web app).
+- `make test-go` / `make test-web`: only the Go tests (gotestsum, one line per test) or only the web tests.
 - `make lint`: Go and web linters, formatting and type checks.
 - `make run`: build the web app and run the server on http://localhost:47813 (reads `.env`).
 - `make build`: build the `vibe-training` binary.
-- `cd web && npm run dev`: Vite dev server with live reload on http://localhost:47814 (needs `make run` too).
+- `make dev`: live-reload development; Go server restarted by air (`.air.toml`) on 47813, Vite on http://localhost:47814.
 - `docker build -t vibe-training .`: build the production image.

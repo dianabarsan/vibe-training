@@ -8,13 +8,13 @@ import (
 	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/chat"
-	"github.com/dianabarsan/vibe-training/internal/store"
+	"github.com/dianabarsan/vibe-training/internal/db"
 )
 
 var chatStart = time.Date(2026, 12, 9, 7, 44, 0, 0, time.UTC)
 
-func sampleChats() []store.Chat {
-	return []store.Chat{
+func sampleChats() []db.Chat {
+	return []db.Chat{
 		{ID: 2, Title: "Newer", StartedAt: chatStart.Add(time.Hour), LastMessageAt: chatStart.Add(2 * time.Hour)},
 		{ID: 1, Title: "Older", StartedAt: chatStart, LastMessageAt: chatStart.Add(time.Minute)},
 	}
@@ -149,7 +149,7 @@ func TestSendMessageChecks(t *testing.T) {
 		sendErr error
 		want    int
 	}{
-		{"unknown chat", "/api/chats/9/messages", `{"text":"hi"}`, store.ErrNotFound, http.StatusNotFound},
+		{"unknown chat", "/api/chats/9/messages", `{"text":"hi"}`, db.ErrNotFound, http.StatusNotFound},
 		{"empty", "/api/chats/1/messages", `{"text":" "}`, chat.ErrTextEmpty, http.StatusBadRequest},
 		{"too long", "/api/chats/1/messages", `{"text":"x"}`, chat.ErrTextTooLong, http.StatusBadRequest},
 		{"bad json", "/api/chats/1/messages", `nope`, nil, http.StatusBadRequest},
@@ -165,8 +165,8 @@ func TestSendMessageChecks(t *testing.T) {
 	}
 }
 
-func chatRows() []store.Message {
-	return []store.Message{
+func chatRows() []db.Message {
+	return []db.Message{
 		{ID: 10, Seq: 1, Turn: 1, Role: "user", Content: "hi", CreatedAt: chatStart, DataFresh: true, SyncID: 4},
 		{
 			ID: 11, Seq: 2, Turn: 1, Round: 1, Role: "assistant", Content: "", ToolCalls: `[{"id":"c1"}]`,

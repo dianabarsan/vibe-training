@@ -58,8 +58,8 @@ func New(cfg config.Config, files fs.FS, data DataSource, chats ChatService, mem
 	// only when no pattern matches), so it gets 401 or 404 instead of 405.
 	mux.Handle("/api/", login.requireLogin(http.HandlerFunc(apiNotFound)))
 	// No method in the pattern: "GET /" would conflict with "/api/" in ServeMux,
-	// so spaHandler rejects other methods itself.
-	mux.Handle("/", spaHandler(files))
+	// so webappHandler rejects other methods itself.
+	mux.Handle("/", webappHandler(files))
 	return http.NewCrossOriginProtection().Handler(mux)
 }
 

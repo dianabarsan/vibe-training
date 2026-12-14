@@ -11,8 +11,8 @@ import (
 
 	garminconnect "github.com/dianabarsan/garmin-training/garmin-connect"
 
+	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
-	"github.com/dianabarsan/vibe-training/internal/store"
 )
 
 // backfillAroundTwelveMonths stores activities and health days on both sides
@@ -34,7 +34,7 @@ func TestBackfillStoresTwelveMonths(t *testing.T) {
 		if got, want := harness.activityDays(), []string{day(-366), day(-200), day(0)}; !slices.Equal(got, want) {
 			t.Errorf("activity days = %v, want %v", got, want)
 		}
-		wantHealth := map[string]int{store.KindDaily: 2, store.KindSleep: 2, store.KindHRV: 2, store.KindVO2Max: 2}
+		wantHealth := map[string]int{db.KindDaily: 2, db.KindSleep: 2, db.KindHRV: 2, db.KindVO2Max: 2}
 		if got := harness.healthCounts(); fmt.Sprint(got) != fmt.Sprint(wantHealth) {
 			t.Errorf("health counts = %v, want %v", got, wantHealth)
 		}
@@ -144,7 +144,7 @@ func TestDeletedInGarminRemovedWithinWindow(t *testing.T) {
 		if splits := harness.splits(1); len(splits) != 0 {
 			t.Errorf("deleted run keeps splits %+v", splits)
 		}
-		done, total, err := harness.db.SplitCounts(t.Context())
+		done, total, err := harness.database.SplitCounts(t.Context())
 		if err != nil || done != 1 || total != 1 {
 			t.Errorf("SplitCounts = %d/%d, %v; want 1/1", done, total, err)
 		}
@@ -186,7 +186,7 @@ func TestFailedItemSkippedAfterThreeAttempts(t *testing.T) {
 		for index, failure := range recorded {
 			wantAttempt := 3 - index // newest first
 			detail := detailOf(t, failure)
-			if failure.Code != "failed" || detail.Phase != "splits" || detail.Item != store.SplitsItem(7) ||
+			if failure.Code != "failed" || detail.Phase != "splits" || detail.Item != db.SplitsItem(7) ||
 				detail.Attempt != wantAttempt || !strings.Contains(failure.Message, "server error") {
 				t.Errorf("error %d = %+v", index, failure)
 			}
@@ -342,7 +342,7 @@ func TestFetchAnotherYear(t *testing.T) {
 		if got := harness.activityIDs(); !slices.Equal(got, []int64{1, 2}) {
 			t.Errorf("stored after = %v, want [1 2]", got)
 		}
-		if got := harness.healthCounts()[store.KindDaily]; got != 2 {
+		if got := harness.healthCounts()[db.KindDaily]; got != 2 {
 			t.Errorf("daily days = %d, want 2", got)
 		}
 		wantOnlyNewYear(t, harness.fake)
@@ -422,7 +422,7 @@ func TestFetchAnotherYearResumesAfterRestart(t *testing.T) {
 		if got := harness.activityIDs(); !slices.Equal(got, []int64{1, 2}) {
 			t.Errorf("stored = %v, want [1 2]", got)
 		}
-		if got := harness.healthCounts()[store.KindSleep]; got != 2 {
+		if got := harness.healthCounts()[db.KindSleep]; got != 2 {
 			t.Errorf("sleep days = %d, want 2", got)
 		}
 		harness.wantState("up_to_date")
@@ -462,7 +462,7 @@ func TestEveryRetryableChunkRetried(t *testing.T) {
 		harness.fake.addActivity(fakeActivity{ID: 1, TypeKey: "strength_training", Day: day(-300)})
 		// Two failed chunks the mark has passed; the earlier one fails again.
 		for _, item := range []string{"activities:" + day(-337), "activities:" + day(-308)} {
-			if _, err := harness.db.RecordFailure(t.Context(), item, "HTTP 500"); err != nil {
+			if _, err := harness.database.RecordFailure(t.Context(), item, "HTTP 500"); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -506,15 +506,15 @@ func TestStatusShowsLastSyncEndAfterRestart(t *testing.T) {
 func TestCorruptProgressEndsSync(t *testing.T) {
 	tests := []struct {
 		name     string
-		progress store.Progress
+		progress db.Progress
 		extend   bool
 	}{
-		{"backfill start", store.Progress{BackfillFrom: "bad"}, false},
-		{"activities mark", store.Progress{BackfillFrom: monthsAgo(12), ActivitiesDoneTo: "bad"}, false},
-		{"health mark", store.Progress{BackfillFrom: monthsAgo(12), ActivitiesDoneTo: day(0), HealthDoneTo: "bad"}, false},
+		{"backfill start", db.Progress{BackfillFrom: "bad"}, false},
+		{"activities mark", db.Progress{BackfillFrom: monthsAgo(12), ActivitiesDoneTo: "bad"}, false},
+		{"health mark", db.Progress{BackfillFrom: monthsAgo(12), ActivitiesDoneTo: day(0), HealthDoneTo: "bad"}, false},
 		{
 			"backfill start when extending",
-			store.Progress{
+			db.Progress{
 				BackfillFrom:     "bad",
 				ActivitiesDoneTo: day(0),
 				HealthDoneTo:     day(0),
@@ -524,7 +524,7 @@ func TestCorruptProgressEndsSync(t *testing.T) {
 		},
 		{
 			"extension end",
-			store.Progress{
+			db.Progress{
 				BackfillFrom:       monthsAgo(24),
 				ActivitiesDoneTo:   monthsAgo(20),
 				ActivitiesExtendTo: "bad",
@@ -557,7 +557,7 @@ func TestCorruptFailedItemEndsSync(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
 		harness.setProgress(syncedProgress(time.Hour))
-		if _, err := harness.db.RecordFailure(t.Context(), "activities:0000", "HTTP 500"); err != nil {
+		if _, err := harness.database.RecordFailure(t.Context(), "activities:0000", "HTTP 500"); err != nil {
 			t.Fatal(err)
 		}
 
@@ -624,7 +624,7 @@ func TestThrottleAfterFailedChunkDoesNotRetryIt(t *testing.T) {
 			}
 			return nil
 		})
-		mustUpsertRun(t, harness.db, 1, monthsAgo(2))
+		mustUpsertRun(t, harness.database, 1, monthsAgo(2))
 
 		harness.run(harness.worker)
 		advance(5 * time.Minute)
@@ -641,15 +641,15 @@ func TestThrottleAfterFailedChunkDoesNotRetryIt(t *testing.T) {
 }
 
 // mustUpsertRun stores a 1 km run on day.
-func mustUpsertRun(t *testing.T, db *store.Store, id int64, day string) {
+func mustUpsertRun(t *testing.T, database *db.DB, id int64, day string) {
 	t.Helper()
 	start, err := time.Parse(time.DateOnly, day)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.UpsertActivity(
+	if _, err := database.UpsertActivity(
 		t.Context(),
-		store.Activity{
+		db.Activity{
 			ID:         id,
 			StartLocal: start,
 			Day:        day,

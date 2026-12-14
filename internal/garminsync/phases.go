@@ -11,7 +11,7 @@ import (
 	garminconnect "github.com/dianabarsan/garmin-training/garmin-connect"
 	"github.com/dianabarsan/garmin-training/garmin-connect/auth"
 
-	"github.com/dianabarsan/vibe-training/internal/store"
+	"github.com/dianabarsan/vibe-training/internal/db"
 )
 
 // syncRun is the state of one sync, kept across the passes that follow a
@@ -20,14 +20,14 @@ type syncRun struct {
 	// worker receives the state shown by Status; everything else the run
 	// reads or writes goes through the fields below.
 	worker   *Worker
-	store    *store.Store
+	database *db.DB
 	garmin   Garmin
 	counter  *RequestCounter
 	location *time.Location
 	log      *slog.Logger
 	now      func() time.Time
 
-	progress store.Progress
+	progress db.Progress
 	today    time.Time
 	// startedAt is when the sync started; the phases fetch up to its day, so
 	// it is saved as the last sync time.
@@ -60,7 +60,7 @@ type syncRun struct {
 // phase is one chunked phase: its saved progress and how to fetch its items.
 type phase struct {
 	// mark is the newest day done; extendTo and resumeAt describe a pending
-	// "Fetch another year" (see store.Progress). They point into syncRun.progress.
+	// "Fetch another year" (see db.Progress). They point into syncRun.progress.
 	mark, extendTo, resumeAt *string
 	// items fetch one chunk each, in order. A chunk's failure key is the
 	// item's prefix followed by the chunk's first day.
@@ -79,7 +79,7 @@ type chunkItem struct {
 func newSyncRun(worker *Worker) *syncRun {
 	run := &syncRun{
 		worker:          worker,
-		store:           worker.store,
+		database:        worker.database,
 		garmin:          worker.garmin,
 		counter:         worker.counter,
 		location:        worker.location,
@@ -120,7 +120,7 @@ func newSyncRun(worker *Worker) *syncRun {
 // start loads the progress and sets the phases' starting points: the saved
 // backfill progress, moved back to the sync window once a sync has completed.
 func (run *syncRun) start(ctx context.Context, extend bool) error {
-	progress, err := run.store.GetProgress(ctx)
+	progress, err := run.database.GetProgress(ctx)
 	if err != nil {
 		return err
 	}
@@ -140,7 +140,7 @@ func (run *syncRun) start(ctx context.Context, extend bool) error {
 	}
 	run.setWindow()
 	run.worker.setLastSyncAt(run.progress.LastSyncEnd)
-	return run.store.SetProgress(ctx, run.progress)
+	return run.database.SetProgress(ctx, run.progress)
 }
 
 // moveMarksToWindow moves each phase's mark, and the mark a pending extension
@@ -193,7 +193,7 @@ func (run *syncRun) complete() bool { return !run.activities.blocked && !run.hea
 // end, shown on the Data page.
 func (run *syncRun) markSynced(ctx context.Context) error {
 	run.progress.LastSyncAt, run.progress.LastSyncEnd = run.startedAt, run.now()
-	if err := run.store.SetProgress(ctx, run.progress); err != nil {
+	if err := run.database.SetProgress(ctx, run.progress); err != nil {
 		return err
 	}
 	run.worker.setLastSyncAt(run.progress.LastSyncEnd)
@@ -241,7 +241,7 @@ func (run *syncRun) nextPhaseChunk(ctx context.Context, phase *phase) (bool, err
 		return false, err
 	}
 	*phase.mark = formatDay(chunk.to)
-	return true, run.store.SetProgress(ctx, run.progress)
+	return true, run.database.SetProgress(ctx, run.progress)
 }
 
 // endFetchedExtension sends phase back to where it was once the added year
@@ -251,7 +251,7 @@ func (run *syncRun) endFetchedExtension(ctx context.Context, phase *phase) error
 		return nil
 	}
 	*phase.mark, *phase.extendTo, *phase.resumeAt = *phase.resumeAt, "", ""
-	return run.store.SetProgress(ctx, run.progress)
+	return run.database.SetProgress(ctx, run.progress)
 }
 
 // chunkAfterMark returns the chunk that follows phase's mark, or false when
@@ -314,7 +314,7 @@ func (run *syncRun) fetchItem(ctx context.Context, kindItem chunkItem, item stri
 // failure.
 func (run *syncRun) retryDone(ctx context.Context, phase *phase) error {
 	for _, kindItem := range phase.items {
-		items, err := run.store.RetryableItems(ctx, kindItem.prefix)
+		items, err := run.database.RetryableItems(ctx, kindItem.prefix)
 		if err != nil {
 			return err
 		}
@@ -387,7 +387,7 @@ func (run *syncRun) activityChunk(ctx context.Context, item string, chunk span) 
 	}
 	keep := make([]int64, 0, len(list))
 	for _, activity := range list {
-		if _, err := run.store.UpsertActivity(ctx, toActivity(activity, run.location)); err != nil {
+		if _, err := run.database.UpsertActivity(ctx, toActivity(activity, run.location)); err != nil {
 			return err
 		}
 		run.savedActivities[activity.ID] = true
@@ -395,15 +395,15 @@ func (run *syncRun) activityChunk(ctx context.Context, item string, chunk span) 
 	}
 	// Only the chunk itself: the extra days at each end belong to the chunks
 	// either side, and Garmin may file an activity near midnight differently.
-	if _, err := run.store.DeleteActivitiesNotIn(ctx, formatDay(chunk.from), formatDay(chunk.to), keep); err != nil {
+	if _, err := run.database.DeleteActivitiesNotIn(ctx, formatDay(chunk.from), formatDay(chunk.to), keep); err != nil {
 		return err
 	}
-	return run.store.ClearFailure(ctx, item)
+	return run.database.ClearFailure(ctx, item)
 }
 
 // failed handles a failed Garmin request for item. A throttle, a rejected
 // key or the end of ctx stop the pass. Any other error is recorded and
-// logged: errRetryLater until the item has failed store.MaxAttempts times,
+// logged: errRetryLater until the item has failed db.MaxAttempts times,
 // then nil so the sync goes on without it.
 func (run *syncRun) failed(ctx context.Context, phaseName, item string, err error) error {
 	switch {

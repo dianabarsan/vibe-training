@@ -15,9 +15,9 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/dianabarsan/vibe-training/internal/config"
+	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
 	"github.com/dianabarsan/vibe-training/internal/server"
-	"github.com/dianabarsan/vibe-training/internal/store"
 )
 
 const (
@@ -59,9 +59,9 @@ func do(handler http.Handler, req *http.Request) *httptest.ResponseRecorder {
 	return rec
 }
 
-func findCookie(rec *httptest.ResponseRecorder, name string) *http.Cookie {
+func findSessionCookie(rec *httptest.ResponseRecorder) *http.Cookie {
 	for _, cookie := range rec.Result().Cookies() {
-		if cookie.Name == name {
+		if cookie.Name == sessionCookie {
 			return cookie
 		}
 	}
@@ -76,9 +76,9 @@ type fakeData struct {
 	status     garminsync.Status
 	summary    server.DataSummary
 	summaryErr error
-	latest     []store.Activity
+	latest     []db.Activity
 	latestErr  error
-	splits     []store.Split
+	splits     []db.Split
 	splitsErr  error
 	gotLimit   int
 	gotID      int64
@@ -123,12 +123,12 @@ func (fake *fakeData) Summary(context.Context) (server.DataSummary, error) {
 	return fake.summary, fake.summaryErr
 }
 
-func (fake *fakeData) Latest(_ context.Context, limit int) ([]store.Activity, error) {
+func (fake *fakeData) Latest(_ context.Context, limit int) ([]db.Activity, error) {
 	fake.gotLimit = limit
 	return fake.latest, fake.latestErr
 }
 
-func (fake *fakeData) Splits(_ context.Context, id int64) ([]store.Split, error) {
+func (fake *fakeData) Splits(_ context.Context, id int64) ([]db.Split, error) {
 	fake.gotID = id
 	return fake.splits, fake.splitsErr
 }
@@ -142,7 +142,7 @@ func dataServer(t *testing.T, data server.DataSource) (http.Handler, *http.Cooki
 }
 
 func dataRequest(method, path string, cookie *http.Cookie) *http.Request {
-	req := httptest.NewRequest(method, path, nil)
+	req := httptest.NewRequest(method, path, http.NoBody)
 	if cookie != nil {
 		req.AddCookie(cookie)
 	}
@@ -172,7 +172,7 @@ func testFiles() fstest.MapFS {
 
 func loggedInCookie(t *testing.T, handler http.Handler) *http.Cookie {
 	t.Helper()
-	cookie := findCookie(do(handler, loginRequest(passwordBody(testPassword), clientA)), sessionCookie)
+	cookie := findSessionCookie(do(handler, loginRequest(passwordBody(testPassword), clientA)))
 	if cookie == nil {
 		t.Fatal("no session cookie from login")
 	}

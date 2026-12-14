@@ -6,13 +6,13 @@ import (
 
 	garminconnect "github.com/dianabarsan/garmin-training/garmin-connect"
 
-	"github.com/dianabarsan/vibe-training/internal/store"
+	"github.com/dianabarsan/vibe-training/internal/db"
 )
 
 // toActivity converts a Garmin activity for the store.
-func toActivity(activity garminconnect.Activity, location *time.Location) store.Activity {
+func toActivity(activity garminconnect.Activity, location *time.Location) db.Activity {
 	start := localStart(activity, location)
-	return store.Activity{
+	return db.Activity{
 		ID:           activity.ID,
 		StartLocal:   start,
 		Day:          start.Format(time.DateOnly),

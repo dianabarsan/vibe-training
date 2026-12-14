@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/search"
-	"github.com/dianabarsan/vibe-training/internal/store"
 )
 
 const (
@@ -126,7 +126,7 @@ func (tools *Tools) searchPast(ctx context.Context, chatID int64, arguments stri
 	if err != nil {
 		return nil, failed(codeEmbedFailed, "embedding the query failed: %v", err)
 	}
-	candidates, err := tools.store.SearchCandidates(ctx, tools.searcher.Model(), filter)
+	candidates, err := tools.database.SearchCandidates(ctx, tools.searcher.Model(), filter)
 	if err != nil {
 		return nil, err
 	}
@@ -139,28 +139,28 @@ func (tools *Tools) searchPast(ctx context.Context, chatID int64, arguments stri
 
 // parseSearch checks search_past's arguments: a query, a known kind and,
 // when dates are given, a range checked like the data tools'.
-func parseSearch(arguments string) (string, store.SearchFilter, error) {
+func parseSearch(arguments string) (string, db.SearchFilter, error) {
 	var parsed searchArguments
 	if err := decodeArguments(arguments, &parsed); err != nil {
-		return "", store.SearchFilter{}, err
+		return "", db.SearchFilter{}, err
 	}
 	if strings.TrimSpace(parsed.Query) == "" {
-		return "", store.SearchFilter{}, failed(codeBadArguments, "query is required")
+		return "", db.SearchFilter{}, failed(codeBadArguments, "query is required")
 	}
 	switch parsed.Kind {
-	case "", store.KindUserMessage, store.KindModelReply, store.KindMemoryArchive:
+	case "", db.KindUserMessage, db.KindModelReply, db.KindMemoryArchive:
 	default:
-		return "", store.SearchFilter{}, failed(
+		return "", db.SearchFilter{}, failed(
 			codeBadArguments,
 			"kind %q is not user_message, model_reply or memory_archive",
 			parsed.Kind,
 		)
 	}
-	filter := store.SearchFilter{Kind: parsed.Kind}
+	filter := db.SearchFilter{Kind: parsed.Kind}
 	if parsed.From != "" || parsed.To != "" {
 		days, err := checkRange(parsed.From, parsed.To)
 		if err != nil {
-			return "", store.SearchFilter{}, err
+			return "", db.SearchFilter{}, err
 		}
 		filter.From, filter.To = days.from, days.to
 	}
@@ -169,9 +169,9 @@ func parseSearch(arguments string) (string, store.SearchFilter, error) {
 
 // bestHits returns the candidates scoring above the cutoff, best first and
 // newer first on a tie, at most maxHits.
-func (tools *Tools) bestHits(vector []float32, candidates []store.Candidate) []searchHit {
+func (tools *Tools) bestHits(vector []float32, candidates []db.Candidate) []searchHit {
 	type scored struct {
-		piece store.Document
+		piece db.Document
 		score float64
 	}
 	var kept []scored
@@ -226,14 +226,14 @@ func (tools *Tools) getChat(ctx context.Context, _ int64, arguments string) (any
 	if parsed.ID == nil {
 		return nil, failed(codeBadArguments, "id is required")
 	}
-	chat, err := tools.store.Chat(ctx, *parsed.ID)
-	if errors.Is(err, store.ErrNotFound) {
+	chat, err := tools.database.Chat(ctx, *parsed.ID)
+	if errors.Is(err, db.ErrNotFound) {
 		return nil, failed(codeNotFound, "no chat with id %d", *parsed.ID)
 	}
 	if err != nil {
 		return nil, err
 	}
-	rows, err := tools.store.Messages(ctx, chat.ID, 0)
+	rows, err := tools.database.Messages(ctx, chat.ID, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -268,7 +268,7 @@ func (tools *Tools) localTime(moment time.Time) string {
 
 // historyLine returns the role and text get_chat shows for row: my messages,
 // final replies and successful tool calls. ok is false for the rest.
-func historyLine(row store.Message) (role, text string, ok bool) {
+func historyLine(row db.Message) (role, text string, ok bool) {
 	switch {
 	case row.Role == roleUser:
 		return roleUser, row.Content, true

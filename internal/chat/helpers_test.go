@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/chat"
-	"github.com/dianabarsan/vibe-training/internal/store"
+	"github.com/dianabarsan/vibe-training/internal/db"
 )
 
 // testZone is the owner's zone in these tests: UTC+2, like Bucharest in winter.
@@ -45,48 +45,48 @@ func (searcher *fakeSearcher) Model() string { return testEmbedModel }
 
 // newTools opens an empty store and returns tools over it, with a working
 // fake searcher and testCutoff.
-func newTools(t *testing.T) (*chat.Tools, *store.Store) {
+func newTools(t *testing.T) (*chat.Tools, *db.DB) {
 	t.Helper()
 	return newToolsWith(t, &fakeSearcher{}, testCutoff)
 }
 
 // newToolsWith opens an empty store and returns tools over it that search
 // with searcher and cutoff.
-func newToolsWith(t *testing.T, searcher chat.Searcher, cutoff float64) (*chat.Tools, *store.Store) {
+func newToolsWith(t *testing.T, searcher chat.Searcher, cutoff float64) (*chat.Tools, *db.DB) {
 	t.Helper()
-	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"), testZone)
+	database, err := db.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"), testZone)
 	if err != nil {
-		t.Fatalf("store.Open: %v", err)
+		t.Fatalf("db.Open: %v", err)
 	}
 	t.Cleanup(func() {
-		if err := db.Close(); err != nil {
+		if err := database.Close(); err != nil {
 			t.Errorf("close store: %v", err)
 		}
 	})
 	tools := chat.NewTools(
-		db,
+		database,
 		testZone,
 		func() time.Time { return testNow },
 		searcher,
 		cutoff,
 	)
-	return tools, db
+	return tools, database
 }
 
 // addActivity stores an activity with the given ids, type, start and raw JSON.
-func addActivity(t *testing.T, db *store.Store, activity store.Activity, raw string) {
+func addActivity(t *testing.T, database *db.DB, activity db.Activity, raw string) {
 	t.Helper()
 	activity.Day = activity.StartLocal.Format(time.DateOnly)
 	activity.Raw = json.RawMessage(raw)
-	if _, err := db.UpsertActivity(t.Context(), activity); err != nil {
+	if _, err := database.UpsertActivity(t.Context(), activity); err != nil {
 		t.Fatalf("UpsertActivity %d: %v", activity.ID, err)
 	}
 }
 
 // addHealth stores one health day of kind.
-func addHealth(t *testing.T, db *store.Store, kind, day, raw string) {
+func addHealth(t *testing.T, database *db.DB, kind, day, raw string) {
 	t.Helper()
-	if err := db.UpsertHealthDay(t.Context(), kind, day, json.RawMessage(raw)); err != nil {
+	if err := database.UpsertHealthDay(t.Context(), kind, day, json.RawMessage(raw)); err != nil {
 		t.Fatalf("UpsertHealthDay %s %s: %v", kind, day, err)
 	}
 }

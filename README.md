@@ -94,9 +94,12 @@ from another device over plain HTTP needs `COOKIE_SECURE=false`, and then your
 password and session cookie cross the network unencrypted: only do it on a
 network you trust.
 
-For frontend work with live reload, run `make run` in one terminal and
-`cd web && npm run dev` in another, then open http://localhost:47814. The dev
-server sends `/api` and `/healthz` requests to the Go server.
+For development, `make dev` starts both servers with live reload, then open
+http://localhost:47814. The Go server (on 47813) rebuilds and restarts when Go
+code or a migration changes, using [air](https://github.com/air-verse/air)
+(pinned in `go.mod`, nothing to install). The Vite dev server (on 47814)
+updates the page as you edit the React app and sends `/api` and `/healthz`
+requests to the Go server. Ctrl-C stops both.
 
 The database is a SQLite file, `data/vibe-training.db` by default (the `data/`
 folder is created by `make run` and is not committed). Set `DATABASE_PATH` to put
@@ -307,7 +310,9 @@ Settings are environment variables. They live in `.env`. `.env.example` lists th
 
 ```sh
 make test   # Go tests (with the race detector) and the web tests
-make lint   # gofmt, go vet, staticcheck, govulncheck, ESLint, Prettier, TypeScript
+make test-go   # only the Go tests, one line per test
+make test-web  # only the web tests
+make lint   # golangci-lint, go fix, govulncheck, ESLint, Prettier, TypeScript
 ```
 
 ## License

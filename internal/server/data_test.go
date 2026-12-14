@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
 	"github.com/dianabarsan/vibe-training/internal/server"
-	"github.com/dianabarsan/vibe-training/internal/store"
 )
 
 const testGarminKey = "super-secret-garmin-key"
@@ -193,7 +193,7 @@ func TestDataStatusSummaryError(t *testing.T) {
 }
 
 func TestDataActivities(t *testing.T) {
-	fake := &fakeData{latest: []store.Activity{
+	fake := &fakeData{latest: []db.Activity{
 		{ID: 7, Day: "2026-12-03", TypeKey: "running", Name: "Morning", DistanceM: 5000.5, DurationS: 1500},
 	}}
 	handler, cookie := dataServer(t, fake)
@@ -229,7 +229,7 @@ func TestDataActivitiesError(t *testing.T) {
 }
 
 func TestDataSplits(t *testing.T) {
-	fake := &fakeData{splits: []store.Split{
+	fake := &fakeData{splits: []db.Split{
 		{Index: 1, DistanceM: 1000, DurationS: 300, AvgHR: 150.5},
 		{Index: 2, DistanceM: 400, DurationS: 120, AvgHR: 155, Partial: true},
 	}}
@@ -304,8 +304,8 @@ func TestDataActions(t *testing.T) {
 
 func TestDataResponsesNeverContainGarminKey(t *testing.T) {
 	fake := &fakeData{
-		latest: []store.Activity{{ID: 1}},
-		splits: []store.Split{{Index: 1}},
+		latest: []db.Activity{{ID: 1}},
+		splits: []db.Split{{Index: 1}},
 	}
 	handler, cookie := dataServer(t, fake)
 	for _, route := range []struct{ method, path string }{
@@ -323,16 +323,16 @@ func TestDataResponsesNeverContainGarminKey(t *testing.T) {
 	}
 }
 
-func realDataSource(t *testing.T) (server.DataSource, *store.Store) {
+func realDataSource(t *testing.T) (server.DataSource, *db.DB) {
 	t.Helper()
-	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"), time.UTC)
+	database, err := db.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"), time.UTC)
 	if err != nil {
-		t.Fatalf("store.Open: %v", err)
+		t.Fatalf("db.Open: %v", err)
 	}
-	t.Cleanup(func() { _ = db.Close() }) // nothing to recover from at test end
+	t.Cleanup(func() { _ = database.Close() }) // nothing to recover from at test end
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	worker := garminsync.New(db, nil, &garminsync.RequestCounter{}, time.UTC, log, time.Now)
-	return server.NewDataSource(worker, db), db
+	worker := garminsync.New(database, nil, &garminsync.RequestCounter{}, time.UTC, log, time.Now)
+	return server.NewDataSource(worker, database), database
 }
 
 func TestDataSourceEmptyStore(t *testing.T) {
@@ -359,10 +359,10 @@ func TestDataSourceEmptyStore(t *testing.T) {
 }
 
 func TestDataSourceReadsStore(t *testing.T) {
-	data, db := realDataSource(t)
+	data, database := realDataSource(t)
 	ctx := t.Context()
 	start := time.Date(2026, 12, 3, 7, 0, 0, 0, time.UTC)
-	run := store.Activity{
+	run := db.Activity{
 		ID:         5,
 		StartLocal: start,
 		Day:        "2026-12-03",
@@ -372,16 +372,16 @@ func TestDataSourceReadsStore(t *testing.T) {
 		DurationS:  1500,
 		Raw:        []byte(`{}`),
 	}
-	if _, err := db.UpsertActivity(ctx, run); err != nil {
+	if _, err := database.UpsertActivity(ctx, run); err != nil {
 		t.Fatalf("UpsertActivity: %v", err)
 	}
-	if err := db.SetProgress(ctx, store.Progress{BackfillFrom: "2025-12-04"}); err != nil {
+	if err := database.SetProgress(ctx, db.Progress{BackfillFrom: "2025-12-04"}); err != nil {
 		t.Fatalf("SetProgress: %v", err)
 	}
-	if err := db.ReplaceSplits(ctx, 5, []store.Split{{Index: 1, DistanceM: 1000, DurationS: 300}}); err != nil {
+	if err := database.ReplaceSplits(ctx, 5, []db.Split{{Index: 1, DistanceM: 1000, DurationS: 300}}); err != nil {
 		t.Fatalf("ReplaceSplits: %v", err)
 	}
-	if err := db.UpsertHealthDay(ctx, "sleep", "2026-12-03", []byte(`{}`)); err != nil {
+	if err := database.UpsertHealthDay(ctx, "sleep", "2026-12-03", []byte(`{}`)); err != nil {
 		t.Fatalf("UpsertHealthDay: %v", err)
 	}
 
@@ -406,9 +406,9 @@ func TestDataSourceReadsStore(t *testing.T) {
 // History starts at the backfill day, even when the oldest year holds no
 // activities (an extension into a year without runs).
 func TestStatusHistoryFromIsBackfillDay(t *testing.T) {
-	data, db := realDataSource(t)
+	data, database := realDataSource(t)
 	ctx := t.Context()
-	run := store.Activity{
+	run := db.Activity{
 		ID:         5,
 		StartLocal: time.Date(2026, 12, 3, 7, 0, 0, 0, time.UTC),
 		Day:        "2026-12-03",
@@ -417,16 +417,16 @@ func TestStatusHistoryFromIsBackfillDay(t *testing.T) {
 		DurationS:  1500,
 		Raw:        []byte(`{}`),
 	}
-	if _, err := db.UpsertActivity(ctx, run); err != nil {
+	if _, err := database.UpsertActivity(ctx, run); err != nil {
 		t.Fatalf("UpsertActivity: %v", err)
 	}
-	extended := store.Progress{
+	extended := db.Progress{
 		BackfillFrom:     "2024-12-04",
 		ActivitiesDoneTo: "2026-12-04",
 		HealthDoneTo:     "2026-12-04",
 		LastSyncAt:       time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC),
 	}
-	if err := db.SetProgress(ctx, extended); err != nil {
+	if err := database.SetProgress(ctx, extended); err != nil {
 		t.Fatalf("SetProgress: %v", err)
 	}
 	handler, cookie := dataServer(t, data)
@@ -443,8 +443,8 @@ func TestStatusHistoryFromIsBackfillDay(t *testing.T) {
 }
 
 func TestDataSourceClosedStoreErrors(t *testing.T) {
-	data, db := realDataSource(t)
-	if err := db.Close(); err != nil {
+	data, database := realDataSource(t)
+	if err := database.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
 	if _, err := data.Summary(t.Context()); err == nil {

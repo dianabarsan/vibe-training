@@ -20,8 +20,8 @@ import (
 
 	garminconnect "github.com/dianabarsan/garmin-training/garmin-connect"
 
+	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
-	"github.com/dianabarsan/vibe-training/internal/store"
 )
 
 // Method names a fakeGarmin call.
@@ -261,7 +261,7 @@ func activityJSON(activity fakeActivity) string {
 // Garmin's response, raw JSON included.
 func decodeActivities(t *testing.T, entries ...string) []garminconnect.Activity {
 	body := "[" + strings.Join(entries, ",") + "]"
-	out, err := viaLibrary(body).Activities(context.Background(), garminconnect.ActivitiesOptions{})
+	out, err := viaLibrary(body).Activities(t.Context(), garminconnect.ActivitiesOptions{})
 	if err != nil {
 		t.Errorf("decode activities: %v", err)
 	}
@@ -395,36 +395,36 @@ func (buffer *lockedBuffer) String() string {
 // harness is a worker over a real store and a fake Garmin, inside a synctest
 // bubble whose fake clock starts at base.
 type harness struct {
-	t       *testing.T
-	db      *store.Store
-	path    string // the store's file
-	fake    *fakeGarmin
-	counter *garminsync.RequestCounter
-	logs    *lockedBuffer
-	now     func() time.Time
-	worker  *garminsync.Worker
+	t        *testing.T
+	database *db.DB
+	path     string // the store's file
+	fake     *fakeGarmin
+	counter  *garminsync.RequestCounter
+	logs     *lockedBuffer
+	now      func() time.Time
+	worker   *garminsync.Worker
 }
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "test.db")
-	db, err := store.Open(t.Context(), path, time.UTC)
+	database, err := db.Open(t.Context(), path, time.UTC)
 	if err != nil {
-		t.Fatalf("store.Open: %v", err)
+		t.Fatalf("db.Open: %v", err)
 	}
 	t.Cleanup(func() {
-		if err := db.Close(); err != nil {
+		if err := database.Close(); err != nil {
 			t.Errorf("Close: %v", err)
 		}
 	})
 	start := time.Now()
 	built := &harness{
-		t:       t,
-		db:      db,
-		path:    path,
-		counter: &garminsync.RequestCounter{},
-		logs:    &lockedBuffer{},
-		now:     func() time.Time { return base.Add(time.Since(start)) },
+		t:        t,
+		database: database,
+		path:     path,
+		counter:  &garminsync.RequestCounter{},
+		logs:     &lockedBuffer{},
+		now:      func() time.Time { return base.Add(time.Since(start)) },
 	}
 	built.fake = newFakeGarmin(t, built.counter)
 	built.worker = built.newWorker()
@@ -435,7 +435,7 @@ func newHarness(t *testing.T) *harness {
 // restart.
 func (harness *harness) newWorker() *garminsync.Worker {
 	logger := slog.New(slog.NewTextHandler(harness.logs, nil))
-	return garminsync.New(harness.db, harness.fake, harness.counter, time.UTC, logger, harness.now)
+	return garminsync.New(harness.database, harness.fake, harness.counter, time.UTC, logger, harness.now)
 }
 
 // run starts worker.Run and waits until the worker has nothing left to do. The
@@ -464,18 +464,18 @@ func advance(duration time.Duration) {
 	synctest.Wait()
 }
 
-func (harness *harness) progress() store.Progress {
+func (harness *harness) progress() db.Progress {
 	harness.t.Helper()
-	progress, err := harness.db.GetProgress(harness.t.Context())
+	progress, err := harness.database.GetProgress(harness.t.Context())
 	if err != nil {
 		harness.t.Fatalf("GetProgress: %v", err)
 	}
 	return progress
 }
 
-func (harness *harness) setProgress(progress store.Progress) {
+func (harness *harness) setProgress(progress db.Progress) {
 	harness.t.Helper()
-	if err := harness.db.SetProgress(harness.t.Context(), progress); err != nil {
+	if err := harness.database.SetProgress(harness.t.Context(), progress); err != nil {
 		harness.t.Fatalf("SetProgress: %v", err)
 	}
 }
@@ -483,7 +483,7 @@ func (harness *harness) setProgress(progress store.Progress) {
 // activityDays returns the stored activities' days, oldest first.
 func (harness *harness) activityDays() []string {
 	harness.t.Helper()
-	acts, err := harness.db.LatestActivities(harness.t.Context(), 1000)
+	acts, err := harness.database.LatestActivities(harness.t.Context(), 1000)
 	if err != nil {
 		harness.t.Fatalf("LatestActivities: %v", err)
 	}
@@ -496,9 +496,9 @@ func (harness *harness) activityDays() []string {
 }
 
 // activities returns the stored activities, newest first.
-func (harness *harness) activities() []store.Activity {
+func (harness *harness) activities() []db.Activity {
 	harness.t.Helper()
-	acts, err := harness.db.LatestActivities(harness.t.Context(), 1000)
+	acts, err := harness.database.LatestActivities(harness.t.Context(), 1000)
 	if err != nil {
 		harness.t.Fatalf("LatestActivities: %v", err)
 	}
@@ -507,7 +507,7 @@ func (harness *harness) activities() []store.Activity {
 
 func (harness *harness) activityIDs() []int64 {
 	harness.t.Helper()
-	acts, err := harness.db.LatestActivities(harness.t.Context(), 1000)
+	acts, err := harness.database.LatestActivities(harness.t.Context(), 1000)
 	if err != nil {
 		harness.t.Fatalf("LatestActivities: %v", err)
 	}
@@ -519,9 +519,9 @@ func (harness *harness) activityIDs() []int64 {
 	return ids
 }
 
-func (harness *harness) splits(id int64) []store.Split {
+func (harness *harness) splits(id int64) []db.Split {
 	harness.t.Helper()
-	splits, err := harness.db.Splits(harness.t.Context(), id)
+	splits, err := harness.database.Splits(harness.t.Context(), id)
 	if err != nil {
 		harness.t.Fatalf("Splits(%d): %v", id, err)
 	}
@@ -529,9 +529,9 @@ func (harness *harness) splits(id int64) []store.Split {
 }
 
 // syncRows returns the recorded syncs, newest first.
-func (harness *harness) syncRows() []store.Sync {
+func (harness *harness) syncRows() []db.Sync {
 	harness.t.Helper()
-	rows, err := harness.db.Syncs(harness.t.Context(), 100)
+	rows, err := harness.database.Syncs(harness.t.Context(), 100)
 	if err != nil {
 		harness.t.Fatalf("Syncs: %v", err)
 	}
@@ -554,7 +554,7 @@ func (harness *harness) durationOf(id int64) sql.NullInt64 {
 }
 
 // lastSync returns the newest recorded sync.
-func (harness *harness) lastSync() store.Sync {
+func (harness *harness) lastSync() db.Sync {
 	harness.t.Helper()
 	rows := harness.syncRows()
 	if len(rows) == 0 {
@@ -564,9 +564,9 @@ func (harness *harness) lastSync() store.Sync {
 }
 
 // syncErrors returns the recorded sync errors, newest first.
-func (harness *harness) syncErrors() []store.Error {
+func (harness *harness) syncErrors() []db.Error {
 	harness.t.Helper()
-	found, err := harness.db.Errors(harness.t.Context(), "sync", 100)
+	found, err := harness.database.Errors(harness.t.Context(), "sync", 100)
 	if err != nil {
 		harness.t.Fatalf("Errors: %v", err)
 	}
@@ -574,7 +574,7 @@ func (harness *harness) syncErrors() []store.Error {
 }
 
 // errorByID returns the recorded sync error with id.
-func (harness *harness) errorByID(id int64) store.Error {
+func (harness *harness) errorByID(id int64) db.Error {
 	harness.t.Helper()
 	for _, found := range harness.syncErrors() {
 		if found.ID == id {
@@ -582,7 +582,7 @@ func (harness *harness) errorByID(id int64) store.Error {
 		}
 	}
 	harness.t.Fatalf("no sync error %d in %+v", id, harness.syncErrors())
-	return store.Error{}
+	return db.Error{}
 }
 
 // errorDetail is the detail JSON of a sync error about an item.
@@ -594,7 +594,7 @@ type errorDetail struct {
 }
 
 // detailOf decodes the detail JSON of recorded.
-func detailOf(t *testing.T, recorded store.Error) errorDetail {
+func detailOf(t *testing.T, recorded db.Error) errorDetail {
 	t.Helper()
 	var detail errorDetail
 	if err := json.Unmarshal([]byte(recorded.Detail), &detail); err != nil {
@@ -604,7 +604,7 @@ func detailOf(t *testing.T, recorded store.Error) errorDetail {
 }
 
 // wantFailedWith checks that row failed with an error of code and returns it.
-func (harness *harness) wantFailedWith(row store.Sync, code string) store.Error {
+func (harness *harness) wantFailedWith(row db.Sync, code string) db.Error {
 	harness.t.Helper()
 	if row.Outcome != "failed" || row.ErrorID == 0 {
 		harness.t.Fatalf("sync = %+v, want failed with an error", row)
@@ -618,7 +618,7 @@ func (harness *harness) wantFailedWith(row store.Sync, code string) store.Error 
 
 func (harness *harness) healthCounts() map[string]int {
 	harness.t.Helper()
-	counts, err := harness.db.HealthDayCounts(harness.t.Context())
+	counts, err := harness.database.HealthDayCounts(harness.t.Context())
 	if err != nil {
 		harness.t.Fatalf("HealthDayCounts: %v", err)
 	}
@@ -634,8 +634,8 @@ func (harness *harness) wantState(want string) {
 
 // syncedProgress is the progress of a finished backfill whose last sync was
 // ago before base.
-func syncedProgress(ago time.Duration) store.Progress {
-	return store.Progress{
+func syncedProgress(ago time.Duration) db.Progress {
+	return db.Progress{
 		BackfillFrom:     monthsAgo(12),
 		ActivitiesDoneTo: day(0),
 		HealthDoneTo:     day(0),

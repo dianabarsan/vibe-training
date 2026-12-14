@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dianabarsan/vibe-training/internal/store"
+	"github.com/dianabarsan/vibe-training/internal/db"
 )
 
 const (
@@ -184,7 +184,7 @@ func (tools *Tools) listActivities(ctx context.Context, _ int64, arguments strin
 	if err != nil {
 		return nil, err
 	}
-	activities, err := tools.store.ActivitiesBetween(ctx, days.from, days.to, parsed.Type)
+	activities, err := tools.database.ActivitiesBetween(ctx, days.from, days.to, parsed.Type)
 	if err != nil {
 		return nil, err
 	}
@@ -217,8 +217,8 @@ func (tools *Tools) getActivity(ctx context.Context, _ int64, arguments string) 
 	if parsed.ID == nil {
 		return nil, failed(codeBadArguments, "id is required")
 	}
-	activity, err := tools.store.Activity(ctx, *parsed.ID)
-	if errors.Is(err, store.ErrNotFound) {
+	activity, err := tools.database.Activity(ctx, *parsed.ID)
+	if errors.Is(err, db.ErrNotFound) {
 		return nil, failed(codeNotFound, "no activity with id %d", *parsed.ID)
 	}
 	if err != nil {
@@ -232,7 +232,7 @@ func (tools *Tools) getActivity(ctx context.Context, _ int64, arguments string) 
 }
 
 // activityResult applies the rule for the activity's type.
-func (tools *Tools) activityResult(ctx context.Context, activity store.Activity, full bool) (map[string]any, error) {
+func (tools *Tools) activityResult(ctx context.Context, activity db.Activity, full bool) (map[string]any, error) {
 	rec, err := decodeRecord(activity.Raw)
 	if err != nil {
 		return nil, err
@@ -249,13 +249,13 @@ func (tools *Tools) activityResult(ctx context.Context, activity store.Activity,
 
 // isRun reports whether activity takes the run rule: running or one of its
 // child types.
-func isRun(activity store.Activity) bool {
+func isRun(activity db.Activity) bool {
 	return activity.TypeKey == runTypeKey || activity.ParentTypeKey == runTypeKey
 }
 
 // activityHeader is the id, start and type every activity result starts
 // with. The start is Garmin's startTimeLocal text, sent unchanged.
-func activityHeader(activity store.Activity, rec record) map[string]any {
+func activityHeader(activity db.Activity, rec record) map[string]any {
 	header := map[string]any{"id": activity.ID, "type": activity.TypeKey}
 	if start, ok := rec.at("startTimeLocal").(string); ok && start != "" {
 		header["start"] = start
@@ -265,7 +265,7 @@ func activityHeader(activity store.Activity, rec record) map[string]any {
 
 // timedHeader is activityHeader plus the end and the fields runs and
 // strength share.
-func timedHeader(activity store.Activity, rec record) map[string]any {
+func timedHeader(activity db.Activity, rec record) map[string]any {
 	header := pickInto(activityHeader(activity, rec), rec, commonFields)
 	pickInto(header, rec, heartFields)
 	pickInto(header, rec, effectFields)
@@ -275,7 +275,7 @@ func timedHeader(activity store.Activity, rec record) map[string]any {
 
 // addEnd sets the end from Garmin's endTimeGMT, shown in the start's UTC
 // offset; a missing or unreadable end is left out.
-func addEnd(result map[string]any, activity store.Activity, rec record) {
+func addEnd(result map[string]any, activity db.Activity, rec record) {
 	endText, ok := rec.at("endTimeGMT").(string)
 	if !ok {
 		return
@@ -286,7 +286,7 @@ func addEnd(result map[string]any, activity store.Activity, rec record) {
 }
 
 // runActivity is the run rule; full adds the per-km splits.
-func (tools *Tools) runActivity(ctx context.Context, activity store.Activity, rec record, full bool) (map[string]any, error) {
+func (tools *Tools) runActivity(ctx context.Context, activity db.Activity, rec record, full bool) (map[string]any, error) {
 	result := pickInto(timedHeader(activity, rec), rec, runFields)
 	if runWalk := runWalkParts(rec); len(runWalk) > 0 {
 		result["run_walk"] = runWalk
@@ -294,7 +294,7 @@ func (tools *Tools) runActivity(ctx context.Context, activity store.Activity, re
 	if !full {
 		return result, nil
 	}
-	splits, err := tools.store.Splits(ctx, activity.ID)
+	splits, err := tools.database.Splits(ctx, activity.ID)
 	if err != nil {
 		return nil, fmt.Errorf("splits of %d: %w", activity.ID, err)
 	}
@@ -323,7 +323,7 @@ func runWalkParts(rec record) map[string]any {
 
 // splitItems maps stored splits. avg_hr 0 means no heart rate; elevation is
 // missing on splits stored before it was kept.
-func splitItems(splits []store.Split) []map[string]any {
+func splitItems(splits []db.Split) []map[string]any {
 	items := make([]map[string]any, 0, len(splits))
 	for _, split := range splits {
 		item := map[string]any{"km": split.Index, "duration": clock(split.DurationS)}
@@ -348,7 +348,7 @@ func splitItems(splits []store.Split) []map[string]any {
 }
 
 // strengthActivity is the strength rule. Full is the same.
-func strengthActivity(activity store.Activity, rec record) map[string]any {
+func strengthActivity(activity db.Activity, rec record) map[string]any {
 	result := pickInto(timedHeader(activity, rec), rec, strengthFields)
 	if exercises := exerciseItems(rec.at("summarizedExerciseSets")); exercises != nil {
 		result["exercises"] = exercises
@@ -381,7 +381,7 @@ var activityCleaner = cleaner{
 // own fields, cleaned, in snake_case, with units converted where the key
 // names them, with start and end as the other rules give them. Full is the
 // same.
-func defaultActivity(activity store.Activity, rec record) map[string]any {
+func defaultActivity(activity db.Activity, rec record) map[string]any {
 	cleaned, _ := activityCleaner.clean(map[string]any(rec)).(map[string]any) // nothing left: empty
 	result := activityHeader(activity, rec)
 	maps.Copy(result, cleaned)

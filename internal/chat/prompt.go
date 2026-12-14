@@ -4,12 +4,14 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/dianabarsan/vibe-training/internal/store"
+	"github.com/dianabarsan/vibe-training/internal/db"
 )
 
 // promptTemplate is the 3b system prompt (plan: "System prompt text"). Its
 // verbs are the date line, the data state and the activity types.
 const promptTemplate = `You are a running and strength coach for one person. Answer briefly and plainly.
+Respond terse like smart caveman. All technical substance stay. Only fluff die.
+Reader pays per token on small screen. Every word earns its place. Every fact survives.
 
 Today: %s.
 Units: km, min/km, kg.
@@ -46,7 +48,7 @@ func systemPrompt(
 	location *time.Location,
 	fresh bool,
 	typeList string,
-	memories []store.Memory,
+	memories []db.Memory,
 ) string {
 	today := now.In(location).Format("Monday, 2006-01-02, 15:04") + " (" + location.String() + ")"
 	prompt := fmt.Sprintf(promptTemplate, today, dataState(fresh), typeList) + "\n" + memoryRules + "\n" + searchRules

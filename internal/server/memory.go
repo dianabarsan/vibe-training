@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/chat"
+	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/memory"
-	"github.com/dianabarsan/vibe-training/internal/store"
 )
 
 // memoryTimeLayout is the date format of the memory API (decision 7), in the
@@ -22,58 +22,58 @@ const memoryTimeLayout = "2006-01-02 15:04:05"
 // MemoryService is the memory the /api/memory routes use. *LiveMemory is the
 // real one.
 type MemoryService interface {
-	// NewestAboutMe is store.ErrNotFound before the first save.
-	NewestAboutMe(ctx context.Context) (store.AboutMe, error)
+	// NewestAboutMe is db.ErrNotFound before the first save.
+	NewestAboutMe(ctx context.Context) (db.AboutMe, error)
 	// AboutMeVersions returns every version, oldest first.
-	AboutMeVersions(ctx context.Context) ([]store.AboutMe, error)
-	Memories(ctx context.Context) ([]store.Memory, error)
+	AboutMeVersions(ctx context.Context) ([]db.AboutMe, error)
+	Memories(ctx context.Context) ([]db.Memory, error)
 	Save(ctx context.Context, text string) error
-	// SplitAgain is store.ErrNotFailed unless the newest version failed.
+	// SplitAgain is db.ErrNotFailed unless the newest version failed.
 	SplitAgain(ctx context.Context) error
-	// EditMemory and DeleteMemory are store.ErrNotFound for an unknown id or a
+	// EditMemory and DeleteMemory are db.ErrNotFound for an unknown id or a
 	// block entry.
-	EditMemory(ctx context.Context, id int64, edit store.MemoryEdit) error
+	EditMemory(ctx context.Context, id int64, edit db.MemoryEdit) error
 	DeleteMemory(ctx context.Context, id int64) error
 }
 
 // LiveMemory joins the splitter and the store behind MemoryService.
 type LiveMemory struct {
 	*memory.Splitter
-	db    *store.Store
-	waker chat.Waker
-	now   func() time.Time
+	database *db.DB
+	waker    chat.Waker
+	now      func() time.Time
 }
 
 // NewLiveMemory returns the MemoryService over splitter and db. waker is told
 // after each edit or delete, so the archived entry's piece gets embedded; it
 // must not be nil.
-func NewLiveMemory(splitter *memory.Splitter, db *store.Store, waker chat.Waker, now func() time.Time) *LiveMemory {
-	return &LiveMemory{Splitter: splitter, db: db, waker: waker, now: now}
+func NewLiveMemory(splitter *memory.Splitter, database *db.DB, waker chat.Waker, now func() time.Time) *LiveMemory {
+	return &LiveMemory{Splitter: splitter, database: database, waker: waker, now: now}
 }
 
-// NewestAboutMe returns the newest version, or store.ErrNotFound.
-func (live *LiveMemory) NewestAboutMe(ctx context.Context) (store.AboutMe, error) {
-	return live.db.NewestAboutMe(ctx)
+// NewestAboutMe returns the newest version, or db.ErrNotFound.
+func (live *LiveMemory) NewestAboutMe(ctx context.Context) (db.AboutMe, error) {
+	return live.database.NewestAboutMe(ctx)
 }
 
 // AboutMeVersions returns every version, oldest first.
-func (live *LiveMemory) AboutMeVersions(ctx context.Context) ([]store.AboutMe, error) {
-	return live.db.AboutMeVersions(ctx)
+func (live *LiveMemory) AboutMeVersions(ctx context.Context) ([]db.AboutMe, error) {
+	return live.database.AboutMeVersions(ctx)
 }
 
 // Memories returns every entry.
-func (live *LiveMemory) Memories(ctx context.Context) ([]store.Memory, error) {
-	return live.db.Memories(ctx)
+func (live *LiveMemory) Memories(ctx context.Context) ([]db.Memory, error) {
+	return live.database.Memories(ctx)
 }
 
 // EditMemory changes a chat entry, archiving the old one, and wakes the waker.
-func (live *LiveMemory) EditMemory(ctx context.Context, id int64, edit store.MemoryEdit) error {
-	return live.wakeAfter(live.db.EditMemory(ctx, id, edit, live.now()))
+func (live *LiveMemory) EditMemory(ctx context.Context, id int64, edit db.MemoryEdit) error {
+	return live.wakeAfter(live.database.EditMemory(ctx, id, edit, live.now()))
 }
 
 // DeleteMemory archives and deletes a chat entry, and wakes the waker.
 func (live *LiveMemory) DeleteMemory(ctx context.Context, id int64) error {
-	return live.wakeAfter(live.db.DeleteMemory(ctx, id, live.now()))
+	return live.wakeAfter(live.database.DeleteMemory(ctx, id, live.now()))
 }
 
 // wakeAfter wakes the waker unless err is set, and returns err.
@@ -147,7 +147,7 @@ func (handlers *memoryHandlers) get(writer http.ResponseWriter, request *http.Re
 	ctx := request.Context()
 	newest, err := handlers.memory.NewestAboutMe(ctx)
 	hasBlock := err == nil
-	if err != nil && !errors.Is(err, store.ErrNotFound) {
+	if err != nil && !errors.Is(err, db.ErrNotFound) {
 		internalError(writer, "read about me", err)
 		return
 	}
@@ -156,7 +156,7 @@ func (handlers *memoryHandlers) get(writer http.ResponseWriter, request *http.Re
 		internalError(writer, "read memories", err)
 		return
 	}
-	var block *store.AboutMe
+	var block *db.AboutMe
 	if hasBlock {
 		block = &newest
 	}
@@ -164,7 +164,7 @@ func (handlers *memoryHandlers) get(writer http.ResponseWriter, request *http.Re
 }
 
 // toMemoryJSON builds the GET body; block is nil before the first save.
-func (handlers *memoryHandlers) toMemoryJSON(block *store.AboutMe, entries []store.Memory) memoryJSON {
+func (handlers *memoryHandlers) toMemoryJSON(block *db.AboutMe, entries []db.Memory) memoryJSON {
 	out := memoryJSON{ChatEntries: []chatEntryJSON{}}
 	if block != nil {
 		out.AboutMe = &aboutMeJSON{
@@ -177,7 +177,7 @@ func (handlers *memoryHandlers) toMemoryJSON(block *store.AboutMe, entries []sto
 		}
 	}
 	for _, entry := range entries {
-		if entry.Source == store.SourceBlock {
+		if entry.Source == db.SourceBlock {
 			if block != nil {
 				out.AboutMe.Entries = append(out.AboutMe.Entries, blockEntryJSON{
 					ID:     entry.ID,
@@ -236,7 +236,7 @@ func (handlers *memoryHandlers) splitAgain(writer http.ResponseWriter, request *
 	switch {
 	case err == nil:
 		writer.WriteHeader(http.StatusNoContent)
-	case errors.Is(err, store.ErrNotFailed):
+	case errors.Is(err, db.ErrNotFailed):
 		writeError(writer, http.StatusConflict, "the newest about-me version has not failed")
 	default:
 		internalError(writer, "split about me again", err)
@@ -274,11 +274,11 @@ func (handlers *memoryHandlers) put(writer http.ResponseWriter, request *http.Re
 		writeError(writer, http.StatusBadRequest, err.Error())
 		return
 	}
-	if found.Kind == store.KindCoachNote && body.Reason == "" {
+	if found.Kind == db.KindCoachNote && body.Reason == "" {
 		writeError(writer, http.StatusBadRequest, "a coach_note needs a reason")
 		return
 	}
-	err = handlers.memory.EditMemory(ctx, id, store.MemoryEdit{
+	err = handlers.memory.EditMemory(ctx, id, db.MemoryEdit{
 		Text:          body.Text,
 		Reason:        body.Reason,
 		Date:          date,
@@ -289,9 +289,9 @@ func (handlers *memoryHandlers) put(writer http.ResponseWriter, request *http.Re
 }
 
 // findChatEntry returns the chat entry with id, or nil.
-func findChatEntry(entries []store.Memory, id int64) *store.Memory {
+func findChatEntry(entries []db.Memory, id int64) *db.Memory {
 	for index := range entries {
-		if entries[index].ID == id && entries[index].Source == store.SourceChat {
+		if entries[index].ID == id && entries[index].Source == db.SourceChat {
 			return &entries[index]
 		}
 	}
@@ -311,7 +311,7 @@ func (handlers *memoryHandlers) finish(writer http.ResponseWriter, what string, 
 	switch {
 	case err == nil:
 		writer.WriteHeader(http.StatusNoContent)
-	case errors.Is(err, store.ErrNotFound):
+	case errors.Is(err, db.ErrNotFound):
 		writeError(writer, http.StatusNotFound, "memory entry not found")
 	default:
 		internalError(writer, what, err)
