@@ -1,4 +1,4 @@
-package chat_test
+package chats_test
 
 import (
 	"encoding/json"
@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dianabarsan/vibe-training/internal/chat"
+	"github.com/dianabarsan/vibe-training/internal/chats"
 	"github.com/dianabarsan/vibe-training/internal/config"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
 	"github.com/dianabarsan/vibe-training/internal/llmtools"
@@ -48,7 +48,7 @@ func TestTypeListCountsStoredTypes(t *testing.T) {
 	_, database := newTools(t)
 	storeTypes(t, database)
 
-	list, err := chat.TypeList(t.Context(), database)
+	list, err := chats.TypeList(t.Context(), database)
 	if err != nil {
 		t.Fatalf("TypeList: %v", err)
 	}
@@ -66,7 +66,7 @@ func TestTypeListStoreFailure(t *testing.T) {
 		t.Fatalf("close: %v", err)
 	}
 
-	if _, err := chat.TypeList(t.Context(), database); err == nil {
+	if _, err := chats.TypeList(t.Context(), database); err == nil {
 		t.Error("TypeList on a closed database: no error")
 	}
 }

@@ -1,8 +1,10 @@
-package server_test
+package chats_test
 
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -10,9 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dianabarsan/vibe-training/internal/chat"
+	"github.com/dianabarsan/vibe-training/internal/chats"
 	"github.com/dianabarsan/vibe-training/internal/db"
-	"github.com/dianabarsan/vibe-training/internal/server"
 )
 
 // fakeChat is a scripted ChatService. Zero value: not connected, no chats.
@@ -20,16 +21,17 @@ type fakeChat struct {
 	mu sync.Mutex
 
 	connected bool
-	chats     []chat.Chat
-	rows      []chat.Message
+	chats     []chats.Chat
+	rows      []chats.Message
 	running   bool
 
 	startErr, sendErr                        error
 	chatsErr, chatErr, rowsErr, subscribeErr error
 
-	// events is what Subscribe hands out; closing is what Closing returns.
-	events  chan chat.Event
-	closing chan struct{}
+	// events is what Subscribe hands out.
+	events chan chats.Event
+	// endStreams is the feature's EndStreams, set by chatHandler.
+	endStreams func()
 
 	gotText      string
 	gotChatID    int64
@@ -40,12 +42,12 @@ type fakeChat struct {
 
 func (fake *fakeChat) Connected() bool { return fake.connected }
 
-func (fake *fakeChat) Start(_ context.Context, text string) (chat.Chat, error) {
+func (fake *fakeChat) Start(_ context.Context, text string) (chats.Chat, error) {
 	fake.mu.Lock()
 	defer fake.mu.Unlock()
 	fake.gotText = text
 	if fake.startErr != nil {
-		return chat.Chat{}, fake.startErr
+		return chats.Chat{}, fake.startErr
 	}
 	return fake.chats[0], nil
 }
@@ -59,7 +61,7 @@ func (fake *fakeChat) Send(_ context.Context, chatID int64, text string) error {
 
 func (fake *fakeChat) Running(int64) bool { return fake.running }
 
-func (fake *fakeChat) Subscribe(_ context.Context, chatID int64, afterSeq int) (<-chan chat.Event, func(), error) {
+func (fake *fakeChat) Subscribe(_ context.Context, chatID int64, afterSeq int) (<-chan chats.Event, func(), error) {
 	fake.mu.Lock()
 	defer fake.mu.Unlock()
 	if fake.subscribeErr != nil {
@@ -74,28 +76,26 @@ func (fake *fakeChat) Subscribe(_ context.Context, chatID int64, afterSeq int) (
 	}, nil
 }
 
-func (fake *fakeChat) Closing() <-chan struct{} { return fake.closing }
+func (fake *fakeChat) Shutdown() {}
 
-func (fake *fakeChat) EndStreams() {}
-
-func (fake *fakeChat) Chats(context.Context) ([]chat.Chat, error) {
+func (fake *fakeChat) Chats(context.Context) ([]chats.Chat, error) {
 	return fake.chats, fake.chatsErr
 }
 
-func (fake *fakeChat) Chat(_ context.Context, id int64) (chat.Chat, error) {
+func (fake *fakeChat) Chat(_ context.Context, id int64) (chats.Chat, error) {
 	if fake.chatErr != nil {
-		return chat.Chat{}, fake.chatErr
+		return chats.Chat{}, fake.chatErr
 	}
 	for _, found := range fake.chats {
 		if found.ID == id {
 			return found, nil
 		}
 	}
-	return chat.Chat{}, db.ErrNotFound
+	return chats.Chat{}, db.ErrNotFound
 }
 
-func (fake *fakeChat) Messages(_ context.Context, _ int64, afterSeq int) ([]chat.Message, error) {
-	var rows []chat.Message
+func (fake *fakeChat) Messages(_ context.Context, _ int64, afterSeq int) ([]chats.Message, error) {
+	var rows []chats.Message
 	for _, row := range fake.rows {
 		if row.Seq > afterSeq {
 			rows = append(rows, row)
@@ -104,16 +104,52 @@ func (fake *fakeChat) Messages(_ context.Context, _ int64, afterSeq int) ([]chat
 	return rows, fake.rowsErr
 }
 
-// chatHandler returns the app over fake, and a logged-in cookie.
-func chatHandler(t *testing.T, fake *fakeChat) (http.Handler, *http.Cookie) {
+// chatHandler returns the chat routes over fake, called directly, without
+// the server's login check.
+func chatHandler(t *testing.T, fake *fakeChat) http.Handler {
 	t.Helper()
-	handler := server.New(testConfig(t), testFiles(), []server.Feature{server.ChatRoutes(fake)})
-	return handler, loggedInCookie(t, handler)
+	return routesOf(chats.NewFeatureWith(fake), fake)
 }
 
-// post sends a JSON body with the session cookie.
-func post(handler http.Handler, cookie *http.Cookie, path, body string) *httptest.ResponseRecorder {
-	return do(handler, dataRequestWithBody(http.MethodPost, path, cookie, body))
+// routesOf serves the feature's routes, and hands its EndStreams to fake.
+func routesOf(feature *chats.Feature, fake *fakeChat) http.Handler {
+	if fake != nil {
+		fake.endStreams = feature.EndStreams
+	}
+	mux := http.NewServeMux()
+	for pattern, handler := range feature.Routes() {
+		mux.HandleFunc(pattern, handler)
+	}
+	return mux
+}
+
+func do(handler http.Handler, request *http.Request) *httptest.ResponseRecorder {
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+	return recorder
+}
+
+func dataRequest(method, path string) *http.Request {
+	return httptest.NewRequest(method, path, http.NoBody)
+}
+
+func dataRequestWithBody(method, path, body string) *http.Request {
+	request := dataRequest(method, path)
+	request.Body = io.NopCloser(strings.NewReader(body))
+	return request
+}
+
+// post sends a JSON body.
+func post(handler http.Handler, path, body string) *httptest.ResponseRecorder {
+	return do(handler, dataRequestWithBody(http.MethodPost, path, body))
+}
+
+// decodeBody decodes the recorded JSON body into value.
+func decodeBody(t *testing.T, rec *httptest.ResponseRecorder, value any) {
+	t.Helper()
+	if err := json.Unmarshal(rec.Body.Bytes(), value); err != nil {
+		t.Fatalf("body %q is not JSON: %v", rec.Body.String(), err)
+	}
 }
 
 // sseWriter is a ResponseWriter a test can read while the handler still runs.
@@ -175,9 +211,9 @@ type stream struct {
 
 // openStream runs the stream request in a goroutine until cancel or the
 // handler ends.
-func openStream(t *testing.T, handler http.Handler, cookie *http.Cookie, path string, headers ...string) *stream {
+func openStream(t *testing.T, handler http.Handler, path string, headers ...string) *stream {
 	ctx, cancel := context.WithCancel(t.Context())
-	req := dataRequest(http.MethodGet, path, cookie).WithContext(ctx)
+	req := dataRequest(http.MethodGet, path).WithContext(ctx)
 	for index := 0; index+1 < len(headers); index += 2 {
 		req.Header.Set(headers[index], headers[index+1])
 	}

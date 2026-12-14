@@ -1,4 +1,4 @@
-package chat_test
+package chats_test
 
 import (
 	"context"
@@ -8,19 +8,19 @@ import (
 	"testing"
 	"testing/synctest"
 
-	"github.com/dianabarsan/vibe-training/internal/chat"
+	"github.com/dianabarsan/vibe-training/internal/chats"
 )
 
 // describe names an event: "row 3" (its seq), "turn on" or "turn off".
-func describe(event chat.Event) string {
-	if event.Kind == chat.EventRow {
+func describe(event chats.Event) string {
+	if event.Kind == chats.EventRow {
 		return fmt.Sprintf("row %d", event.Row.Seq)
 	}
 	return map[bool]string{true: "turn on", false: "turn off"}[event.Running]
 }
 
 // collect reads count events.
-func collect(t *testing.T, events <-chan chat.Event, count int) []string {
+func collect(t *testing.T, events <-chan chats.Event, count int) []string {
 	t.Helper()
 	var seen []string
 	for range count {
@@ -47,7 +47,7 @@ func TestHubTwoListeners(t *testing.T) {
 		harness.send(t, started.ID, "again")
 
 		want := []string{"turn off", "row 3", "turn on", "row 4", "turn off"}
-		for index, events := range []<-chan chat.Event{first, second} {
+		for index, events := range []<-chan chats.Event{first, second} {
 			if got := collect(t, events, len(want)); !slices.Equal(got, want) {
 				t.Errorf("listener %d got %v, want %v", index, got, want)
 			}

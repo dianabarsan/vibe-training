@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dianabarsan/vibe-training/internal/chat"
+	"github.com/dianabarsan/vibe-training/internal/chats"
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/memories"
 )
@@ -13,11 +13,11 @@ import (
 var memoryAt = time.Date(2026, 12, 9, 9, 0, 0, 0, time.UTC)
 
 // remember saves a tool message that remembers entry and returns its row.
-func remember(t *testing.T, database *db.DB, chatID int64, entry memories.Memory, reason string) chat.Message {
+func remember(t *testing.T, database *db.DB, chatID int64, entry memories.Memory, reason string) chats.Message {
 	t.Helper()
-	message, err := chat.AddMessageWithMemory(
+	message, err := chats.AddMessageWithMemory(
 		t.Context(), database,
-		chat.Message{ChatID: chatID, Turn: 1, Role: "tool", ToolName: "remember", CreatedAt: memoryAt},
+		chats.Message{ChatID: chatID, Turn: 1, Role: "tool", ToolName: "remember", CreatedAt: memoryAt},
 		memories.Change{Remember: &entry, Reason: reason},
 	)
 	if err != nil {
@@ -35,7 +35,7 @@ func TestAddMessageWithMemoryAppendsLikeAddMessage(t *testing.T) {
 	if message.ID == 0 || message.Seq != first.Seq+1 || message.CreatedAt.Location() != time.UTC {
 		t.Errorf("message = %+v", message)
 	}
-	got, err := chat.ChatByID(t.Context(), database, conversation.ID)
+	got, err := chats.ChatByID(t.Context(), database, conversation.ID)
 	if err != nil {
 		t.Fatalf("Chat: %v", err)
 	}
@@ -88,9 +88,9 @@ func TestForgetUnknownKeyChangesNothing(t *testing.T) {
 	conversation, _ := mustCreateChat(t, database)
 	remember(t, database, conversation.ID, memories.Memory{Key: "goal", Kind: memories.KindFact, Text: "x"}, "")
 
-	_, err := chat.AddMessageWithMemory(
+	_, err := chats.AddMessageWithMemory(
 		t.Context(), database,
-		chat.Message{ChatID: conversation.ID, Turn: 1, Role: "tool", CreatedAt: memoryAt},
+		chats.Message{ChatID: conversation.ID, Turn: 1, Role: "tool", CreatedAt: memoryAt},
 		memories.Change{Forget: "nothing", Reason: "r"},
 	)
 	if err != nil {

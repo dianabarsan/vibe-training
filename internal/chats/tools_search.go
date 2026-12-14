@@ -1,16 +1,14 @@
-package chat
+package chats
 
 import (
 	"cmp"
 	"context"
-	"errors"
 	"math"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/db"
-	"github.com/dianabarsan/vibe-training/internal/formatters"
 	"github.com/dianabarsan/vibe-training/internal/llmtools"
 	"github.com/dianabarsan/vibe-training/internal/search"
 )
@@ -213,71 +211,7 @@ func firstChars(text string, limit int) string {
 	return string(runes[:limit])
 }
 
-// getChatArguments are get_chat's arguments.
-type getChatArguments struct {
-	ID *int64 `json:"id"`
-}
-
-// getChat returns one chat's messages, final replies and action lines,
-// oldest first; a cut keeps the newest.
-func (tools *Tools) getChat(ctx context.Context, _ int64, arguments string) (any, error) {
-	var parsed getChatArguments
-	if err := llmtools.DecodeArguments(arguments, &parsed); err != nil {
-		return nil, err
-	}
-	if parsed.ID == nil {
-		return nil, llmtools.Failed(llmtools.CodeBadArguments, "id is required")
-	}
-	chat, err := ChatByID(ctx, tools.database, *parsed.ID)
-	if errors.Is(err, db.ErrNotFound) {
-		return nil, llmtools.Failed(llmtools.CodeNotFound, "no chat with id %d", *parsed.ID)
-	}
-	if err != nil {
-		return nil, err
-	}
-	rows, err := Messages(ctx, tools.database, chat.ID, 0)
-	if err != nil {
-		return nil, err
-	}
-	list := llmtools.List{
-		Key:     "messages",
-		Items:   make([]map[string]any, 0, len(rows)),
-		CutHint: "older messages left out",
-		Fields: map[string]any{
-			"chat": map[string]any{
-				"id":         chat.ID,
-				"title":      chat.Title,
-				"started_at": tools.localTime(chat.StartedAt),
-			},
-		},
-	}
-	for _, row := range rows {
-		if role, text, ok := historyLine(row); ok {
-			list.Items = append(list.Items, map[string]any{
-				"date": tools.localTime(row.CreatedAt),
-				"role": role,
-				"text": text,
-			})
-		}
-	}
-	return list, nil
-}
-
 // localTime formats moment as a local "YYYY-MM-DD HH:MM:SS".
 func (tools *Tools) localTime(moment time.Time) string {
 	return moment.In(tools.location).Format(time.DateTime)
-}
-
-// historyLine returns the role and text get_chat shows for row: my messages,
-// final replies and successful tool calls. ok is false for the rest.
-func historyLine(row Message) (role, text string, ok bool) {
-	switch {
-	case row.Role == roleUser:
-		return roleUser, row.Content, true
-	case row.Role == roleAssistant && row.Content != "" && row.ToolCalls == "" && !row.IsError:
-		return roleAssistant, row.Content, true
-	case row.Role == roleTool && !row.IsError:
-		return "action", formatters.ActionLine(row.ToolName, row.ToolArgs), true
-	}
-	return "", "", false
 }

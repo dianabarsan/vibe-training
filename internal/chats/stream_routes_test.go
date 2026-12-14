@@ -1,4 +1,4 @@
-package server_test
+package chats_test
 
 import (
 	"errors"
@@ -9,29 +9,29 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/dianabarsan/vibe-training/internal/chat"
+	"github.com/dianabarsan/vibe-training/internal/chats"
 )
 
 const heartbeatEvery = 25 * time.Second
 
-func rowEvent(seq int, role, content string) chat.Event {
-	return chat.Event{
-		Kind: chat.EventRow,
-		Row:  &chat.Message{ID: int64(100 + seq), Seq: seq, Turn: 1, Role: role, Content: content, CreatedAt: chatStart},
+func rowEvent(seq int, role, content string) chats.Event {
+	return chats.Event{
+		Kind: chats.EventRow,
+		Row:  &chats.Message{ID: int64(100 + seq), Seq: seq, Turn: 1, Role: role, Content: content, CreatedAt: routeStart},
 	}
 }
 
-func turnEvent(running bool) chat.Event {
-	return chat.Event{Kind: chat.EventTurn, Running: running}
+func turnEvent(running bool) chats.Event {
+	return chats.Event{Kind: chats.EventTurn, Running: running}
 }
 
 // streamFake returns a fake with chat 1 and events already queued.
-func streamFake(events ...chat.Event) *fakeChat {
-	queue := make(chan chat.Event, len(events)+4)
+func streamFake(events ...chats.Event) *fakeChat {
+	queue := make(chan chats.Event, len(events)+4)
 	for _, event := range events {
 		queue <- event
 	}
-	return &fakeChat{chats: sampleChats(), events: queue, closing: make(chan struct{})}
+	return &fakeChat{chats: sampleChats(), events: queue}
 }
 
 func TestStreamEvents(t *testing.T) {
@@ -42,9 +42,9 @@ func TestStreamEvents(t *testing.T) {
 			rowEvent(5, "assistant", "hello"),
 			turnEvent(false),
 		)
-		handler, cookie := chatHandler(t, fake)
+		handler := chatHandler(t, fake)
 
-		open := openStream(t, handler, cookie, "/api/chats/1/stream")
+		open := openStream(t, handler, "/api/chats/1/stream")
 		synctest.Wait()
 		open.cancel()
 		<-open.done
@@ -85,11 +85,11 @@ func checkFrames(t *testing.T, frames []string) {
 
 func TestStreamRowCarriesErrorMessage(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		event := chat.Event{Kind: chat.EventRow, Row: &chatRows()[2]}
+		event := chats.Event{Kind: chats.EventRow, Row: &chatRows()[2]}
 		fake := streamFake(event)
-		handler, cookie := chatHandler(t, fake)
+		handler := chatHandler(t, fake)
 
-		open := openStream(t, handler, cookie, "/api/chats/1/stream")
+		open := openStream(t, handler, "/api/chats/1/stream")
 		synctest.Wait()
 		open.cancel()
 		<-open.done
@@ -115,9 +115,9 @@ func TestStreamResume(t *testing.T) {
 	} {
 		synctest.Test(t, func(t *testing.T) {
 			fake := streamFake()
-			handler, cookie := chatHandler(t, fake)
+			handler := chatHandler(t, fake)
 
-			open := openStream(t, handler, cookie, "/api/chats/1/stream"+test.query, test.headers...)
+			open := openStream(t, handler, "/api/chats/1/stream"+test.query, test.headers...)
 			synctest.Wait()
 			open.cancel()
 			<-open.done
@@ -144,8 +144,8 @@ func TestStreamRefusals(t *testing.T) {
 		{"bad Last-Event-ID", "/api/chats/1/stream", []string{"Last-Event-ID", "x"}, streamFake(), http.StatusBadRequest},
 		{"chat read failure", "/api/chats/1/stream", nil, &fakeChat{chatErr: errors.New("disk")}, http.StatusInternalServerError},
 	} {
-		handler, cookie := chatHandler(t, test.fake)
-		req := dataRequest("GET", test.path, cookie)
+		handler := chatHandler(t, test.fake)
+		req := dataRequest("GET", test.path)
 		for index := 0; index+1 < len(test.headers); index += 2 {
 			req.Header.Set(test.headers[index], test.headers[index+1])
 		}
@@ -161,9 +161,9 @@ func TestStreamRefusals(t *testing.T) {
 func TestStreamSubscribeFailureAnswers500(t *testing.T) {
 	fake := streamFake()
 	fake.subscribeErr = errors.New("disk")
-	handler, cookie := chatHandler(t, fake)
+	handler := chatHandler(t, fake)
 
-	rec := do(handler, dataRequest("GET", "/api/chats/1/stream", cookie))
+	rec := do(handler, dataRequest("GET", "/api/chats/1/stream"))
 
 	if rec.Code != http.StatusInternalServerError || rec.Header().Get("Content-Type") == "text/event-stream" {
 		t.Errorf("stream = %d %s, want 500 and no event stream", rec.Code, rec.Header().Get("Content-Type"))
@@ -172,8 +172,8 @@ func TestStreamSubscribeFailureAnswers500(t *testing.T) {
 
 func TestStreamHeartbeat(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		handler, cookie := chatHandler(t, streamFake())
-		open := openStream(t, handler, cookie, "/api/chats/1/stream")
+		handler := chatHandler(t, streamFake())
+		open := openStream(t, handler, "/api/chats/1/stream")
 
 		time.Sleep(heartbeatEvery - time.Second)
 		synctest.Wait()
@@ -199,13 +199,13 @@ func TestStreamEnds(t *testing.T) {
 		end  func(open *stream, fake *fakeChat)
 	}{
 		{"client leaves", func(open *stream, _ *fakeChat) { open.cancel() }},
-		{"server shuts down", func(_ *stream, fake *fakeChat) { close(fake.closing) }},
+		{"server shuts down", func(_ *stream, fake *fakeChat) { fake.endStreams() }},
 		{"chat stream closes", func(_ *stream, fake *fakeChat) { close(fake.events) }},
 	} {
 		synctest.Test(t, func(t *testing.T) {
 			fake := streamFake()
-			handler, cookie := chatHandler(t, fake)
-			open := openStream(t, handler, cookie, "/api/chats/1/stream")
+			handler := chatHandler(t, fake)
+			open := openStream(t, handler, "/api/chats/1/stream")
 			synctest.Wait()
 
 			test.end(open, fake)
@@ -222,8 +222,8 @@ func TestStreamEnds(t *testing.T) {
 func TestStreamFlushesEachFrame(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fake := streamFake(rowEvent(1, "user", "a"), rowEvent(2, "assistant", "b"))
-		handler, cookie := chatHandler(t, fake)
-		open := openStream(t, handler, cookie, "/api/chats/1/stream")
+		handler := chatHandler(t, fake)
+		open := openStream(t, handler, "/api/chats/1/stream")
 		synctest.Wait()
 		open.cancel()
 		<-open.done
@@ -239,8 +239,8 @@ func TestStreamFlushesEachFrame(t *testing.T) {
 func TestStreamFrameShape(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fake := streamFake(rowEvent(2, "user", "line one\nline two"))
-		handler, cookie := chatHandler(t, fake)
-		open := openStream(t, handler, cookie, "/api/chats/1/stream")
+		handler := chatHandler(t, fake)
+		open := openStream(t, handler, "/api/chats/1/stream")
 		synctest.Wait()
 		open.cancel()
 		<-open.done
@@ -258,8 +258,8 @@ func TestStreamFrameShape(t *testing.T) {
 func TestStreamSetsDeadlinePerFrame(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fake := streamFake(rowEvent(1, "user", "a"))
-		handler, cookie := chatHandler(t, fake)
-		open := openStream(t, handler, cookie, "/api/chats/1/stream")
+		handler := chatHandler(t, fake)
+		open := openStream(t, handler, "/api/chats/1/stream")
 		synctest.Wait()
 		time.Sleep(heartbeatEvery)
 		synctest.Wait()

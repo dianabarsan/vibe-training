@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dianabarsan/vibe-training/internal/chat"
+	"github.com/dianabarsan/vibe-training/internal/chats"
 	"github.com/dianabarsan/vibe-training/internal/db"
 )
 
@@ -27,7 +27,7 @@ func openAndClose(t *testing.T, path string, use func(database *db.DB)) {
 func TestOpenCreatesFolderAndMigrates(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "new", "folder", "app.db")
 	openAndClose(t, path, func(database *db.DB) {
-		if _, _, err := chat.CreateChat(t.Context(), database, "kept", chat.Message{Role: "user", Content: "hello", CreatedAt: time.Now()}); err != nil {
+		if _, _, err := chats.CreateChat(t.Context(), database, "kept", chats.Message{Role: "user", Content: "hello", CreatedAt: time.Now()}); err != nil {
 			t.Fatalf("CreateChat after migrate: %v", err)
 		}
 	})
@@ -42,12 +42,12 @@ func TestOpenCreatesFolderAndMigrates(t *testing.T) {
 		t.Fatalf("database file missing: %v", err)
 	}
 	openAndClose(t, path, func(database *db.DB) {
-		chats, err := chat.Chats(t.Context(), database)
+		conversations, err := chats.Chats(t.Context(), database)
 		if err != nil {
 			t.Fatalf("Chats: %v", err)
 		}
-		if len(chats) != 1 || chats[0].Title != "kept" {
-			t.Errorf("data lost on reopen: chats = %v", chats)
+		if len(conversations) != 1 || conversations[0].Title != "kept" {
+			t.Errorf("data lost on reopen: chats = %v", conversations)
 		}
 	})
 }

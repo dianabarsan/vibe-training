@@ -1,4 +1,4 @@
-package chat
+package chats
 
 import (
 	"context"
@@ -201,24 +201,24 @@ func Chats(ctx context.Context, database *db.DB) ([]Chat, error) {
 		ctx,
 		`SELECT `+chatColumns+` FROM chats ORDER BY last_message_at DESC, id DESC`,
 	)
-	chats, err := db.ScanAll(rows, err, scanChat)
+	conversations, err := db.ScanAll(rows, err, scanChat)
 	if err != nil {
 		return nil, fmt.Errorf("chats: %w", err)
 	}
-	return chats, nil
+	return conversations, nil
 }
 
 // Chat returns one chat, or ErrNotFound.
 func ChatByID(ctx context.Context, database *db.DB, id int64) (Chat, error) {
 	rows, err := database.SQL().QueryContext(ctx, `SELECT `+chatColumns+` FROM chats WHERE id = ?`, id)
-	chats, err := db.ScanAll(rows, err, scanChat)
+	conversations, err := db.ScanAll(rows, err, scanChat)
 	if err != nil {
 		return Chat{}, fmt.Errorf("chat %d: %w", id, err)
 	}
-	if len(chats) == 0 {
+	if len(conversations) == 0 {
 		return Chat{}, fmt.Errorf("chat %d: %w", id, db.ErrNotFound)
 	}
-	return chats[0], nil
+	return conversations[0], nil
 }
 
 func scanChat(rows *sql.Rows) (Chat, error) {

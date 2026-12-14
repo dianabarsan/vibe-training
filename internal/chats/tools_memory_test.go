@@ -1,4 +1,4 @@
-package chat_test
+package chats_test
 
 import (
 	"fmt"
@@ -7,7 +7,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/dianabarsan/vibe-training/internal/chat"
+	"github.com/dianabarsan/vibe-training/internal/chats"
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 	"github.com/dianabarsan/vibe-training/internal/memories"
@@ -25,17 +25,17 @@ func addChatEntry(t *testing.T, database *db.DB, entry memories.Memory) {
 	if entry.Kind == "" {
 		entry.Kind = memories.KindFact
 	}
-	chatRow, _, err := chat.CreateChat(
+	chatRow, _, err := chats.CreateChat(
 		t.Context(), database,
 		"entry",
-		chat.Message{Role: "user", Content: "hi", Turn: 1, CreatedAt: testNow},
+		chats.Message{Role: "user", Content: "hi", Turn: 1, CreatedAt: testNow},
 	)
 	if err != nil {
 		t.Fatalf("CreateChat: %v", err)
 	}
-	_, err = chat.AddMessageWithMemory(
+	_, err = chats.AddMessageWithMemory(
 		t.Context(), database,
-		chat.Message{ChatID: chatRow.ID, Role: "tool", ToolName: "remember", Turn: 1, Round: 1, CreatedAt: testNow},
+		chats.Message{ChatID: chatRow.ID, Role: "tool", ToolName: "remember", Turn: 1, Round: 1, CreatedAt: testNow},
 		memories.Change{Remember: &entry},
 	)
 	if err != nil {
@@ -98,7 +98,7 @@ func TestRememberRowLinksEntry(t *testing.T) {
 		if err != nil || len(entries) != 1 {
 			t.Fatalf("Memories = %v, %v; want one", entries, err)
 		}
-		var toolRow chat.Message
+		var toolRow chats.Message
 		for _, row := range harness.rows(t, started.ID) {
 			if row.Role == "tool" {
 				toolRow = row
@@ -213,6 +213,36 @@ func TestMemoryReadAgainEachCall(t *testing.T) {
 				calls[0][0].Content,
 				calls[1][0].Content,
 			)
+		}
+	})
+}
+
+// TestRememberSavesRowAndChangeTogether checks the remember tool row and its
+// memory entry are saved in one transaction (plan question P2): when the
+// entry can't be written, neither is kept.
+func TestRememberSavesRowAndChangeTogether(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(
+			t,
+			step{reply: toolCall("call_1", "remember", coachArguments)},
+			step{reply: answer("saved")},
+		)
+		if _, err := harness.database.SQL().ExecContext(
+			t.Context(),
+			"CREATE TRIGGER fail_insert_memories BEFORE INSERT ON memories BEGIN SELECT RAISE(ABORT, 'injected failure'); END",
+		); err != nil {
+			t.Fatalf("create trigger: %v", err)
+		}
+
+		started := harness.start(t, "my easy pace is 6:00")
+
+		for _, row := range harness.rows(t, started.ID) {
+			if row.Role == "tool" && row.ToolName == "remember" {
+				t.Errorf("remember row saved without its entry: %+v", row)
+			}
+		}
+		if entries, err := memories.Memories(t.Context(), harness.database); err != nil || len(entries) != 0 {
+			t.Errorf("Memories = %v, %v; want none", entries, err)
 		}
 	})
 }

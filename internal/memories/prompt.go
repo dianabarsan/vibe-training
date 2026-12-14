@@ -8,20 +8,20 @@ import (
 // PromptLines is the chat prompt's memory section (decisions 8-10 and N8),
 // or "" when there are no entries. entries are sorted by source, then key.
 func PromptLines(entries []Memory) string {
-	var block, chats []string
+	var block, conversations []string
 	for _, entry := range entries {
 		if entry.Source == SourceBlock {
 			block = append(block, blockLine(entry))
 		} else {
-			chats = append(chats, chatLine(entry))
+			conversations = append(conversations, chatLine(entry))
 		}
 	}
 	var sections []string
 	if len(block) > 0 {
 		sections = append(sections, "About me (from my block):\n"+strings.Join(block, "\n"))
 	}
-	if len(chats) > 0 {
-		sections = append(sections, "From chats:\n"+strings.Join(chats, "\n"))
+	if len(conversations) > 0 {
+		sections = append(sections, "From chats:\n"+strings.Join(conversations, "\n"))
 	}
 	if len(sections) == 0 {
 		return ""

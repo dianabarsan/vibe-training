@@ -1,4 +1,4 @@
-package chat_test
+package chats_test
 
 import (
 	"context"
@@ -9,7 +9,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/dianabarsan/vibe-training/internal/chat"
+	"github.com/dianabarsan/vibe-training/internal/chats"
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/errorlog"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
@@ -132,7 +132,7 @@ type harness struct {
 	model    *fakeModel
 	sync     *fakeSync
 	waker    *fakeWaker
-	service  *chat.Service
+	service  *chats.Service
 }
 
 // newHarness builds a service whose model answers with script. The clock
@@ -146,7 +146,7 @@ func newHarness(t *testing.T, script ...step) *harness {
 		sync:     &fakeSync{},
 		waker:    &fakeWaker{t: t, database: database},
 	}
-	built.service = chat.NewService(
+	built.service = chats.NewService(
 		database,
 		built.model,
 		toolList(database, &fakeSearcher{}, testCutoff),
@@ -173,7 +173,7 @@ func steppingClock() func() time.Time {
 }
 
 // start starts a chat and waits for its turns to end.
-func (harness *harness) start(t *testing.T, text string) chat.Chat {
+func (harness *harness) start(t *testing.T, text string) chats.Chat {
 	t.Helper()
 	started, err := harness.service.Start(t.Context(), text)
 	if err != nil {
@@ -204,7 +204,7 @@ func (harness *harness) waitIdle(t *testing.T, chatID int64) {
 
 // nextEvent returns the next event, failing when none comes in time or the
 // stream closed.
-func nextEvent(t *testing.T, events <-chan chat.Event) chat.Event {
+func nextEvent(t *testing.T, events <-chan chats.Event) chats.Event {
 	t.Helper()
 	select {
 	case event, open := <-events:
@@ -215,13 +215,13 @@ func nextEvent(t *testing.T, events <-chan chat.Event) chat.Event {
 	case <-time.After(turnTimeout):
 		t.Fatal("no event in time")
 	}
-	return chat.Event{}
+	return chats.Event{}
 }
 
 // rows returns every stored row of chatID.
-func (harness *harness) rows(t *testing.T, chatID int64) []chat.Message {
+func (harness *harness) rows(t *testing.T, chatID int64) []chats.Message {
 	t.Helper()
-	rows, err := chat.Messages(t.Context(), harness.database, chatID, 0)
+	rows, err := chats.Messages(t.Context(), harness.database, chatID, 0)
 	if err != nil {
 		t.Fatalf("Messages: %v", err)
 	}
@@ -231,12 +231,12 @@ func (harness *harness) rows(t *testing.T, chatID int64) []chat.Message {
 // onlyChat returns the id of the store's single chat.
 func (harness *harness) onlyChat(ctx context.Context, t *testing.T) int64 {
 	t.Helper()
-	chats, err := chat.Chats(ctx, harness.database)
-	if err != nil || len(chats) != 1 {
-		t.Errorf("Chats = %v, %v; want one chat", chats, err)
+	conversations, err := chats.Chats(ctx, harness.database)
+	if err != nil || len(conversations) != 1 {
+		t.Errorf("Chats = %v, %v; want one chat", conversations, err)
 		return 0
 	}
-	return chats[0].ID
+	return conversations[0].ID
 }
 
 // errorsOf returns the stored errors of errorType.
@@ -272,7 +272,7 @@ func roles(messages []llmconnector.Message) []string {
 }
 
 // rowRoles lists the role and turn of each row as "user/1".
-func rowRoles(rows []chat.Message) []string {
+func rowRoles(rows []chats.Message) []string {
 	list := make([]string, 0, len(rows))
 	for _, row := range rows {
 		list = append(list, fmt.Sprintf("%s/%d", row.Role, row.Turn))

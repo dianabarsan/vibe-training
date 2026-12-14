@@ -56,7 +56,7 @@ func TestFeatureRouteWithLogin(t *testing.T) {
 	handler := fakeServer(t, fake)
 	cookie := loggedInCookie(t, handler)
 
-	rec := do(handler, dataRequest(http.MethodGet, "/api/fake", cookie))
+	rec := do(handler, getRequest("/api/fake", cookie))
 
 	if rec.Code != http.StatusOK {
 		t.Errorf("status = %d, want 200", rec.Code)
@@ -70,7 +70,7 @@ func TestUnknownAPIPathIs404(t *testing.T) {
 	handler := fakeServer(t, &fakeFeature{})
 	cookie := loggedInCookie(t, handler)
 
-	rec := do(handler, dataRequest(http.MethodGet, "/api/nothing", cookie))
+	rec := do(handler, getRequest("/api/nothing", cookie))
 
 	if rec.Code != http.StatusNotFound {
 		t.Errorf("status = %d, want 404", rec.Code)

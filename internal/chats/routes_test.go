@@ -1,4 +1,4 @@
-package server_test
+package chats_test
 
 import (
 	"errors"
@@ -7,43 +7,26 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dianabarsan/vibe-training/internal/chat"
+	"github.com/dianabarsan/vibe-training/internal/chats"
 	"github.com/dianabarsan/vibe-training/internal/db"
 )
 
-var chatStart = time.Date(2026, 12, 9, 7, 44, 0, 0, time.UTC)
+var routeStart = time.Date(2026, 12, 9, 7, 44, 0, 0, time.UTC)
 
-func sampleChats() []chat.Chat {
-	return []chat.Chat{
-		{ID: 2, Title: "Newer", StartedAt: chatStart.Add(time.Hour), LastMessageAt: chatStart.Add(2 * time.Hour)},
-		{ID: 1, Title: "Older", StartedAt: chatStart, LastMessageAt: chatStart.Add(time.Minute)},
-	}
-}
-
-func TestChatRoutesNeedLogin(t *testing.T) {
-	handler, _ := chatHandler(t, &fakeChat{})
-	for _, route := range []struct{ method, path string }{
-		{"GET", "/api/chats"},
-		{"POST", "/api/chats"},
-		{"GET", "/api/chats/1"},
-		{"POST", "/api/chats/1/messages"},
-		{"GET", "/api/chats/1/stream"},
-		{"GET", "/api/chats/status"},
-	} {
-		rec := do(handler, dataRequestWithBody(route.method, route.path, nil, `{"text":"hi"}`))
-		if rec.Code != http.StatusUnauthorized {
-			t.Errorf("%s %s without login = %d, want 401", route.method, route.path, rec.Code)
-		}
+func sampleChats() []chats.Chat {
+	return []chats.Chat{
+		{ID: 2, Title: "Newer", StartedAt: routeStart.Add(time.Hour), LastMessageAt: routeStart.Add(2 * time.Hour)},
+		{ID: 1, Title: "Older", StartedAt: routeStart, LastMessageAt: routeStart.Add(time.Minute)},
 	}
 }
 
 func TestChatsList(t *testing.T) {
 	fake := &fakeChat{chats: sampleChats()}
-	handler, cookie := chatHandler(t, fake)
+	handler := chatHandler(t, fake)
 
-	rec := do(handler, dataRequest("GET", "/api/chats", cookie))
+	rec := do(handler, dataRequest("GET", "/api/chats"))
 	var got []map[string]any
-	decode(t, rec, &got)
+	decodeBody(t, rec, &got)
 	if rec.Code != http.StatusOK || len(got) != 2 {
 		t.Fatalf("GET /api/chats = %d %s, want 200 with 2 chats", rec.Code, rec.Body)
 	}
@@ -64,25 +47,25 @@ func TestChatsList(t *testing.T) {
 }
 
 func TestChatsListEmptyIsArray(t *testing.T) {
-	handler, cookie := chatHandler(t, &fakeChat{})
-	if body := do(handler, dataRequest("GET", "/api/chats", cookie)).Body.String(); strings.TrimSpace(body) != "[]" {
+	handler := chatHandler(t, &fakeChat{})
+	if body := do(handler, dataRequest("GET", "/api/chats")).Body.String(); strings.TrimSpace(body) != "[]" {
 		t.Errorf("empty list = %q, want []", body)
 	}
 }
 
 func TestChatsListFailure(t *testing.T) {
-	handler, cookie := chatHandler(t, &fakeChat{chatsErr: errors.New("disk")})
-	if rec := do(handler, dataRequest("GET", "/api/chats", cookie)); rec.Code != http.StatusInternalServerError {
+	handler := chatHandler(t, &fakeChat{chatsErr: errors.New("disk")})
+	if rec := do(handler, dataRequest("GET", "/api/chats")); rec.Code != http.StatusInternalServerError {
 		t.Errorf("GET /api/chats = %d, want 500", rec.Code)
 	}
 }
 
 func TestChatStatus(t *testing.T) {
 	for _, connected := range []bool{true, false} {
-		handler, cookie := chatHandler(t, &fakeChat{connected: connected})
+		handler := chatHandler(t, &fakeChat{connected: connected})
 		var got map[string]bool
-		rec := do(handler, dataRequest("GET", "/api/chats/status", cookie))
-		decode(t, rec, &got)
+		rec := do(handler, dataRequest("GET", "/api/chats/status"))
+		decodeBody(t, rec, &got)
 		if rec.Code != http.StatusOK || got["llm_connected"] != connected {
 			t.Errorf("status = %d %v, want llm_connected %v", rec.Code, got, connected)
 		}
@@ -91,11 +74,11 @@ func TestChatStatus(t *testing.T) {
 
 func TestStartChat(t *testing.T) {
 	fake := &fakeChat{connected: true, chats: sampleChats()[1:]}
-	handler, cookie := chatHandler(t, fake)
+	handler := chatHandler(t, fake)
 
-	rec := post(handler, cookie, "/api/chats", `{"text":"how was my week?"}`)
+	rec := post(handler, "/api/chats", `{"text":"how was my week?"}`)
 	var got map[string]any
-	decode(t, rec, &got)
+	decodeBody(t, rec, &got)
 	if rec.Code != http.StatusCreated || got["id"] != float64(1) || got["title"] != "Older" {
 		t.Errorf("POST /api/chats = %d %s, want 201 with chat 1", rec.Code, rec.Body)
 	}
@@ -112,19 +95,19 @@ func TestStartChatChecks(t *testing.T) {
 		want     int
 		message  string
 	}{
-		{"empty", `{"text":""}`, chat.ErrTextEmpty, http.StatusBadRequest, "text is required"},
-		{"too long", `{"text":"x"}`, chat.ErrTextTooLong, http.StatusBadRequest, "over"},
+		{"empty", `{"text":""}`, chats.ErrTextEmpty, http.StatusBadRequest, "text is required"},
+		{"too long", `{"text":"x"}`, chats.ErrTextTooLong, http.StatusBadRequest, "over"},
 		{"bad json", `{"text":`, nil, http.StatusBadRequest, "bad request"},
 		{"unknown field", `{"x":1}`, nil, http.StatusBadRequest, "bad request"},
 		{"body over 16 KB", `{"text":"` + strings.Repeat("a", 16<<10) + `"}`, nil, http.StatusRequestEntityTooLarge, "too large"},
-		{"not connected", `{"text":"hi"}`, chat.ErrNotConnected, http.StatusServiceUnavailable, "LLM not connected: set LLM_API_KEY"},
+		{"not connected", `{"text":"hi"}`, chats.ErrNotConnected, http.StatusServiceUnavailable, "LLM not connected: set LLM_API_KEY"},
 		{"store failure", `{"text":"hi"}`, errors.New("disk"), http.StatusInternalServerError, "internal error"},
 	} {
 		fake := &fakeChat{startErr: test.startErr}
-		handler, cookie := chatHandler(t, fake)
-		rec := post(handler, cookie, "/api/chats", test.body)
+		handler := chatHandler(t, fake)
+		rec := post(handler, "/api/chats", test.body)
 		var got map[string]string
-		decode(t, rec, &got)
+		decodeBody(t, rec, &got)
 		if rec.Code != test.want || !strings.Contains(got["error"], test.message) {
 			t.Errorf("%s: %d %s, want %d containing %q", test.name, rec.Code, rec.Body, test.want, test.message)
 		}
@@ -133,9 +116,9 @@ func TestStartChatChecks(t *testing.T) {
 
 func TestSendMessage(t *testing.T) {
 	fake := &fakeChat{}
-	handler, cookie := chatHandler(t, fake)
+	handler := chatHandler(t, fake)
 
-	rec := post(handler, cookie, "/api/chats/7/messages", `{"text":"and sleep?"}`)
+	rec := post(handler, "/api/chats/7/messages", `{"text":"and sleep?"}`)
 	if rec.Code != http.StatusAccepted || fake.gotChatID != 7 || fake.gotText != "and sleep?" {
 		t.Errorf("send = %d, chat %d text %q, want 202 for chat 7", rec.Code, fake.gotChatID, fake.gotText)
 	}
@@ -150,47 +133,47 @@ func TestSendMessageChecks(t *testing.T) {
 		want    int
 	}{
 		{"unknown chat", "/api/chats/9/messages", `{"text":"hi"}`, db.ErrNotFound, http.StatusNotFound},
-		{"empty", "/api/chats/1/messages", `{"text":" "}`, chat.ErrTextEmpty, http.StatusBadRequest},
-		{"too long", "/api/chats/1/messages", `{"text":"x"}`, chat.ErrTextTooLong, http.StatusBadRequest},
+		{"empty", "/api/chats/1/messages", `{"text":" "}`, chats.ErrTextEmpty, http.StatusBadRequest},
+		{"too long", "/api/chats/1/messages", `{"text":"x"}`, chats.ErrTextTooLong, http.StatusBadRequest},
 		{"bad json", "/api/chats/1/messages", `nope`, nil, http.StatusBadRequest},
 		{"body over 16 KB", "/api/chats/1/messages", `{"text":"` + strings.Repeat("a", 16<<10) + `"}`, nil, http.StatusRequestEntityTooLarge},
 		{"bad id", "/api/chats/abc/messages", `{"text":"hi"}`, nil, http.StatusBadRequest},
-		{"not connected", "/api/chats/1/messages", `{"text":"hi"}`, chat.ErrNotConnected, http.StatusServiceUnavailable},
+		{"not connected", "/api/chats/1/messages", `{"text":"hi"}`, chats.ErrNotConnected, http.StatusServiceUnavailable},
 		{"store failure", "/api/chats/1/messages", `{"text":"hi"}`, errors.New("disk"), http.StatusInternalServerError},
 	} {
-		handler, cookie := chatHandler(t, &fakeChat{sendErr: test.sendErr})
-		if rec := post(handler, cookie, test.path, test.body); rec.Code != test.want {
+		handler := chatHandler(t, &fakeChat{sendErr: test.sendErr})
+		if rec := post(handler, test.path, test.body); rec.Code != test.want {
 			t.Errorf("%s: %d %s, want %d", test.name, rec.Code, rec.Body, test.want)
 		}
 	}
 }
 
-func chatRows() []chat.Message {
-	return []chat.Message{
-		{ID: 10, Seq: 1, Turn: 1, Role: "user", Content: "hi", CreatedAt: chatStart, DataFresh: true, SyncID: 4},
+func chatRows() []chats.Message {
+	return []chats.Message{
+		{ID: 10, Seq: 1, Turn: 1, Role: "user", Content: "hi", CreatedAt: routeStart, DataFresh: true, SyncID: 4},
 		{
 			ID: 11, Seq: 2, Turn: 1, Round: 1, Role: "assistant", Content: "", ToolCalls: `[{"id":"c1"}]`,
-			Model: "m", TokensIn: 5, CreatedAt: chatStart.Add(time.Second),
+			Model: "m", TokensIn: 5, CreatedAt: routeStart.Add(time.Second),
 		},
 		{
 			ID: 12, Seq: 3, Turn: 1, Round: 1, Role: "tool", Content: `{"nights":[]}`, ToolCallID: "c1",
 			ToolName: "get_sleep", ToolArgs: `{"from":"2026-12-01"}`, IsError: true, ErrorID: 99, ErrorMessage: "bad range",
-			CreatedAt: chatStart.Add(2 * time.Second),
+			CreatedAt: routeStart.Add(2 * time.Second),
 		},
 	}
 }
 
 func TestGetChatRows(t *testing.T) {
-	handler, cookie := chatHandler(t, &fakeChat{chats: sampleChats(), rows: chatRows(), running: true})
+	handler := chatHandler(t, &fakeChat{chats: sampleChats(), rows: chatRows(), running: true})
 
-	rec := do(handler, dataRequest("GET", "/api/chats/1", cookie))
+	rec := do(handler, dataRequest("GET", "/api/chats/1"))
 	var got struct {
 		ID          int64            `json:"id"`
 		Title       string           `json:"title"`
 		Rows        []map[string]any `json:"rows"`
 		TurnRunning bool             `json:"turn_running"`
 	}
-	decode(t, rec, &got)
+	decodeBody(t, rec, &got)
 	if rec.Code != http.StatusOK || got.ID != 1 || got.Title != "Older" || !got.TurnRunning || len(got.Rows) != 3 {
 		t.Fatalf("GET chat = %d %s", rec.Code, rec.Body)
 	}
@@ -225,8 +208,8 @@ func checkRows(t *testing.T, rows []map[string]any) {
 }
 
 func TestGetChatNoRowsIsArray(t *testing.T) {
-	handler, cookie := chatHandler(t, &fakeChat{chats: sampleChats()})
-	if body := do(handler, dataRequest("GET", "/api/chats/1", cookie)).Body.String(); !strings.Contains(body, `"rows":[]`) {
+	handler := chatHandler(t, &fakeChat{chats: sampleChats()})
+	if body := do(handler, dataRequest("GET", "/api/chats/1")).Body.String(); !strings.Contains(body, `"rows":[]`) {
 		t.Errorf("body = %s, want empty rows array", body)
 	}
 }
@@ -244,8 +227,8 @@ func TestGetChatErrors(t *testing.T) {
 		{"chat read", "/api/chats/1", &fakeChat{chatErr: disk}, http.StatusInternalServerError},
 		{"rows read", "/api/chats/1", &fakeChat{chats: sampleChats(), rowsErr: disk}, http.StatusInternalServerError},
 	} {
-		handler, cookie := chatHandler(t, test.fake)
-		if rec := do(handler, dataRequest("GET", test.path, cookie)); rec.Code != test.want {
+		handler := chatHandler(t, test.fake)
+		if rec := do(handler, dataRequest("GET", test.path)); rec.Code != test.want {
 			t.Errorf("%s: %d %s, want %d", test.name, rec.Code, rec.Body, test.want)
 		}
 	}
@@ -254,7 +237,7 @@ func TestGetChatErrors(t *testing.T) {
 func TestChatResponsesNeverLeakKeys(t *testing.T) {
 	const secret = "sk-secret-llm-key"
 	leaky := errors.New("provider said " + secret)
-	handler, cookie := chatHandler(t, &fakeChat{
+	handler := chatHandler(t, &fakeChat{
 		chats:    sampleChats(),
 		rows:     chatRows(),
 		startErr: leaky,
@@ -267,7 +250,7 @@ func TestChatResponsesNeverLeakKeys(t *testing.T) {
 		{"POST", "/api/chats/1/messages"},
 		{"GET", "/api/chats/status"},
 	} {
-		rec := do(handler, dataRequestWithBody(route.method, route.path, cookie, `{"text":"hi"}`))
+		rec := do(handler, dataRequestWithBody(route.method, route.path, `{"text":"hi"}`))
 		if strings.Contains(rec.Body.String(), secret) || strings.Contains(rec.Header().Get("Set-Cookie"), secret) {
 			t.Errorf("%s %s leaks the key: %s", route.method, route.path, rec.Body)
 		}

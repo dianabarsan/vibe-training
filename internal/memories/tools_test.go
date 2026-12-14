@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dianabarsan/vibe-training/internal/chat"
+	"github.com/dianabarsan/vibe-training/internal/chats"
 	"github.com/dianabarsan/vibe-training/internal/config"
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/llmconnector"
@@ -151,17 +151,17 @@ func addChatEntry(t *testing.T, database *db.DB, entry memories.Memory) {
 	if entry.Kind == "" {
 		entry.Kind = memories.KindFact
 	}
-	chatRow, _, err := chat.CreateChat(
+	chatRow, _, err := chats.CreateChat(
 		t.Context(), database,
 		"entry",
-		chat.Message{Role: "user", Content: "hi", Turn: 1, CreatedAt: testNow},
+		chats.Message{Role: "user", Content: "hi", Turn: 1, CreatedAt: testNow},
 	)
 	if err != nil {
 		t.Fatalf("CreateChat: %v", err)
 	}
-	_, err = chat.AddMessageWithMemory(
+	_, err = chats.AddMessageWithMemory(
 		t.Context(), database,
-		chat.Message{ChatID: chatRow.ID, Role: "tool", ToolName: "remember", Turn: 1, Round: 1, CreatedAt: testNow},
+		chats.Message{ChatID: chatRow.ID, Role: "tool", ToolName: "remember", Turn: 1, Round: 1, CreatedAt: testNow},
 		memories.Change{Remember: &entry},
 	)
 	if err != nil {

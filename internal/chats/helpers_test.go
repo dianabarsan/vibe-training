@@ -1,4 +1,4 @@
-package chat_test
+package chats_test
 
 import (
 	"context"
@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dianabarsan/vibe-training/internal/chat"
+	"github.com/dianabarsan/vibe-training/internal/chats"
 	"github.com/dianabarsan/vibe-training/internal/config"
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/errorlog"
@@ -43,7 +43,7 @@ func (searcher *fakeSearcher) Model() string { return testEmbedModel }
 
 // newTools opens an empty store and returns tools over it, with a working
 // fake searcher and testCutoff.
-func newTools(t *testing.T) (*chat.Toolbox, *db.DB) {
+func newTools(t *testing.T) (*chats.Toolbox, *db.DB) {
 	t.Helper()
 	return newToolsWith(t, &fakeSearcher{}, testCutoff)
 }
@@ -53,10 +53,10 @@ func newTools(t *testing.T) (*chat.Toolbox, *db.DB) {
 // toolList is every registered tool over database at the test clock, the
 // way main.go builds them, with chat's own tools searching with searcher and
 // cutoff.
-func toolList(database *db.DB, searcher chat.Searcher, cutoff float64) []llmtools.Tool {
+func toolList(database *db.DB, searcher chats.Searcher, cutoff float64) []llmtools.Tool {
 	env := llmtools.Env{DB: database, Config: config.Config{Location: testZone}, Now: func() time.Time { return testNow }}
 	own := map[string]llmtools.Tool{}
-	for _, tool := range chat.NewTools(database, testZone, env.Now, searcher, cutoff).List() {
+	for _, tool := range chats.NewTools(database, testZone, env.Now, searcher, cutoff).List() {
 		own[tool.Spec.Name] = tool
 	}
 	all := llmtools.Build(env, nil, nil)
@@ -68,10 +68,10 @@ func toolList(database *db.DB, searcher chat.Searcher, cutoff float64) []llmtool
 	return all
 }
 
-func newToolsWith(t *testing.T, searcher chat.Searcher, cutoff float64) (*chat.Toolbox, *db.DB) {
+func newToolsWith(t *testing.T, searcher chats.Searcher, cutoff float64) (*chats.Toolbox, *db.DB) {
 	t.Helper()
 	database := openStore(t)
-	return chat.NewToolbox(toolList(database, searcher, cutoff)), database
+	return chats.NewToolbox(toolList(database, searcher, cutoff)), database
 }
 
 // addActivity stores an activity with the given ids, type, start and raw JSON.
@@ -94,7 +94,7 @@ func at(day, clock string) time.Time {
 }
 
 // runSearch runs search_past, which must succeed, and decodes its result.
-func runSearch(t *testing.T, tools *chat.Toolbox, arguments string) map[string]any {
+func runSearch(t *testing.T, tools *chats.Toolbox, arguments string) map[string]any {
 	t.Helper()
 	result := tools.Run(t.Context(), 0, "search_past", arguments)
 	if result.ErrCode != "" {
@@ -104,7 +104,7 @@ func runSearch(t *testing.T, tools *chat.Toolbox, arguments string) map[string]a
 }
 
 // runFailing runs a tool that must fail with code and checks the error body.
-func runFailing(t *testing.T, tools *chat.Toolbox, name, arguments, code string) {
+func runFailing(t *testing.T, tools *chats.Toolbox, name, arguments, code string) {
 	t.Helper()
 	result := tools.Run(t.Context(), 0, name, arguments)
 	if result.ErrCode != code {

@@ -1,4 +1,4 @@
-package server_test
+package chats_test
 
 import (
 	"context"
@@ -10,11 +10,10 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/dianabarsan/vibe-training/internal/chat"
+	"github.com/dianabarsan/vibe-training/internal/chats"
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
 	"github.com/dianabarsan/vibe-training/internal/llmconnector"
-	"github.com/dianabarsan/vibe-training/internal/server"
 )
 
 type answerModel struct{}
@@ -29,22 +28,22 @@ func (idleSync) Status(context.Context) garminsync.Status {
 	return garminsync.Status{State: garminsync.StateIdle}
 }
 
-// liveChats returns the real chat service over a fresh store.
-func liveChats(t *testing.T, model chat.Model) (*server.LiveChats, *db.DB) {
+// liveChats returns the real chat feature and service over a fresh store.
+func liveChats(t *testing.T, model chats.Model) (*chats.Feature, *chats.Service, *db.DB) {
 	t.Helper()
 	database, err := db.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"), time.UTC)
 	if err != nil {
 		t.Fatalf("db.Open: %v", err)
 	}
 	// These tests never search, so the tools get no searcher.
-	tools := chat.NewTools(
+	tools := chats.NewTools(
 		database,
 		time.UTC,
 		time.Now,
 		nil,
 		0,
 	).List()
-	service := chat.NewService(
+	service := chats.NewService(
 		database,
 		model,
 		tools,
@@ -59,7 +58,7 @@ func liveChats(t *testing.T, model chat.Model) (*server.LiveChats, *db.DB) {
 			t.Errorf("close store: %v", err)
 		}
 	})
-	return server.NewLiveChats(service, database), database
+	return chats.NewFeatureWith(service), service, database
 }
 
 // seqsOf returns the ids of the row frames in text.
@@ -75,22 +74,21 @@ func seqsOf(text string) []string {
 
 func TestStreamTwoClients(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		live, _ := liveChats(t, answerModel{})
-		handler := server.New(testConfig(t), testFiles(), []server.Feature{server.ChatRoutes(live)})
-		cookie := loggedInCookie(t, handler)
+		feature, _, _ := liveChats(t, answerModel{})
+		handler := routesOf(feature, nil)
 
-		created := post(handler, cookie, "/api/chats", `{"text":"hi"}`)
+		created := post(handler, "/api/chats", `{"text":"hi"}`)
 		if created.Code != http.StatusCreated {
 			t.Fatalf("POST /api/chats = %d %s", created.Code, created.Body)
 		}
-		tabA := openStream(t, handler, cookie, "/api/chats/1/stream")
-		tabB := openStream(t, handler, cookie, "/api/chats/1/stream")
+		tabA := openStream(t, handler, "/api/chats/1/stream")
+		tabB := openStream(t, handler, "/api/chats/1/stream")
 		synctest.Wait()
-		if rec := post(handler, cookie, "/api/chats/1/messages", `{"text":"and more"}`); rec.Code != http.StatusAccepted {
+		if rec := post(handler, "/api/chats/1/messages", `{"text":"and more"}`); rec.Code != http.StatusAccepted {
 			t.Fatalf("send = %d %s", rec.Code, rec.Body)
 		}
 		synctest.Wait()
-		reconnect := openStream(t, handler, cookie, "/api/chats/1/stream", lastEventIDHeader, "2")
+		reconnect := openStream(t, handler, "/api/chats/1/stream", lastEventIDHeader, "2")
 		synctest.Wait()
 		for _, open := range []*stream{tabA, tabB, reconnect} {
 			open.cancel()
@@ -119,18 +117,18 @@ func equalStrings(got, want []string) bool {
 }
 
 func TestLiveChatsReads(t *testing.T) {
-	live, database := liveChats(t, nil)
-	first, _, err := chat.CreateChat(
+	_, live, database := liveChats(t, nil)
+	first, _, err := chats.CreateChat(
 		t.Context(), database,
 		"T",
-		chat.Message{Turn: 1, Role: "user", Content: "hi", CreatedAt: chatStart},
+		chats.Message{Turn: 1, Role: "user", Content: "hi", CreatedAt: routeStart},
 	)
 	if err != nil {
 		t.Fatalf("CreateChat: %v", err)
 	}
 
-	if chats, err := live.Chats(t.Context()); err != nil || len(chats) != 1 {
-		t.Errorf("Chats = %v, %v", chats, err)
+	if conversations, err := live.Chats(t.Context()); err != nil || len(conversations) != 1 {
+		t.Errorf("Chats = %v, %v", conversations, err)
 	}
 	if got, err := live.Chat(t.Context(), first.ID); err != nil || got.Title != "T" {
 		t.Errorf("Chat = %v, %v", got, err)
@@ -138,23 +136,28 @@ func TestLiveChatsReads(t *testing.T) {
 	if rows, err := live.Messages(t.Context(), first.ID, 0); err != nil || len(rows) != 1 {
 		t.Errorf("Messages = %v, %v", rows, err)
 	}
-	if _, err := live.Start(t.Context(), "hi"); !errors.Is(err, chat.ErrNotConnected) {
+	if _, err := live.Start(t.Context(), "hi"); !errors.Is(err, chats.ErrNotConnected) {
 		t.Errorf("Start without a model = %v, want ErrNotConnected", err)
 	}
 }
 
 func TestEndStreams(t *testing.T) {
-	live, _ := liveChats(t, nil)
-	select {
-	case <-live.Closing():
-		t.Fatal("Closing is closed before EndStreams")
-	default:
-	}
-	live.EndStreams()
-	live.EndStreams()
-	select {
-	case <-live.Closing():
-	default:
-		t.Error("Closing is open after EndStreams")
-	}
+	synctest.Test(t, func(t *testing.T) {
+		feature, _, database := liveChats(t, nil)
+		if _, _, err := chats.CreateChat(t.Context(), database, "T", chats.Message{Turn: 1, Role: "user", CreatedAt: routeStart}); err != nil {
+			t.Fatalf("CreateChat: %v", err)
+		}
+		handler := routesOf(feature, nil)
+		open := openStream(t, handler, "/api/chats/1/stream")
+		synctest.Wait()
+
+		feature.EndStreams()
+		feature.EndStreams() // a second call must not panic
+		<-open.done
+
+		late := openStream(t, handler, "/api/chats/1/stream")
+		<-late.done
+		open.cancel()
+		late.cancel()
+	})
 }

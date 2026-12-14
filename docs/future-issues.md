@@ -23,8 +23,8 @@ write inside chat's transaction.
 
 ## Action lines need rethinking (2026-12-13)
 
-**Where:** `internal/chat/actionline.go` (moving to `formatters/`, refactor
-decision 10).
+**Where:** `internal/formatters/actionline.go` (moved there by the refactor,
+Task 5).
 
 **What:** an action line is the short text a page shows for a tool call
 ("checked your sleep"). Today one file knows the name of every tool. With

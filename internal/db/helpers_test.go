@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dianabarsan/vibe-training/internal/chat"
+	"github.com/dianabarsan/vibe-training/internal/chats"
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/memories"
 )
@@ -36,13 +36,13 @@ func testZone() *time.Location {
 
 var chatStart = time.Date(2026, 12, 8, 9, 0, 0, 0, time.FixedZone("east", 2*3600))
 
-func userMessage(content string, at time.Time) chat.Message {
-	return chat.Message{Role: "user", Content: content, CreatedAt: at}
+func userMessage(content string, at time.Time) chats.Message {
+	return chats.Message{Role: "user", Content: content, CreatedAt: at}
 }
 
-func mustCreateChat(t *testing.T, database *db.DB) (chat.Chat, chat.Message) {
+func mustCreateChat(t *testing.T, database *db.DB) (chats.Chat, chats.Message) {
 	t.Helper()
-	conversation, first, err := chat.CreateChat(t.Context(), database, "chat", userMessage("hello", chatStart))
+	conversation, first, err := chats.CreateChat(t.Context(), database, "chat", userMessage("hello", chatStart))
 	if err != nil {
 		t.Fatalf("CreateChat: %v", err)
 	}
@@ -52,11 +52,11 @@ func mustCreateChat(t *testing.T, database *db.DB) (chat.Chat, chat.Message) {
 var memoryAt = time.Date(2026, 12, 9, 9, 0, 0, 0, time.UTC)
 
 // remember saves a remember tool row with entry, as chat does.
-func remember(t *testing.T, database *db.DB, chatID int64, entry memories.Memory, reason string) chat.Message {
+func remember(t *testing.T, database *db.DB, chatID int64, entry memories.Memory, reason string) chats.Message {
 	t.Helper()
-	message, err := chat.AddMessageWithMemory(
+	message, err := chats.AddMessageWithMemory(
 		t.Context(), database,
-		chat.Message{ChatID: chatID, Turn: 1, Role: "tool", ToolName: "remember", CreatedAt: memoryAt},
+		chats.Message{ChatID: chatID, Turn: 1, Role: "tool", ToolName: "remember", CreatedAt: memoryAt},
 		memories.Change{Remember: &entry, Reason: reason},
 	)
 	if err != nil {

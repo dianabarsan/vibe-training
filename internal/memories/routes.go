@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/dianabarsan/vibe-training/internal/db"
+	"github.com/dianabarsan/vibe-training/internal/server"
 )
 
 // memoryTimeLayout is the date format of the memory API (decision 7), in the
@@ -86,19 +87,19 @@ func (feature *Feature) get(writer http.ResponseWriter, request *http.Request) {
 	newest, err := NewestAboutMe(ctx, feature.database)
 	hasBlock := err == nil
 	if err != nil && !errors.Is(err, db.ErrNotFound) {
-		internalError(writer, "read about me", err)
+		server.InternalError(writer, "read about me", err)
 		return
 	}
 	entries, err := Memories(ctx, feature.database)
 	if err != nil {
-		internalError(writer, "read memories", err)
+		server.InternalError(writer, "read memories", err)
 		return
 	}
 	var block *AboutMe
 	if hasBlock {
 		block = &newest
 	}
-	writeJSON(writer, http.StatusOK, feature.toMemoryJSON(block, entries))
+	server.WriteJSON(writer, http.StatusOK, feature.toMemoryJSON(block, entries))
 }
 
 // toMemoryJSON builds the GET body; block is nil before the first save.
@@ -143,7 +144,7 @@ func (feature *Feature) toMemoryJSON(block *AboutMe, entries []Memory) memoryJSO
 func (feature *Feature) versions(writer http.ResponseWriter, request *http.Request) {
 	found, err := AboutMeVersions(request.Context(), feature.database)
 	if err != nil {
-		internalError(writer, "read about me versions", err)
+		server.InternalError(writer, "read about me versions", err)
 		return
 	}
 	out := make([]versionJSON, 0, len(found))
@@ -154,7 +155,7 @@ func (feature *Feature) versions(writer http.ResponseWriter, request *http.Reque
 			CreatedAt: version.CreatedAt.In(feature.location).Format(memoryTimeLayout),
 		})
 	}
-	writeJSON(writer, http.StatusOK, map[string][]versionJSON{"versions": out})
+	server.WriteJSON(writer, http.StatusOK, map[string][]versionJSON{"versions": out})
 }
 
 // aboutMeRequest is the body of PUT /api/memory/me.
@@ -164,11 +165,11 @@ type aboutMeRequest struct {
 
 func (feature *Feature) putAboutMe(writer http.ResponseWriter, request *http.Request) {
 	var body aboutMeRequest
-	if !readBody(writer, request, &body) {
+	if !server.ReadBody(writer, request, &body) {
 		return
 	}
 	if err := feature.splitter.Save(request.Context(), strings.TrimSpace(body.Text)); err != nil {
-		internalError(writer, "save about me", err)
+		server.InternalError(writer, "save about me", err)
 		return
 	}
 	writer.WriteHeader(http.StatusNoContent)
@@ -180,9 +181,9 @@ func (feature *Feature) splitAgain(writer http.ResponseWriter, request *http.Req
 	case err == nil:
 		writer.WriteHeader(http.StatusNoContent)
 	case errors.Is(err, ErrNotFailed):
-		writeError(writer, http.StatusConflict, "the newest about-me version has not failed")
+		server.WriteError(writer, http.StatusConflict, "the newest about-me version has not failed")
 	default:
-		internalError(writer, "split about me again", err)
+		server.InternalError(writer, "split about me again", err)
 	}
 }
 
@@ -192,33 +193,33 @@ func (feature *Feature) put(writer http.ResponseWriter, request *http.Request) {
 		return
 	}
 	var body editRequest
-	if !readBody(writer, request, &body) {
+	if !server.ReadBody(writer, request, &body) {
 		return
 	}
 	ctx := request.Context()
 	entries, err := Memories(ctx, feature.database)
 	if err != nil {
-		internalError(writer, "read memories", err)
+		server.InternalError(writer, "read memories", err)
 		return
 	}
 	found := findChatEntry(entries, id)
 	if found == nil {
-		writeError(writer, http.StatusNotFound, "memory entry not found")
+		server.WriteError(writer, http.StatusNotFound, "memory entry not found")
 		return
 	}
 	body.Text = OneLine(body.Text)
 	date, err := CheckEntry(found.Key, body.Text, body.Date, body.Approx)
 	if err != nil {
-		writeError(writer, http.StatusBadRequest, err.Error())
+		server.WriteError(writer, http.StatusBadRequest, err.Error())
 		return
 	}
 	body.Reason, err = CheckReason(body.Reason)
 	if err != nil {
-		writeError(writer, http.StatusBadRequest, err.Error())
+		server.WriteError(writer, http.StatusBadRequest, err.Error())
 		return
 	}
 	if found.Kind == KindCoachNote && body.Reason == "" {
-		writeError(writer, http.StatusBadRequest, "a coach_note needs a reason")
+		server.WriteError(writer, http.StatusBadRequest, "a coach_note needs a reason")
 		return
 	}
 	err = feature.editMemory(ctx, id, MemoryEdit{
@@ -255,16 +256,16 @@ func (feature *Feature) finish(writer http.ResponseWriter, what string, err erro
 	case err == nil:
 		writer.WriteHeader(http.StatusNoContent)
 	case errors.Is(err, db.ErrNotFound):
-		writeError(writer, http.StatusNotFound, "memory entry not found")
+		server.WriteError(writer, http.StatusNotFound, "memory entry not found")
 	default:
-		internalError(writer, what, err)
+		server.InternalError(writer, what, err)
 	}
 }
 
 func memoryIDOf(writer http.ResponseWriter, request *http.Request) (int64, bool) {
 	id, err := strconv.ParseInt(request.PathValue("id"), 10, 64)
 	if err != nil {
-		writeError(writer, http.StatusBadRequest, "bad memory id")
+		server.WriteError(writer, http.StatusBadRequest, "bad memory id")
 		return 0, false
 	}
 	return id, true

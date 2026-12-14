@@ -123,8 +123,8 @@ func TestWriteSplitOnlyNewest(t *testing.T) {
 
 func TestWriteSplitReplacesBlockEntriesOnly(t *testing.T) {
 	database := openStore(t)
-	chat, _ := mustCreateChat(t, database)
-	remember(t, database, chat.ID, memories.Memory{Key: "goal", Kind: memories.KindFact, Text: "chat goal"}, "")
+	conversation, _ := mustCreateChat(t, database)
+	remember(t, database, conversation.ID, memories.Memory{Key: "goal", Kind: memories.KindFact, Text: "chat goal"}, "")
 	first := mustAddAboutMe(t, database, "one")
 	mustWriteSplit(t, database, first.ID, memories.Memory{Key: "goal", Text: "old block goal"}, memories.Memory{Key: "gone", Text: "x"})
 	second := mustAddAboutMe(t, database, "two")

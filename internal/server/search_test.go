@@ -35,7 +35,7 @@ func TestSearchStatus(t *testing.T) {
 		Error:    "embeddings: status 429",
 	}})
 
-	rec := do(handler, dataRequest(http.MethodGet, "/api/search/status", cookie))
+	rec := do(handler, getRequest("/api/search/status", cookie))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
@@ -52,7 +52,7 @@ func TestSearchStatus(t *testing.T) {
 func TestSearchStatusNeedsLogin(t *testing.T) {
 	handler, _ := searchHandler(t, &fakeSearch{})
 
-	rec := do(handler, dataRequest(http.MethodGet, "/api/search/status", nil))
+	rec := do(handler, getRequest("/api/search/status", nil))
 
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want 401", rec.Code)
@@ -62,7 +62,7 @@ func TestSearchStatusNeedsLogin(t *testing.T) {
 func TestSearchStatusStoreFailure(t *testing.T) {
 	handler, cookie := searchHandler(t, &fakeSearch{err: errors.New("disk gone")})
 
-	rec := do(handler, dataRequest(http.MethodGet, "/api/search/status", cookie))
+	rec := do(handler, getRequest("/api/search/status", cookie))
 
 	if rec.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want 500", rec.Code)

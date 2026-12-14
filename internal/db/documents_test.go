@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dianabarsan/vibe-training/internal/chat"
+	"github.com/dianabarsan/vibe-training/internal/chats"
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/errorlog"
 	"github.com/dianabarsan/vibe-training/internal/memories"
@@ -22,9 +22,9 @@ func pendingPieces(t *testing.T, database *db.DB) []db.Document {
 	return pieces
 }
 
-func addRow(t *testing.T, database *db.DB, message chat.Message) chat.Message {
+func addRow(t *testing.T, database *db.DB, message chats.Message) chats.Message {
 	t.Helper()
-	added, err := chat.AddMessage(t.Context(), database, message)
+	added, err := chats.AddMessage(t.Context(), database, message)
 	if err != nil {
 		t.Fatalf("AddMessage: %v", err)
 	}
@@ -34,7 +34,7 @@ func addRow(t *testing.T, database *db.DB, message chat.Message) chat.Message {
 func TestUserMessageWritesPiece(t *testing.T) {
 	database := openStore(t)
 	conversation, first := mustCreateChat(t, database)
-	second := addRow(t, database, chat.Message{ChatID: conversation.ID, Turn: 1, Role: "user", Content: "how was my week", CreatedAt: memoryAt})
+	second := addRow(t, database, chats.Message{ChatID: conversation.ID, Turn: 1, Role: "user", Content: "how was my week", CreatedAt: memoryAt})
 
 	pieces := pendingPieces(t, database)
 
@@ -60,7 +60,7 @@ func TestUserMessageWritesPiece(t *testing.T) {
 func TestFinalReplyWritesPiece(t *testing.T) {
 	database := openStore(t)
 	conversation, _ := mustCreateChat(t, database)
-	reply := addRow(t, database, chat.Message{
+	reply := addRow(t, database, chats.Message{
 		ChatID:    conversation.ID,
 		Turn:      1,
 		Role:      "assistant",
@@ -79,7 +79,7 @@ func TestFinalReplyWritesPiece(t *testing.T) {
 func TestToolCallRowWritesNoPiece(t *testing.T) {
 	database := openStore(t)
 	conversation, _ := mustCreateChat(t, database)
-	addRow(t, database, chat.Message{
+	addRow(t, database, chats.Message{
 		ChatID:    conversation.ID,
 		Turn:      1,
 		Role:      "assistant",
@@ -87,7 +87,7 @@ func TestToolCallRowWritesNoPiece(t *testing.T) {
 		ToolCalls: `[{"id":"call_1"}]`,
 		CreatedAt: memoryAt,
 	})
-	addRow(t, database, chat.Message{ChatID: conversation.ID, Turn: 1, Role: "tool", Content: "{}", CreatedAt: memoryAt})
+	addRow(t, database, chats.Message{ChatID: conversation.ID, Turn: 1, Role: "tool", Content: "{}", CreatedAt: memoryAt})
 
 	if pieces := pendingPieces(t, database); len(pieces) != 1 {
 		t.Errorf("pieces = %+v, want only the user message", pieces)
@@ -97,9 +97,9 @@ func TestToolCallRowWritesNoPiece(t *testing.T) {
 func TestErrorRowWritesNoPiece(t *testing.T) {
 	database := openStore(t)
 	conversation, _ := mustCreateChat(t, database)
-	_, err := chat.AddErrorMessage(
+	_, err := chats.AddErrorMessage(
 		t.Context(), database,
-		chat.Message{
+		chats.Message{
 			ChatID:    conversation.ID,
 			Turn:      1,
 			Role:      "assistant",
@@ -178,9 +178,9 @@ func TestArchiveWritesMemoryArchivePiece(t *testing.T) {
 			name: "forget with a reason",
 			kind: memories.KindFact,
 			do: func(t *testing.T, database *db.DB, chatID int64) {
-				_, err := chat.AddMessageWithMemory(
+				_, err := chats.AddMessageWithMemory(
 					t.Context(), database,
-					chat.Message{ChatID: chatID, Turn: 1, Role: "tool", CreatedAt: memoryAt},
+					chats.Message{ChatID: chatID, Turn: 1, Role: "tool", CreatedAt: memoryAt},
 					memories.Change{Forget: "knee", Reason: "healed"},
 				)
 				if err != nil {
@@ -314,9 +314,9 @@ func candidateTexts(candidates []db.Candidate) []string {
 	return texts
 }
 
-func mustCreateChatAt(t *testing.T, database *db.DB, text string, at time.Time) (chat.Chat, chat.Message) {
+func mustCreateChatAt(t *testing.T, database *db.DB, text string, at time.Time) (chats.Chat, chats.Message) {
 	t.Helper()
-	conversation, first, err := chat.CreateChat(t.Context(), database, "chat", userMessage(text, at))
+	conversation, first, err := chats.CreateChat(t.Context(), database, "chat", userMessage(text, at))
 	if err != nil {
 		t.Fatalf("CreateChat: %v", err)
 	}
@@ -325,7 +325,7 @@ func mustCreateChatAt(t *testing.T, database *db.DB, text string, at time.Time) 
 
 func addAt(t *testing.T, database *db.DB, chatID int64, role, content string, at time.Time) {
 	t.Helper()
-	addRow(t, database, chat.Message{ChatID: chatID, Turn: 1, Role: role, Content: content, CreatedAt: at})
+	addRow(t, database, chats.Message{ChatID: chatID, Turn: 1, Role: role, Content: content, CreatedAt: at})
 }
 
 func TestSearchCandidatesFilters(t *testing.T) {

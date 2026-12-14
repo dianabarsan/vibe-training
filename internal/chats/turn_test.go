@@ -1,4 +1,4 @@
-package chat_test
+package chats_test
 
 import (
 	"context"
@@ -9,7 +9,7 @@ import (
 	"testing"
 	"testing/synctest"
 
-	"github.com/dianabarsan/vibe-training/internal/chat"
+	"github.com/dianabarsan/vibe-training/internal/chats"
 	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 )
 
@@ -22,7 +22,7 @@ func TestTurnAnswersWithoutTools(t *testing.T) {
 			t.Fatalf("Subscribe: %v", err)
 		}
 		defer unsubscribe()
-		if event := nextEvent(t, events); event.Kind != chat.EventTurn || event.Running {
+		if event := nextEvent(t, events); event.Kind != chats.EventTurn || event.Running {
 			t.Fatalf("first event = %+v, want turn not running", event)
 		}
 
@@ -33,7 +33,7 @@ func TestTurnAnswersWithoutTools(t *testing.T) {
 		for len(kinds) < 4 {
 			event := nextEvent(t, events)
 			kind := event.Kind
-			if event.Kind == chat.EventTurn {
+			if event.Kind == chats.EventTurn {
 				kind += map[bool]string{true: " on", false: " off"}[event.Running]
 			} else {
 				kind += " " + event.Row.Role
@@ -473,7 +473,7 @@ func TestTurnStoreFailureEndsTurn(t *testing.T) {
 
 // waitNotRunning waits until every goroutine of the bubble is blocked or
 // done, then checks chatID's turn ended; for tests whose store is gone.
-func waitNotRunning(t *testing.T, service *chat.Service, chatID int64) {
+func waitNotRunning(t *testing.T, service *chats.Service, chatID int64) {
 	t.Helper()
 	synctest.Wait()
 	if service.Running(chatID) {

@@ -1,4 +1,4 @@
-package chat_test
+package chats_test
 
 import (
 	"context"
@@ -7,7 +7,7 @@ import (
 	"testing"
 	"testing/synctest"
 
-	"github.com/dianabarsan/vibe-training/internal/chat"
+	"github.com/dianabarsan/vibe-training/internal/chats"
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
 	"github.com/dianabarsan/vibe-training/internal/memories"
@@ -29,7 +29,7 @@ func TestPromptHasDateAndTypes(t *testing.T) {
 		for _, want := range []string{
 			"Wednesday, 2026-12-09, 07:44 (test)",
 			"mobility (1), running (1; 2 incl. children), strength_training (1), trail_running (1)",
-			chat.MemoryRules + "\n" + chat.SearchRules,
+			chats.MemoryRules + "\n" + chats.SearchRules,
 		} {
 			if !strings.Contains(got.Content, want) {
 				t.Errorf("system prompt lacks %q:\n%s", want, got.Content)
@@ -189,7 +189,7 @@ func TestPromptMemorySection(t *testing.T) {
 
 		prompt := firstPrompt(t, harness)
 
-		want := chat.SearchRules + `
+		want := chats.SearchRules + `
 
 Memory:
 About me (from my block):
@@ -220,7 +220,7 @@ func TestPromptMemoryFactWithReasonAndNoDate(t *testing.T) {
 func TestPromptMemoryEmptyGroupsLeftOut(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		none := newHarness(t)
-		if prompt := firstPrompt(t, none); strings.Contains(prompt, "Memory:") || !strings.HasSuffix(prompt, chat.SearchRules) {
+		if prompt := firstPrompt(t, none); strings.Contains(prompt, "Memory:") || !strings.HasSuffix(prompt, chats.SearchRules) {
 			t.Errorf("no entries: prompt should end with the rules and have no Memory:\n%s", prompt)
 		}
 
@@ -244,7 +244,7 @@ func TestPromptMemoryRules(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		prompt := firstPrompt(t, newHarness(t))
 
-		if !strings.Contains(prompt, chat.MemoryRules+"\n"+chat.SearchRules) {
+		if !strings.Contains(prompt, chats.MemoryRules+"\n"+chats.SearchRules) {
 			t.Errorf("prompt lacks the memory rules followed by the search rules:\n%s", prompt)
 		}
 	})

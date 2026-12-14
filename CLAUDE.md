@@ -66,10 +66,10 @@ Refactor in progress: the code is moving from one package per kind of code (`ser
 - `cmd/hash-password/`: reads a password from stdin and prints its bcrypt hash.
 - `internal/auth/`: password, sessions, login rate limit, and the login, logout and `/api/me` routes with the login check.
 - `internal/config/`: settings from the environment.
-- `internal/server/`: `server.New(cfg, files, features)`: open routes, the login check around every feature route, the web app; `helpers.go` for handlers.
+- `internal/server/`: `server.New(cfg, files, features)`: open routes, the login check around every feature route, the web app; `helpers.go` for feature handlers.
 - `internal/llmconnector/`: OpenAI-compatible chat and embeddings client.
 - `internal/llmtools/`: registry of the tools the model can call (each feature registers a builder in `init`, `main.go` builds them once at startup), argument and date-range checks.
-- `internal/chat/`: chat turns, the chat and message tables (and, for now, the memory writes of `remember` and `forget`), search tools, the tool runner, live stream hub.
+- `internal/chats/`: the chat feature: turns, the `chats` and `messages` tables (and, for now, the memory writes of `remember` and `forget`), the `/api/chats` routes and live streams, `get_chat` and (until Task 13) `search_past`, the tool runner.
 - `internal/errorlog/`: the `errors` table; `Add` takes a `*sql.DB` or the caller's `*sql.Tx`.
 - `internal/formatters/`: units (km, pace, h:mm:ss) and tool action lines.
 - `internal/memories/`: the memory feature: the `about_me`, `memories` and `memory_archive` tables, the split worker, the `/api/memory` routes and the `remember`, `forget` and `get_about_me_history` tools.

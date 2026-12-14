@@ -1,4 +1,4 @@
-package chat_test
+package chats_test
 
 import (
 	"context"
@@ -9,7 +9,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/dianabarsan/vibe-training/internal/chat"
+	"github.com/dianabarsan/vibe-training/internal/chats"
 	"github.com/dianabarsan/vibe-training/internal/db"
 )
 
@@ -50,9 +50,9 @@ func TestSendChecks(t *testing.T) {
 			text   string
 			want   error
 		}{
-			{"empty", started.ID, "", chat.ErrTextEmpty},
-			{"whitespace only", started.ID, " \n\t ", chat.ErrTextEmpty},
-			{"one past the limit", started.ID, strings.Repeat("é", 8001), chat.ErrTextTooLong},
+			{"empty", started.ID, "", chats.ErrTextEmpty},
+			{"whitespace only", started.ID, " \n\t ", chats.ErrTextEmpty},
+			{"one past the limit", started.ID, strings.Repeat("é", 8001), chats.ErrTextTooLong},
 			{"unknown chat", started.ID + 1, "hi", db.ErrNotFound},
 		}
 		for _, test := range tests {
@@ -76,20 +76,20 @@ func TestSendChecks(t *testing.T) {
 func TestNotConnected(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		_, database := newTools(t)
-		service := chat.NewService(database, nil, toolList(database, &fakeSearcher{}, testCutoff), &fakeSync{}, nil, testZone, steppingClock())
+		service := chats.NewService(database, nil, toolList(database, &fakeSearcher{}, testCutoff), &fakeSync{}, nil, testZone, steppingClock())
 		t.Cleanup(service.Shutdown)
 
 		if service.Connected() {
 			t.Error("Connected without a model")
 		}
-		if _, err := service.Start(t.Context(), "hi"); !errors.Is(err, chat.ErrNotConnected) {
+		if _, err := service.Start(t.Context(), "hi"); !errors.Is(err, chats.ErrNotConnected) {
 			t.Errorf("Start = %v, want ErrNotConnected", err)
 		}
-		if err := service.Send(t.Context(), 1, "hi"); !errors.Is(err, chat.ErrNotConnected) {
+		if err := service.Send(t.Context(), 1, "hi"); !errors.Is(err, chats.ErrNotConnected) {
 			t.Errorf("Send = %v, want ErrNotConnected", err)
 		}
-		if chats, err := chat.Chats(t.Context(), database); err != nil || len(chats) != 0 {
-			t.Errorf("Chats = %v, %v; want none", chats, err)
+		if conversations, err := chats.Chats(t.Context(), database); err != nil || len(conversations) != 0 {
+			t.Errorf("Chats = %v, %v; want none", conversations, err)
 		}
 	})
 }
@@ -201,9 +201,9 @@ func TestShutdownStopsTurn(t *testing.T) {
 }
 
 // drain reads events until the stream closes and returns them.
-func drain(t *testing.T, events <-chan chat.Event) []chat.Event {
+func drain(t *testing.T, events <-chan chats.Event) []chats.Event {
 	t.Helper()
-	var seen []chat.Event
+	var seen []chats.Event
 	for {
 		select {
 		case event, open := <-events:
@@ -246,13 +246,13 @@ func TestReplayFillsMissingToolResult(t *testing.T) {
 // assistant row with two tool calls and the second tool row.
 func storeInterruptedChat(t *testing.T, database *db.DB) int64 {
 	t.Helper()
-	started, _, err := chat.CreateChat(t.Context(), database, "sleep", chat.Message{Role: "user", Content: "sleep?", CreatedAt: testNow})
+	started, _, err := chats.CreateChat(t.Context(), database, "sleep", chats.Message{Role: "user", Content: "sleep?", CreatedAt: testNow})
 	if err != nil {
 		t.Fatalf("CreateChat: %v", err)
 	}
 	calls := `[{"id":"call_1","type":"function","function":{"name":"get_sleep","arguments":"{}"}},` +
 		`{"id":"call_2","type":"function","function":{"name":"get_hrv","arguments":"{}"}}]`
-	for _, row := range []chat.Message{
+	for _, row := range []chats.Message{
 		{ChatID: started.ID, Turn: 1, Round: 1, Role: "assistant", ToolCalls: calls, CreatedAt: testNow},
 		{
 			ChatID:     started.ID,
@@ -267,7 +267,7 @@ func storeInterruptedChat(t *testing.T, database *db.DB) int64 {
 			CreatedAt: testNow,
 		},
 	} {
-		if _, err := chat.AddMessage(t.Context(), database, row); err != nil {
+		if _, err := chats.AddMessage(t.Context(), database, row); err != nil {
 			t.Fatalf("AddMessage: %v", err)
 		}
 	}
@@ -277,12 +277,12 @@ func storeInterruptedChat(t *testing.T, database *db.DB) int64 {
 func TestReplayBadToolCallsEndsTurn(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
-		started, _, err := chat.CreateChat(t.Context(), harness.database, "x", chat.Message{Role: "user", Content: "x", CreatedAt: testNow})
+		started, _, err := chats.CreateChat(t.Context(), harness.database, "x", chats.Message{Role: "user", Content: "x", CreatedAt: testNow})
 		if err != nil {
 			t.Fatalf("CreateChat: %v", err)
 		}
-		broken := chat.Message{ChatID: started.ID, Turn: 1, Role: "assistant", ToolCalls: "not json", CreatedAt: testNow}
-		if _, err := chat.AddMessage(t.Context(), harness.database, broken); err != nil {
+		broken := chats.Message{ChatID: started.ID, Turn: 1, Role: "assistant", ToolCalls: "not json", CreatedAt: testNow}
+		if _, err := chats.AddMessage(t.Context(), harness.database, broken); err != nil {
 			t.Fatalf("AddMessage: %v", err)
 		}
 

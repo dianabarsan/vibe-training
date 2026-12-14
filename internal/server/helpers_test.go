@@ -2,7 +2,6 @@ package server_test
 
 import (
 	"encoding/json"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -63,25 +62,12 @@ func findSessionCookie(rec *httptest.ResponseRecorder) *http.Cookie {
 	return nil
 }
 
-func dataRequest(method, path string, cookie *http.Cookie) *http.Request {
-	req := httptest.NewRequest(method, path, http.NoBody)
+func getRequest(path string, cookie *http.Cookie) *http.Request {
+	req := httptest.NewRequest(http.MethodGet, path, http.NoBody)
 	if cookie != nil {
 		req.AddCookie(cookie)
 	}
 	return req
-}
-
-func dataRequestWithBody(method, path string, cookie *http.Cookie, body string) *http.Request {
-	req := dataRequest(method, path, cookie)
-	req.Body = io.NopCloser(strings.NewReader(body))
-	return req
-}
-
-func decode(t *testing.T, rec *httptest.ResponseRecorder, value any) {
-	t.Helper()
-	if err := json.Unmarshal(rec.Body.Bytes(), value); err != nil {
-		t.Fatalf("body %q is not JSON: %v", rec.Body.String(), err)
-	}
 }
 
 // testFiles stands in for the built web app.

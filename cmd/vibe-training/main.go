@@ -15,7 +15,7 @@ import (
 	// Embeds the zone database so TZ works in the distroless image.
 	_ "time/tzdata"
 
-	"github.com/dianabarsan/vibe-training/internal/chat"
+	"github.com/dianabarsan/vibe-training/internal/chats"
 	"github.com/dianabarsan/vibe-training/internal/config"
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/garminconnector"
@@ -92,20 +92,27 @@ func runWithStore(ctx context.Context, cfg config.Config, logger *slog.Logger) e
 	// the database go.
 	defer memoryFeature.Shutdown()
 
-	chats := newChats(env, garmin, garminSync, embedder, model)
+	tools := llmtools.Build(env, model, garmin)
+	chatFeature := chats.Start(env, model, garmin, embedder, garminSync, tools)
 	// Deferred after the worker's, so it runs first: by then the HTTP server
 	// has drained, so no message is being sent, and running turns end before
 	// the worker and the database go.
-	defer chats.Shutdown()
+	defer chatFeature.Shutdown()
 
-	return serve(ctx, newHTTPServer(cfg, garminSync, chats, memoryFeature, embedder), logger)
+	features := []server.Feature{
+		garminSync,
+		chatFeature,
+		memoryFeature,
+		server.SearchRoutes(embedder),
+	}
+	return serve(ctx, newHTTPServer(cfg, features), logger)
 }
 
 // llmModel is the one LLM client, serving chat, the about-me split and
 // embeddings.
 type llmModel interface {
 	llmconnector.Model
-	chat.Model
+	chats.Model
 	memories.Model
 	search.Model
 }
@@ -119,43 +126,10 @@ func newModel(cfg config.Config) llmModel {
 	return llmconnector.New(cfg.LLMBaseURL, cfg.LLMAPIKey, cfg.LLMModel, &http.Client{})
 }
 
-// newChats builds the chat service. Without a model it answers "not connected".
-// Each saved row wakes embedder.
-func newChats(
-	env llmtools.Env,
-	garmin garminconnector.Garmin,
-	garminSync *garminsync.Feature,
-	embedder *search.Embedder,
-	model llmModel,
-) *server.LiveChats {
-	service := chat.NewService(
-		env.DB,
-		model,
-		llmtools.Build(env, model, garmin),
-		garminSync,
-		embedder,
-		env.Config.Location,
-		env.Now,
-	)
-	return server.NewLiveChats(service, env.DB)
-}
-
 // newHTTPServer returns the app's HTTP server, with every timeout set. Chat
 // streams clear their own write deadline. When shutdown starts the streams
 // end, so they don't hold it up for the full wait.
-func newHTTPServer(
-	cfg config.Config,
-	garminSync *garminsync.Feature,
-	chats *server.LiveChats,
-	memoryFeature *memories.Feature,
-	searchStatus server.SearchStatusSource,
-) *http.Server {
-	features := []server.Feature{
-		garminSync,
-		server.ChatRoutes(chats),
-		memoryFeature,
-		server.SearchRoutes(searchStatus),
-	}
+func newHTTPServer(cfg config.Config, features []server.Feature) *http.Server {
 	httpServer := &http.Server{
 		Addr:              ":" + cfg.Port,
 		Handler:           server.New(cfg, web.Dist, features),

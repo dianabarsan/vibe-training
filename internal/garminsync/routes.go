@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strconv"
 	"time"
+
+	"github.com/dianabarsan/vibe-training/internal/server"
 )
 
 // latestActivitiesLimit is how many activities the Data page lists.
@@ -80,10 +82,10 @@ type splitJSON struct {
 func (feature *Feature) status(writer http.ResponseWriter, request *http.Request) {
 	summary, err := feature.summary(request.Context())
 	if err != nil {
-		internalError(writer, "read data summary", err)
+		server.InternalError(writer, "read data summary", err)
 		return
 	}
-	writeJSON(writer, http.StatusOK, statusBody(feature.worker.Status(request.Context()), summary))
+	server.WriteJSON(writer, http.StatusOK, statusBody(feature.worker.Status(request.Context()), summary))
 }
 
 // statusBody is the JSON of GET /api/data/status: empty lists and maps, not
@@ -105,7 +107,7 @@ func statusBody(status Status, summary dataSummary) statusJSON {
 func (feature *Feature) activities(writer http.ResponseWriter, request *http.Request) {
 	acts, err := LatestActivities(request.Context(), feature.database, latestActivitiesLimit)
 	if err != nil {
-		internalError(writer, "read activities", err)
+		server.InternalError(writer, "read activities", err)
 		return
 	}
 	out := make([]activityJSON, 0, len(acts))
@@ -122,7 +124,7 @@ func (feature *Feature) activities(writer http.ResponseWriter, request *http.Req
 			},
 		)
 	}
-	writeJSON(writer, http.StatusOK, out)
+	server.WriteJSON(writer, http.StatusOK, out)
 }
 
 // splits answers an unknown activity with an empty list, like a run that has
@@ -130,12 +132,12 @@ func (feature *Feature) activities(writer http.ResponseWriter, request *http.Req
 func (feature *Feature) splits(writer http.ResponseWriter, request *http.Request) {
 	id, err := strconv.ParseInt(request.PathValue("id"), 10, 64)
 	if err != nil {
-		writeError(writer, http.StatusBadRequest, "bad activity id")
+		server.WriteError(writer, http.StatusBadRequest, "bad activity id")
 		return
 	}
 	splits, err := Splits(request.Context(), feature.database, id)
 	if err != nil {
-		internalError(writer, "read splits", err)
+		server.InternalError(writer, "read splits", err)
 		return
 	}
 	out := make([]splitJSON, 0, len(splits))
@@ -151,7 +153,7 @@ func (feature *Feature) splits(writer http.ResponseWriter, request *http.Request
 			},
 		)
 	}
-	writeJSON(writer, http.StatusOK, out)
+	server.WriteJSON(writer, http.StatusOK, out)
 }
 
 // syncBody is the body of POST /api/data/sync.
@@ -172,11 +174,11 @@ func (feature *Feature) sync(writer http.ResponseWriter, request *http.Request) 
 	request.Body = http.MaxBytesReader(writer, request.Body, maxSyncBodyBytes)
 	var body syncBody
 	if err := json.NewDecoder(request.Body).Decode(&body); err != nil {
-		writeError(writer, http.StatusBadRequest, "bad request")
+		server.WriteError(writer, http.StatusBadRequest, "bad request")
 		return
 	}
 	if !slices.Contains(clientTriggers, body.Trigger) {
-		writeError(writer, http.StatusBadRequest, "unknown trigger")
+		server.WriteError(writer, http.StatusBadRequest, "unknown trigger")
 		return
 	}
 	feature.worker.Sync(body.Trigger)
