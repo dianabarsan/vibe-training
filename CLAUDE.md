@@ -62,7 +62,8 @@ After a design is approved, use `superpowers:writing-plans` to turn it into step
 
 Refactor in progress: the code is moving from one package per kind of code (`server`, `store`, `chat`) to one package per feature. Decisions so far are in `docs/designs/2026-12-13-refactor-findings.md`. The list below is the layout today.
 
-- `cmd/vibe-training/`: startup (config, server, shutdown) and the `hash-password` command.
+- `cmd/vibe-training/`: startup (config, server, shutdown); one run mode.
+- `cmd/hash-password/`: reads a password from stdin and prints its bcrypt hash.
 - `internal/auth/`, `internal/config/`, `internal/server/`: Go packages, one per area.
 - `internal/llmconnector/`: OpenAI-compatible chat and embeddings client.
 - `internal/chat/`: chat turns, data tools, live stream hub.

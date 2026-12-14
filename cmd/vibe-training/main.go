@@ -16,7 +16,6 @@ import (
 	// Embeds the zone database so TZ works in the distroless image.
 	_ "time/tzdata"
 
-	"github.com/dianabarsan/vibe-training/internal/auth"
 	"github.com/dianabarsan/vibe-training/internal/chat"
 	"github.com/dianabarsan/vibe-training/internal/config"
 	"github.com/dianabarsan/vibe-training/internal/db"
@@ -29,8 +28,6 @@ import (
 	"github.com/dianabarsan/vibe-training/web"
 )
 
-const hashPasswordCommand = "hash-password"
-
 const (
 	readHeaderTimeout = 5 * time.Second
 	readTimeout       = 15 * time.Second
@@ -40,18 +37,15 @@ const (
 )
 
 func main() {
-	if err := run(os.Args[1:]); err != nil {
+	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-// run is separate from main so subcommands can be dispatched before the
-// configuration is loaded.
-func run(args []string) error {
-	if len(args) > 0 && args[0] == hashPasswordCommand {
-		return auth.WriteHash(os.Stdin, os.Stdout)
-	}
+// run loads the configuration and serves until a shutdown signal; main turns
+// its error into the exit status.
+func run() error {
 	cfg, err := config.Load(os.Getenv)
 	if err != nil {
 		return err

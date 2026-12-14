@@ -1,4 +1,4 @@
-package auth_test
+package main
 
 import (
 	"bytes"
@@ -24,8 +24,8 @@ func TestWriteHash(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			var out bytes.Buffer
 
-			if err := auth.WriteHash(strings.NewReader(test.input), &out); err != nil {
-				t.Fatalf("WriteHash: %v", err)
+			if err := writeHash(strings.NewReader(test.input), &out); err != nil {
+				t.Fatalf("writeHash: %v", err)
 			}
 
 			hash := strings.TrimSuffix(out.String(), "\n")
@@ -49,8 +49,8 @@ func TestWriteHashRejects(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			var out bytes.Buffer
 
-			if err := auth.WriteHash(strings.NewReader(test.input), &out); err == nil {
-				t.Error("WriteHash returned no error")
+			if err := writeHash(strings.NewReader(test.input), &out); err == nil {
+				t.Error("writeHash returned no error")
 			}
 			if out.Len() != 0 {
 				t.Errorf("wrote %q despite the error", out.String())

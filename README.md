@@ -49,7 +49,7 @@ computer for now; hosting comes later.
 2. Make a password hash. The password is never stored, only its hash:
 
    ```sh
-   read -rs PW && printf %s "$PW" | go run ./cmd/vibe-training hash-password; unset PW
+   read -rs PW && printf %s "$PW" | go run ./cmd/hash-password; unset PW
    ```
 
    Type the password and press Enter. It is not shown on screen and does not go
