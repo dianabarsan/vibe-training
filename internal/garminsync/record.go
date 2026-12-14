@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 
 	"github.com/dianabarsan/vibe-training/internal/db"
+	"github.com/dianabarsan/vibe-training/internal/errorlog"
 )
 
 // Sync outcomes, as recorded in the syncs table.
@@ -37,7 +38,7 @@ func (worker *Worker) closeCrashedSyncs(ctx context.Context) {
 	for _, id := range open {
 		errorID := worker.recordError(
 			ctx,
-			db.Error{
+			errorlog.Error{
 				At:      worker.now(),
 				Type:    errorTypeSync,
 				Code:    codeInterrupted,
@@ -76,8 +77,8 @@ func (worker *Worker) closeSync(ctx context.Context, id int64, end db.SyncEnd) {
 
 // recordError stores syncError and returns its id, or 0 if it could not be
 // stored.
-func (worker *Worker) recordError(ctx context.Context, syncError db.Error) int64 {
-	id, err := worker.database.RecordError(ctx, syncError)
+func (worker *Worker) recordError(ctx context.Context, syncError errorlog.Error) int64 {
+	id, err := errorlog.Add(ctx, worker.database.SQL(), syncError)
 	if err != nil {
 		worker.log.Error("garmin sync: record error", "code", syncError.Code, "err", err)
 		return 0
@@ -142,7 +143,7 @@ func (run *syncRun) throttled(ctx context.Context, phaseName, item string, err e
 		throttleWait,
 	)
 	detail := itemDetail{Phase: phaseName, Item: item, RequestsSoFar: requests}
-	if _, err := run.database.RecordError(ctx, run.syncError(codeThrottled, err.Error(), detail.String())); err != nil {
+	if _, err := errorlog.Add(ctx, run.database.SQL(), run.syncError(codeThrottled, err.Error(), detail.String())); err != nil {
 		return err
 	}
 	return errThrottled
@@ -158,7 +159,7 @@ func (run *syncRun) recordFailure(ctx context.Context, phaseName, item string, e
 	}
 	run.log.Warn("garmin sync: item failed", "phase", phaseName, "item", item, "attempt", attempts, "err", err)
 	detail := itemDetail{Phase: phaseName, Item: item, Attempt: attempts, RequestsSoFar: run.garmin.RequestCount()}
-	id, storeErr := run.database.RecordError(ctx, run.syncError(codeFailed, err.Error(), detail.String()))
+	id, storeErr := errorlog.Add(ctx, run.database.SQL(), run.syncError(codeFailed, err.Error(), detail.String()))
 	if storeErr != nil {
 		return storeErr
 	}
@@ -172,8 +173,8 @@ func (run *syncRun) recordFailure(ctx context.Context, phaseName, item string, e
 }
 
 // syncError returns an error of the run, stamped now.
-func (run *syncRun) syncError(code, message, detail string) db.Error {
-	return db.Error{
+func (run *syncRun) syncError(code, message, detail string) errorlog.Error {
+	return errorlog.Error{
 		At:      run.now(),
 		Type:    errorTypeSync,
 		Code:    code,

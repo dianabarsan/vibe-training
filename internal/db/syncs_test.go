@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/db"
+	"github.com/dianabarsan/vibe-training/internal/errorlog"
 )
 
 func startSync(t *testing.T, database *db.DB, trigger string, at time.Time) int64 {
@@ -34,7 +35,7 @@ func TestStartAndFinishSync(t *testing.T) {
 	if err != nil || len(open) != 1 || open[0] != id {
 		t.Fatalf("OpenSyncs = %v, %v; want [%d]", open, err, id)
 	}
-	errorID := recordError(t, database, db.Error{At: started, Type: "sync", Code: "failed"})
+	errorID := recordError(t, database, errorlog.Error{At: started, Type: "sync", Code: "failed"})
 	end := db.SyncEnd{
 		EndedAt:    started.Add(1500 * time.Millisecond),
 		FromDay:    "2026-12-01",

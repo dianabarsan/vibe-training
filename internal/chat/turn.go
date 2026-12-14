@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/db"
+	"github.com/dianabarsan/vibe-training/internal/errorlog"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
 	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 )
@@ -202,10 +203,10 @@ func (service *Service) runTools(
 			CreatedAt:  finished,
 		}
 		applyStatus(&row, status)
-		var failure *db.Error
+		var failure *errorlog.Error
 		if result.ErrCode != "" {
 			row.IsError = true
-			failure = &db.Error{
+			failure = &errorlog.Error{
 				At:       finished,
 				Type:     errorTypeTool,
 				ToolName: call.Name,
@@ -229,9 +230,10 @@ func (service *Service) runTools(
 // recordRoundCap logs the round_cap error, linked to the last allowed
 // round's assistant row (decision 24a).
 func (service *Service) recordRoundCap(ctx context.Context, assistant db.Message) error {
-	_, err := service.database.RecordError(
+	_, err := errorlog.Add(
 		ctx,
-		db.Error{
+		service.database.SQL(),
+		errorlog.Error{
 			At:      service.now(),
 			Type:    errorTypeModel,
 			LinkID:  assistant.ID,
@@ -244,8 +246,8 @@ func (service *Service) recordRoundCap(ctx context.Context, assistant db.Message
 
 // emptyReplyError is the errors row of a reply with no text and no tool
 // calls (decision 29).
-func emptyReplyError(at time.Time) *db.Error {
-	return &db.Error{
+func emptyReplyError(at time.Time) *errorlog.Error {
+	return &errorlog.Error{
 		At:      at,
 		Type:    errorTypeModel,
 		Code:    "empty_reply",
@@ -255,8 +257,8 @@ func emptyReplyError(at time.Time) *db.Error {
 
 // modelError is the errors row of a failed model call: code http_<status>
 // with the provider's body, timeout, or no code.
-func modelError(err error, at time.Time) *db.Error {
-	failure := &db.Error{At: at, Type: errorTypeModel, Message: err.Error()}
+func modelError(err error, at time.Time) *errorlog.Error {
+	failure := &errorlog.Error{At: at, Type: errorTypeModel, Message: err.Error()}
 	if providerErr, ok := errors.AsType[*llmconnector.ProviderError](err); ok {
 		failure.Code = fmt.Sprintf("http_%d", providerErr.Status)
 		failure.Detail = providerErr.Body

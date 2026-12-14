@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"fmt"
 	"time"
+
+	"github.com/dianabarsan/vibe-training/internal/errorlog"
 )
 
 // Chat is one conversation. Totals (tokens, errors, turns) are added up from
@@ -102,10 +104,10 @@ func (database *DB) AddMessage(ctx context.Context, message Message) (Message, e
 // AddErrorMessage saves message like AddMessage together with failure, in one
 // transaction, linked both ways: the message's ErrorID is the error's id and
 // the error's LinkID is the message's id.
-func (database *DB) AddErrorMessage(ctx context.Context, message Message, failure Error) (Message, error) {
+func (database *DB) AddErrorMessage(ctx context.Context, message Message, failure errorlog.Error) (Message, error) {
 	err := database.InTx(ctx, func(tx *sql.Tx) error {
 		var err error
-		if message.ErrorID, err = insertError(ctx, tx, failure); err != nil {
+		if message.ErrorID, err = errorlog.Add(ctx, tx, failure); err != nil {
 			return err
 		}
 		if message, err = appendMessage(ctx, tx, database.location, message); err != nil {

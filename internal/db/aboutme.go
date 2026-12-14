@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/dianabarsan/vibe-training/internal/errorlog"
 )
 
 // Split states of an about-me version.
@@ -146,7 +148,7 @@ func (database *DB) WriteSplit(ctx context.Context, versionID int64, entries []M
 // FailSplit records failure as a model error of version versionID and marks
 // it failed. Like WriteSplit, it does nothing and returns false unless
 // versionID is the newest version.
-func (database *DB) FailSplit(ctx context.Context, versionID int64, failure Error) (bool, error) {
+func (database *DB) FailSplit(ctx context.Context, versionID int64, failure errorlog.Error) (bool, error) {
 	failed := false
 	err := database.InTx(ctx, func(tx *sql.Tx) error {
 		var err error
@@ -154,7 +156,7 @@ func (database *DB) FailSplit(ctx context.Context, versionID int64, failure Erro
 			return err
 		}
 		failure.Type, failure.LinkID = "model", versionID
-		errorID, err := insertError(ctx, tx, failure)
+		errorID, err := errorlog.Add(ctx, tx, failure)
 		if err != nil {
 			return err
 		}

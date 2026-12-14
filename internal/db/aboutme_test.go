@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/db"
+	"github.com/dianabarsan/vibe-training/internal/errorlog"
 )
 
 var aboutMeAt = time.Date(2026, 12, 9, 8, 0, 0, 0, time.UTC)
@@ -155,7 +156,7 @@ func TestFailSplitRecordsError(t *testing.T) {
 	database := openStore(t)
 	version := mustAddAboutMe(t, database, "one")
 
-	failed, err := database.FailSplit(t.Context(), version.ID, db.Error{At: aboutMeAt, Message: "model said no"})
+	failed, err := database.FailSplit(t.Context(), version.ID, errorlog.Error{At: aboutMeAt, Message: "model said no"})
 	if err != nil || !failed {
 		t.Fatalf("FailSplit = %v, %v", failed, err)
 	}
@@ -167,7 +168,7 @@ func TestFailSplitRecordsError(t *testing.T) {
 	if newest.SplitStatus != db.SplitFailed || newest.SplitError != "model said no" {
 		t.Errorf("newest = %+v", newest)
 	}
-	recorded, err := database.Errors(t.Context(), "model", 10)
+	recorded, err := errorlog.Recent(t.Context(), database.SQL(), "model", 10)
 	if err != nil {
 		t.Fatalf("Errors: %v", err)
 	}
@@ -181,11 +182,11 @@ func TestFailSplitOnlyNewest(t *testing.T) {
 	older := mustAddAboutMe(t, database, "one")
 	mustAddAboutMe(t, database, "two")
 
-	failed, err := database.FailSplit(t.Context(), older.ID, db.Error{At: aboutMeAt, Message: "late"})
+	failed, err := database.FailSplit(t.Context(), older.ID, errorlog.Error{At: aboutMeAt, Message: "late"})
 	if err != nil || failed {
 		t.Fatalf("FailSplit(older) = %v, %v, want false", failed, err)
 	}
-	recorded, err := database.Errors(t.Context(), "model", 10)
+	recorded, err := errorlog.Recent(t.Context(), database.SQL(), "model", 10)
 	if err != nil {
 		t.Fatalf("Errors: %v", err)
 	}
@@ -203,7 +204,7 @@ func TestRetrySplit(t *testing.T) {
 	if err := database.RetrySplit(t.Context()); !errors.Is(err, db.ErrNotFailed) {
 		t.Errorf("pending: err = %v, want ErrNotFailed", err)
 	}
-	if _, err := database.FailSplit(t.Context(), version.ID, db.Error{At: aboutMeAt, Message: "no"}); err != nil {
+	if _, err := database.FailSplit(t.Context(), version.ID, errorlog.Error{At: aboutMeAt, Message: "no"}); err != nil {
 		t.Fatalf("FailSplit: %v", err)
 	}
 

@@ -16,6 +16,7 @@ import (
 
 	"github.com/dianabarsan/vibe-training/internal/chat"
 	"github.com/dianabarsan/vibe-training/internal/db"
+	"github.com/dianabarsan/vibe-training/internal/errorlog"
 	"github.com/dianabarsan/vibe-training/internal/search"
 )
 
@@ -404,7 +405,7 @@ func TestGetChat(t *testing.T) {
 			Round:     1,
 			CreatedAt: start.Add(5 * time.Second),
 		},
-		db.Error{At: start, Type: "tool", ToolName: "get_sleep", Code: "bad_arguments", Message: "bad"},
+		errorlog.Error{At: start, Type: "tool", ToolName: "get_sleep", Code: "bad_arguments", Message: "bad"},
 	)
 	if err != nil {
 		t.Fatalf("AddErrorMessage: %v", err)

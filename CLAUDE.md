@@ -70,6 +70,7 @@ Refactor in progress: the code is moving from one package per kind of code (`ser
 - `internal/llmconnector/`: OpenAI-compatible chat and embeddings client.
 - `internal/llmtools/`: registry of the tools the model can call; each feature registers a builder in `init`, `main.go` builds them once at startup.
 - `internal/chat/`: chat turns, data tools, live stream hub.
+- `internal/errorlog/`: the `errors` table; `Add` takes a `*sql.DB` or the caller's `*sql.Tx`.
 - `internal/formatters/`: units (km, pace, h:mm:ss) and tool action lines.
 - `internal/memory/`: memory entry checks and the about-me split.
 - `internal/search/`: background embedding of past talk, vector encoding and cosine score.

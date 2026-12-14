@@ -11,6 +11,7 @@ import (
 
 	"github.com/dianabarsan/vibe-training/internal/chat"
 	"github.com/dianabarsan/vibe-training/internal/db"
+	"github.com/dianabarsan/vibe-training/internal/errorlog"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
 	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 )
@@ -239,9 +240,9 @@ func (harness *harness) onlyChat(ctx context.Context, t *testing.T) int64 {
 }
 
 // errorsOf returns the stored errors of errorType.
-func (harness *harness) errorsOf(t *testing.T, errorType string) []db.Error {
+func (harness *harness) errorsOf(t *testing.T, errorType string) []errorlog.Error {
 	t.Helper()
-	recorded, err := harness.database.Errors(t.Context(), errorType, 100)
+	recorded, err := errorlog.Recent(t.Context(), harness.database.SQL(), errorType, 100)
 	if err != nil {
 		t.Fatalf("Errors: %v", err)
 	}

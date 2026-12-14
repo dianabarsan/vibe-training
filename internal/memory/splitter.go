@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/db"
+	"github.com/dianabarsan/vibe-training/internal/errorlog"
 	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 )
 
@@ -218,7 +219,7 @@ func (splitter *Splitter) split(ctx context.Context, version db.AboutMe) error {
 		return nil
 	}
 	if err != nil {
-		failure := db.Error{Code: codeSplitFailed, Message: err.Error()}
+		failure := errorlog.Error{Code: codeSplitFailed, Message: err.Error()}
 		if providerErr, ok := errors.AsType[*llmconnector.ProviderError](err); ok {
 			failure.Detail = providerErr.Body
 		}
@@ -226,13 +227,13 @@ func (splitter *Splitter) split(ctx context.Context, version db.AboutMe) error {
 	}
 	entries, err := splitter.entries(reply)
 	if err != nil {
-		return splitter.fail(ctx, version.ID, db.Error{Code: codeBadSplit, Message: err.Error()})
+		return splitter.fail(ctx, version.ID, errorlog.Error{Code: codeBadSplit, Message: err.Error()})
 	}
 	_, err = splitter.database.WriteSplit(ctx, version.ID, entries)
 	return err
 }
 
-func (splitter *Splitter) fail(ctx context.Context, versionID int64, failure db.Error) error {
+func (splitter *Splitter) fail(ctx context.Context, versionID int64, failure errorlog.Error) error {
 	failure.At = splitter.now()
 	_, err := splitter.database.FailSplit(ctx, versionID, failure)
 	return err

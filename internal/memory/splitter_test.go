@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/db"
+	"github.com/dianabarsan/vibe-training/internal/errorlog"
 	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 	"github.com/dianabarsan/vibe-training/internal/memory"
 )
@@ -107,10 +108,10 @@ func failedWith(t *testing.T, model *fakeModel) db.AboutMe {
 }
 
 // failedWithErrors is failedWith, also returning the model error rows.
-func failedWithErrors(t *testing.T, model *fakeModel) (db.AboutMe, []db.Error) {
+func failedWithErrors(t *testing.T, model *fakeModel) (db.AboutMe, []errorlog.Error) {
 	t.Helper()
 	var version db.AboutMe
-	var rows []db.Error
+	var rows []errorlog.Error
 	synctest.Test(t, func(t *testing.T) {
 		database := openStore(t)
 		splitter := newSplitter(database, model)
@@ -122,7 +123,7 @@ func failedWithErrors(t *testing.T, model *fakeModel) (db.AboutMe, []db.Error) {
 		splitter.Shutdown()
 		version = newest(t, database)
 		var err error
-		if rows, err = database.Errors(t.Context(), "model", 10); err != nil {
+		if rows, err = errorlog.Recent(t.Context(), database.SQL(), "model", 10); err != nil {
 			t.Fatalf("Errors: %v", err)
 		}
 	})

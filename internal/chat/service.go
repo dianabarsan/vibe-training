@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/dianabarsan/vibe-training/internal/db"
+	"github.com/dianabarsan/vibe-training/internal/errorlog"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
 	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 	"github.com/dianabarsan/vibe-training/internal/llmtools"
@@ -297,7 +298,7 @@ func (service *Service) saveLocked(
 	ctx context.Context,
 	state *chatState,
 	message db.Message,
-	failure *db.Error,
+	failure *errorlog.Error,
 	change *db.MemoryChange,
 ) (db.Message, error) {
 	var saved db.Message
@@ -330,7 +331,7 @@ func (service *Service) save(
 	ctx context.Context,
 	state *chatState,
 	message db.Message,
-	failure *db.Error,
+	failure *errorlog.Error,
 	change *db.MemoryChange,
 ) (db.Message, error) {
 	state.mu.Lock()

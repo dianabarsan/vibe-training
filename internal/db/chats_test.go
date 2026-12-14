@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/db"
+	"github.com/dianabarsan/vibe-training/internal/errorlog"
 )
 
 var chatStart = time.Date(2026, 12, 8, 9, 0, 0, 0, time.FixedZone("east", 2*3600))
@@ -74,9 +75,9 @@ func TestAddMessageNumbersSeq(t *testing.T) {
 func TestAddMessageKeepsEveryColumn(t *testing.T) {
 	database := openStore(t)
 	chat, _ := mustCreateChat(t, database, "hello")
-	errorID, err := database.RecordError(t.Context(), db.Error{At: chatStart, Type: "model", Message: "boom"})
+	errorID, err := errorlog.Add(t.Context(), database.SQL(), errorlog.Error{At: chatStart, Type: "model", Message: "boom"})
 	if err != nil {
-		t.Fatalf("RecordError: %v", err)
+		t.Fatalf("errorlog.Add: %v", err)
 	}
 	want := db.Message{
 		ChatID:     chat.ID,
@@ -278,7 +279,7 @@ func TestAddErrorMessageLinksBothWays(t *testing.T) {
 	chat, _ := mustCreateChat(t, database, "hello")
 	failedAt := chatStart.Add(time.Minute)
 	message := db.Message{ChatID: chat.ID, Turn: 1, Round: 1, Role: "assistant", IsError: true, CreatedAt: failedAt}
-	failure := db.Error{At: failedAt, Type: "model", Code: "http_429", Message: "rate limited", Detail: "{}"}
+	failure := errorlog.Error{At: failedAt, Type: "model", Code: "http_429", Message: "rate limited", Detail: "{}"}
 
 	saved, err := database.AddErrorMessage(t.Context(), message, failure)
 	if err != nil {
@@ -308,7 +309,7 @@ func TestAddErrorMessageUnknownChat(t *testing.T) {
 	database := openStore(t)
 	message := db.Message{ChatID: 99, Role: "tool", IsError: true, CreatedAt: chatStart}
 
-	if _, err := database.AddErrorMessage(t.Context(), message, db.Error{At: chatStart, Type: "tool"}); err == nil {
+	if _, err := database.AddErrorMessage(t.Context(), message, errorlog.Error{At: chatStart, Type: "tool"}); err == nil {
 		t.Fatal("AddErrorMessage for an unknown chat: want an error")
 	}
 	if recorded := listErrors(t, database, "tool", 10); len(recorded) != 0 {

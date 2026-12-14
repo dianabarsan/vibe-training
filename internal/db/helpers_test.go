@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/db"
+	"github.com/dianabarsan/vibe-training/internal/errorlog"
 )
 
 // openStore opens a fresh store in a temporary folder and closes it after the test.
@@ -55,4 +56,22 @@ func mustUpsert(t *testing.T, database *db.DB, activity db.Activity) bool {
 // conversion to local time.
 func testZone() *time.Location {
 	return time.FixedZone("test", 2*3600)
+}
+
+func recordError(t *testing.T, database *db.DB, entry errorlog.Error) int64 {
+	t.Helper()
+	id, err := errorlog.Add(t.Context(), database.SQL(), entry)
+	if err != nil {
+		t.Fatalf("errorlog.Add: %v", err)
+	}
+	return id
+}
+
+func listErrors(t *testing.T, database *db.DB, errorType string, limit int) []errorlog.Error {
+	t.Helper()
+	got, err := errorlog.Recent(t.Context(), database.SQL(), errorType, limit)
+	if err != nil {
+		t.Fatalf("errorlog.Recent(%q, %d): %v", errorType, limit, err)
+	}
+	return got
 }

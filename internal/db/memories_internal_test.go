@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"testing"
 	"time"
+
+	"github.com/dianabarsan/vibe-training/internal/errorlog"
 )
 
 var archiveAt = time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
@@ -236,7 +238,7 @@ func TestMemoryWriteFailuresAreReported(t *testing.T) {
 				"errors",
 				func(t *testing.T, database *DB) error {
 					execSQL(t, database, "INSERT INTO about_me (text, created_at, split_status) VALUES ('x', '', 'pending')")
-					_, err := database.FailSplit(t.Context(), 1, Error{})
+					_, err := database.FailSplit(t.Context(), 1, errorlog.Error{})
 					return err
 				},
 			},
@@ -246,7 +248,7 @@ func TestMemoryWriteFailuresAreReported(t *testing.T) {
 				"about_me",
 				func(t *testing.T, database *DB) error {
 					execSQL(t, database, "INSERT INTO about_me (text, created_at, split_status) VALUES ('x', '', 'pending')")
-					_, err := database.FailSplit(t.Context(), 1, Error{})
+					_, err := database.FailSplit(t.Context(), 1, errorlog.Error{})
 					return err
 				},
 			},

@@ -115,8 +115,6 @@ func storeCalls(ctx context.Context, database *db.DB) map[string]func() error {
 		"RecordFailure":     func() error { _, err := database.RecordFailure(ctx, "x", "y"); return err },
 		"ClearFailure":      func() error { return database.ClearFailure(ctx, "x") },
 		"SkippedItems":      func() error { _, err := database.SkippedItems(ctx); return err },
-		"RecordError":       func() error { _, err := database.RecordError(ctx, db.Error{Type: "sync"}); return err },
-		"Errors":            func() error { _, err := database.Errors(ctx, "sync", 1); return err },
 		"StartSync":         func() error { _, err := database.StartSync(ctx, "timer", time.Now()); return err },
 		"FinishSync":        func() error { return database.FinishSync(ctx, 1, db.SyncEnd{}) },
 		"OpenSyncs":         func() error { _, err := database.OpenSyncs(ctx); return err },

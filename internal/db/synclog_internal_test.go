@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/pressly/goose/v3"
+
+	"github.com/dianabarsan/vibe-training/internal/errorlog"
 )
 
 func TestSyncLogWriteFailuresAreReported(t *testing.T) {
@@ -38,7 +40,7 @@ func TestSyncLogWriteFailuresAreReported(t *testing.T) {
 				"INSERT",
 				"errors",
 				func(t *testing.T, database *DB) error {
-					_, err := database.RecordError(t.Context(), Error{Type: "sync"})
+					_, err := errorlog.Add(t.Context(), database.conn, errorlog.Error{Type: "sync"})
 					return err
 				},
 			},
@@ -75,7 +77,7 @@ func TestCorruptRowsAreReported(t *testing.T) {
 				"bad error time",
 				"INSERT INTO errors (at, type) VALUES ('then', 'sync')",
 				func(t *testing.T, database *DB) error {
-					_, err := database.Errors(t.Context(), "sync", 1)
+					_, err := errorlog.Recent(t.Context(), database.conn, "sync", 1)
 					return err
 				},
 			},

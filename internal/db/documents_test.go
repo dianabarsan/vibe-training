@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/db"
+	"github.com/dianabarsan/vibe-training/internal/errorlog"
 )
 
 const testModel = "embed-v1"
@@ -104,7 +105,7 @@ func TestErrorRowWritesNoPiece(t *testing.T) {
 			IsError:   true,
 			CreatedAt: memoryAt,
 		},
-		db.Error{At: memoryAt, Type: "model", Message: "model failed"},
+		errorlog.Error{At: memoryAt, Type: "model", Message: "model failed"},
 	)
 	if err != nil {
 		t.Fatalf("AddErrorMessage: %v", err)

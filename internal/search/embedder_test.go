@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/dianabarsan/vibe-training/internal/db"
+	"github.com/dianabarsan/vibe-training/internal/errorlog"
 	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 	"github.com/dianabarsan/vibe-training/internal/search"
 )
@@ -151,9 +152,9 @@ func status(t *testing.T, embedder *search.Embedder) search.Status {
 	return got
 }
 
-func embeddingErrors(t *testing.T, database *db.DB) []db.Error {
+func embeddingErrors(t *testing.T, database *db.DB) []errorlog.Error {
 	t.Helper()
-	rows, err := database.Errors(t.Context(), "embedding", 10)
+	rows, err := errorlog.Recent(t.Context(), database.SQL(), "embedding", 10)
 	if err != nil {
 		t.Fatalf("Errors: %v", err)
 	}
@@ -331,7 +332,7 @@ func TestFailureLeavesPendingAndRecords(t *testing.T) {
 		if len(rows) != 1 {
 			t.Fatalf("errors = %+v, want 1", rows)
 		}
-		want := db.Error{
+		want := errorlog.Error{
 			ID:      rows[0].ID,
 			At:      testNow,
 			Type:    "embedding",

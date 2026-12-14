@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/dianabarsan/vibe-training/internal/db"
+	"github.com/dianabarsan/vibe-training/internal/errorlog"
 	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 )
 
@@ -234,7 +235,7 @@ func (embedder *Embedder) embedBatch(ctx context.Context, pieces []db.Document) 
 // http_<status> with the provider's body, timeout, or failed. It returns the
 // call's error with the row's message.
 func (embedder *Embedder) recordFailure(ctx context.Context, err error, pieces []db.Document) error {
-	failure := db.Error{
+	failure := errorlog.Error{
 		At:      embedder.now(),
 		Type:    errorTypeEmbedding,
 		Code:    "failed",
@@ -247,7 +248,7 @@ func (embedder *Embedder) recordFailure(ctx context.Context, err error, pieces [
 	} else if errors.Is(err, context.DeadlineExceeded) {
 		failure.Code = "timeout"
 	}
-	if _, recordErr := embedder.database.RecordError(ctx, failure); recordErr != nil {
+	if _, recordErr := errorlog.Add(ctx, embedder.database.SQL(), failure); recordErr != nil {
 		slog.Error("record embedding error", "error", recordErr)
 	}
 	return errors.New(failure.Message)

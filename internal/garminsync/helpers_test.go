@@ -22,6 +22,7 @@ import (
 	garminconnect "github.com/dianabarsan/garmin-training/garmin-connect"
 
 	"github.com/dianabarsan/vibe-training/internal/db"
+	"github.com/dianabarsan/vibe-training/internal/errorlog"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
 )
 
@@ -568,9 +569,9 @@ func (harness *harness) lastSync() db.Sync {
 }
 
 // syncErrors returns the recorded sync errors, newest first.
-func (harness *harness) syncErrors() []db.Error {
+func (harness *harness) syncErrors() []errorlog.Error {
 	harness.t.Helper()
-	found, err := harness.database.Errors(harness.t.Context(), "sync", 100)
+	found, err := errorlog.Recent(harness.t.Context(), harness.database.SQL(), "sync", 100)
 	if err != nil {
 		harness.t.Fatalf("Errors: %v", err)
 	}
@@ -578,7 +579,7 @@ func (harness *harness) syncErrors() []db.Error {
 }
 
 // errorByID returns the recorded sync error with id.
-func (harness *harness) errorByID(id int64) db.Error {
+func (harness *harness) errorByID(id int64) errorlog.Error {
 	harness.t.Helper()
 	for _, found := range harness.syncErrors() {
 		if found.ID == id {
@@ -586,7 +587,7 @@ func (harness *harness) errorByID(id int64) db.Error {
 		}
 	}
 	harness.t.Fatalf("no sync error %d in %+v", id, harness.syncErrors())
-	return db.Error{}
+	return errorlog.Error{}
 }
 
 // errorDetail is the detail JSON of a sync error about an item.
@@ -598,7 +599,7 @@ type errorDetail struct {
 }
 
 // detailOf decodes the detail JSON of recorded.
-func detailOf(t *testing.T, recorded db.Error) errorDetail {
+func detailOf(t *testing.T, recorded errorlog.Error) errorDetail {
 	t.Helper()
 	var detail errorDetail
 	if err := json.Unmarshal([]byte(recorded.Detail), &detail); err != nil {
@@ -608,7 +609,7 @@ func detailOf(t *testing.T, recorded db.Error) errorDetail {
 }
 
 // wantFailedWith checks that row failed with an error of code and returns it.
-func (harness *harness) wantFailedWith(row db.Sync, code string) db.Error {
+func (harness *harness) wantFailedWith(row db.Sync, code string) errorlog.Error {
 	harness.t.Helper()
 	if row.Outcome != "failed" || row.ErrorID == 0 {
 		harness.t.Fatalf("sync = %+v, want failed with an error", row)
