@@ -18,7 +18,7 @@ const (
 )
 
 // runMemoryTool runs name and returns the whole result.
-func runMemoryTool(t *testing.T, tools *chat.Tools, name, arguments string) chat.ToolResult {
+func runMemoryTool(t *testing.T, tools *chat.Toolbox, name, arguments string) chat.ToolResult {
 	t.Helper()
 	result := tools.Run(t.Context(), 0, name, arguments)
 	if result.ErrCode != "" {
@@ -263,10 +263,7 @@ func TestAboutMeHistoryCutNote(t *testing.T) {
 func TestMemoryToolsOffered(t *testing.T) {
 	tools, _ := newTools(t)
 
-	definitions, err := tools.Definitions(t.Context())
-	if err != nil {
-		t.Fatalf("Definitions: %v", err)
-	}
+	definitions := tools.Definitions()
 	var names []string
 	for _, definition := range definitions {
 		names = append(names, definition.Name)
@@ -449,10 +446,7 @@ func TestRememberReasonRules(t *testing.T) {
 
 func TestMemoryToolDescriptions(t *testing.T) {
 	tools, _ := newTools(t)
-	definitions, err := tools.Definitions(t.Context())
-	if err != nil {
-		t.Fatalf("Definitions: %v", err)
-	}
+	definitions := tools.Definitions()
 	got := map[string]string{}
 	for _, definition := range definitions {
 		got[definition.Name] = definition.Description

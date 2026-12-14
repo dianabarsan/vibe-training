@@ -11,6 +11,7 @@ import (
 
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/formatters"
+	"github.com/dianabarsan/vibe-training/internal/llmtools"
 	"github.com/dianabarsan/vibe-training/internal/search"
 )
 
@@ -125,7 +126,7 @@ func (tools *Tools) searchPast(ctx context.Context, chatID int64, arguments stri
 	filter.SkipChat = chatID
 	vector, err := tools.searcher.EmbedQuery(ctx, query)
 	if err != nil {
-		return nil, failed(codeEmbedFailed, "embedding the query failed: %v", err)
+		return nil, llmtools.Failed(llmtools.CodeEmbedFailed, "embedding the query failed: %v", err)
 	}
 	candidates, err := tools.database.SearchCandidates(ctx, tools.searcher.Model(), filter)
 	if err != nil {
@@ -146,13 +147,13 @@ func parseSearch(arguments string) (string, db.SearchFilter, error) {
 		return "", db.SearchFilter{}, err
 	}
 	if strings.TrimSpace(parsed.Query) == "" {
-		return "", db.SearchFilter{}, failed(codeBadArguments, "query is required")
+		return "", db.SearchFilter{}, llmtools.Failed(llmtools.CodeBadArguments, "query is required")
 	}
 	switch parsed.Kind {
 	case "", db.KindUserMessage, db.KindModelReply, db.KindMemoryArchive:
 	default:
-		return "", db.SearchFilter{}, failed(
-			codeBadArguments,
+		return "", db.SearchFilter{}, llmtools.Failed(
+			llmtools.CodeBadArguments,
 			"kind %q is not user_message, model_reply or memory_archive",
 			parsed.Kind,
 		)
@@ -225,11 +226,11 @@ func (tools *Tools) getChat(ctx context.Context, _ int64, arguments string) (any
 		return nil, err
 	}
 	if parsed.ID == nil {
-		return nil, failed(codeBadArguments, "id is required")
+		return nil, llmtools.Failed(llmtools.CodeBadArguments, "id is required")
 	}
 	chat, err := tools.database.Chat(ctx, *parsed.ID)
 	if errors.Is(err, db.ErrNotFound) {
-		return nil, failed(codeNotFound, "no chat with id %d", *parsed.ID)
+		return nil, llmtools.Failed(llmtools.CodeNotFound, "no chat with id %d", *parsed.ID)
 	}
 	if err != nil {
 		return nil, err

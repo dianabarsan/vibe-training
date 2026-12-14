@@ -22,6 +22,7 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/garminconnector"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
 	"github.com/dianabarsan/vibe-training/internal/llmconnector"
+	"github.com/dianabarsan/vibe-training/internal/llmtools"
 	"github.com/dianabarsan/vibe-training/internal/memory"
 	"github.com/dianabarsan/vibe-training/internal/search"
 	"github.com/dianabarsan/vibe-training/internal/server"
@@ -107,6 +108,7 @@ func runWithStore(ctx context.Context, cfg config.Config, logger *slog.Logger) e
 // llmModel is the one LLM client, serving chat, the about-me split and
 // embeddings.
 type llmModel interface {
+	llmconnector.Model
 	chat.Model
 	memory.Model
 	search.Model
@@ -133,13 +135,7 @@ func newChats(
 	service := chat.NewService(
 		database,
 		model,
-		chat.NewTools(
-			database,
-			cfg.Location,
-			time.Now,
-			embedder,
-			cfg.SearchCutoff,
-		),
+		llmtools.Build(llmtools.Env{DB: database, Config: cfg, Now: time.Now}, model, nil),
 		worker,
 		embedder,
 		cfg.Location,

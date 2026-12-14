@@ -151,7 +151,8 @@ func (service *Service) conversation(
 	if err != nil {
 		return nil, nil, err
 	}
-	definitions, typeList, err := service.tools.catalog(ctx)
+	definitions := service.tools.Definitions()
+	types, err := typeList(ctx, service.database)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -163,7 +164,7 @@ func (service *Service) conversation(
 		service.now(),
 		service.location,
 		status.LastSyncDone,
-		typeList,
+		types,
 		memories,
 	)
 	messages := append([]llmconnector.Message{{Role: roleSystem, Content: prompt}}, replayed...)

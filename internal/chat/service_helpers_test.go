@@ -138,7 +138,7 @@ type harness struct {
 // moves 250 ms on every reading.
 func newHarness(t *testing.T, script ...step) *harness {
 	t.Helper()
-	tools, database := newTools(t)
+	_, database := newTools(t)
 	built := &harness{
 		database: database,
 		model:    &fakeModel{script: script},
@@ -148,7 +148,7 @@ func newHarness(t *testing.T, script ...step) *harness {
 	built.service = chat.NewService(
 		database,
 		built.model,
-		tools,
+		toolList(database, &fakeSearcher{}, testCutoff),
 		built.sync,
 		built.waker,
 		testZone,

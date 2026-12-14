@@ -75,8 +75,8 @@ func TestSendChecks(t *testing.T) {
 
 func TestNotConnected(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		tools, database := newTools(t)
-		service := chat.NewService(database, nil, tools, &fakeSync{}, nil, testZone, steppingClock())
+		_, database := newTools(t)
+		service := chat.NewService(database, nil, toolList(database, &fakeSearcher{}, testCutoff), &fakeSync{}, nil, testZone, steppingClock())
 		t.Cleanup(service.Shutdown)
 
 		if service.Connected() {

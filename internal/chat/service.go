@@ -13,6 +13,7 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
 	"github.com/dianabarsan/vibe-training/internal/llmconnector"
+	"github.com/dianabarsan/vibe-training/internal/llmtools"
 )
 
 const (
@@ -52,7 +53,7 @@ type Waker interface {
 type Service struct {
 	database *db.DB
 	model    Model
-	tools    *Tools
+	tools    *Toolbox
 	sync     SyncState
 	waker    Waker
 	location *time.Location
@@ -73,7 +74,7 @@ type Service struct {
 func NewService(
 	database *db.DB,
 	model Model,
-	tools *Tools,
+	tools []llmtools.Tool,
 	syncState SyncState,
 	waker Waker,
 	location *time.Location,
@@ -83,7 +84,7 @@ func NewService(
 	return &Service{
 		database: database,
 		model:    model,
-		tools:    tools,
+		tools:    NewToolbox(tools),
 		sync:     syncState,
 		waker:    waker,
 		location: location,

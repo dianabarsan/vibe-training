@@ -68,6 +68,7 @@ Refactor in progress: the code is moving from one package per kind of code (`ser
 - `internal/config/`: settings from the environment.
 - `internal/server/`: `server.New(cfg, files, features)`: open routes, the login check around every feature route, the web app; `helpers.go` for handlers.
 - `internal/llmconnector/`: OpenAI-compatible chat and embeddings client.
+- `internal/llmtools/`: registry of the tools the model can call; each feature registers a builder in `init`, `main.go` builds them once at startup.
 - `internal/chat/`: chat turns, data tools, live stream hub.
 - `internal/formatters/`: units (km, pace, h:mm:ss) and tool action lines.
 - `internal/memory/`: memory entry checks and the about-me split.

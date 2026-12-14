@@ -261,12 +261,12 @@ func TestSearchPastEmbedFailed(t *testing.T) {
 func TestSearchPastEmbedFailedIsLogged(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t, step{reply: toolCall("call_1", "search_past", `{"query": "ankle"}`)})
-		failing, database := newToolsWith(t, &fakeSearcher{err: errors.New("busy")}, testCutoff)
+		_, database := newTools(t)
 		harness.database = database
 		harness.service = chat.NewService(
 			database,
 			harness.model,
-			failing,
+			toolList(database, &fakeSearcher{err: errors.New("busy")}, testCutoff),
 			harness.sync,
 			harness.waker,
 			testZone,
@@ -486,10 +486,7 @@ func TestGetChatCutKeepsNewest(t *testing.T) {
 
 func TestSearchToolDefinitions(t *testing.T) {
 	tools, _ := newTools(t)
-	definitions, err := tools.Definitions(t.Context())
-	if err != nil {
-		t.Fatalf("Definitions: %v", err)
-	}
+	definitions := tools.Definitions()
 	byName := map[string]string{}
 	for _, definition := range definitions {
 		byName[definition.Name] = definition.Description + "\n" + string(definition.Parameters)

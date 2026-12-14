@@ -10,6 +10,7 @@ import (
 
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/formatters"
+	"github.com/dianabarsan/vibe-training/internal/llmtools"
 )
 
 const (
@@ -216,11 +217,11 @@ func (tools *Tools) getActivity(ctx context.Context, _ int64, arguments string) 
 		return nil, err
 	}
 	if parsed.ID == nil {
-		return nil, failed(codeBadArguments, "id is required")
+		return nil, llmtools.Failed(llmtools.CodeBadArguments, "id is required")
 	}
 	activity, err := tools.database.Activity(ctx, *parsed.ID)
 	if errors.Is(err, db.ErrNotFound) {
-		return nil, failed(codeNotFound, "no activity with id %d", *parsed.ID)
+		return nil, llmtools.Failed(llmtools.CodeNotFound, "no activity with id %d", *parsed.ID)
 	}
 	if err != nil {
 		return nil, err

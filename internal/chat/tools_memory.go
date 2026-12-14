@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/db"
+	"github.com/dianabarsan/vibe-training/internal/llmtools"
 	"github.com/dianabarsan/vibe-training/internal/memory"
 )
 
@@ -116,20 +117,20 @@ func (tools *Tools) remember(ctx context.Context, _ int64, arguments string) (an
 		return nil, err
 	}
 	if parsed.Kind != db.KindFact && parsed.Kind != db.KindCoachNote {
-		return nil, failed(codeBadArguments, "kind must be fact or coach_note")
+		return nil, llmtools.Failed(llmtools.CodeBadArguments, "kind must be fact or coach_note")
 	}
 	reason, err := memory.CheckReason(parsed.Reason)
 	if err != nil {
-		return nil, failed(codeBadArguments, "%v", err)
+		return nil, llmtools.Failed(llmtools.CodeBadArguments, "%v", err)
 	}
 	parsed.Reason = reason
 	if parsed.Kind == db.KindCoachNote && parsed.Reason == "" {
-		return nil, failed(codeBadArguments, "a coach_note needs a reason")
+		return nil, llmtools.Failed(llmtools.CodeBadArguments, "a coach_note needs a reason")
 	}
 	parsed.Text = memory.OneLine(parsed.Text)
 	date, err := memory.CheckEntry(parsed.Key, parsed.Text, parsed.Date, parsed.Approx)
 	if err != nil {
-		return nil, failed(codeBadArguments, "%v", err)
+		return nil, llmtools.Failed(llmtools.CodeBadArguments, "%v", err)
 	}
 	if date == "" {
 		date = tools.now().In(tools.location).Format(time.DateTime)
@@ -170,7 +171,7 @@ func (tools *Tools) forget(ctx context.Context, _ int64, arguments string) (any,
 		return nil, err
 	}
 	if strings.TrimSpace(parsed.Reason) == "" {
-		return nil, failed(codeBadArguments, "reason is required")
+		return nil, llmtools.Failed(llmtools.CodeBadArguments, "reason is required")
 	}
 	entries, err := tools.database.Memories(ctx)
 	if err != nil {
@@ -190,9 +191,9 @@ func (tools *Tools) forget(ctx context.Context, _ int64, arguments string) (any,
 		inBlock = true
 	}
 	if inBlock {
-		return nil, failed(codeNotFound, "%s is from your about-me block; only you can change it", parsed.Key)
+		return nil, llmtools.Failed(llmtools.CodeNotFound, "%s is from your about-me block; only you can change it", parsed.Key)
 	}
-	return nil, failed(codeNotFound, "no memory entry %s", parsed.Key)
+	return nil, llmtools.Failed(llmtools.CodeNotFound, "no memory entry %s", parsed.Key)
 }
 
 // chatEntry returns the chat entry with key, or nil.

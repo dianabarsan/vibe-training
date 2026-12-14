@@ -14,18 +14,10 @@ import (
 	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/db"
+	"github.com/dianabarsan/vibe-training/internal/garminconnector"
 	"github.com/dianabarsan/vibe-training/internal/llmconnector"
-)
-
-// Error codes a tool result can carry. Task 5 stores them on the errors row.
-const (
-	codeBadRange     = "bad_range"
-	codeNotFound     = "not_found"
-	codeTruncated    = "truncated"
-	codeUnknownTool  = "unknown_tool"
-	codeBadArguments = "bad_arguments"
-	codeReadFailed   = "read_failed"
-	codeEmbedFailed  = "embed_failed"
+	"github.com/dianabarsan/vibe-training/internal/llmtools"
+	"github.com/dianabarsan/vibe-training/internal/search"
 )
 
 const (
@@ -81,16 +73,34 @@ func NewTools(
 	}
 }
 
-// toolError is a failed call: its code and a message the model can read.
-type toolError struct {
-	code, message string
+func init() {
+	llmtools.Register(buildTools)
 }
 
-func (failure *toolError) Error() string { return failure.message }
+// buildTools is chat's tool builder: the data, memory and search tools over
+// env's database. search_past embeds its query with model.
+func buildTools(env llmtools.Env, model llmconnector.Model, _ garminconnector.Garmin) []llmtools.Tool {
+	searcher := search.NewEmbedder(env.DB, model, env.Config.EmbeddingModel, env.Now)
+	return NewTools(env.DB, env.Config.Location, env.Now, searcher, env.Config.SearchCutoff).List()
+}
 
-// failed builds a toolError.
-func failed(code, format string, args ...any) error {
-	return &toolError{code: code, message: fmt.Sprintf(format, args...)}
+// List returns the tools for the model, in the order it sees them.
+func (tools *Tools) List() []llmtools.Tool {
+	list := make([]llmtools.Tool, 0, len(toolSpecs))
+	for _, spec := range toolSpecs {
+		run := spec.run
+		list = append(list, llmtools.Tool{
+			Spec: llmconnector.Tool{
+				Name:        spec.name,
+				Description: spec.description,
+				Parameters:  json.RawMessage(spec.parameters),
+			},
+			Run: func(ctx context.Context, chatID int64, arguments string) (any, error) {
+				return run(tools, ctx, chatID, arguments)
+			},
+		})
+	}
+	return list
 }
 
 // handler runs one tool on its raw arguments and returns its result body.
@@ -127,8 +137,7 @@ const rangeParameters = `{
   "additionalProperties": false
 }`
 
-// toolSpecs lists the tools in the order the model sees them. list_activities'
-// description gets the stored type keys appended by Definitions.
+// toolSpecs lists the tools in the order the model sees them.
 var toolSpecs = []toolSpec{
 	{
 		name: "list_activities",
@@ -232,38 +241,33 @@ var toolSpecs = []toolSpec{
 	searchSpecs[1],
 }
 
-// Definitions returns the tools for the model. list_activities' description
-// lists the stored activity type keys with their counts.
-func (tools *Tools) Definitions(ctx context.Context) ([]llmconnector.Tool, error) {
-	definitions, _, err := tools.catalog(ctx)
-	return definitions, err
+// Toolbox runs the tools chat is given, whichever feature they come from.
+type Toolbox struct {
+	tools []llmtools.Tool
 }
 
-// catalog returns the tool definitions and the stored activity type keys
-// with their counts ("running (12), strength_training (4)").
-func (tools *Tools) catalog(ctx context.Context) ([]llmconnector.Tool, string, error) {
-	types, err := tools.database.ActivityTypes(ctx)
+// NewToolbox returns a toolbox over tools.
+func NewToolbox(tools []llmtools.Tool) *Toolbox {
+	return &Toolbox{tools: tools}
+}
+
+// Definitions returns what the model sees of every tool.
+func (toolbox *Toolbox) Definitions() []llmconnector.Tool {
+	definitions := make([]llmconnector.Tool, 0, len(toolbox.tools))
+	for _, tool := range toolbox.tools {
+		definitions = append(definitions, tool.Spec)
+	}
+	return definitions
+}
+
+// typeList returns the stored activity type keys with their counts
+// ("running (12), strength_training (4)") for the system prompt.
+func typeList(ctx context.Context, database *db.DB) (string, error) {
+	types, err := database.ActivityTypes(ctx)
 	if err != nil {
-		return nil, "", fmt.Errorf("activity types: %w", err)
+		return "", fmt.Errorf("activity types: %w", err)
 	}
-	counts := typeCountLabels(types)
-	typeList := strings.Join(counts, ", ")
-	definitions := make([]llmconnector.Tool, 0, len(toolSpecs))
-	for _, spec := range toolSpecs {
-		description := spec.description
-		if spec.name == "list_activities" {
-			description += " Stored type keys (count): " + typeList + "."
-		}
-		definitions = append(
-			definitions,
-			llmconnector.Tool{
-				Name:        spec.name,
-				Description: description,
-				Parameters:  json.RawMessage(spec.parameters),
-			},
-		)
-	}
-	return definitions, typeList, nil
+	return strings.Join(typeCountLabels(types), ", "), nil
 }
 
 // typeCountLabels formats the stored type counts for the model. A parent key
@@ -301,15 +305,17 @@ func typeCountLabels(types []db.TypeCount) []string {
 // Run runs the named tool on its JSON arguments. It never fails: problems come
 // back as a result with an error code and {"error": "..."} as content.
 // chatID is the chat the call belongs to; search_past leaves it out.
-func (tools *Tools) Run(ctx context.Context, chatID int64, name, arguments string) ToolResult {
-	for _, spec := range toolSpecs {
-		if spec.name != name {
+func (toolbox *Toolbox) Run(ctx context.Context, chatID int64, name, arguments string) ToolResult {
+	for _, tool := range toolbox.tools {
+		if tool.Spec.Name != name {
 			continue
 		}
-		body, err := spec.run(tools, ctx, chatID, arguments)
+
+		body, err := tool.Run(ctx, chatID, arguments)
 		if err != nil {
 			return errorResult(err)
 		}
+
 		if change, ok := body.(memoryResult); ok {
 			result := encodeResult(change.body)
 			result.Memory = &change.change
@@ -317,7 +323,7 @@ func (tools *Tools) Run(ctx context.Context, chatID int64, name, arguments strin
 		}
 		return encodeResult(body)
 	}
-	return errorResult(failed(codeUnknownTool, "unknown tool %q", name))
+	return errorResult(llmtools.Failed(llmtools.CodeUnknownTool, "unknown tool %q", name))
 }
 
 // readFailedText is all the model learns of a store read failure; the cause
@@ -327,12 +333,12 @@ const readFailedText = "reading the stored data failed"
 // errorResult turns err into a result. An error that isn't a toolError is a
 // store read failure.
 func errorResult(err error) ToolResult {
-	failure, ok := errors.AsType[*toolError](err)
+	failure, ok := errors.AsType[*llmtools.Error](err)
 	if !ok {
 		content := errorContent(readFailedText)
-		return ToolResult{Content: content, ErrCode: codeReadFailed, ErrMessage: readFailedText + ": " + err.Error()}
+		return ToolResult{Content: content, ErrCode: llmtools.CodeReadFailed, ErrMessage: readFailedText + ": " + err.Error()}
 	}
-	return ToolResult{Content: errorContent(failure.message), ErrCode: failure.code, ErrMessage: failure.message}
+	return ToolResult{Content: errorContent(failure.Message), ErrCode: failure.Code, ErrMessage: failure.Message}
 }
 
 // errorContent is the {"error": message} body the model reads.
@@ -385,7 +391,7 @@ func encodeResult(body any) ToolResult {
 	if len(content) > maxResultBytes {
 		message := fmt.Sprintf("the result is %d bytes, over the %d limit", len(content), maxResultBytes)
 		cut, _ := json.Marshal(map[string]string{"error": message, "note": cutNote}) // a string map always encodes
-		return ToolResult{Content: string(cut), ErrCode: codeTruncated, ErrMessage: message}
+		return ToolResult{Content: string(cut), ErrCode: llmtools.CodeTruncated, ErrMessage: message}
 	}
 	return ToolResult{Content: string(content)}
 }
@@ -423,7 +429,7 @@ func encodeList(list listResult) ToolResult {
 	)
 	return ToolResult{
 		Content:    string(cut),
-		ErrCode:    codeTruncated,
+		ErrCode:    llmtools.CodeTruncated,
 		ErrMessage: message,
 	}
 }
@@ -452,10 +458,10 @@ func decodeArguments(arguments string, target any) error {
 	decoder := json.NewDecoder(strings.NewReader(arguments))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(target); err != nil {
-		return failed(codeBadArguments, "arguments are not the expected JSON object: %v", err)
+		return llmtools.Failed(llmtools.CodeBadArguments, "arguments are not the expected JSON object: %v", err)
 	}
 	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
-		return failed(codeBadArguments, "arguments have extra content after the JSON object")
+		return llmtools.Failed(llmtools.CodeBadArguments, "arguments have extra content after the JSON object")
 	}
 	return nil
 }
@@ -469,21 +475,21 @@ type dayRange struct {
 // at most maxRangeDays days counting both ends.
 func checkRange(from, to string) (dayRange, error) {
 	if from == "" || to == "" {
-		return dayRange{}, failed(codeBadArguments, "from and to are both required (YYYY-MM-DD)")
+		return dayRange{}, llmtools.Failed(llmtools.CodeBadArguments, "from and to are both required (YYYY-MM-DD)")
 	}
 	first, err := time.Parse(time.DateOnly, from)
 	if err != nil {
-		return dayRange{}, failed(codeBadRange, "from %q is not a date in YYYY-MM-DD form", from)
+		return dayRange{}, llmtools.Failed(llmtools.CodeBadRange, "from %q is not a date in YYYY-MM-DD form", from)
 	}
 	last, err := time.Parse(time.DateOnly, to)
 	if err != nil {
-		return dayRange{}, failed(codeBadRange, "to %q is not a date in YYYY-MM-DD form", to)
+		return dayRange{}, llmtools.Failed(llmtools.CodeBadRange, "to %q is not a date in YYYY-MM-DD form", to)
 	}
 	if last.Before(first) {
-		return dayRange{}, failed(codeBadRange, "from %s is after to %s", from, to)
+		return dayRange{}, llmtools.Failed(llmtools.CodeBadRange, "from %s is after to %s", from, to)
 	}
 	if days := int(last.Sub(first).Hours()/24) + 1; days > maxRangeDays {
-		return dayRange{}, failed(codeBadRange, "the range is %d days; at most %d", days, maxRangeDays)
+		return dayRange{}, llmtools.Failed(llmtools.CodeBadRange, "the range is %d days; at most %d", days, maxRangeDays)
 	}
 	return dayRange{from: from, to: to}, nil
 }

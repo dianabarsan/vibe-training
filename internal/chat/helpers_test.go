@@ -12,6 +12,7 @@ import (
 
 	"github.com/dianabarsan/vibe-training/internal/chat"
 	"github.com/dianabarsan/vibe-training/internal/db"
+	"github.com/dianabarsan/vibe-training/internal/llmtools"
 )
 
 // testZone is the owner's zone in these tests: UTC+2, like Bucharest in winter.
@@ -45,14 +46,25 @@ func (searcher *fakeSearcher) Model() string { return testEmbedModel }
 
 // newTools opens an empty store and returns tools over it, with a working
 // fake searcher and testCutoff.
-func newTools(t *testing.T) (*chat.Tools, *db.DB) {
+func newTools(t *testing.T) (*chat.Toolbox, *db.DB) {
 	t.Helper()
 	return newToolsWith(t, &fakeSearcher{}, testCutoff)
 }
 
 // newToolsWith opens an empty store and returns tools over it that search
 // with searcher and cutoff.
-func newToolsWith(t *testing.T, searcher chat.Searcher, cutoff float64) (*chat.Tools, *db.DB) {
+// toolList is chat's tools over database at the test clock.
+func toolList(database *db.DB, searcher chat.Searcher, cutoff float64) []llmtools.Tool {
+	return chat.NewTools(
+		database,
+		testZone,
+		func() time.Time { return testNow },
+		searcher,
+		cutoff,
+	).List()
+}
+
+func newToolsWith(t *testing.T, searcher chat.Searcher, cutoff float64) (*chat.Toolbox, *db.DB) {
 	t.Helper()
 	database, err := db.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"), testZone)
 	if err != nil {
@@ -63,14 +75,7 @@ func newToolsWith(t *testing.T, searcher chat.Searcher, cutoff float64) (*chat.T
 			t.Errorf("close store: %v", err)
 		}
 	})
-	tools := chat.NewTools(
-		database,
-		testZone,
-		func() time.Time { return testNow },
-		searcher,
-		cutoff,
-	)
-	return tools, database
+	return chat.NewToolbox(toolList(database, searcher, cutoff)), database
 }
 
 // addActivity stores an activity with the given ids, type, start and raw JSON.
@@ -101,7 +106,7 @@ func at(day, clock string) time.Time {
 }
 
 // runTool runs a tool that must succeed and decodes its result.
-func runTool(t *testing.T, tools *chat.Tools, name, arguments string) map[string]any {
+func runTool(t *testing.T, tools *chat.Toolbox, name, arguments string) map[string]any {
 	t.Helper()
 	result := tools.Run(t.Context(), 0, name, arguments)
 	if result.ErrCode != "" {
@@ -111,7 +116,7 @@ func runTool(t *testing.T, tools *chat.Tools, name, arguments string) map[string
 }
 
 // runFailing runs a tool that must fail with code and checks the error body.
-func runFailing(t *testing.T, tools *chat.Tools, name, arguments, code string) {
+func runFailing(t *testing.T, tools *chat.Toolbox, name, arguments, code string) {
 	t.Helper()
 	result := tools.Run(t.Context(), 0, name, arguments)
 	if result.ErrCode != code {

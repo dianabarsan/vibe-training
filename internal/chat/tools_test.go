@@ -6,17 +6,19 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/dianabarsan/vibe-training/internal/chat"
+	"github.com/dianabarsan/vibe-training/internal/config"
 	"github.com/dianabarsan/vibe-training/internal/db"
+	"github.com/dianabarsan/vibe-training/internal/llmtools"
 )
 
 func TestDefinitions(t *testing.T) {
-	tools, database := newTools(t)
-	storeAll(t, database)
-	definitions, err := tools.Definitions(t.Context())
-	if err != nil {
-		t.Fatalf("Definitions: %v", err)
-	}
+	tools, _ := newTools(t)
+
+	definitions := tools.Definitions()
+
 	var names []string
 	for _, definition := range definitions {
 		names = append(names, definition.Name)
@@ -33,7 +35,6 @@ func TestDefinitions(t *testing.T) {
 		t.Errorf("names = %v, want %v", names, want)
 	}
 	for index, part := range map[int]string{
-		0: "mobility (1)",
 		2: "at most 366 days, counting both ends",
 		1: "(vertical speed stays in m/s)",
 	} {
@@ -41,23 +42,32 @@ func TestDefinitions(t *testing.T) {
 			t.Errorf("%s description lacks %q:\n%s", definitions[index].Name, part, definitions[index].Description)
 		}
 	}
-	if !strings.Contains(definitions[0].Description, "running (1; 2 incl. children)") {
-		t.Errorf("list_activities description lacks the parent total:\n%s", definitions[0].Description)
+}
+
+func TestTypeListCountsStoredTypes(t *testing.T) {
+	_, database := newTools(t)
+	storeAll(t, database)
+
+	list, err := chat.TypeList(t.Context(), database)
+	if err != nil {
+		t.Fatalf("TypeList: %v", err)
 	}
-	for _, part := range []string{"running (1)", "trail_running (1)", "strength_training (1)"} {
-		if !strings.Contains(definitions[0].Description, part) {
-			t.Errorf("list_activities description lacks %q:\n%s", part, definitions[0].Description)
+
+	for _, part := range []string{"mobility (1)", "running (1; 2 incl. children)", "trail_running (1)", "strength_training (1)"} {
+		if !strings.Contains(list, part) {
+			t.Errorf("type list lacks %q:\n%s", part, list)
 		}
 	}
 }
 
-func TestDefinitionsStoreFailure(t *testing.T) {
-	tools, database := newTools(t)
+func TestTypeListStoreFailure(t *testing.T) {
+	_, database := newTools(t)
 	if err := database.Close(); err != nil {
 		t.Fatalf("close: %v", err)
 	}
-	if _, err := tools.Definitions(t.Context()); err == nil {
-		t.Error("Definitions on a closed store: no error")
+
+	if _, err := chat.TypeList(t.Context(), database); err == nil {
+		t.Error("TypeList on a closed database: no error")
 	}
 }
 
@@ -252,5 +262,19 @@ func TestToolStoreFailure(t *testing.T) {
 		if result.Content != `{"error":"reading the stored data failed"}` {
 			t.Errorf("%s: content %s; want the cause kept from the model", call.name, result.Content)
 		}
+	}
+}
+
+func TestInitRegistersChatTools(t *testing.T) {
+	_, database := newTools(t)
+
+	tools := llmtools.Build(llmtools.Env{DB: database, Config: config.Config{Location: testZone}, Now: time.Now}, nil, nil)
+
+	var names []string
+	for _, tool := range tools {
+		names = append(names, tool.Spec.Name)
+	}
+	if !slices.Contains(names, "list_activities") || !slices.Contains(names, "search_past") {
+		t.Errorf("built tools = %v, want chat's tools registered in init", names)
 	}
 }

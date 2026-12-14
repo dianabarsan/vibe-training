@@ -43,7 +43,7 @@ func liveChats(t *testing.T, model chat.Model) (*server.LiveChats, *db.DB) {
 		time.Now,
 		nil,
 		0,
-	)
+	).List()
 	service := chat.NewService(
 		database,
 		model,
