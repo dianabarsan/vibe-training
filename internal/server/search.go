@@ -17,6 +17,17 @@ type searchHandlers struct {
 	source SearchStatusSource
 }
 
+// SearchRoutes is the search status feature.
+func SearchRoutes(source SearchStatusSource) Feature {
+	return &searchHandlers{source: source}
+}
+
+func (handlers *searchHandlers) Routes() map[string]http.HandlerFunc {
+	return map[string]http.HandlerFunc{
+		"GET /api/search/status": handlers.status,
+	}
+}
+
 // searchStatusJSON is the body of GET /api/search/status (plan decision 19).
 type searchStatusJSON struct {
 	Model    string `json:"model"`
@@ -29,8 +40,8 @@ type searchStatusJSON struct {
 func (handlers *searchHandlers) status(writer http.ResponseWriter, request *http.Request) {
 	status, err := handlers.source.Status(request.Context())
 	if err != nil {
-		internalError(writer, "read search status", err)
+		InternalError(writer, "read search status", err)
 		return
 	}
-	writeJSON(writer, http.StatusOK, searchStatusJSON(status))
+	WriteJSON(writer, http.StatusOK, searchStatusJSON(status))
 }

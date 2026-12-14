@@ -96,7 +96,7 @@ func assertJSONEqual(t *testing.T, got, want string) {
 
 func memoryHandler(t *testing.T, fake *fakeMemory) (http.Handler, *http.Cookie) {
 	t.Helper()
-	handler := server.New(testConfig(t), testFiles(), &fakeData{}, &fakeChat{}, fake, &fakeSearch{})
+	handler := server.New(testConfig(t), testFiles(), []server.Feature{server.MemoryRoutes(fake, testConfig(t).Location)})
 	return handler, loggedInCookie(t, handler)
 }
 
@@ -192,7 +192,7 @@ func TestGetMemoryTimesInLocation(t *testing.T) {
 		SplitStatus: db.SplitFailed,
 		SplitError:  "bad",
 	}}
-	handler := server.New(cfg, testFiles(), &fakeData{}, &fakeChat{}, fake, &fakeSearch{})
+	handler := server.New(cfg, testFiles(), []server.Feature{server.MemoryRoutes(fake, cfg.Location)})
 
 	rec := do(handler, dataRequest(http.MethodGet, "/api/memory", loggedInCookie(t, handler)))
 
@@ -511,14 +511,8 @@ func liveMemoryHandler(t *testing.T) (http.Handler, *http.Cookie, *db.DB, *fakeW
 	})
 	splitter := memory.NewSplitter(database, nil, time.UTC, time.Now)
 	waker := &fakeWaker{t: t, database: database}
-	handler := server.New(
-		testConfig(t),
-		testFiles(),
-		&fakeData{},
-		&fakeChat{},
-		server.NewLiveMemory(splitter, database, waker, time.Now),
-		&fakeSearch{},
-	)
+	live := server.NewLiveMemory(splitter, database, waker, time.Now)
+	handler := server.New(testConfig(t), testFiles(), []server.Feature{server.MemoryRoutes(live, time.UTC)})
 	return handler, loggedInCookie(t, handler), database, waker
 }
 

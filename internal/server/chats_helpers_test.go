@@ -76,6 +76,8 @@ func (fake *fakeChat) Subscribe(_ context.Context, chatID int64, afterSeq int) (
 
 func (fake *fakeChat) Closing() <-chan struct{} { return fake.closing }
 
+func (fake *fakeChat) EndStreams() {}
+
 func (fake *fakeChat) Chats(context.Context) ([]db.Chat, error) {
 	return fake.chats, fake.chatsErr
 }
@@ -105,7 +107,7 @@ func (fake *fakeChat) Messages(_ context.Context, _ int64, afterSeq int) ([]db.M
 // chatHandler returns the app over fake, and a logged-in cookie.
 func chatHandler(t *testing.T, fake *fakeChat) (http.Handler, *http.Cookie) {
 	t.Helper()
-	handler := server.New(testConfig(t), testFiles(), &fakeData{}, fake, &fakeMemory{}, &fakeSearch{})
+	handler := server.New(testConfig(t), testFiles(), []server.Feature{server.ChatRoutes(fake)})
 	return handler, loggedInCookie(t, handler)
 }
 

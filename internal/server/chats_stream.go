@@ -30,7 +30,7 @@ func (handlers *chatHandlers) stream(writer http.ResponseWriter, request *http.R
 	// so the page's EventSource stops instead of reconnecting (decision 25).
 	events, unsubscribe, err := handlers.chat.Subscribe(request.Context(), chatID, afterSeq)
 	if err != nil {
-		internalError(writer, "open chat stream", err)
+		InternalError(writer, "open chat stream", err)
 		return
 	}
 	defer unsubscribe()
@@ -114,7 +114,7 @@ func resumeSeq(writer http.ResponseWriter, request *http.Request) (int, bool) {
 	}
 	seq, err := strconv.Atoi(value)
 	if err != nil || seq < 0 {
-		writeError(writer, http.StatusBadRequest, "bad resume point")
+		WriteError(writer, http.StatusBadRequest, "bad resume point")
 		return 0, false
 	}
 	return seq, true

@@ -1,4 +1,4 @@
-package server
+package auth
 
 import (
 	"context"
@@ -8,7 +8,6 @@ import (
 	"net/netip"
 	"time"
 
-	"github.com/dianabarsan/vibe-training/internal/auth"
 	"github.com/dianabarsan/vibe-training/internal/config"
 )
 
@@ -25,24 +24,28 @@ const (
 	ipv6LimitPrefixBits = 64
 )
 
-// loginHandlers holds what the login routes and requireLogin share.
-type loginHandlers struct {
+// Login holds the login, logout and "am I logged in" routes, and the login
+// check every other /api/ route is wrapped in. The server mounts them; they
+// are not in the feature list, because login and logout must stay open.
+type Login struct {
 	cfg      config.Config
-	sessions *auth.Sessions
-	limiter  *auth.Limiter
+	sessions *Sessions
+	limiter  *Limiter
 	// checks is a semaphore with maxConcurrentChecks slots.
 	checks chan struct{}
-	// checkPassword is auth.CheckPassword; tests swap it to watch concurrency.
+	// checkPassword is CheckPassword; tests swap it to watch concurrency.
 	checkPassword func(hash, plain string) bool
 }
 
-func newLoginHandlers(cfg config.Config) *loginHandlers {
-	return &loginHandlers{
+// NewLogin returns the login routes and check for cfg's password and
+// session secret.
+func NewLogin(cfg config.Config) *Login {
+	return &Login{
 		cfg:           cfg,
-		sessions:      auth.NewSessions(cfg.SessionSecret, cfg.PasswordHash, sessionTTL, time.Now),
-		limiter:       auth.NewLimiter(maxLoginAttempts, loginWindow, time.Now),
+		sessions:      NewSessions(cfg.SessionSecret, cfg.PasswordHash, sessionTTL, time.Now),
+		limiter:       NewLimiter(maxLoginAttempts, loginWindow, time.Now),
 		checks:        make(chan struct{}, maxConcurrentChecks),
-		checkPassword: auth.CheckPassword,
+		checkPassword: CheckPassword,
 	}
 }
 
@@ -51,7 +54,8 @@ func newLoginHandlers(cfg config.Config) *loginHandlers {
 // past the limiter counts, even one with a malformed body: that keeps the rule
 // simple (5 tries per window) and stops cheap junk requests from being free.
 // A correct password clears the count.
-func (handlers *loginHandlers) login(writer http.ResponseWriter, request *http.Request) {
+// Login is POST /api/login.
+func (handlers *Login) Login(writer http.ResponseWriter, request *http.Request) {
 	key := handlers.clientKey(request)
 	if !handlers.limiter.Try(key) {
 		writeError(writer, http.StatusTooManyRequests, "too many attempts, try again later")
@@ -82,7 +86,7 @@ func (handlers *loginHandlers) login(writer http.ResponseWriter, request *http.R
 
 // boundedCheck checks the password once a semaphore slot is free. If ctx ends
 // first (the client gave up), it returns checked=false without checking.
-func (handlers *loginHandlers) boundedCheck(ctx context.Context, password string) (ok, checked bool) {
+func (handlers *Login) boundedCheck(ctx context.Context, password string) (ok, checked bool) {
 	select {
 	case handlers.checks <- struct{}{}:
 	case <-ctx.Done():
@@ -92,17 +96,19 @@ func (handlers *loginHandlers) boundedCheck(ctx context.Context, password string
 	return handlers.checkPassword(handlers.cfg.PasswordHash, password), true
 }
 
-func (handlers *loginHandlers) logout(writer http.ResponseWriter, _ *http.Request) {
+// Logout is POST /api/logout.
+func (handlers *Login) Logout(writer http.ResponseWriter, _ *http.Request) {
 	http.SetCookie(writer, handlers.sessionCookie("", time.Unix(0, 0), -1))
 	writer.WriteHeader(http.StatusNoContent)
 }
 
-func (handlers *loginHandlers) me(writer http.ResponseWriter, _ *http.Request) {
+// Me is GET /api/me; it is reached only through RequireLogin.
+func (handlers *Login) Me(writer http.ResponseWriter, _ *http.Request) {
 	writeJSON(writer, http.StatusOK, map[string]bool{"loggedIn": true})
 }
 
-// requireLogin lets only requests with a valid session cookie through.
-func (handlers *loginHandlers) requireLogin(next http.Handler) http.Handler {
+// RequireLogin lets only requests with a valid session cookie through.
+func (handlers *Login) RequireLogin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		cookie, err := request.Cookie(sessionCookieName)
 		if err != nil || !handlers.sessions.Valid(cookie.Value) {
@@ -113,7 +119,7 @@ func (handlers *loginHandlers) requireLogin(next http.Handler) http.Handler {
 	})
 }
 
-func (handlers *loginHandlers) sessionCookie(value string, expires time.Time, maxAge int) *http.Cookie {
+func (handlers *Login) sessionCookie(value string, expires time.Time, maxAge int) *http.Cookie {
 	return &http.Cookie{
 		Name:     sessionCookieName,
 		Value:    value,
@@ -129,7 +135,7 @@ func (handlers *loginHandlers) sessionCookie(value string, expires time.Time, ma
 // clientKey identifies the client for rate limiting by the connection's
 // address. Client headers such as X-Forwarded-For are ignored because the
 // client controls them and could dodge the limit.
-func (handlers *loginHandlers) clientKey(request *http.Request) string {
+func (handlers *Login) clientKey(request *http.Request) string {
 	host, _, err := net.SplitHostPort(request.RemoteAddr)
 	if err != nil {
 		host = request.RemoteAddr
@@ -153,6 +159,8 @@ func limitKey(ip string) string {
 	return netip.PrefixFrom(addr, ipv6LimitPrefixBits).Masked().String()
 }
 
+// writeError and writeJSON are the auth package's own copies of the server
+// helpers: the server imports auth, so auth can't import the server.
 func writeError(writer http.ResponseWriter, status int, message string) {
 	writeJSON(writer, status, map[string]string{"error": message})
 }

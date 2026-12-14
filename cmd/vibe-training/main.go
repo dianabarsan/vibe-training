@@ -158,15 +158,21 @@ func newHTTPServer(
 	memories server.MemoryService,
 	searchStatus server.SearchStatusSource,
 ) *http.Server {
+	features := []server.Feature{
+		server.DataRoutes(data),
+		server.ChatRoutes(chats),
+		server.MemoryRoutes(memories, cfg.Location),
+		server.SearchRoutes(searchStatus),
+	}
 	httpServer := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           server.New(cfg, web.Dist, data, chats, memories, searchStatus),
+		Handler:           server.New(cfg, web.Dist, features),
 		ReadHeaderTimeout: readHeaderTimeout,
 		ReadTimeout:       readTimeout,
 		WriteTimeout:      writeTimeout,
 		IdleTimeout:       idleTimeout,
 	}
-	httpServer.RegisterOnShutdown(chats.EndStreams)
+	httpServer.RegisterOnShutdown(func() { server.EndStreams(features) })
 	return httpServer
 }
 

@@ -13,10 +13,6 @@ import (
 )
 
 const (
-	// maxChatBodyBytes limits the chat POST bodies. 16 KB fits 8,000
-	// characters of normal English text; heavy multi-byte text may be refused
-	// before the length check (accepted by the owner, decision 26).
-	maxChatBodyBytes = 16 << 10
 	// heartbeatEvery keeps an idle stream from being closed by proxies.
 	heartbeatEvery = 25 * time.Second
 	// streamWriteTimeout bounds each frame's write; a client that stops reading
@@ -34,8 +30,10 @@ type ChatService interface {
 	Running(chatID int64) bool
 	// Subscribe fails when the chat or its backlog can't be read.
 	Subscribe(ctx context.Context, chatID int64, afterSeq int) (<-chan chat.Event, func(), error)
-	// Closing is closed when the server shuts down, to end open streams.
+	// Closing is closed by EndStreams, to end open streams.
 	Closing() <-chan struct{}
+	// EndStreams makes every open and later stream end, at shutdown.
+	EndStreams()
 	Chats(ctx context.Context) ([]db.Chat, error)
 	Chat(ctx context.Context, id int64) (db.Chat, error)
 	Messages(ctx context.Context, chatID int64, afterSeq int) ([]db.Message, error)
@@ -80,6 +78,26 @@ func (live *LiveChats) Messages(ctx context.Context, chatID int64, afterSeq int)
 
 type chatHandlers struct {
 	chat ChatService
+}
+
+// ChatRoutes is the chat feature: the chat list, start, status, one chat,
+// send and the live stream.
+func ChatRoutes(chats ChatService) Feature {
+	return &chatHandlers{chat: chats}
+}
+
+// EndStreams ends every open chat stream at shutdown.
+func (handlers *chatHandlers) EndStreams() { handlers.chat.EndStreams() }
+
+func (handlers *chatHandlers) Routes() map[string]http.HandlerFunc {
+	return map[string]http.HandlerFunc{
+		"GET /api/chats":                handlers.list,
+		"POST /api/chats":               handlers.start,
+		"GET /api/chats/status":         handlers.status,
+		"GET /api/chats/{id}":           handlers.get,
+		"POST /api/chats/{id}/messages": handlers.send,
+		"GET /api/chats/{id}/stream":    handlers.stream,
+	}
 }
 
 type chatJSON struct {
@@ -147,18 +165,18 @@ func toRowJSON(row db.Message) rowJSON {
 func (handlers *chatHandlers) list(writer http.ResponseWriter, request *http.Request) {
 	chats, err := handlers.chat.Chats(request.Context())
 	if err != nil {
-		internalError(writer, "list chats", err)
+		InternalError(writer, "list chats", err)
 		return
 	}
 	out := make([]chatJSON, 0, len(chats))
 	for _, found := range chats {
 		out = append(out, toChatJSON(found))
 	}
-	writeJSON(writer, http.StatusOK, out)
+	WriteJSON(writer, http.StatusOK, out)
 }
 
 func (handlers *chatHandlers) status(writer http.ResponseWriter, _ *http.Request) {
-	writeJSON(writer, http.StatusOK, map[string]bool{"llm_connected": handlers.chat.Connected()})
+	WriteJSON(writer, http.StatusOK, map[string]bool{"llm_connected": handlers.chat.Connected()})
 }
 
 func (handlers *chatHandlers) start(writer http.ResponseWriter, request *http.Request) {
@@ -171,7 +189,7 @@ func (handlers *chatHandlers) start(writer http.ResponseWriter, request *http.Re
 		chatFailure(writer, "start chat", err)
 		return
 	}
-	writeJSON(writer, http.StatusCreated, toChatJSON(started))
+	WriteJSON(writer, http.StatusCreated, toChatJSON(started))
 }
 
 func (handlers *chatHandlers) send(writer http.ResponseWriter, request *http.Request) {
@@ -203,14 +221,14 @@ func (handlers *chatHandlers) get(writer http.ResponseWriter, request *http.Requ
 	}
 	stored, err := handlers.chat.Messages(ctx, chatID, 0)
 	if err != nil {
-		internalError(writer, "read chat rows", err)
+		InternalError(writer, "read chat rows", err)
 		return
 	}
 	rows := make([]rowJSON, 0, len(stored))
 	for _, row := range stored {
 		rows = append(rows, toRowJSON(row))
 	}
-	writeJSON(
+	WriteJSON(
 		writer,
 		http.StatusOK,
 		chatDetailJSON{
@@ -225,7 +243,7 @@ func (handlers *chatHandlers) get(writer http.ResponseWriter, request *http.Requ
 // chat service's.
 func readText(writer http.ResponseWriter, request *http.Request) (string, bool) {
 	var body textRequest
-	if !readBody(writer, request, &body) {
+	if !ReadBody(writer, request, &body) {
 		return "", false
 	}
 	return body.Text, true
@@ -234,7 +252,7 @@ func readText(writer http.ResponseWriter, request *http.Request) (string, bool) 
 func chatIDOf(writer http.ResponseWriter, request *http.Request) (int64, bool) {
 	chatID, err := strconv.ParseInt(request.PathValue("id"), 10, 64)
 	if err != nil {
-		writeError(writer, http.StatusBadRequest, "bad chat id")
+		WriteError(writer, http.StatusBadRequest, "bad chat id")
 		return 0, false
 	}
 	return chatID, true
@@ -244,12 +262,12 @@ func chatIDOf(writer http.ResponseWriter, request *http.Request) (int64, bool) {
 func chatFailure(writer http.ResponseWriter, what string, err error) {
 	switch {
 	case errors.Is(err, chat.ErrNotConnected):
-		writeError(writer, http.StatusServiceUnavailable, chat.ErrNotConnected.Error())
+		WriteError(writer, http.StatusServiceUnavailable, chat.ErrNotConnected.Error())
 	case errors.Is(err, chat.ErrTextEmpty), errors.Is(err, chat.ErrTextTooLong):
-		writeError(writer, http.StatusBadRequest, err.Error())
+		WriteError(writer, http.StatusBadRequest, err.Error())
 	case errors.Is(err, db.ErrNotFound):
-		writeError(writer, http.StatusNotFound, "chat not found")
+		WriteError(writer, http.StatusNotFound, "chat not found")
 	default:
-		internalError(writer, what, err)
+		InternalError(writer, what, err)
 	}
 }

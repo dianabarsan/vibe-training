@@ -64,7 +64,9 @@ Refactor in progress: the code is moving from one package per kind of code (`ser
 
 - `cmd/vibe-training/`: startup (config, server, shutdown); one run mode.
 - `cmd/hash-password/`: reads a password from stdin and prints its bcrypt hash.
-- `internal/auth/`, `internal/config/`, `internal/server/`: Go packages, one per area.
+- `internal/auth/`: password, sessions, login rate limit, and the login, logout and `/api/me` routes with the login check.
+- `internal/config/`: settings from the environment.
+- `internal/server/`: `server.New(cfg, files, features)`: open routes, the login check around every feature route, the web app; `helpers.go` for handlers.
 - `internal/llmconnector/`: OpenAI-compatible chat and embeddings client.
 - `internal/chat/`: chat turns, data tools, live stream hub.
 - `internal/formatters/`: units (km, pace, h:mm:ss) and tool action lines.

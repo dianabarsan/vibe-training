@@ -1,4 +1,4 @@
-package server
+package auth
 
 import (
 	"context"
@@ -49,14 +49,14 @@ func (check *blockingCheck) check(_, _ string) bool {
 
 // loginFromManyClients sends requests logins at once, each from another
 // client so the rate limiter lets all through, and returns their statuses.
-func loginFromManyClients(t *testing.T, handlers *loginHandlers, requests int, whileBlocked func()) []int {
+func loginFromManyClients(t *testing.T, handlers *Login, requests int, whileBlocked func()) []int {
 	t.Helper()
 	codes := make(chan int, requests)
 	var workers sync.WaitGroup
 	for index := range requests {
 		workers.Go(func() {
 			recorder := httptest.NewRecorder()
-			handlers.login(recorder, internalLoginRequest(t.Context(), fmt.Sprintf("10.0.0.%d:1", index)))
+			handlers.Login(recorder, internalLoginRequest(t.Context(), fmt.Sprintf("10.0.0.%d:1", index)))
 			codes <- recorder.Code
 		})
 	}
@@ -76,7 +76,7 @@ func loginFromManyClients(t *testing.T, handlers *loginHandlers, requests int, w
 // inside checkPassword waiting for release, or waiting for a semaphore slot.
 func TestLoginBoundsConcurrentPasswordChecks(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		handlers := newLoginHandlers(config.Config{SessionSecret: []byte(strings.Repeat("s", 32))})
+		handlers := NewLogin(config.Config{SessionSecret: []byte(strings.Repeat("s", 32))})
 		const requests = maxConcurrentChecks + 3
 		check := newBlockingCheck(requests)
 		handlers.checkPassword = check.check
@@ -98,7 +98,7 @@ func TestLoginBoundsConcurrentPasswordChecks(t *testing.T) {
 }
 
 func TestLoginCancelledWhileWaitingSkipsCheck(t *testing.T) {
-	handlers := newLoginHandlers(config.Config{SessionSecret: []byte(strings.Repeat("s", 32))})
+	handlers := NewLogin(config.Config{SessionSecret: []byte(strings.Repeat("s", 32))})
 	var checked atomic.Bool
 	handlers.checkPassword = func(_, _ string) bool {
 		checked.Store(true)
@@ -111,7 +111,7 @@ func TestLoginCancelledWhileWaitingSkipsCheck(t *testing.T) {
 	cancel()
 
 	rec := httptest.NewRecorder()
-	handlers.login(rec, internalLoginRequest(ctx, "10.0.0.1:1"))
+	handlers.Login(rec, internalLoginRequest(ctx, "10.0.0.1:1"))
 
 	if checked.Load() {
 		t.Error("password checked after the request was cancelled")

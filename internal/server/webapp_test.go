@@ -15,7 +15,7 @@ const (
 )
 
 func TestServesIndex(t *testing.T) {
-	handler := server.New(testConfig(t), testFiles(), &fakeData{}, &fakeChat{}, &fakeMemory{}, &fakeSearch{})
+	handler := server.New(testConfig(t), testFiles(), []server.Feature{})
 
 	rec := do(handler, httptest.NewRequest(http.MethodGet, "/", http.NoBody))
 
@@ -31,7 +31,7 @@ func TestServesIndex(t *testing.T) {
 }
 
 func TestServesAsset(t *testing.T) {
-	handler := server.New(testConfig(t), testFiles(), &fakeData{}, &fakeChat{}, &fakeMemory{}, &fakeSearch{})
+	handler := server.New(testConfig(t), testFiles(), []server.Feature{})
 
 	rec := do(handler, httptest.NewRequest(http.MethodGet, "/assets/app.js", http.NoBody))
 
@@ -57,7 +57,7 @@ func TestDeepLinkFallback(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			handler := server.New(testConfig(t), testFiles(), &fakeData{}, &fakeChat{}, &fakeMemory{}, &fakeSearch{})
+			handler := server.New(testConfig(t), testFiles(), []server.Feature{})
 
 			rec := do(handler, httptest.NewRequest(http.MethodGet, test.path, http.NoBody))
 
@@ -75,7 +75,7 @@ func TestDeepLinkFallback(t *testing.T) {
 }
 
 func TestPagesRejectOtherMethods(t *testing.T) {
-	handler := server.New(testConfig(t), testFiles(), &fakeData{}, &fakeChat{}, &fakeMemory{}, &fakeSearch{})
+	handler := server.New(testConfig(t), testFiles(), []server.Feature{})
 
 	rec := do(handler, httptest.NewRequest(http.MethodPut, "/settings", http.NoBody))
 
@@ -98,7 +98,7 @@ func TestUnknownAPIIs404JSON(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			handler := server.New(testConfig(t), testFiles(), &fakeData{}, &fakeChat{}, &fakeMemory{}, &fakeSearch{})
+			handler := server.New(testConfig(t), testFiles(), []server.Feature{})
 			req := httptest.NewRequest(test.method, test.path, http.NoBody)
 			req.AddCookie(loggedInCookie(t, handler))
 
@@ -118,7 +118,7 @@ func TestUnknownAPIIs404JSON(t *testing.T) {
 }
 
 func TestUnknownAPINeedsLogin(t *testing.T) {
-	handler := server.New(testConfig(t), testFiles(), &fakeData{}, &fakeChat{}, &fakeMemory{}, &fakeSearch{})
+	handler := server.New(testConfig(t), testFiles(), []server.Feature{})
 
 	rec := do(handler, httptest.NewRequest(http.MethodGet, "/api/nope", http.NoBody))
 
@@ -131,7 +131,7 @@ func TestUnknownAPINeedsLogin(t *testing.T) {
 // Answering with HTML would make the browser run HTML as a script and show a
 // blank page, so a missing asset must be a plain 404.
 func TestMissingAssetIs404(t *testing.T) {
-	handler := server.New(testConfig(t), testFiles(), &fakeData{}, &fakeChat{}, &fakeMemory{}, &fakeSearch{})
+	handler := server.New(testConfig(t), testFiles(), []server.Feature{})
 
 	rec := do(handler, httptest.NewRequest(http.MethodGet, "/assets/old-123.js", http.NoBody))
 

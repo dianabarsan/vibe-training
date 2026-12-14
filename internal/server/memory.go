@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"slices"
@@ -89,6 +88,26 @@ type memoryHandlers struct {
 	location *time.Location
 }
 
+// MemoryRoutes is the memory feature: about-me, its versions and split, and
+// the entries. location is the zone of entry dates; nil means UTC.
+func MemoryRoutes(service MemoryService, location *time.Location) Feature {
+	if location == nil {
+		location = time.UTC
+	}
+	return &memoryHandlers{memory: service, location: location}
+}
+
+func (handlers *memoryHandlers) Routes() map[string]http.HandlerFunc {
+	return map[string]http.HandlerFunc{
+		"GET /api/memory":             handlers.get,
+		"GET /api/memory/me/versions": handlers.versions,
+		"PUT /api/memory/me":          handlers.putAboutMe,
+		"POST /api/memory/me/split":   handlers.splitAgain,
+		"PUT /api/memory/{id}":        handlers.put,
+		"DELETE /api/memory/{id}":     handlers.delete,
+	}
+}
+
 type aboutMeJSON struct {
 	ID          int64            `json:"id"`
 	Text        string           `json:"text"`
@@ -148,19 +167,19 @@ func (handlers *memoryHandlers) get(writer http.ResponseWriter, request *http.Re
 	newest, err := handlers.memory.NewestAboutMe(ctx)
 	hasBlock := err == nil
 	if err != nil && !errors.Is(err, db.ErrNotFound) {
-		internalError(writer, "read about me", err)
+		InternalError(writer, "read about me", err)
 		return
 	}
 	entries, err := handlers.memory.Memories(ctx)
 	if err != nil {
-		internalError(writer, "read memories", err)
+		InternalError(writer, "read memories", err)
 		return
 	}
 	var block *db.AboutMe
 	if hasBlock {
 		block = &newest
 	}
-	writeJSON(writer, http.StatusOK, handlers.toMemoryJSON(block, entries))
+	WriteJSON(writer, http.StatusOK, handlers.toMemoryJSON(block, entries))
 }
 
 // toMemoryJSON builds the GET body; block is nil before the first save.
@@ -205,7 +224,7 @@ func (handlers *memoryHandlers) toMemoryJSON(block *db.AboutMe, entries []db.Mem
 func (handlers *memoryHandlers) versions(writer http.ResponseWriter, request *http.Request) {
 	found, err := handlers.memory.AboutMeVersions(request.Context())
 	if err != nil {
-		internalError(writer, "read about me versions", err)
+		InternalError(writer, "read about me versions", err)
 		return
 	}
 	out := make([]versionJSON, 0, len(found))
@@ -216,16 +235,16 @@ func (handlers *memoryHandlers) versions(writer http.ResponseWriter, request *ht
 			CreatedAt: version.CreatedAt.In(handlers.location).Format(memoryTimeLayout),
 		})
 	}
-	writeJSON(writer, http.StatusOK, map[string][]versionJSON{"versions": out})
+	WriteJSON(writer, http.StatusOK, map[string][]versionJSON{"versions": out})
 }
 
 func (handlers *memoryHandlers) putAboutMe(writer http.ResponseWriter, request *http.Request) {
 	var body textRequest
-	if !readBody(writer, request, &body) {
+	if !ReadBody(writer, request, &body) {
 		return
 	}
 	if err := handlers.memory.Save(request.Context(), strings.TrimSpace(body.Text)); err != nil {
-		internalError(writer, "save about me", err)
+		InternalError(writer, "save about me", err)
 		return
 	}
 	writer.WriteHeader(http.StatusNoContent)
@@ -237,9 +256,9 @@ func (handlers *memoryHandlers) splitAgain(writer http.ResponseWriter, request *
 	case err == nil:
 		writer.WriteHeader(http.StatusNoContent)
 	case errors.Is(err, db.ErrNotFailed):
-		writeError(writer, http.StatusConflict, "the newest about-me version has not failed")
+		WriteError(writer, http.StatusConflict, "the newest about-me version has not failed")
 	default:
-		internalError(writer, "split about me again", err)
+		InternalError(writer, "split about me again", err)
 	}
 }
 
@@ -249,33 +268,33 @@ func (handlers *memoryHandlers) put(writer http.ResponseWriter, request *http.Re
 		return
 	}
 	var body editRequest
-	if !readBody(writer, request, &body) {
+	if !ReadBody(writer, request, &body) {
 		return
 	}
 	ctx := request.Context()
 	entries, err := handlers.memory.Memories(ctx)
 	if err != nil {
-		internalError(writer, "read memories", err)
+		InternalError(writer, "read memories", err)
 		return
 	}
 	found := findChatEntry(entries, id)
 	if found == nil {
-		writeError(writer, http.StatusNotFound, "memory entry not found")
+		WriteError(writer, http.StatusNotFound, "memory entry not found")
 		return
 	}
 	body.Text = memory.OneLine(body.Text)
 	date, err := memory.CheckEntry(found.Key, body.Text, body.Date, body.Approx)
 	if err != nil {
-		writeError(writer, http.StatusBadRequest, err.Error())
+		WriteError(writer, http.StatusBadRequest, err.Error())
 		return
 	}
 	body.Reason, err = memory.CheckReason(body.Reason)
 	if err != nil {
-		writeError(writer, http.StatusBadRequest, err.Error())
+		WriteError(writer, http.StatusBadRequest, err.Error())
 		return
 	}
 	if found.Kind == db.KindCoachNote && body.Reason == "" {
-		writeError(writer, http.StatusBadRequest, "a coach_note needs a reason")
+		WriteError(writer, http.StatusBadRequest, "a coach_note needs a reason")
 		return
 	}
 	err = handlers.memory.EditMemory(ctx, id, db.MemoryEdit{
@@ -312,34 +331,16 @@ func (handlers *memoryHandlers) finish(writer http.ResponseWriter, what string, 
 	case err == nil:
 		writer.WriteHeader(http.StatusNoContent)
 	case errors.Is(err, db.ErrNotFound):
-		writeError(writer, http.StatusNotFound, "memory entry not found")
+		WriteError(writer, http.StatusNotFound, "memory entry not found")
 	default:
-		internalError(writer, what, err)
+		InternalError(writer, what, err)
 	}
-}
-
-// readBody decodes a JSON body of at most maxChatBodyBytes into target. It
-// answers 413 over the limit and 400 for anything else wrong.
-func readBody(writer http.ResponseWriter, request *http.Request, target any) bool {
-	request.Body = http.MaxBytesReader(writer, request.Body, maxChatBodyBytes)
-	decoder := json.NewDecoder(request.Body)
-	decoder.DisallowUnknownFields()
-	err := decoder.Decode(target)
-	if err == nil {
-		return true
-	}
-	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
-		writeError(writer, http.StatusRequestEntityTooLarge, "request body too large")
-		return false
-	}
-	writeError(writer, http.StatusBadRequest, "bad request")
-	return false
 }
 
 func memoryIDOf(writer http.ResponseWriter, request *http.Request) (int64, bool) {
 	id, err := strconv.ParseInt(request.PathValue("id"), 10, 64)
 	if err != nil {
-		writeError(writer, http.StatusBadRequest, "bad memory id")
+		WriteError(writer, http.StatusBadRequest, "bad memory id")
 		return 0, false
 	}
 	return id, true

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"slices"
 	"strconv"
@@ -50,6 +49,23 @@ type dataHandlers struct {
 	data DataSource
 }
 
+// DataRoutes is the Garmin data feature: sync status, activities, splits,
+// sync, stop sync and fetch another year.
+func DataRoutes(data DataSource) Feature {
+	return &dataHandlers{data: data}
+}
+
+func (handlers *dataHandlers) Routes() map[string]http.HandlerFunc {
+	return map[string]http.HandlerFunc{
+		"GET /api/data/status":                 handlers.status,
+		"GET /api/data/activities":             handlers.activities,
+		"GET /api/data/activities/{id}/splits": handlers.splits,
+		"POST /api/data/sync":                  handlers.sync,
+		"POST /api/data/sync/stop":             handlers.stopSync,
+		"POST /api/data/fetch-year":            handlers.fetchYear,
+	}
+}
+
 type statusJSON struct {
 	State        string         `json:"state"`
 	RetryAt      *time.Time     `json:"retryAt"`
@@ -88,11 +104,11 @@ type splitJSON struct {
 func (handlers *dataHandlers) status(writer http.ResponseWriter, request *http.Request) {
 	summary, err := handlers.data.Summary(request.Context())
 	if err != nil {
-		internalError(writer, "read data summary", err)
+		InternalError(writer, "read data summary", err)
 		return
 	}
 	status := handlers.data.Status(request.Context())
-	writeJSON(
+	WriteJSON(
 		writer,
 		http.StatusOK,
 		statusJSON{
@@ -112,7 +128,7 @@ func (handlers *dataHandlers) status(writer http.ResponseWriter, request *http.R
 func (handlers *dataHandlers) activities(writer http.ResponseWriter, request *http.Request) {
 	acts, err := handlers.data.Latest(request.Context(), latestActivitiesLimit)
 	if err != nil {
-		internalError(writer, "read activities", err)
+		InternalError(writer, "read activities", err)
 		return
 	}
 	out := make([]activityJSON, 0, len(acts))
@@ -129,7 +145,7 @@ func (handlers *dataHandlers) activities(writer http.ResponseWriter, request *ht
 			},
 		)
 	}
-	writeJSON(writer, http.StatusOK, out)
+	WriteJSON(writer, http.StatusOK, out)
 }
 
 // splits answers an unknown activity with an empty list, like a run that has
@@ -137,12 +153,12 @@ func (handlers *dataHandlers) activities(writer http.ResponseWriter, request *ht
 func (handlers *dataHandlers) splits(writer http.ResponseWriter, request *http.Request) {
 	id, err := strconv.ParseInt(request.PathValue("id"), 10, 64)
 	if err != nil {
-		writeError(writer, http.StatusBadRequest, "bad activity id")
+		WriteError(writer, http.StatusBadRequest, "bad activity id")
 		return
 	}
 	splits, err := handlers.data.Splits(request.Context(), id)
 	if err != nil {
-		internalError(writer, "read splits", err)
+		InternalError(writer, "read splits", err)
 		return
 	}
 	out := make([]splitJSON, 0, len(splits))
@@ -158,7 +174,7 @@ func (handlers *dataHandlers) splits(writer http.ResponseWriter, request *http.R
 			},
 		)
 	}
-	writeJSON(writer, http.StatusOK, out)
+	WriteJSON(writer, http.StatusOK, out)
 }
 
 // syncRequest is the body of POST /api/data/sync.
@@ -179,11 +195,11 @@ func (handlers *dataHandlers) sync(writer http.ResponseWriter, request *http.Req
 	request.Body = http.MaxBytesReader(writer, request.Body, maxSyncBodyBytes)
 	var body syncRequest
 	if err := json.NewDecoder(request.Body).Decode(&body); err != nil {
-		writeError(writer, http.StatusBadRequest, "bad request")
+		WriteError(writer, http.StatusBadRequest, "bad request")
 		return
 	}
 	if !slices.Contains(clientTriggers, body.Trigger) {
-		writeError(writer, http.StatusBadRequest, "unknown trigger")
+		WriteError(writer, http.StatusBadRequest, "unknown trigger")
 		return
 	}
 	handlers.data.Sync(body.Trigger)
@@ -198,12 +214,6 @@ func (handlers *dataHandlers) stopSync(writer http.ResponseWriter, _ *http.Reque
 func (handlers *dataHandlers) fetchYear(writer http.ResponseWriter, _ *http.Request) {
 	handlers.data.FetchAnotherYear()
 	writer.WriteHeader(http.StatusAccepted)
-}
-
-// internalError logs err and answers 500 without its details.
-func internalError(writer http.ResponseWriter, what string, err error) {
-	slog.Error(what, "err", err)
-	writeError(writer, http.StatusInternalServerError, "internal error")
 }
 
 func timePtr(moment time.Time) *time.Time {

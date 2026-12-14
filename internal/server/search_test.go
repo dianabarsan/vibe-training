@@ -22,14 +22,7 @@ func (fake *fakeSearch) Status(context.Context) (search.Status, error) {
 
 func searchHandler(t *testing.T, fake *fakeSearch) (http.Handler, *http.Cookie) {
 	t.Helper()
-	handler := server.New(
-		testConfig(t),
-		testFiles(),
-		&fakeData{},
-		&fakeChat{},
-		&fakeMemory{},
-		fake,
-	)
+	handler := server.New(testConfig(t), testFiles(), []server.Feature{server.SearchRoutes(fake)})
 	return handler, loggedInCookie(t, handler)
 }
 

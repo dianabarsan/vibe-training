@@ -1,4 +1,4 @@
-package server_test
+package auth_test
 
 import (
 	"fmt"
@@ -9,11 +9,12 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
-	"github.com/dianabarsan/vibe-training/internal/server"
+	"github.com/dianabarsan/vibe-training/internal/auth"
+	"github.com/dianabarsan/vibe-training/internal/config"
 )
 
 func TestLoginSuccess(t *testing.T) {
-	handler := server.New(testConfig(t), testFiles(), &fakeData{}, &fakeChat{}, &fakeMemory{}, &fakeSearch{})
+	handler := loginRoutes(testConfig(t))
 
 	rec := do(handler, loginRequest(passwordBody(testPassword), clientA))
 
@@ -45,7 +46,7 @@ func TestLoginRejected(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			handler := server.New(testConfig(t), testFiles(), &fakeData{}, &fakeChat{}, &fakeMemory{}, &fakeSearch{})
+			handler := loginRoutes(testConfig(t))
 
 			rec := do(handler, loginRequest(test.body, clientA))
 
@@ -63,7 +64,7 @@ func TestLoginRejected(t *testing.T) {
 }
 
 func TestLoginRateLimited(t *testing.T) {
-	handler := server.New(testConfig(t), testFiles(), &fakeData{}, &fakeChat{}, &fakeMemory{}, &fakeSearch{})
+	handler := loginRoutes(testConfig(t))
 	for range loginAttempts {
 		do(handler, loginRequest(passwordBody("nope"), clientA))
 	}
@@ -86,7 +87,7 @@ func TestLoginRateLimited(t *testing.T) {
 }
 
 func TestLoginSuccessResetsLimit(t *testing.T) {
-	handler := server.New(testConfig(t), testFiles(), &fakeData{}, &fakeChat{}, &fakeMemory{}, &fakeSearch{})
+	handler := loginRoutes(testConfig(t))
 	for range loginAttempts - 1 {
 		do(handler, loginRequest(passwordBody("nope"), clientA))
 	}
@@ -113,7 +114,7 @@ func failWithHeader(handler http.Handler, addr, header, value string) *httptest.
 func TestLoginIgnoresClientIPHeaders(t *testing.T) {
 	for _, header := range []string{"Fly-Client-IP", "X-Forwarded-For"} {
 		t.Run(header, func(t *testing.T) {
-			handler := server.New(testConfig(t), testFiles(), &fakeData{}, &fakeChat{}, &fakeMemory{}, &fakeSearch{})
+			handler := loginRoutes(testConfig(t))
 			for index := range loginAttempts {
 				failWithHeader(handler, clientA, header, fmt.Sprintf("9.0.0.%d", index))
 			}
@@ -128,7 +129,7 @@ func TestLoginIgnoresClientIPHeaders(t *testing.T) {
 }
 
 func TestLoginRemoteAddrWithoutPort(t *testing.T) {
-	handler := server.New(testConfig(t), testFiles(), &fakeData{}, &fakeChat{}, &fakeMemory{}, &fakeSearch{})
+	handler := loginRoutes(testConfig(t))
 	for range loginAttempts {
 		do(handler, loginRequest(passwordBody("nope"), "1.2.3.4"))
 	}
@@ -160,7 +161,7 @@ func TestLoginLimitKey(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			handler := server.New(testConfig(t), testFiles(), &fakeData{}, &fakeChat{}, &fakeMemory{}, &fakeSearch{})
+			handler := loginRoutes(testConfig(t))
 			for range loginAttempts {
 				do(handler, loginRequest(passwordBody("nope"), test.first))
 			}
@@ -181,7 +182,7 @@ func TestLoginLimitKey(t *testing.T) {
 func TestCookieNotSecureLocally(t *testing.T) {
 	cfg := testConfig(t)
 	cfg.CookieSecure = false
-	handler := server.New(cfg, testFiles(), &fakeData{}, &fakeChat{}, &fakeMemory{}, &fakeSearch{})
+	handler := loginRoutes(cfg)
 
 	rec := do(handler, loginRequest(passwordBody(testPassword), clientA))
 
@@ -195,7 +196,7 @@ func TestCookieNotSecureLocally(t *testing.T) {
 }
 
 func TestMe(t *testing.T) {
-	handler := server.New(testConfig(t), testFiles(), &fakeData{}, &fakeChat{}, &fakeMemory{}, &fakeSearch{})
+	handler := loginRoutes(testConfig(t))
 	login := findSessionCookie(do(handler, loginRequest(passwordBody(testPassword), clientA)))
 	if login == nil {
 		t.Fatal("no session cookie from login")
@@ -231,7 +232,7 @@ func TestMe(t *testing.T) {
 
 func TestPasswordChangeEndsSessions(t *testing.T) {
 	cfg := testConfig(t)
-	login := findSessionCookie(do(server.New(cfg, testFiles(), &fakeData{}, &fakeChat{}, &fakeMemory{}, &fakeSearch{}), loginRequest(passwordBody(testPassword), clientA)))
+	login := findSessionCookie(do(loginRoutes(cfg), loginRequest(passwordBody(testPassword), clientA)))
 	if login == nil {
 		t.Fatal("no session cookie from login")
 	}
@@ -243,7 +244,7 @@ func TestPasswordChangeEndsSessions(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/api/me", http.NoBody)
 	req.AddCookie(login)
 
-	rec := do(server.New(cfg, testFiles(), &fakeData{}, &fakeChat{}, &fakeMemory{}, &fakeSearch{}), req)
+	rec := do(loginRoutes(cfg), req)
 
 	if rec.Code != http.StatusUnauthorized {
 		t.Errorf("status = %d, want 401 after the password changed", rec.Code)
@@ -251,7 +252,7 @@ func TestPasswordChangeEndsSessions(t *testing.T) {
 }
 
 func TestLogout(t *testing.T) {
-	handler := server.New(testConfig(t), testFiles(), &fakeData{}, &fakeChat{}, &fakeMemory{}, &fakeSearch{})
+	handler := loginRoutes(testConfig(t))
 
 	rec := do(handler, httptest.NewRequest(http.MethodPost, "/api/logout", http.NoBody))
 
@@ -264,32 +265,8 @@ func TestLogout(t *testing.T) {
 	}
 }
 
-func TestCrossOriginPostRejected(t *testing.T) {
-	tests := []struct {
-		name       string
-		site       string
-		wantStatus int
-	}{
-		{"cross-site login is blocked", "cross-site", http.StatusForbidden},
-		{"same-origin login is handled", "same-origin", http.StatusNoContent},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			handler := server.New(testConfig(t), testFiles(), &fakeData{}, &fakeChat{}, &fakeMemory{}, &fakeSearch{})
-			req := loginRequest(passwordBody(testPassword), clientA)
-			req.Header.Set("Sec-Fetch-Site", test.site)
-
-			rec := do(handler, req)
-
-			if rec.Code != test.wantStatus {
-				t.Errorf("status = %d, want %d", rec.Code, test.wantStatus)
-			}
-		})
-	}
-}
-
 func TestLoginMalformedBodyUsesUpAnAttempt(t *testing.T) {
-	handler := server.New(testConfig(t), testFiles(), &fakeData{}, &fakeChat{}, &fakeMemory{}, &fakeSearch{})
+	handler := loginRoutes(testConfig(t))
 	do(handler, loginRequest("not json", clientA))
 	for range loginAttempts - 1 {
 		do(handler, loginRequest(passwordBody("nope"), clientA))
@@ -300,4 +277,63 @@ func TestLoginMalformedBodyUsesUpAnAttempt(t *testing.T) {
 	if rec.Code != http.StatusTooManyRequests {
 		t.Errorf("status = %d, want 429 after 1 malformed and %d wrong attempts", rec.Code, loginAttempts-1)
 	}
+}
+
+// loginRoutes mounts the login routes the way the server does, without the
+// rest of the server.
+func loginRoutes(cfg config.Config) http.Handler {
+	login := auth.NewLogin(cfg)
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/login", login.Login)
+	mux.HandleFunc("POST /api/logout", login.Logout)
+	mux.Handle("GET /api/me", login.RequireLogin(http.HandlerFunc(login.Me)))
+	return mux
+}
+
+const (
+	testPassword   = "pw"
+	sessionCookie  = "session"
+	thirtyDaysSecs = 30 * 24 * 60 * 60
+	loginAttempts  = 5
+	clientA        = "1.2.3.4:1111"
+	clientB        = "5.6.7.8:2222"
+)
+
+func testConfig(t *testing.T) config.Config {
+	t.Helper()
+	// MinCost keeps the tests fast; production uses auth.HashPassword.
+	hash, err := bcrypt.GenerateFromPassword([]byte(testPassword), bcrypt.MinCost)
+	if err != nil {
+		t.Fatalf("GenerateFromPassword: %v", err)
+	}
+	return config.Config{
+		PasswordHash:  string(hash),
+		SessionSecret: []byte(strings.Repeat("s", 32)),
+		CookieSecure:  true,
+	}
+}
+
+func loginRequest(body, remoteAddr string) *http.Request {
+	req := httptest.NewRequest(http.MethodPost, "/api/login", strings.NewReader(body))
+	req.RemoteAddr = remoteAddr
+	return req
+}
+
+func passwordBody(password string) string {
+	return `{"password":"` + password + `"}`
+}
+
+func do(handler http.Handler, req *http.Request) *httptest.ResponseRecorder {
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	return rec
+}
+
+func findSessionCookie(rec *httptest.ResponseRecorder) *http.Cookie {
+	for _, cookie := range rec.Result().Cookies() {
+		if cookie.Name == sessionCookie {
+			return cookie
+		}
+	}
+	return nil
 }

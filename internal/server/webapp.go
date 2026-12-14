@@ -26,7 +26,7 @@ func webappHandler(files fs.FS) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		if request.Method != http.MethodGet && request.Method != http.MethodHead {
 			writer.Header().Set("Allow", allowedMethods)
-			writeError(writer, http.StatusMethodNotAllowed, "method not allowed")
+			WriteError(writer, http.StatusMethodNotAllowed, "method not allowed")
 			return
 		}
 		name := strings.TrimPrefix(path.Clean(request.URL.Path), "/")
@@ -58,5 +58,5 @@ func isFile(files fs.FS, name string) bool {
 // apiNotFound answers unknown /api/ paths in JSON, like every other API error,
 // instead of handing the browser the app's HTML.
 func apiNotFound(writer http.ResponseWriter, _ *http.Request) {
-	writeError(writer, http.StatusNotFound, "not found")
+	WriteError(writer, http.StatusNotFound, "not found")
 }
