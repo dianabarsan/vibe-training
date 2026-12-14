@@ -67,6 +67,7 @@ Refactor in progress: the code is moving from one package per kind of code (`ser
 - `internal/auth/`, `internal/config/`, `internal/server/`: Go packages, one per area.
 - `internal/llmconnector/`: OpenAI-compatible chat and embeddings client.
 - `internal/chat/`: chat turns, data tools, live stream hub.
+- `internal/formatters/`: units (km, pace, h:mm:ss) and tool action lines.
 - `internal/memory/`: memory entry checks and the about-me split.
 - `internal/search/`: background embedding of past talk, vector encoding and cosine score.
 - `internal/db/`: SQLite database, migrations and queries.

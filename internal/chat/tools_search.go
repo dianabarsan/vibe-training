@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/db"
+	"github.com/dianabarsan/vibe-training/internal/formatters"
 	"github.com/dianabarsan/vibe-training/internal/search"
 )
 
@@ -275,7 +276,7 @@ func historyLine(row db.Message) (role, text string, ok bool) {
 	case row.Role == roleAssistant && row.Content != "" && row.ToolCalls == "" && !row.IsError:
 		return roleAssistant, row.Content, true
 	case row.Role == roleTool && !row.IsError:
-		return "action", ActionLine(row.ToolName, row.ToolArgs), true
+		return "action", formatters.ActionLine(row.ToolName, row.ToolArgs), true
 	}
 	return "", "", false
 }

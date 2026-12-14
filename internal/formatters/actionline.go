@@ -1,4 +1,4 @@
-package chat
+package formatters
 
 import (
 	"encoding/json"

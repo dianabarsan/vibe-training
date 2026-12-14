@@ -5,6 +5,8 @@ import (
 	"maps"
 	"strings"
 	"time"
+
+	"github.com/dianabarsan/vibe-training/internal/formatters"
 )
 
 // Health kinds as the store keeps them.
@@ -168,7 +170,7 @@ func (tools *Tools) healthList(
 }
 
 func (tools *Tools) getSleep(ctx context.Context, _ int64, arguments string) (any, error) {
-	asLocal := numeric(func(ms float64) any { return localTime(time.UnixMilli(int64(ms)).In(tools.location)) })
+	asLocal := numeric(func(ms float64) any { return formatters.LocalTime(time.UnixMilli(int64(ms)).In(tools.location)) })
 	times := []field{{"start", "sleepStartTimestampGMT", asLocal}, {"end", "sleepEndTimestampGMT", asLocal}}
 	return tools.healthList(ctx, arguments, kindSleep, "nights", &sleepFull, func(item map[string]any, rec record) {
 		pickInto(item, rec, times)

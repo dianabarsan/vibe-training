@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/db"
+	"github.com/dianabarsan/vibe-training/internal/formatters"
 )
 
 const (
@@ -281,7 +282,7 @@ func addEnd(result map[string]any, activity db.Activity, rec record) {
 		return
 	}
 	if end, err := time.ParseInLocation(garminTimeLayout, endText, time.UTC); err == nil {
-		result["end"] = localTime(end.In(activity.StartLocal.Location()))
+		result["end"] = formatters.LocalTime(end.In(activity.StartLocal.Location()))
 	}
 }
 
@@ -326,20 +327,20 @@ func runWalkParts(rec record) map[string]any {
 func splitItems(splits []db.Split) []map[string]any {
 	items := make([]map[string]any, 0, len(splits))
 	for _, split := range splits {
-		item := map[string]any{"km": split.Index, "duration": clock(split.DurationS)}
+		item := map[string]any{"km": split.Index, "duration": formatters.Clock(split.DurationS)}
 		if split.DurationS > 0 {
-			if splitPace := pace(split.DistanceM / split.DurationS); splitPace != nil {
+			if splitPace := formatters.Pace(split.DistanceM / split.DurationS); splitPace != nil {
 				item["pace_min_km"] = splitPace
 			}
 		}
 		if split.AvgHR > 0 {
-			item["avg_hr"] = round2(split.AvgHR)
+			item["avg_hr"] = formatters.Round2(split.AvgHR)
 		}
 		if split.ElevGainM.Valid {
-			item["elev_gain_m"] = round2(split.ElevGainM.V)
+			item["elev_gain_m"] = formatters.Round2(split.ElevGainM.V)
 		}
 		if split.Partial {
-			item["distance_km"] = kilometres(split.DistanceM)
+			item["distance_km"] = formatters.Kilometres(split.DistanceM)
 			item["partial"] = true
 		}
 		items = append(items, item)

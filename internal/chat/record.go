@@ -6,6 +6,8 @@ import (
 	"math"
 	"strings"
 	"unicode"
+
+	"github.com/dianabarsan/vibe-training/internal/formatters"
 )
 
 // record is one stored Garmin JSON object, decoded.
@@ -67,14 +69,14 @@ func numeric(change func(float64) any) convert {
 
 // Conversions used in the field tables.
 var (
-	asNumber    = numeric(func(number float64) any { return round2(number) })
-	asClock     = numeric(func(seconds float64) any { return clock(seconds) })
-	asPace      = numeric(pace)
-	asKm        = numeric(func(metres float64) any { return kilometres(metres) })
-	asMetresCm  = numeric(func(centimetres float64) any { return round2(centimetres / cmPerMetre) })
-	asKgGrams   = numeric(func(grams float64) any { return round2(grams / gramsPerKg) })
-	asClockMs   = numeric(func(ms float64) any { return clock(ms / msPerSecond) })
-	asPercent   = numeric(func(fraction float64) any { return math.Round(fraction * percent) })
+	asNumber    = numeric(func(number float64) any { return formatters.Round2(number) })
+	asClock     = numeric(func(seconds float64) any { return formatters.Clock(seconds) })
+	asPace      = numeric(formatters.Pace)
+	asKm        = numeric(func(metres float64) any { return formatters.Kilometres(metres) })
+	asMetresCm  = numeric(func(centimetres float64) any { return formatters.Round2(centimetres / formatters.CmPerMetre) })
+	asKgGrams   = numeric(func(grams float64) any { return formatters.Round2(grams / formatters.GramsPerKg) })
+	asClockMs   = numeric(func(ms float64) any { return formatters.Clock(ms / formatters.MsPerSecond) })
+	asPercent   = numeric(func(fraction float64) any { return math.Round(fraction * formatters.Percent) })
 	asTextValue = func(value any) any {
 		if text, ok := value.(string); ok && text != "" {
 			return text
@@ -108,7 +110,7 @@ func (walk cleaner) clean(value any) any {
 		}
 		return walk.cleanList(typed)
 	case float64:
-		return round2(typed)
+		return formatters.Round2(typed)
 	default:
 		return value
 	}

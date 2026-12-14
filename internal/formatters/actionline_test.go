@@ -1,9 +1,9 @@
-package chat_test
+package formatters_test
 
 import (
 	"testing"
 
-	"github.com/dianabarsan/vibe-training/internal/chat"
+	"github.com/dianabarsan/vibe-training/internal/formatters"
 )
 
 func TestActionLine(t *testing.T) {
@@ -55,7 +55,7 @@ func TestActionLine(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if got := chat.ActionLine(test.toolName, test.toolArgs); got != test.want {
+			if got := formatters.ActionLine(test.toolName, test.toolArgs); got != test.want {
 				t.Errorf("ActionLine(%s, %s) = %q, want %q", test.toolName, test.toolArgs, got, test.want)
 			}
 		})
