@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/db"
-	"github.com/dianabarsan/vibe-training/internal/llm"
+	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 )
 
 // Error codes a tool result can carry. Task 5 stores them on the errors row.
@@ -234,21 +234,21 @@ var toolSpecs = []toolSpec{
 
 // Definitions returns the tools for the model. list_activities' description
 // lists the stored activity type keys with their counts.
-func (tools *Tools) Definitions(ctx context.Context) ([]llm.Tool, error) {
+func (tools *Tools) Definitions(ctx context.Context) ([]llmconnector.Tool, error) {
 	definitions, _, err := tools.catalog(ctx)
 	return definitions, err
 }
 
 // catalog returns the tool definitions and the stored activity type keys
 // with their counts ("running (12), strength_training (4)").
-func (tools *Tools) catalog(ctx context.Context) ([]llm.Tool, string, error) {
+func (tools *Tools) catalog(ctx context.Context) ([]llmconnector.Tool, string, error) {
 	types, err := tools.database.ActivityTypes(ctx)
 	if err != nil {
 		return nil, "", fmt.Errorf("activity types: %w", err)
 	}
 	counts := typeCountLabels(types)
 	typeList := strings.Join(counts, ", ")
-	definitions := make([]llm.Tool, 0, len(toolSpecs))
+	definitions := make([]llmconnector.Tool, 0, len(toolSpecs))
 	for _, spec := range toolSpecs {
 		description := spec.description
 		if spec.name == "list_activities" {
@@ -256,7 +256,7 @@ func (tools *Tools) catalog(ctx context.Context) ([]llm.Tool, string, error) {
 		}
 		definitions = append(
 			definitions,
-			llm.Tool{
+			llmconnector.Tool{
 				Name:        spec.name,
 				Description: description,
 				Parameters:  json.RawMessage(spec.parameters),

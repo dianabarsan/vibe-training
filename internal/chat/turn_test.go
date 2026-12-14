@@ -10,7 +10,7 @@ import (
 	"testing/synctest"
 
 	"github.com/dianabarsan/vibe-training/internal/chat"
-	"github.com/dianabarsan/vibe-training/internal/llm"
+	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 )
 
 func TestTurnAnswersWithoutTools(t *testing.T) {
@@ -56,9 +56,9 @@ func TestTurnAnswersWithoutTools(t *testing.T) {
 
 func TestTurnRunsTools(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		twoCalls := llm.Reply{
+		twoCalls := llmconnector.Reply{
 			Content: "looking",
-			ToolCalls: []llm.ToolCall{
+			ToolCalls: []llmconnector.ToolCall{
 				{ID: "call_1", Name: "get_sleep", Arguments: sleepRange},
 				{ID: "call_2", Name: "get_hrv", Arguments: sleepRange},
 			},
@@ -191,7 +191,7 @@ func TestTurnRoundCapAnsweredStillLogged(t *testing.T) {
 func TestMessageMidTurnStartsNewTurn(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
-		twoCalls := llm.Reply{ToolCalls: []llm.ToolCall{
+		twoCalls := llmconnector.Reply{ToolCalls: []llmconnector.ToolCall{
 			{ID: "call_1", Name: "get_sleep", Arguments: sleepRange},
 			{ID: "call_2", Name: "get_hrv", Arguments: sleepRange},
 		}}
@@ -335,7 +335,7 @@ func TestModelErrorSavesErrorRow(t *testing.T) {
 			"provider error keeps status and body",
 			"http_429",
 			`{"error":"slow"}`,
-			&llm.ProviderError{Status: 429, Message: "slow down", Body: `{"error":"slow"}`},
+			&llmconnector.ProviderError{Status: 429, Message: "slow down", Body: `{"error":"slow"}`},
 		},
 		{"timeout", "timeout", "", errors.Join(errors.New("call model"), context.DeadlineExceeded)},
 		{"other failure has no code", "", "", errors.New("connection refused")},

@@ -13,14 +13,14 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/chat"
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
-	"github.com/dianabarsan/vibe-training/internal/llm"
+	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 	"github.com/dianabarsan/vibe-training/internal/server"
 )
 
 type answerModel struct{}
 
-func (answerModel) Chat(context.Context, []llm.Message, []llm.Tool) (llm.Reply, error) {
-	return llm.Reply{Content: "all good", Model: "test"}, nil
+func (answerModel) Chat(context.Context, []llmconnector.Message, []llmconnector.Tool) (llmconnector.Reply, error) {
+	return llmconnector.Reply{Content: "all good", Model: "test"}, nil
 }
 
 type idleSync struct{}

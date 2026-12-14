@@ -12,7 +12,7 @@ import (
 
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
-	"github.com/dianabarsan/vibe-training/internal/llm"
+	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 )
 
 const (
@@ -31,9 +31,9 @@ var (
 	ErrTextTooLong = fmt.Errorf("text is over %d characters", maxTextLength)
 )
 
-// Model is the chat model; *llm.Client satisfies it.
+// Model is the chat model; *llmconnector.Client satisfies it.
 type Model interface {
-	Chat(ctx context.Context, messages []llm.Message, tools []llm.Tool) (llm.Reply, error)
+	Chat(ctx context.Context, messages []llmconnector.Message, tools []llmconnector.Tool) (llmconnector.Reply, error)
 }
 
 // SyncState reports the sync worker's status (decision 23: read only).

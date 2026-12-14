@@ -9,7 +9,7 @@ import (
 
 	"github.com/dianabarsan/vibe-training/internal/chat"
 	"github.com/dianabarsan/vibe-training/internal/db"
-	"github.com/dianabarsan/vibe-training/internal/llm"
+	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 )
 
 const (
@@ -350,8 +350,8 @@ func TestForgetArchivesWithToolRow(t *testing.T) {
 
 func TestTwoRemembersOnOneKeyInOneRound(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		twice := llm.Reply{
-			ToolCalls: []llm.ToolCall{
+		twice := llmconnector.Reply{
+			ToolCalls: []llmconnector.ToolCall{
 				{ID: "call_1", Name: "remember", Arguments: `{"kind":"fact","key":"shoes","text":"Prefers 4 mm drop"}`},
 				{ID: "call_2", Name: "remember", Arguments: `{"kind":"fact","key":"shoes","text":"Prefers 8 mm drop"}`},
 			},

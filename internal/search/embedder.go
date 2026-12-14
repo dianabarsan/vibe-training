@@ -10,7 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/dianabarsan/vibe-training/internal/db"
-	"github.com/dianabarsan/vibe-training/internal/llm"
+	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 )
 
 const (
@@ -26,9 +26,9 @@ const (
 // ErrNotConnected is EmbedQuery's error when no LLM key is set.
 var ErrNotConnected = errors.New("embeddings not connected: set LLM_API_KEY")
 
-// Model is the embeddings client; *llm.Client satisfies it.
+// Model is the embeddings client; *llmconnector.Client satisfies it.
 type Model interface {
-	Embed(ctx context.Context, model string, texts []string) (llm.Embeddings, error)
+	Embed(ctx context.Context, model string, texts []string) (llmconnector.Embeddings, error)
 }
 
 // Status is the state of the pieces and the worker.
@@ -241,7 +241,7 @@ func (embedder *Embedder) recordFailure(ctx context.Context, err error, pieces [
 		Message: fmt.Sprintf("%v (%d pieces)", err, len(pieces)),
 		LinkID:  pieces[0].ID,
 	}
-	if providerErr, ok := errors.AsType[*llm.ProviderError](err); ok {
+	if providerErr, ok := errors.AsType[*llmconnector.ProviderError](err); ok {
 		failure.Code = fmt.Sprintf("http_%d", providerErr.Status)
 		failure.Detail = providerErr.Body
 	} else if errors.Is(err, context.DeadlineExceeded) {

@@ -15,7 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/dianabarsan/vibe-training/internal/db"
-	"github.com/dianabarsan/vibe-training/internal/llm"
+	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 	"github.com/dianabarsan/vibe-training/internal/search"
 )
 
@@ -25,12 +25,12 @@ const testModel = "embed-v1"
 var testNow = time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
 
 // answer is one scripted Embed result.
-type answer func(ctx context.Context, texts []string) (llm.Embeddings, error)
+type answer func(ctx context.Context, texts []string) (llmconnector.Embeddings, error)
 
 // vectorsOf answers with one vector per text, [rune count, 1], and the given
 // tokens and duration.
 func vectorsOf(tokens int, duration time.Duration) answer {
-	return func(_ context.Context, texts []string) (llm.Embeddings, error) {
+	return func(_ context.Context, texts []string) (llmconnector.Embeddings, error) {
 		vectors := make([][]float32, len(texts))
 		for index, text := range texts {
 			vectors[index] = []float32{
@@ -38,14 +38,14 @@ func vectorsOf(tokens int, duration time.Duration) answer {
 				1,
 			}
 		}
-		return llm.Embeddings{Vectors: vectors, Tokens: tokens, Duration: duration}, nil
+		return llmconnector.Embeddings{Vectors: vectors, Tokens: tokens, Duration: duration}, nil
 	}
 }
 
 // failing answers with err.
 func failing(err error) answer {
-	return func(context.Context, []string) (llm.Embeddings, error) {
-		return llm.Embeddings{}, err
+	return func(context.Context, []string) (llmconnector.Embeddings, error) {
+		return llmconnector.Embeddings{}, err
 	}
 }
 
@@ -58,7 +58,7 @@ type fakeModel struct {
 	models []string
 }
 
-func (model *fakeModel) Embed(ctx context.Context, name string, texts []string) (llm.Embeddings, error) {
+func (model *fakeModel) Embed(ctx context.Context, name string, texts []string) (llmconnector.Embeddings, error) {
 	model.mu.Lock()
 	model.texts = append(model.texts, texts)
 	model.models = append(model.models, name)
@@ -320,7 +320,7 @@ func TestFailureLeavesPendingAndRecords(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		database, _ := openStore(t)
 		pieces := addPieces(t, database, "one", "two", "three")
-		providerErr := &llm.ProviderError{Status: 503, Message: "down", Body: `{"error": "down"}`}
+		providerErr := &llmconnector.ProviderError{Status: 503, Message: "down", Body: `{"error": "down"}`}
 		model := &fakeModel{script: []answer{failing(providerErr)}}
 		embedder := newEmbedder(database, model, testModel)
 		embedder.Start()
@@ -433,9 +433,9 @@ func TestShutdownMidCall(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		database, _ := openStore(t)
 		addPieces(t, database, "one")
-		blocked := func(ctx context.Context, _ []string) (llm.Embeddings, error) {
+		blocked := func(ctx context.Context, _ []string) (llmconnector.Embeddings, error) {
 			<-ctx.Done()
-			return llm.Embeddings{}, ctx.Err()
+			return llmconnector.Embeddings{}, ctx.Err()
 		}
 		embedder := newEmbedder(database, &fakeModel{script: []answer{blocked}}, testModel)
 		embedder.Start()
@@ -460,9 +460,9 @@ func TestShutdownMidCall(t *testing.T) {
 // then reports the closed store.
 func TestStoreFailures(t *testing.T) {
 	closing := func(database *db.DB, then answer) answer {
-		return func(ctx context.Context, texts []string) (llm.Embeddings, error) {
+		return func(ctx context.Context, texts []string) (llmconnector.Embeddings, error) {
 			if err := database.Close(); err != nil {
-				return llm.Embeddings{}, err
+				return llmconnector.Embeddings{}, err
 			}
 			return then(ctx, texts)
 		}

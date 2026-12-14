@@ -1,4 +1,4 @@
-package llm_test
+package llmconnector_test
 
 import (
 	"context"
@@ -12,16 +12,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dianabarsan/vibe-training/internal/llm"
+	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 )
 
 const testKey = "sk-secret-key-123"
 
-func newServer(t *testing.T, handler http.HandlerFunc) *llm.Client {
+func newServer(t *testing.T, handler http.HandlerFunc) *llmconnector.Client {
 	t.Helper()
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
-	return llm.New(server.URL, testKey, "test/model", server.Client())
+	return llmconnector.New(server.URL, testKey, "test/model", server.Client())
 }
 
 func TestChatSendsModelToolsAndKey(t *testing.T) {
@@ -49,10 +49,10 @@ func TestChatSendsModelToolsAndKey(t *testing.T) {
 }`,
 		)
 	})
-	tools := []llm.Tool{{Name: "get_sleep", Description: "sleep", Parameters: json.RawMessage(`{"type":"object"}`)}}
-	messages := []llm.Message{
+	tools := []llmconnector.Tool{{Name: "get_sleep", Description: "sleep", Parameters: json.RawMessage(`{"type":"object"}`)}}
+	messages := []llmconnector.Message{
 		{Role: "user", Content: "hello"},
-		{Role: "assistant", ToolCalls: []llm.ToolCall{{ID: "c1", Name: "get_sleep", Arguments: `{"day":"x"}`}}},
+		{Role: "assistant", ToolCalls: []llmconnector.ToolCall{{ID: "c1", Name: "get_sleep", Arguments: `{"day":"x"}`}}},
 		{Role: "tool", Content: "result", ToolCallID: "c1"},
 	}
 
@@ -105,7 +105,7 @@ func TestChatOmitsToolsWhenNone(t *testing.T) {
 }`,
 		)
 	})
-	if _, err := client.Chat(t.Context(), []llm.Message{{Role: "user", Content: "q"}}, nil); err != nil {
+	if _, err := client.Chat(t.Context(), []llmconnector.Message{{Role: "user", Content: "q"}}, nil); err != nil {
 		t.Fatalf("Chat: %v", err)
 	}
 	if _, ok := body["tools"]; ok {
@@ -140,11 +140,11 @@ func TestChatParsesToolCalls(t *testing.T) {
 }`,
 		)
 	})
-	reply, err := client.Chat(t.Context(), []llm.Message{{Role: "user", Content: "q"}}, nil)
+	reply, err := client.Chat(t.Context(), []llmconnector.Message{{Role: "user", Content: "q"}}, nil)
 	if err != nil {
 		t.Fatalf("Chat: %v", err)
 	}
-	want := llm.ToolCall{ID: "c1", Name: "get_sleep", Arguments: `{"day":"2026-12-01"}`}
+	want := llmconnector.ToolCall{ID: "c1", Name: "get_sleep", Arguments: `{"day":"2026-12-01"}`}
 	if len(reply.ToolCalls) != 1 || reply.ToolCalls[0] != want || reply.Content != "" {
 		t.Errorf("reply = %+v", reply)
 	}
@@ -170,7 +170,7 @@ func TestChatParsesReplyAndUsage(t *testing.T) {
 }`,
 		)
 	})
-	reply, err := client.Chat(t.Context(), []llm.Message{{Role: "user", Content: "q"}}, nil)
+	reply, err := client.Chat(t.Context(), []llmconnector.Message{{Role: "user", Content: "q"}}, nil)
 	if err != nil {
 		t.Fatalf("Chat: %v", err)
 	}
@@ -240,7 +240,7 @@ func TestChatProviderError(t *testing.T) {
 				io.WriteString(writer, tt.body)
 			})
 			_, err := client.Chat(t.Context(), nil, nil)
-			providerErr, ok := errors.AsType[*llm.ProviderError](err)
+			providerErr, ok := errors.AsType[*llmconnector.ProviderError](err)
 			if !ok {
 				t.Fatalf("err = %v, want *ProviderError", err)
 			}
@@ -285,7 +285,7 @@ func TestChatKeyNeverInError(t *testing.T) {
 	})
 	_, providerErr := failing.Chat(t.Context(), nil, nil)
 
-	unreachable := llm.New("http://127.0.0.1:1", testKey, "m", http.DefaultClient)
+	unreachable := llmconnector.New("http://127.0.0.1:1", testKey, "m", http.DefaultClient)
 	_, dialErr := unreachable.Chat(t.Context(), nil, nil)
 
 	for _, err := range []error{providerErr, dialErr} {
@@ -319,7 +319,7 @@ func TestChatErrorInside200(t *testing.T) {
 		io.WriteString(writer, body)
 	})
 	_, err := client.Chat(t.Context(), nil, nil)
-	providerErr, ok := errors.AsType[*llm.ProviderError](err)
+	providerErr, ok := errors.AsType[*llmconnector.ProviderError](err)
 	if !ok {
 		t.Fatalf("err = %v, want *ProviderError", err)
 	}
@@ -335,7 +335,7 @@ func TestChatHTMLErrorBody(t *testing.T) {
 		io.WriteString(writer, body)
 	})
 	_, err := client.Chat(t.Context(), nil, nil)
-	providerErr, ok := errors.AsType[*llm.ProviderError](err)
+	providerErr, ok := errors.AsType[*llmconnector.ProviderError](err)
 	if !ok || providerErr.Status != 502 || providerErr.Body != body || providerErr.Message != "Bad Gateway" {
 		t.Errorf("err = %v (%+v)", err, providerErr)
 	}
@@ -365,7 +365,7 @@ func TestChatNilParametersSendEmptySchema(t *testing.T) {
 }`,
 		)
 	})
-	if _, err := client.Chat(t.Context(), nil, []llm.Tool{{Name: "now"}}); err != nil {
+	if _, err := client.Chat(t.Context(), nil, []llmconnector.Tool{{Name: "now"}}); err != nil {
 		t.Fatalf("Chat: %v", err)
 	}
 	if got := string(body.Tools[0].Function.Parameters); got != `{"type":"object","properties":{}}` {
@@ -411,7 +411,7 @@ func TestChatErrorInside200Shapes(t *testing.T) {
 				io.WriteString(writer, tt.body)
 			})
 			_, err := client.Chat(t.Context(), nil, nil)
-			providerErr, ok := errors.AsType[*llm.ProviderError](err)
+			providerErr, ok := errors.AsType[*llmconnector.ProviderError](err)
 			if !ok || providerErr.Status != 200 || providerErr.Message != tt.wantMsg || providerErr.Body != tt.body {
 				t.Errorf("err = %v (%+v)", err, providerErr)
 			}
@@ -437,7 +437,7 @@ func TestChatNullParametersSendEmptySchema(t *testing.T) {
 }`,
 		)
 	})
-	tools := []llm.Tool{{Name: "now", Parameters: json.RawMessage(`null`)}}
+	tools := []llmconnector.Tool{{Name: "now", Parameters: json.RawMessage(`null`)}}
 	if _, err := client.Chat(t.Context(), nil, tools); err != nil {
 		t.Fatalf("Chat: %v", err)
 	}
@@ -477,8 +477,8 @@ func TestForceToolSendsToolChoice(t *testing.T) {
 }`,
 		)
 	})
-	tool := llm.Tool{Name: "save_entries", Description: "Save", Parameters: json.RawMessage(`{"type": "object"}`)}
-	reply, err := client.ForceTool(t.Context(), []llm.Message{{Role: "user", Content: "q"}}, tool)
+	tool := llmconnector.Tool{Name: "save_entries", Description: "Save", Parameters: json.RawMessage(`{"type": "object"}`)}
+	reply, err := client.ForceTool(t.Context(), []llmconnector.Message{{Role: "user", Content: "q"}}, tool)
 	if err != nil {
 		t.Fatalf("ForceTool: %v", err)
 	}
@@ -492,7 +492,7 @@ func TestForceToolSendsToolChoice(t *testing.T) {
 	if tools, _ := body["tools"].([]any); len(tools) != 1 {
 		t.Errorf("tools = %v", body["tools"])
 	}
-	want := llm.ToolCall{ID: "c1", Name: "save_entries", Arguments: `{"entries":[]}`}
+	want := llmconnector.ToolCall{ID: "c1", Name: "save_entries", Arguments: `{"entries":[]}`}
 	if len(reply.ToolCalls) != 1 || reply.ToolCalls[0] != want {
 		t.Errorf("reply = %+v", reply)
 	}
@@ -503,8 +503,8 @@ func TestForceToolProviderError(t *testing.T) {
 		writer.WriteHeader(http.StatusBadGateway)
 		io.WriteString(writer, `{"error": "down"}`)
 	})
-	_, err := client.ForceTool(t.Context(), nil, llm.Tool{Name: "save_entries"})
-	var providerErr *llm.ProviderError
+	_, err := client.ForceTool(t.Context(), nil, llmconnector.Tool{Name: "save_entries"})
+	var providerErr *llmconnector.ProviderError
 	if !errors.As(err, &providerErr) || providerErr.Status != http.StatusBadGateway {
 		t.Errorf("error = %v", err)
 	}
@@ -518,7 +518,7 @@ func TestChatOmitsToolChoice(t *testing.T) {
 		}
 		io.WriteString(writer, `{"choices": [{"message": {"content": "hi"}}]}`)
 	})
-	if _, err := client.Chat(t.Context(), []llm.Message{{Role: "user", Content: "q"}}, nil); err != nil {
+	if _, err := client.Chat(t.Context(), []llmconnector.Message{{Role: "user", Content: "q"}}, nil); err != nil {
 		t.Fatalf("Chat: %v", err)
 	}
 	if _, found := body["tool_choice"]; found {

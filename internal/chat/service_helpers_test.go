@@ -12,7 +12,7 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/chat"
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
-	"github.com/dianabarsan/vibe-training/internal/llm"
+	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 )
 
 // turnTimeout bounds every wait for an event in these tests. The tests run in
@@ -26,7 +26,7 @@ var testNow = time.Date(2026, 12, 9, 7, 44, 0, 0, testZone)
 // step is one scripted model answer. before runs inside the call, before it
 // returns; it gets the call's context.
 type step struct {
-	reply  llm.Reply
+	reply  llmconnector.Reply
 	err    error
 	before func(ctx context.Context)
 }
@@ -36,15 +36,15 @@ type step struct {
 type fakeModel struct {
 	mu       sync.Mutex
 	script   []step
-	messages [][]llm.Message
-	tools    [][]llm.Tool
+	messages [][]llmconnector.Message
+	tools    [][]llmconnector.Tool
 }
 
-func (model *fakeModel) Chat(ctx context.Context, messages []llm.Message, tools []llm.Tool) (llm.Reply, error) {
+func (model *fakeModel) Chat(ctx context.Context, messages []llmconnector.Message, tools []llmconnector.Tool) (llmconnector.Reply, error) {
 	model.mu.Lock()
 	model.messages = append(model.messages, messages)
 	model.tools = append(model.tools, tools)
-	next := step{reply: llm.Reply{Content: "ok"}}
+	next := step{reply: llmconnector.Reply{Content: "ok"}}
 	if len(model.script) > 0 {
 		next, model.script = model.script[0], model.script[1:]
 	}
@@ -56,14 +56,14 @@ func (model *fakeModel) Chat(ctx context.Context, messages []llm.Message, tools 
 }
 
 // calls returns the messages of every call so far.
-func (model *fakeModel) calls() [][]llm.Message {
+func (model *fakeModel) calls() [][]llmconnector.Message {
 	model.mu.Lock()
 	defer model.mu.Unlock()
-	return append([][]llm.Message(nil), model.messages...)
+	return append([][]llmconnector.Message(nil), model.messages...)
 }
 
 // toolsOf returns the tools sent with call index.
-func (model *fakeModel) toolsOf(index int) []llm.Tool {
+func (model *fakeModel) toolsOf(index int) []llmconnector.Tool {
 	model.mu.Lock()
 	defer model.mu.Unlock()
 	return model.tools[index]
@@ -249,20 +249,20 @@ func (harness *harness) errorsOf(t *testing.T, errorType string) []db.Error {
 }
 
 // toolCall is a reply asking for one tool.
-func toolCall(id, name, arguments string) llm.Reply {
-	return llm.Reply{ToolCalls: []llm.ToolCall{{ID: id, Name: name, Arguments: arguments}}, Model: "test-model"}
+func toolCall(id, name, arguments string) llmconnector.Reply {
+	return llmconnector.Reply{ToolCalls: []llmconnector.ToolCall{{ID: id, Name: name, Arguments: arguments}}, Model: "test-model"}
 }
 
 // answer is a final reply.
-func answer(content string) llm.Reply {
-	return llm.Reply{Content: content, Model: "test-model"}
+func answer(content string) llmconnector.Reply {
+	return llmconnector.Reply{Content: content, Model: "test-model"}
 }
 
 // sleepRange is valid arguments for get_sleep.
 const sleepRange = `{"from":"2026-12-01","to":"2026-12-08"}`
 
 // roles lists the role of each message, "user" etc.
-func roles(messages []llm.Message) []string {
+func roles(messages []llmconnector.Message) []string {
 	list := make([]string, 0, len(messages))
 	for _, message := range messages {
 		list = append(list, message.Role)

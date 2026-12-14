@@ -1,4 +1,4 @@
-package llm_test
+package llmconnector_test
 
 import (
 	"errors"
@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dianabarsan/vibe-training/internal/llm"
+	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 )
 
 func TestEmbedSendsModelAndInput(t *testing.T) {
@@ -88,7 +88,7 @@ func TestEmbedProviderError(t *testing.T) {
 
 			_, err := client.Embed(t.Context(), "m", []string{"a"})
 
-			providerErr, ok := errors.AsType[*llm.ProviderError](err)
+			providerErr, ok := errors.AsType[*llmconnector.ProviderError](err)
 			if !ok {
 				t.Fatalf("err = %v, want *ProviderError", err)
 			}

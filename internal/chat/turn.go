@@ -9,7 +9,7 @@ import (
 
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
-	"github.com/dianabarsan/vibe-training/internal/llm"
+	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 )
 
 const (
@@ -76,7 +76,7 @@ func (service *Service) callModel(
 	turn int,
 	round int,
 	state *chatState,
-) (db.Message, []llm.ToolCall, error) {
+) (db.Message, []llmconnector.ToolCall, error) {
 	status := service.sync.Status(ctx)
 	messages, definitions, err := service.conversation(ctx, chatID, turn, round, status)
 	if err != nil {
@@ -142,7 +142,7 @@ func (service *Service) conversation(
 	turn int,
 	round int,
 	status garminsync.Status,
-) ([]llm.Message, []llm.Tool, error) {
+) ([]llmconnector.Message, []llmconnector.Tool, error) {
 	rows, err := service.database.Messages(ctx, chatID, 0)
 	if err != nil {
 		return nil, nil, err
@@ -166,9 +166,9 @@ func (service *Service) conversation(
 		typeList,
 		memories,
 	)
-	messages := append([]llm.Message{{Role: roleSystem, Content: prompt}}, replayed...)
+	messages := append([]llmconnector.Message{{Role: roleSystem, Content: prompt}}, replayed...)
 	if round > roundCap {
-		messages = append(messages, llm.Message{Role: roleSystem, Content: roundCapMessage})
+		messages = append(messages, llmconnector.Message{Role: roleSystem, Content: roundCapMessage})
 	}
 	return messages, definitions, nil
 }
@@ -177,7 +177,7 @@ func (service *Service) conversation(
 func (service *Service) runTools(
 	ctx context.Context,
 	assistant db.Message,
-	calls []llm.ToolCall,
+	calls []llmconnector.ToolCall,
 	state *chatState,
 ) error {
 	for _, call := range calls {
@@ -256,7 +256,7 @@ func emptyReplyError(at time.Time) *db.Error {
 // with the provider's body, timeout, or no code.
 func modelError(err error, at time.Time) *db.Error {
 	failure := &db.Error{At: at, Type: errorTypeModel, Message: err.Error()}
-	if providerErr, ok := errors.AsType[*llm.ProviderError](err); ok {
+	if providerErr, ok := errors.AsType[*llmconnector.ProviderError](err); ok {
 		failure.Code = fmt.Sprintf("http_%d", providerErr.Status)
 		failure.Detail = providerErr.Body
 	} else if errors.Is(err, context.DeadlineExceeded) {

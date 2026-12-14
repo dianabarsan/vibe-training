@@ -21,7 +21,7 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/config"
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
-	"github.com/dianabarsan/vibe-training/internal/llm"
+	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 	"github.com/dianabarsan/vibe-training/internal/memory"
 	"github.com/dianabarsan/vibe-training/internal/search"
 	"github.com/dianabarsan/vibe-training/internal/server"
@@ -118,12 +118,12 @@ type llmModel interface {
 }
 
 // newModel returns the LLM client, or an untyped nil without an LLM key: a nil
-// *llm.Client inside the interface would pass the services' nil checks.
+// *llmconnector.Client inside the interface would pass the services' nil checks.
 func newModel(cfg config.Config) llmModel {
 	if cfg.LLMAPIKey == "" {
 		return nil
 	}
-	return llm.New(cfg.LLMBaseURL, cfg.LLMAPIKey, cfg.LLMModel, &http.Client{})
+	return llmconnector.New(cfg.LLMBaseURL, cfg.LLMAPIKey, cfg.LLMModel, &http.Client{})
 }
 
 // newChats builds the chat service. Without a model it answers "not connected".

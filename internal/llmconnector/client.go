@@ -1,6 +1,6 @@
-// Package llm is a small client for OpenAI-compatible chat-completions APIs
-// with tool calling.
-package llm
+// Package llmconnector is a small client for OpenAI-compatible
+// chat-completions and embeddings APIs, with tool calling.
+package llmconnector
 
 import (
 	"bytes"
@@ -90,6 +90,16 @@ type Client struct {
 func New(baseURL, apiKey, model string, httpClient *http.Client) *Client {
 	return &Client{baseURL: strings.TrimRight(baseURL, "/"), apiKey: apiKey, model: model, httpClient: httpClient, now: time.Now}
 }
+
+// Model is everything the app asks of the model provider. Client is the real
+// one; tests pass fakes.
+type Model interface {
+	Chat(ctx context.Context, messages []Message, tools []Tool) (Reply, error)
+	ForceTool(ctx context.Context, messages []Message, tool Tool) (Reply, error)
+	Embed(ctx context.Context, model string, texts []string) (Embeddings, error)
+}
+
+var _ Model = (*Client)(nil)
 
 // Chat sends the conversation and returns the model's reply. It does not
 // retry. A timeout or cancellation wraps the context error.

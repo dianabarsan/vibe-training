@@ -13,12 +13,12 @@ import (
 	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/db"
-	"github.com/dianabarsan/vibe-training/internal/llm"
+	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 )
 
 // Model is the part of the LLM client the splitter uses.
 type Model interface {
-	ForceTool(ctx context.Context, messages []llm.Message, tool llm.Tool) (llm.Reply, error)
+	ForceTool(ctx context.Context, messages []llmconnector.Message, tool llmconnector.Tool) (llmconnector.Reply, error)
 }
 
 const (
@@ -207,8 +207,8 @@ func (splitter *Splitter) split(ctx context.Context, version db.AboutMe) error {
 	}
 	reply, err := splitter.model.ForceTool(
 		ctx,
-		[]llm.Message{{Role: "system", Content: prompt}},
-		llm.Tool{
+		[]llmconnector.Message{{Role: "system", Content: prompt}},
+		llmconnector.Tool{
 			Name:        saveEntriesTool,
 			Description: saveEntriesDescription,
 			Parameters:  json.RawMessage(saveEntriesSchema),
@@ -219,7 +219,7 @@ func (splitter *Splitter) split(ctx context.Context, version db.AboutMe) error {
 	}
 	if err != nil {
 		failure := db.Error{Code: codeSplitFailed, Message: err.Error()}
-		if providerErr, ok := errors.AsType[*llm.ProviderError](err); ok {
+		if providerErr, ok := errors.AsType[*llmconnector.ProviderError](err); ok {
 			failure.Detail = providerErr.Body
 		}
 		return splitter.fail(ctx, version.ID, failure)
@@ -270,8 +270,8 @@ type splitEntry struct {
 }
 
 // entries reads and checks the save_entries call of reply.
-func (splitter *Splitter) entries(reply llm.Reply) ([]db.Memory, error) {
-	var call *llm.ToolCall
+func (splitter *Splitter) entries(reply llmconnector.Reply) ([]db.Memory, error) {
+	var call *llmconnector.ToolCall
 	for index := range reply.ToolCalls {
 		if reply.ToolCalls[index].Name == saveEntriesTool {
 			call = &reply.ToolCalls[index]

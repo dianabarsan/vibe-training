@@ -7,7 +7,7 @@ import (
 	"slices"
 
 	"github.com/dianabarsan/vibe-training/internal/db"
-	"github.com/dianabarsan/vibe-training/internal/llm"
+	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 )
 
 // Message roles, as stored and as sent.
@@ -35,7 +35,7 @@ type storedFunction struct {
 }
 
 // encodeCalls returns calls in the tool_calls column's form; empty for none.
-func encodeCalls(calls []llm.ToolCall) string {
+func encodeCalls(calls []llmconnector.ToolCall) string {
 	if len(calls) == 0 {
 		return ""
 	}
@@ -55,7 +55,7 @@ func encodeCalls(calls []llm.ToolCall) string {
 }
 
 // decodeCalls reads a tool_calls column.
-func decodeCalls(column string) ([]llm.ToolCall, error) {
+func decodeCalls(column string) ([]llmconnector.ToolCall, error) {
 	if column == "" {
 		return nil, nil
 	}
@@ -63,9 +63,9 @@ func decodeCalls(column string) ([]llm.ToolCall, error) {
 	if err := json.Unmarshal([]byte(column), &stored); err != nil {
 		return nil, fmt.Errorf("decode tool calls: %w", err)
 	}
-	calls := make([]llm.ToolCall, 0, len(stored))
+	calls := make([]llmconnector.ToolCall, 0, len(stored))
 	for _, call := range stored {
-		calls = append(calls, llm.ToolCall{ID: call.ID, Name: call.Function.Name, Arguments: call.Function.Arguments})
+		calls = append(calls, llmconnector.ToolCall{ID: call.ID, Name: call.Function.Name, Arguments: call.Function.Arguments})
 	}
 	return calls, nil
 }
@@ -81,7 +81,7 @@ type resultKey struct {
 // turn (N4). Rows go by turn, so that message follows the tool results of the
 // turn it interrupted; each tool result follows its call, and a missing one
 // is filled (N5). Failed model calls are left out.
-func replay(rows []db.Message, turn int) ([]llm.Message, error) {
+func replay(rows []db.Message, turn int) ([]llmconnector.Message, error) {
 	ordered := slices.DeleteFunc(slices.Clone(rows), func(row db.Message) bool { return row.Turn > turn })
 	slices.SortStableFunc(ordered, func(first, second db.Message) int { return cmp.Compare(first.Turn, second.Turn) })
 	results := map[resultKey]string{}
@@ -91,17 +91,17 @@ func replay(rows []db.Message, turn int) ([]llm.Message, error) {
 			results[key] = row.Content
 		}
 	}
-	var messages []llm.Message
+	var messages []llmconnector.Message
 	for _, row := range ordered {
 		switch {
 		case row.Role == roleUser:
-			messages = append(messages, llm.Message{Role: roleUser, Content: row.Content})
+			messages = append(messages, llmconnector.Message{Role: roleUser, Content: row.Content})
 		case row.Role == roleAssistant && !row.IsError:
 			calls, err := decodeCalls(row.ToolCalls)
 			if err != nil {
 				return nil, fmt.Errorf("row %d: %w", row.Seq, err)
 			}
-			messages = append(messages, llm.Message{Role: roleAssistant, Content: row.Content, ToolCalls: calls})
+			messages = append(messages, llmconnector.Message{Role: roleAssistant, Content: row.Content, ToolCalls: calls})
 			messages = appendResults(messages, results, row, calls)
 		}
 	}
@@ -110,17 +110,17 @@ func replay(rows []db.Message, turn int) ([]llm.Message, error) {
 
 // appendResults adds the result of each of assistant's calls.
 func appendResults(
-	messages []llm.Message,
+	messages []llmconnector.Message,
 	results map[resultKey]string,
 	assistant db.Message,
-	calls []llm.ToolCall,
-) []llm.Message {
+	calls []llmconnector.ToolCall,
+) []llmconnector.Message {
 	for _, call := range calls {
 		content, ok := results[resultKey{assistant.Turn, assistant.Round, call.ID}]
 		if !ok {
 			content = interruptedResult
 		}
-		messages = append(messages, llm.Message{Role: roleTool, Content: content, ToolCallID: call.ID})
+		messages = append(messages, llmconnector.Message{Role: roleTool, Content: content, ToolCallID: call.ID})
 	}
 	return messages
 }

@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/db"
-	"github.com/dianabarsan/vibe-training/internal/llm"
+	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 	"github.com/dianabarsan/vibe-training/internal/memory"
 )
 
@@ -21,12 +21,12 @@ var testZone = time.FixedZone("test", 2*60*60)
 // fakeModel answers each ForceTool call with the next handler's result.
 type fakeModel struct {
 	mutex    sync.Mutex
-	handlers []func(ctx context.Context) (llm.Reply, error)
-	messages [][]llm.Message
-	tools    []llm.Tool
+	handlers []func(ctx context.Context) (llmconnector.Reply, error)
+	messages [][]llmconnector.Message
+	tools    []llmconnector.Tool
 }
 
-func (model *fakeModel) ForceTool(ctx context.Context, messages []llm.Message, tool llm.Tool) (llm.Reply, error) {
+func (model *fakeModel) ForceTool(ctx context.Context, messages []llmconnector.Message, tool llmconnector.Tool) (llmconnector.Reply, error) {
 	model.mutex.Lock()
 	model.messages = append(model.messages, messages)
 	model.tools = append(model.tools, tool)
@@ -44,17 +44,17 @@ func (model *fakeModel) calls() int {
 	return len(model.messages)
 }
 
-func replying(reply llm.Reply, err error) func(context.Context) (llm.Reply, error) {
-	return func(context.Context) (llm.Reply, error) { return reply, err }
+func replying(reply llmconnector.Reply, err error) func(context.Context) (llmconnector.Reply, error) {
+	return func(context.Context) (llmconnector.Reply, error) { return reply, err }
 }
 
-func entriesReply(entries ...map[string]any) llm.Reply {
+func entriesReply(entries ...map[string]any) llmconnector.Reply {
 	arguments, _ := json.Marshal(map[string]any{"entries": entries}) // a map of plain values always encodes
 	return argumentsReply(string(arguments))
 }
 
-func argumentsReply(arguments string) llm.Reply {
-	return llm.Reply{ToolCalls: []llm.ToolCall{{ID: "1", Name: "save_entries", Arguments: arguments}}}
+func argumentsReply(arguments string) llmconnector.Reply {
+	return llmconnector.Reply{ToolCalls: []llmconnector.ToolCall{{ID: "1", Name: "save_entries", Arguments: arguments}}}
 }
 
 func entry(key, text string) map[string]any {
@@ -141,7 +141,7 @@ func TestSplitWritesEntries(t *testing.T) {
 		if _, err := database.WriteSplit(t.Context(), 1, []db.Memory{{Key: "zeta", Text: "Old fact"}}); err != nil {
 			t.Fatal(err)
 		}
-		model := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
+		model := &fakeModel{handlers: []func(context.Context) (llmconnector.Reply, error){
 			replying(entriesReply(
 				entry("goal", "Run a marathon"),
 				map[string]any{"key": "injury", "text": "Sore ankle", "date": "2026-03-01", "approx": true},
@@ -178,7 +178,7 @@ func TestSplitRequest(t *testing.T) {
 		if _, err := database.WriteSplit(t.Context(), 1, []db.Memory{{Key: "zeta", Text: "Old fact"}}); err != nil {
 			t.Fatal(err)
 		}
-		model := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
+		model := &fakeModel{handlers: []func(context.Context) (llmconnector.Reply, error){
 			replying(entriesReply(entry("goal", "Run a marathon")), nil),
 		}}
 		splitter := newSplitter(database, model)
@@ -211,7 +211,7 @@ func TestSplitRequest(t *testing.T) {
 func TestPromptWithoutEntriesSaysNone(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		database := openStore(t)
-		model := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
+		model := &fakeModel{handlers: []func(context.Context) (llmconnector.Reply, error){
 			replying(entriesReply(entry("goal", "x")), nil),
 		}}
 		splitter := newSplitter(database, model)
@@ -231,8 +231,8 @@ func TestSaveWhileSplitRunsOnlyNewestWrites(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		database := openStore(t)
 		release := make(chan struct{})
-		model := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
-			func(context.Context) (llm.Reply, error) {
+		model := &fakeModel{handlers: []func(context.Context) (llmconnector.Reply, error){
+			func(context.Context) (llmconnector.Reply, error) {
 				<-release
 				return entriesReply(entry("first", "From version one")), nil
 			},
@@ -271,10 +271,10 @@ func TestSaveWhileSplitRunsOnlyNewestWrites(t *testing.T) {
 func TestShutdownMidSplitLeavesPending(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		database := openStore(t)
-		model := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
-			func(ctx context.Context) (llm.Reply, error) {
+		model := &fakeModel{handlers: []func(context.Context) (llmconnector.Reply, error){
+			func(ctx context.Context) (llmconnector.Reply, error) {
 				<-ctx.Done()
-				return llm.Reply{}, ctx.Err()
+				return llmconnector.Reply{}, ctx.Err()
 			},
 		}}
 		splitter := newSplitter(database, model)
@@ -288,7 +288,7 @@ func TestShutdownMidSplitLeavesPending(t *testing.T) {
 			t.Errorf("version = %+v", version)
 		}
 
-		next := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
+		next := &fakeModel{handlers: []func(context.Context) (llmconnector.Reply, error){
 			replying(entriesReply(entry("goal", "x")), nil),
 		}}
 		again := newSplitter(database, next)
@@ -302,8 +302,8 @@ func TestShutdownMidSplitLeavesPending(t *testing.T) {
 }
 
 func TestSplitWithoutToolCallFails(t *testing.T) {
-	version := failedWith(t, &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
-		replying(llm.Reply{Content: "sure"}, nil),
+	version := failedWith(t, &fakeModel{handlers: []func(context.Context) (llmconnector.Reply, error){
+		replying(llmconnector.Reply{Content: "sure"}, nil),
 	}})
 	if version.SplitError != "the model did not call save_entries" {
 		t.Errorf("error = %q", version.SplitError)
@@ -319,8 +319,8 @@ func TestSplitKeepsOldEntriesOnFailure(t *testing.T) {
 		if _, err := database.WriteSplit(t.Context(), 1, []db.Memory{{Key: "old_one", Text: "Old"}}); err != nil {
 			t.Fatal(err)
 		}
-		model := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
-			replying(llm.Reply{}, nil),
+		model := &fakeModel{handlers: []func(context.Context) (llmconnector.Reply, error){
+			replying(llmconnector.Reply{}, nil),
 		}}
 		splitter := newSplitter(database, model)
 		splitter.Start()
@@ -336,7 +336,7 @@ func TestSplitKeepsOldEntriesOnFailure(t *testing.T) {
 }
 
 func TestSplitBadArgumentsFails(t *testing.T) {
-	version := failedWith(t, &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
+	version := failedWith(t, &fakeModel{handlers: []func(context.Context) (llmconnector.Reply, error){
 		replying(argumentsReply("{not json"), nil),
 	}})
 	if version.SplitError != "arguments are not valid JSON" {
@@ -345,7 +345,7 @@ func TestSplitBadArgumentsFails(t *testing.T) {
 }
 
 func TestSplitBadEntryFails(t *testing.T) {
-	version := failedWith(t, &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
+	version := failedWith(t, &fakeModel{handlers: []func(context.Context) (llmconnector.Reply, error){
 		replying(entriesReply(entry("goal", "ok"), entry("long", strings.Repeat("x", 301))), nil),
 	}})
 	if want := "entry 2: text is 301 characters, over 300"; version.SplitError != want {
@@ -354,7 +354,7 @@ func TestSplitBadEntryFails(t *testing.T) {
 }
 
 func TestSplitDuplicateKeyFails(t *testing.T) {
-	version := failedWith(t, &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
+	version := failedWith(t, &fakeModel{handlers: []func(context.Context) (llmconnector.Reply, error){
 		replying(entriesReply(entry("goal", "a"), entry("other", "b"), entry("goal", "c")), nil),
 	}})
 	if want := `entry 3: key "goal" is used twice`; version.SplitError != want {
@@ -363,7 +363,7 @@ func TestSplitDuplicateKeyFails(t *testing.T) {
 }
 
 func TestSplitNoEntriesFails(t *testing.T) {
-	version := failedWith(t, &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
+	version := failedWith(t, &fakeModel{handlers: []func(context.Context) (llmconnector.Reply, error){
 		replying(entriesReply(), nil),
 	}})
 	if version.SplitError != "no entries for a non-empty block" {
@@ -372,9 +372,9 @@ func TestSplitNoEntriesFails(t *testing.T) {
 }
 
 func TestSplitProviderErrorFails(t *testing.T) {
-	providerErr := &llm.ProviderError{Status: 429, Code: "rate", Message: "slow down", Body: `{"error":"slow down"}`}
-	version, rows := failedWithErrors(t, &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
-		replying(llm.Reply{}, providerErr),
+	providerErr := &llmconnector.ProviderError{Status: 429, Code: "rate", Message: "slow down", Body: `{"error":"slow down"}`}
+	version, rows := failedWithErrors(t, &fakeModel{handlers: []func(context.Context) (llmconnector.Reply, error){
+		replying(llmconnector.Reply{}, providerErr),
 	}})
 	if version.SplitError != providerErr.Error() {
 		t.Errorf("error = %q, want %q", version.SplitError, providerErr.Error())
@@ -387,8 +387,8 @@ func TestSplitProviderErrorFails(t *testing.T) {
 func TestSplitAgainRetries(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		database := openStore(t)
-		model := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
-			replying(llm.Reply{}, errors.New("boom")),
+		model := &fakeModel{handlers: []func(context.Context) (llmconnector.Reply, error){
+			replying(llmconnector.Reply{}, errors.New("boom")),
 			replying(entriesReply(entry("goal", "x")), nil),
 		}}
 		splitter := newSplitter(database, model)
@@ -436,8 +436,8 @@ func TestNotConnectedSaveStaysPending(t *testing.T) {
 func TestSaveEmptyTextNoCall(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		database := openStore(t)
-		model := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
-			replying(llm.Reply{}, errors.New("must not be called")),
+		model := &fakeModel{handlers: []func(context.Context) (llmconnector.Reply, error){
+			replying(llmconnector.Reply{}, errors.New("must not be called")),
 		}}
 		splitter := newSplitter(database, model)
 		splitter.Start()
@@ -464,8 +464,8 @@ func TestClosedStoreErrors(t *testing.T) {
 		if err := database.Close(); err != nil {
 			t.Fatal(err)
 		}
-		model := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
-			replying(llm.Reply{}, errors.New("must not be called")),
+		model := &fakeModel{handlers: []func(context.Context) (llmconnector.Reply, error){
+			replying(llmconnector.Reply{}, errors.New("must not be called")),
 		}}
 		splitter := newSplitter(database, model)
 		splitter.Start()
@@ -486,8 +486,8 @@ func TestStoreFailureWhileSplittingStopsTheRound(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		model := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
-			func(context.Context) (llm.Reply, error) {
+		model := &fakeModel{handlers: []func(context.Context) (llmconnector.Reply, error){
+			func(context.Context) (llmconnector.Reply, error) {
 				_ = database.Close() // the test closes the store on purpose; the close error adds nothing
 				return entriesReply(entry("goal", "x")), nil
 			},
@@ -509,7 +509,7 @@ func TestSplitJoinsLineBreaks(t *testing.T) {
 	for _, text := range []string{"a\nb", "a\r\nb", "  a b\n"} {
 		synctest.Test(t, func(t *testing.T) {
 			database := openStore(t)
-			model := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
+			model := &fakeModel{handlers: []func(context.Context) (llmconnector.Reply, error){
 				replying(entriesReply(entry("goal", text)), nil),
 			}}
 			splitter := newSplitter(database, model)
@@ -530,9 +530,9 @@ func TestSplitJoinsLineBreaks(t *testing.T) {
 func TestSaveUnchangedTextDoesNothing(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		database := openStore(t)
-		model := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
+		model := &fakeModel{handlers: []func(context.Context) (llmconnector.Reply, error){
 			replying(entriesReply(entry("goal", "run")), nil),
-			replying(llm.Reply{}, errors.New("must not be called")),
+			replying(llmconnector.Reply{}, errors.New("must not be called")),
 		}}
 		splitter := newSplitter(database, model)
 		splitter.Start()
@@ -561,7 +561,7 @@ func TestSaveUnchangedTextDoesNothing(t *testing.T) {
 func TestSaveChangedTextAddsVersionAndSplits(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		database := openStore(t)
-		model := &fakeModel{handlers: []func(context.Context) (llm.Reply, error){
+		model := &fakeModel{handlers: []func(context.Context) (llmconnector.Reply, error){
 			replying(entriesReply(entry("goal", "run")), nil),
 			replying(entriesReply(entry("goal", "run more")), nil),
 		}}

@@ -64,7 +64,7 @@ Refactor in progress: the code is moving from one package per kind of code (`ser
 
 - `cmd/vibe-training/`: startup (config, server, shutdown) and the `hash-password` command.
 - `internal/auth/`, `internal/config/`, `internal/server/`: Go packages, one per area.
-- `internal/llm/`: OpenAI-compatible chat client.
+- `internal/llmconnector/`: OpenAI-compatible chat and embeddings client.
 - `internal/chat/`: chat turns, data tools, live stream hub.
 - `internal/memory/`: memory entry checks and the about-me split.
 - `internal/search/`: background embedding of past talk, vector encoding and cosine score.
