@@ -469,18 +469,18 @@ func advance(duration time.Duration) {
 	synctest.Wait()
 }
 
-func (harness *harness) progress() db.Progress {
+func (harness *harness) progress() garminsync.Progress {
 	harness.t.Helper()
-	progress, err := harness.database.GetProgress(harness.t.Context())
+	progress, err := garminsync.GetProgress(harness.t.Context(), harness.database)
 	if err != nil {
 		harness.t.Fatalf("GetProgress: %v", err)
 	}
 	return progress
 }
 
-func (harness *harness) setProgress(progress db.Progress) {
+func (harness *harness) setProgress(progress garminsync.Progress) {
 	harness.t.Helper()
-	if err := harness.database.SetProgress(harness.t.Context(), progress); err != nil {
+	if err := garminsync.SetProgress(harness.t.Context(), harness.database, progress); err != nil {
 		harness.t.Fatalf("SetProgress: %v", err)
 	}
 }
@@ -488,7 +488,7 @@ func (harness *harness) setProgress(progress db.Progress) {
 // activityDays returns the stored activities' days, oldest first.
 func (harness *harness) activityDays() []string {
 	harness.t.Helper()
-	acts, err := harness.database.LatestActivities(harness.t.Context(), 1000)
+	acts, err := garminsync.LatestActivities(harness.t.Context(), harness.database, 1000)
 	if err != nil {
 		harness.t.Fatalf("LatestActivities: %v", err)
 	}
@@ -501,9 +501,9 @@ func (harness *harness) activityDays() []string {
 }
 
 // activities returns the stored activities, newest first.
-func (harness *harness) activities() []db.Activity {
+func (harness *harness) activities() []garminsync.Activity {
 	harness.t.Helper()
-	acts, err := harness.database.LatestActivities(harness.t.Context(), 1000)
+	acts, err := garminsync.LatestActivities(harness.t.Context(), harness.database, 1000)
 	if err != nil {
 		harness.t.Fatalf("LatestActivities: %v", err)
 	}
@@ -512,7 +512,7 @@ func (harness *harness) activities() []db.Activity {
 
 func (harness *harness) activityIDs() []int64 {
 	harness.t.Helper()
-	acts, err := harness.database.LatestActivities(harness.t.Context(), 1000)
+	acts, err := garminsync.LatestActivities(harness.t.Context(), harness.database, 1000)
 	if err != nil {
 		harness.t.Fatalf("LatestActivities: %v", err)
 	}
@@ -524,9 +524,9 @@ func (harness *harness) activityIDs() []int64 {
 	return ids
 }
 
-func (harness *harness) splits(id int64) []db.Split {
+func (harness *harness) splits(id int64) []garminsync.Split {
 	harness.t.Helper()
-	splits, err := harness.database.Splits(harness.t.Context(), id)
+	splits, err := garminsync.Splits(harness.t.Context(), harness.database, id)
 	if err != nil {
 		harness.t.Fatalf("Splits(%d): %v", id, err)
 	}
@@ -534,9 +534,9 @@ func (harness *harness) splits(id int64) []db.Split {
 }
 
 // syncRows returns the recorded syncs, newest first.
-func (harness *harness) syncRows() []db.Sync {
+func (harness *harness) syncRows() []garminsync.Sync {
 	harness.t.Helper()
-	rows, err := harness.database.Syncs(harness.t.Context(), 100)
+	rows, err := garminsync.Syncs(harness.t.Context(), harness.database, 100)
 	if err != nil {
 		harness.t.Fatalf("Syncs: %v", err)
 	}
@@ -559,7 +559,7 @@ func (harness *harness) durationOf(id int64) sql.NullInt64 {
 }
 
 // lastSync returns the newest recorded sync.
-func (harness *harness) lastSync() db.Sync {
+func (harness *harness) lastSync() garminsync.Sync {
 	harness.t.Helper()
 	rows := harness.syncRows()
 	if len(rows) == 0 {
@@ -609,7 +609,7 @@ func detailOf(t *testing.T, recorded errorlog.Error) errorDetail {
 }
 
 // wantFailedWith checks that row failed with an error of code and returns it.
-func (harness *harness) wantFailedWith(row db.Sync, code string) errorlog.Error {
+func (harness *harness) wantFailedWith(row garminsync.Sync, code string) errorlog.Error {
 	harness.t.Helper()
 	if row.Outcome != "failed" || row.ErrorID == 0 {
 		harness.t.Fatalf("sync = %+v, want failed with an error", row)
@@ -623,7 +623,7 @@ func (harness *harness) wantFailedWith(row db.Sync, code string) errorlog.Error 
 
 func (harness *harness) healthCounts() map[string]int {
 	harness.t.Helper()
-	counts, err := harness.database.HealthDayCounts(harness.t.Context())
+	counts, err := garminsync.HealthDayCounts(harness.t.Context(), harness.database)
 	if err != nil {
 		harness.t.Fatalf("HealthDayCounts: %v", err)
 	}
@@ -639,8 +639,8 @@ func (harness *harness) wantState(want string) {
 
 // syncedProgress is the progress of a finished backfill whose last sync was
 // ago before base.
-func syncedProgress(ago time.Duration) db.Progress {
-	return db.Progress{
+func syncedProgress(ago time.Duration) garminsync.Progress {
+	return garminsync.Progress{
 		BackfillFrom:     monthsAgo(12),
 		ActivitiesDoneTo: day(0),
 		HealthDoneTo:     day(0),

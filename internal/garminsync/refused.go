@@ -12,7 +12,7 @@ import (
 // and provides again: from the first day missed to the last day the health
 // phase has done, saving the next day to fetch after each chunk.
 func (run *syncRun) catchUpRefused(ctx context.Context) error {
-	missing, err := run.database.RefusedKinds(ctx)
+	missing, err := RefusedKinds(ctx, run.database)
 	if err != nil {
 		return err
 	}
@@ -36,7 +36,7 @@ func (run *syncRun) catchUpRefused(ctx context.Context) error {
 // at a failure or a new refusal.
 func (run *syncRun) catchUp(ctx context.Context, kindItem chunkItem, kind, from, end string) error {
 	if end == "" { // the health phase hasn't started; it fetches everything
-		return run.database.ClearRefused(ctx, kind)
+		return ClearRefused(ctx, run.database, kind)
 	}
 	last, err := parseDay(end)
 	if err != nil {
@@ -53,7 +53,7 @@ func (run *syncRun) catchUp(ctx context.Context, kindItem chunkItem, kind, from,
 		}
 		day = next
 	}
-	return run.database.ClearRefused(ctx, kind)
+	return ClearRefused(ctx, run.database, kind)
 }
 
 // catchUpChunk fetches kind's chunk starting on day and saves the day after
@@ -71,7 +71,7 @@ func (run *syncRun) catchUpChunk(ctx context.Context, kindItem chunkItem, kind s
 		return time.Time{}, false, err
 	}
 	next := addDays(chunk.to, 1)
-	return next, true, run.database.SetRefusedFrom(ctx, kind, formatDay(next))
+	return next, true, SetRefusedFrom(ctx, run.database, kind, formatDay(next))
 }
 
 // refuse stops requesting kind for the rest of the sync and remembers the
@@ -81,12 +81,12 @@ func (run *syncRun) refuse(ctx context.Context, kind string, from time.Time) err
 	run.refused[kind] = true
 	run.worker.markUnavailable(kind)
 	first := formatDay(from)
-	failed, err := run.database.ClearFailures(ctx, kind+":")
+	failed, err := ClearFailures(ctx, run.database, kind+":")
 	if err != nil {
 		return err
 	}
 	if day := strings.TrimPrefix(failed, kind+":"); failed != "" && day < first {
 		first = day
 	}
-	return run.database.RefuseFrom(ctx, kind, first) // keeps an earlier missing day
+	return RefuseFrom(ctx, run.database, kind, first) // keeps an earlier missing day
 }

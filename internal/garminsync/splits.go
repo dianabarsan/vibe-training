@@ -7,8 +7,6 @@ import (
 	"slices"
 
 	garminconnect "github.com/dianabarsan/garmin-training/garmin-connect"
-
-	"github.com/dianabarsan/vibe-training/internal/db"
 )
 
 // splits fetches the splits of each run that needs them, newest first. A run
@@ -16,7 +14,7 @@ import (
 func (run *syncRun) splits(ctx context.Context) error {
 	for {
 		// Every run tried in this sync may still be listed, so ask for one more.
-		ids, err := run.database.RunsNeedingSplits(ctx, len(run.tried)+1)
+		ids, err := RunsNeedingSplits(ctx, run.database, len(run.tried)+1)
 		if err != nil {
 			return err
 		}
@@ -33,7 +31,7 @@ func (run *syncRun) splits(ctx context.Context) error {
 
 // runSplits fetches and stores one run's splits.
 func (run *syncRun) runSplits(ctx context.Context, id int64) error {
-	item := db.SplitsItem(id)
+	item := SplitsItem(id)
 	series, err := run.garmin.Series(ctx, id)
 	var splits []garminconnect.Split
 	if err == nil {
@@ -42,27 +40,27 @@ func (run *syncRun) runSplits(ctx context.Context, id int64) error {
 	switch {
 	case errors.Is(err, garminconnect.ErrNoDistance):
 		// A treadmill run without a footpod: it has no splits, which is not a failure.
-		if err := run.database.MarkNoSplits(ctx, id); err != nil {
+		if err := MarkNoSplits(ctx, run.database, id); err != nil {
 			return err
 		}
 	case err != nil:
 		return run.failed(ctx, phaseSplits, item, err)
 	default:
-		if err := run.database.ReplaceSplits(ctx, id, toSplits(splits)); err != nil {
+		if err := ReplaceSplits(ctx, run.database, id, toSplits(splits)); err != nil {
 			return err
 		}
 		run.savedSplits++
 	}
-	return run.database.ClearFailure(ctx, item)
+	return ClearFailure(ctx, run.database, item)
 }
 
 // toSplits converts computed splits for the store.
-func toSplits(computed []garminconnect.Split) []db.Split {
-	out := make([]db.Split, 0, len(computed))
+func toSplits(computed []garminconnect.Split) []Split {
+	out := make([]Split, 0, len(computed))
 	for _, split := range computed {
 		out = append(
 			out,
-			db.Split{
+			Split{
 				Index:     split.Index,
 				DistanceM: split.Distance,
 				DurationS: split.Duration,

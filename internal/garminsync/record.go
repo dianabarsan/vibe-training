@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/errorlog"
 )
 
@@ -30,7 +29,7 @@ const errorTypeSync = "sync"
 // closeCrashedSyncs marks the syncs still open from before the restart as
 // failed: the server stopped without closing them.
 func (worker *Worker) closeCrashedSyncs(ctx context.Context) {
-	open, err := worker.database.OpenSyncs(ctx)
+	open, err := OpenSyncs(ctx, worker.database)
 	if err != nil {
 		worker.logUnlessStopped(ctx, "garmin sync: read open syncs", err)
 		return
@@ -46,7 +45,7 @@ func (worker *Worker) closeCrashedSyncs(ctx context.Context) {
 				LinkID:  id,
 			},
 		)
-		worker.closeSync(ctx, id, db.SyncEnd{Outcome: outcomeFailed, ErrorID: errorID, DurationUnknown: true})
+		worker.closeSync(ctx, id, SyncEnd{Outcome: outcomeFailed, ErrorID: errorID, DurationUnknown: true})
 	}
 }
 
@@ -57,7 +56,7 @@ func (worker *Worker) recordStart(ctx context.Context, run *syncRun, trigger str
 	if request.extend {
 		trigger = TriggerFetchYear
 	}
-	id, err := worker.database.StartSync(ctx, trigger, run.now())
+	id, err := StartSync(ctx, worker.database, trigger, run.now())
 	if err != nil {
 		worker.logUnlessStopped(ctx, "garmin sync: record sync start", err)
 		worker.keepRequest(request)
@@ -68,9 +67,9 @@ func (worker *Worker) recordStart(ctx context.Context, run *syncRun, trigger str
 }
 
 // closeSync closes the syncs row id with end, stamped now.
-func (worker *Worker) closeSync(ctx context.Context, id int64, end db.SyncEnd) {
+func (worker *Worker) closeSync(ctx context.Context, id int64, end SyncEnd) {
 	end.EndedAt = worker.now()
-	if err := worker.database.FinishSync(ctx, id, end); err != nil {
+	if err := FinishSync(ctx, worker.database, id, end); err != nil {
 		worker.log.Error("garmin sync: record sync end", "sync", id, "err", err)
 	}
 }
@@ -103,8 +102,8 @@ func (run *syncRun) setWindow() {
 }
 
 // end returns the run's syncs row end with outcome and errorID.
-func (run *syncRun) end(outcome string, errorID int64) db.SyncEnd {
-	return db.SyncEnd{
+func (run *syncRun) end(outcome string, errorID int64) SyncEnd {
+	return SyncEnd{
 		FromDay:    run.fromDay,
 		ToDay:      run.toDay,
 		Outcome:    outcome,
@@ -153,7 +152,7 @@ func (run *syncRun) throttled(ctx context.Context, phaseName, item string, err e
 // returns errRetryLater until the item has failed db.MaxAttempts times,
 // then nil.
 func (run *syncRun) recordFailure(ctx context.Context, phaseName, item string, err error) error {
-	attempts, storeErr := run.database.RecordFailure(ctx, item, err.Error())
+	attempts, storeErr := RecordFailure(ctx, run.database, item, err.Error())
 	if storeErr != nil {
 		return storeErr
 	}
@@ -163,7 +162,7 @@ func (run *syncRun) recordFailure(ctx context.Context, phaseName, item string, e
 	if storeErr != nil {
 		return storeErr
 	}
-	if attempts >= db.MaxAttempts {
+	if attempts >= MaxAttempts {
 		return nil
 	}
 	if run.stopErrorID == 0 {

@@ -1,6 +1,8 @@
 package db
 
-import "testing"
+import (
+	"testing"
+)
 
 func TestChatWriteFailuresAreReported(t *testing.T) {
 	checkWriteFaults(
@@ -54,14 +56,9 @@ func TestChatReadsOnAClosedDatabaseAreReported(t *testing.T) {
 	}
 	ctx := t.Context()
 	reads := map[string]func() error{
-		"Chats":             func() error { _, err := database.Chats(ctx); return err },
-		"Chat":              func() error { _, err := database.Chat(ctx, 1); return err },
-		"Messages":          func() error { _, err := database.Messages(ctx, 1, 0); return err },
-		"ActivityTypes":     func() error { _, err := database.ActivityTypes(ctx); return err },
-		"ActivitiesBetween": func() error { _, err := database.ActivitiesBetween(ctx, "a", "b", ""); return err },
-		"Activity":          func() error { _, err := database.Activity(ctx, 1); return err },
-		"LastSync":          func() error { _, err := database.LastSync(ctx); return err },
-		"HealthDays":        func() error { _, err := database.HealthDays(ctx, KindSleep, "a", "b"); return err },
+		"Chats":    func() error { _, err := database.Chats(ctx); return err },
+		"Chat":     func() error { _, err := database.Chat(ctx, 1); return err },
+		"Messages": func() error { _, err := database.Messages(ctx, 1, 0); return err },
 	}
 	for name, read := range reads {
 		if err := read(); err == nil {
@@ -104,22 +101,6 @@ func TestCorruptChatRowsAreReported(t *testing.T) {
 				"INSERT INTO about_me (text, created_at, split_status) VALUES ('t', 'then', 'done')",
 				func(t *testing.T, database *DB) error {
 					_, err := database.AboutMeVersions(t.Context())
-					return err
-				},
-			},
-			{
-				"bad activity start",
-				"UPDATE activities SET start_local = 'then'",
-				func(t *testing.T, database *DB) error {
-					_, err := database.ActivitiesBetween(t.Context(), "2026-12-01", "2026-12-01", "")
-					return err
-				},
-			},
-			{
-				"bad activity start by id",
-				"UPDATE activities SET start_local = 'then'",
-				func(t *testing.T, database *DB) error {
-					_, err := database.Activity(t.Context(), 1)
 					return err
 				},
 			},

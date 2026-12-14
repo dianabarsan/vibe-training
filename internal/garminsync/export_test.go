@@ -1,6 +1,10 @@
 package garminsync
 
-import "context"
+import (
+	"context"
+
+	"github.com/dianabarsan/vibe-training/internal/db"
+)
 
 // SyncCancelledAtEnd runs one sync as Run's first, and cancels ctx once the
 // phases have returned, before the sync is closed: a shutdown right after the
@@ -35,3 +39,28 @@ func (worker *Worker) SyncStoppedAtEnd(ctx context.Context) {
 	worker.Stop()
 	worker.finish(ctx, syncCtx, run, err)
 }
+
+// NewTestFeature returns a feature over worker and database whose worker is
+// not running, so a sync asked for stays pending.
+func NewTestFeature(worker *Worker, database *db.DB) *Feature {
+	return &Feature{worker: worker, database: database, stopWorker: func() {}}
+}
+
+// PendingTrigger returns the trigger of the sync asked for, or "" when none is.
+func (worker *Worker) PendingTrigger() string {
+	select {
+	case trigger := <-worker.trigger:
+		return trigger
+	default:
+		return ""
+	}
+}
+
+// StatusBody is statusBody.
+var StatusBody = statusBody
+
+// DataSummary is dataSummary.
+type DataSummary = dataSummary
+
+// BuildTools is buildTools.
+var BuildTools = buildTools

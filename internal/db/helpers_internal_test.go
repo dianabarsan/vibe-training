@@ -1,7 +1,6 @@
 package db
 
 import (
-	"encoding/json"
 	"path/filepath"
 	"testing"
 	"time"
@@ -43,25 +42,6 @@ func failOn(t *testing.T, database *DB, event, table string) {
 	)
 }
 
-func testRun() Activity {
-	return Activity{
-		ID:         1,
-		StartLocal: time.Date(2026, 12, 1, 7, 0, 0, 0, time.UTC),
-		Day:        "2026-12-01",
-		TypeKey:    "running",
-		DistanceM:  5000,
-		DurationS:  1500,
-		Raw:        json.RawMessage(`{}`),
-	}
-}
-
-func mustUpsertRun(t *testing.T, database *DB, activity Activity) {
-	t.Helper()
-	if _, err := database.UpsertActivity(t.Context(), activity); err != nil {
-		t.Fatalf("UpsertActivity: %v", err)
-	}
-}
-
 // writeFault is a store write that must fail once statements of event on
 // table fail.
 type writeFault struct {
@@ -70,17 +50,12 @@ type writeFault struct {
 	act          func(t *testing.T, database *DB) error
 }
 
-// checkWriteFaults runs each case against a store holding one run with a
-// split and a failed splits item.
+// checkWriteFaults runs each case against an empty store.
 func checkWriteFaults(t *testing.T, tests []writeFault) {
 	t.Helper()
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			database := openTestStore(t)
-			mustUpsertRun(t, database, testRun())
-			// Delete triggers fire only on existing rows.
-			execSQL(t, database, "INSERT INTO splits (activity_id, idx, distance_m, duration_s, avg_hr, partial) VALUES (1, 0, 1000, 300, 0, FALSE)")
-			execSQL(t, database, "INSERT INTO sync_failures VALUES ('"+SplitsItem(1)+"', 1, 'HTTP 500')")
 			failOn(t, database, test.event, test.table)
 			if err := test.act(t, database); err == nil {
 				t.Error("succeeded, want error")
@@ -96,13 +71,12 @@ type corruptRow struct {
 	read    func(t *testing.T, database *DB) error
 }
 
-// checkCorruptRows runs each case against a store holding one run.
+// checkCorruptRows runs each case against an empty store.
 func checkCorruptRows(t *testing.T, tests []corruptRow) {
 	t.Helper()
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			database := openTestStore(t)
-			mustUpsertRun(t, database, testRun())
 			execSQL(t, database, test.corrupt)
 			if err := test.read(t, database); err == nil {
 				t.Error("succeeded, want error")

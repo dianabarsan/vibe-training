@@ -10,7 +10,7 @@ import (
 
 	"github.com/dianabarsan/vibe-training/internal/chat"
 	"github.com/dianabarsan/vibe-training/internal/config"
-	"github.com/dianabarsan/vibe-training/internal/db"
+	"github.com/dianabarsan/vibe-training/internal/garminsync"
 	"github.com/dianabarsan/vibe-training/internal/llmtools"
 )
 
@@ -46,7 +46,7 @@ func TestDefinitions(t *testing.T) {
 
 func TestTypeListCountsStoredTypes(t *testing.T) {
 	_, database := newTools(t)
-	storeAll(t, database)
+	storeTypes(t, database)
 
 	list, err := chat.TypeList(t.Context(), database)
 	if err != nil {
@@ -71,49 +71,6 @@ func TestTypeListStoreFailure(t *testing.T) {
 	}
 }
 
-func TestToolMissingFieldsOmitted(t *testing.T) {
-	tools, database := newTools(t)
-	addActivity(
-		t,
-		database,
-		db.Activity{
-			ID:         401,
-			StartLocal: at("2015-03-01", "10:00:00"),
-			TypeKey:    "running",
-			TypeID:     1,
-			Name:       "Old run",
-		},
-		bareRunJSON,
-	)
-	addHealth(t, database, "sleep", "2015-03-01", emptySleepJSON)
-	activityKeys := []string{"id", "start", "type", "name"}
-	for _, call := range []struct {
-		name, arguments, list string
-		keys                  []string
-	}{
-		{"list_activities", `{"from": "2015-03-01", "to": "2015-03-01"}`, "activities", activityKeys},
-		{"get_activity", `{"id": 401, "full": true}`, "", activityKeys},
-		{"get_sleep", `{"from": "2015-03-01", "to": "2015-03-01"}`, "nights", []string{"date"}},
-		{
-			"get_sleep",
-			`{"from": "2015-03-01", "to": "2015-03-01", "full": true}`,
-			"nights",
-			[]string{"date", "deviceRemCapable"},
-		},
-	} {
-		result := tools.Run(t.Context(), 0, call.name, call.arguments)
-		if strings.Contains(result.Content, "null") || result.ErrCode != "" {
-			t.Errorf("%s(%s) = %s %s", call.name, call.arguments, result.ErrCode, result.Content)
-		}
-		body := decode(t, result.Content)
-		if call.list == "" {
-			wantKeys(t, object(t, body, "activity"), call.keys...)
-		} else {
-			wantKeys(t, items(t, body, call.list)[0], call.keys...)
-		}
-	}
-}
-
 func TestToolResultCut(t *testing.T) {
 	tools, database := newTools(t)
 	longName := strings.Repeat("long run name ", 10)
@@ -122,7 +79,7 @@ func TestToolResultCut(t *testing.T) {
 		addActivity(
 			t,
 			database,
-			db.Activity{
+			garminsync.Activity{
 				ID:         int64(index + 1),
 				StartLocal: at("2026-06-01", "08:00:00").AddDate(0, 0, index),
 				TypeKey:    "running",
@@ -171,7 +128,7 @@ func TestToolActivityTooLong(t *testing.T) {
 	addActivity(
 		t,
 		database,
-		db.Activity{ID: 501, StartLocal: at("2026-12-01", "08:00:00"), TypeKey: "yoga", TypeID: 43},
+		garminsync.Activity{ID: 501, StartLocal: at("2026-12-01", "08:00:00"), TypeKey: "yoga", TypeID: 43},
 		fmt.Sprintf(
 			`{
   "activityId": 501,
@@ -195,54 +152,9 @@ func TestToolActivityTooLong(t *testing.T) {
 	}
 }
 
-func TestToolBadRange(t *testing.T) {
-	tools, _ := newTools(t)
-	for name, arguments := range map[string]string{
-		"from after to":       `{"from": "2026-12-05", "to": "2026-12-04"}`,
-		"367 days":            `{"from": "2024-01-01", "to": "2025-01-01"}`,
-		"not a calendar date": `{"from": "2026-13-01", "to": "2026-12-04"}`,
-		"not a date":          `{"from": "2026-12-01", "to": "yesterday"}`,
-	} {
-		t.Run(name, func(t *testing.T) {
-			for _, tool := range []string{"list_activities", "get_sleep", "get_daily", "get_hrv", "get_vo2max"} {
-				runFailing(t, tools, tool, arguments, "bad_range")
-			}
-		})
-	}
-	runTool(t, tools, "get_sleep", `{"from": "2024-01-01", "to": "2024-12-31"}`)
-}
-
-func TestToolUnknownID(t *testing.T) {
-	tools, _ := newTools(t)
-	runFailing(t, tools, "get_activity", `{"id": 999}`, "not_found")
-}
-
 func TestToolUnknownName(t *testing.T) {
 	tools, _ := newTools(t)
 	runFailing(t, tools, "get_weather", `{}`, "unknown_tool")
-}
-
-func TestToolBadArguments(t *testing.T) {
-	tools, _ := newTools(t)
-	for _, call := range []struct{ name, arguments string }{
-		{"list_activities", `{"from": "2026-12-01"`},
-		{"list_activities", `{"from": "2026-12-01"}`},
-		{"get_sleep", ``},
-		{
-			"get_daily",
-			`{
-  "from": "2026-12-01",
-  "to": "2026-12-02",
-  "days": 3
-}`,
-		},
-		{"get_activity", `{"id": "101"}`},
-		{"get_activity", `{}`},
-		{"get_hrv", `[]`},
-		{"get_vo2max", `{"from": "2026-12-01", "to": "2026-12-02"} {}`},
-	} {
-		runFailing(t, tools, call.name, call.arguments, "bad_arguments")
-	}
 }
 
 func TestToolStoreFailure(t *testing.T) {

@@ -1,23 +1,17 @@
 package server_test
 
 import (
-	"context"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"testing/fstest"
 
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/dianabarsan/vibe-training/internal/config"
-	"github.com/dianabarsan/vibe-training/internal/db"
-	"github.com/dianabarsan/vibe-training/internal/garminsync"
-	"github.com/dianabarsan/vibe-training/internal/server"
 )
 
 const (
@@ -66,79 +60,6 @@ func findSessionCookie(rec *httptest.ResponseRecorder) *http.Cookie {
 		}
 	}
 	return nil
-}
-
-// fakeData is a DataSource that records calls and returns canned values.
-type fakeData struct {
-	mu         sync.Mutex
-	calls      map[string]int
-	triggers   []string
-	status     garminsync.Status
-	summary    server.DataSummary
-	summaryErr error
-	latest     []db.Activity
-	latestErr  error
-	splits     []db.Split
-	splitsErr  error
-	gotLimit   int
-	gotID      int64
-}
-
-func (fake *fakeData) call(name string) {
-	fake.mu.Lock()
-	defer fake.mu.Unlock()
-	if fake.calls == nil {
-		fake.calls = map[string]int{}
-	}
-	fake.calls[name]++
-}
-
-func (fake *fakeData) count(name string) int {
-	fake.mu.Lock()
-	defer fake.mu.Unlock()
-	return fake.calls[name]
-}
-
-func (fake *fakeData) Status(context.Context) garminsync.Status { return fake.status }
-
-func (fake *fakeData) Sync(trigger string) {
-	fake.mu.Lock()
-	fake.triggers = append(fake.triggers, trigger)
-	fake.mu.Unlock()
-	fake.call("Sync")
-}
-
-func (fake *fakeData) Stop() { fake.call("Stop") }
-
-// syncTriggers returns the triggers Sync was called with, in order.
-func (fake *fakeData) syncTriggers() []string {
-	fake.mu.Lock()
-	defer fake.mu.Unlock()
-	return slices.Clone(fake.triggers)
-}
-
-func (fake *fakeData) FetchAnotherYear() { fake.call("FetchAnotherYear") }
-
-func (fake *fakeData) Summary(context.Context) (server.DataSummary, error) {
-	return fake.summary, fake.summaryErr
-}
-
-func (fake *fakeData) Latest(_ context.Context, limit int) ([]db.Activity, error) {
-	fake.gotLimit = limit
-	return fake.latest, fake.latestErr
-}
-
-func (fake *fakeData) Splits(_ context.Context, id int64) ([]db.Split, error) {
-	fake.gotID = id
-	return fake.splits, fake.splitsErr
-}
-
-func dataServer(t *testing.T, data server.DataSource) (http.Handler, *http.Cookie) {
-	t.Helper()
-	cfg := testConfig(t)
-	cfg.GarminAPIKey = testGarminKey
-	handler := server.New(cfg, testFiles(), []server.Feature{server.DataRoutes(data)})
-	return handler, loggedInCookie(t, handler)
 }
 
 func dataRequest(method, path string, cookie *http.Cookie) *http.Request {

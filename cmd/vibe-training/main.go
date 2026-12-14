@@ -10,7 +10,6 @@ import (
 	"os"
 	"os/signal"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
 	// Embeds the zone database so TZ works in the distroless image.
@@ -73,15 +72,14 @@ func runWithStore(ctx context.Context, cfg config.Config, logger *slog.Logger) e
 		}
 	}()
 
-	// Deferred after the store, so the worker stops before the store closes.
-	workerCtx, stopWorker := context.WithCancel(ctx)
-	var workerDone sync.WaitGroup
-	defer workerDone.Wait()
-	defer stopWorker()
-	worker := newWorker(cfg, database, logger)
-	workerDone.Go(func() { worker.Run(workerCtx) })
-
+	env := llmtools.Env{DB: database, Config: cfg, Now: time.Now}
 	model := newModel(cfg)
+	garmin := newGarmin(cfg)
+
+	// Deferred after the database's, so the worker stops before it closes.
+	garminSync := garminsync.Start(env, model, garmin)
+	defer garminSync.Shutdown()
+
 	splitter := memory.NewSplitter(database, model, cfg.Location, time.Now)
 	splitter.Start()
 	// Deferred after the worker's, like chats.Shutdown below: a running split
@@ -93,16 +91,15 @@ func runWithStore(ctx context.Context, cfg config.Config, logger *slog.Logger) e
 	// before the worker and the database go.
 	defer embedder.Shutdown()
 
-	chats := newChats(cfg, database, worker, embedder, model)
+	chats := newChats(env, garmin, garminSync, embedder, model)
 	// Deferred after the worker's, so it runs first: by then the HTTP server
 	// has drained, so no message is being sent, and running turns end before
 	// the worker and the database go.
 	defer chats.Shutdown()
 
 	memories := server.NewLiveMemory(splitter, database, embedder, time.Now)
-	data := server.NewDataSource(worker, database)
 
-	return serve(ctx, newHTTPServer(cfg, data, chats, memories, embedder), logger)
+	return serve(ctx, newHTTPServer(cfg, garminSync, chats, memories, embedder), logger)
 }
 
 // llmModel is the one LLM client, serving chat, the about-me split and
@@ -126,22 +123,22 @@ func newModel(cfg config.Config) llmModel {
 // newChats builds the chat service. Without a model it answers "not connected".
 // Each saved row wakes embedder.
 func newChats(
-	cfg config.Config,
-	database *db.DB,
-	worker *garminsync.Worker,
+	env llmtools.Env,
+	garmin garminconnector.Garmin,
+	garminSync *garminsync.Feature,
 	embedder *search.Embedder,
 	model llmModel,
 ) *server.LiveChats {
 	service := chat.NewService(
-		database,
+		env.DB,
 		model,
-		llmtools.Build(llmtools.Env{DB: database, Config: cfg, Now: time.Now}, model, nil),
-		worker,
+		llmtools.Build(env, model, garmin),
+		garminSync,
 		embedder,
-		cfg.Location,
-		time.Now,
+		env.Config.Location,
+		env.Now,
 	)
-	return server.NewLiveChats(service, database)
+	return server.NewLiveChats(service, env.DB)
 }
 
 // newHTTPServer returns the app's HTTP server, with every timeout set. Chat
@@ -149,13 +146,13 @@ func newChats(
 // end, so they don't hold it up for the full wait.
 func newHTTPServer(
 	cfg config.Config,
-	data server.DataSource,
+	garminSync *garminsync.Feature,
 	chats *server.LiveChats,
 	memories server.MemoryService,
 	searchStatus server.SearchStatusSource,
 ) *http.Server {
 	features := []server.Feature{
-		server.DataRoutes(data),
+		garminSync,
 		server.ChatRoutes(chats),
 		server.MemoryRoutes(memories, cfg.Location),
 		server.SearchRoutes(searchStatus),
@@ -198,14 +195,13 @@ func serve(ctx context.Context, httpServer *http.Server, logger *slog.Logger) er
 	return nil
 }
 
-// newWorker builds the sync worker. Without a Garmin key it gets no Garmin
-// client and reports "not connected".
-func newWorker(cfg config.Config, database *db.DB, logger *slog.Logger) *garminsync.Worker {
-	var garmin garminconnector.Garmin
-	if cfg.GarminAPIKey != "" {
-		garmin = garminconnector.NewGarmin(cfg.GarminAPIKey)
+// newGarmin returns the Garmin client, or an untyped nil without a Garmin key:
+// the sync then reports "not connected".
+func newGarmin(cfg config.Config) garminconnector.Garmin {
+	if cfg.GarminAPIKey == "" {
+		return nil
 	}
-	return garminsync.New(database, garmin, cfg.Location, logger, time.Now)
+	return garminconnector.NewGarmin(cfg.GarminAPIKey)
 }
 
 func newLogger() *slog.Logger {

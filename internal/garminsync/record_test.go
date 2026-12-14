@@ -8,7 +8,6 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
 )
 
@@ -32,7 +31,7 @@ func TestSyncRecordsRow(t *testing.T) {
 			t.Errorf("sync ran %v to %v, want %v", got.StartedAt, got.EndedAt, at)
 		}
 		got.StartedAt, got.EndedAt = time.Time{}, time.Time{}
-		want := db.Sync{
+		want := garminsync.Sync{
 			ID:         got.ID,
 			Trigger:    "app_open",
 			FromDay:    day(-2),
@@ -97,7 +96,7 @@ func TestItemFailureFailsTheSync(t *testing.T) {
 		harness.run(harness.worker)
 
 		recorded := harness.wantFailedWith(harness.lastSync(), "failed")
-		want := errorDetail{Phase: "splits", Item: db.SplitsItem(7), Attempt: 1, RequestsSoFar: 66}
+		want := errorDetail{Phase: "splits", Item: garminsync.SplitsItem(7), Attempt: 1, RequestsSoFar: 66}
 		if got := detailOf(t, recorded); got != want || !strings.Contains(recorded.Message, "server error") {
 			t.Errorf("error = %+v, detail %+v; want detail %+v", recorded, got, want)
 		}
@@ -146,7 +145,7 @@ func TestShutdownFailsSync(t *testing.T) {
 func TestCrashedSyncFailedAtNextStart(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
-		crashed, err := harness.database.StartSync(t.Context(), "timer", base.Add(-time.Hour))
+		crashed, err := garminsync.StartSync(t.Context(), harness.database, "timer", base.Add(-time.Hour))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -173,7 +172,7 @@ func TestCrashedSyncFailedAtNextStart(t *testing.T) {
 func TestCrashedSyncClosedWithoutGarminKey(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
-		crashed, err := harness.database.StartSync(t.Context(), "timer", base.Add(-time.Hour))
+		crashed, err := garminsync.StartSync(t.Context(), harness.database, "timer", base.Add(-time.Hour))
 		if err != nil {
 			t.Fatal(err)
 		}

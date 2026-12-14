@@ -68,15 +68,15 @@ Refactor in progress: the code is moving from one package per kind of code (`ser
 - `internal/config/`: settings from the environment.
 - `internal/server/`: `server.New(cfg, files, features)`: open routes, the login check around every feature route, the web app; `helpers.go` for handlers.
 - `internal/llmconnector/`: OpenAI-compatible chat and embeddings client.
-- `internal/llmtools/`: registry of the tools the model can call; each feature registers a builder in `init`, `main.go` builds them once at startup.
-- `internal/chat/`: chat turns, data tools, live stream hub.
+- `internal/llmtools/`: registry of the tools the model can call (each feature registers a builder in `init`, `main.go` builds them once at startup), argument and date-range checks.
+- `internal/chat/`: chat turns, memory and search tools, the tool runner, live stream hub.
 - `internal/errorlog/`: the `errors` table; `Add` takes a `*sql.DB` or the caller's `*sql.Tx`.
 - `internal/formatters/`: units (km, pace, h:mm:ss) and tool action lines.
 - `internal/memory/`: memory entry checks and the about-me split.
 - `internal/search/`: background embedding of past talk, vector encoding and cosine score.
 - `internal/db/`: SQLite database, migrations and queries.
 - `internal/garminconnector/`: Garmin Connect API client; counts the requests it sends.
-- `internal/garminsync/`: backfill and ongoing sync of Garmin data into the database.
+- `internal/garminsync/`: the Garmin data feature: sync worker, the activity, split, health, progress and sync tables, the `/api/data` routes and the activity and health tools.
 - `web/`: the React app; `web/embed.go` embeds the built files with `go:embed`.
 
 ## Commands

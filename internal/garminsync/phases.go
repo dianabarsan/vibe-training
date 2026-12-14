@@ -27,7 +27,7 @@ type syncRun struct {
 	log      *slog.Logger
 	now      func() time.Time
 
-	progress db.Progress
+	progress Progress
 	today    time.Time
 	// startedAt is when the sync started; the phases fetch up to its day, so
 	// it is saved as the last sync time.
@@ -119,7 +119,7 @@ func newSyncRun(worker *Worker) *syncRun {
 // start loads the progress and sets the phases' starting points: the saved
 // backfill progress, moved back to the sync window once a sync has completed.
 func (run *syncRun) start(ctx context.Context, extend bool) error {
-	progress, err := run.database.GetProgress(ctx)
+	progress, err := GetProgress(ctx, run.database)
 	if err != nil {
 		return err
 	}
@@ -139,7 +139,7 @@ func (run *syncRun) start(ctx context.Context, extend bool) error {
 	}
 	run.setWindow()
 	run.worker.setLastSyncAt(run.progress.LastSyncEnd)
-	return run.database.SetProgress(ctx, run.progress)
+	return SetProgress(ctx, run.database, run.progress)
 }
 
 // moveMarksToWindow moves each phase's mark, and the mark a pending extension
@@ -192,7 +192,7 @@ func (run *syncRun) complete() bool { return !run.activities.blocked && !run.hea
 // end, shown on the Data page.
 func (run *syncRun) markSynced(ctx context.Context) error {
 	run.progress.LastSyncAt, run.progress.LastSyncEnd = run.startedAt, run.now()
-	if err := run.database.SetProgress(ctx, run.progress); err != nil {
+	if err := SetProgress(ctx, run.database, run.progress); err != nil {
 		return err
 	}
 	run.worker.setLastSyncAt(run.progress.LastSyncEnd)
@@ -240,7 +240,7 @@ func (run *syncRun) nextPhaseChunk(ctx context.Context, phase *phase) (bool, err
 		return false, err
 	}
 	*phase.mark = formatDay(chunk.to)
-	return true, run.database.SetProgress(ctx, run.progress)
+	return true, SetProgress(ctx, run.database, run.progress)
 }
 
 // endFetchedExtension sends phase back to where it was once the added year
@@ -250,7 +250,7 @@ func (run *syncRun) endFetchedExtension(ctx context.Context, phase *phase) error
 		return nil
 	}
 	*phase.mark, *phase.extendTo, *phase.resumeAt = *phase.resumeAt, "", ""
-	return run.database.SetProgress(ctx, run.progress)
+	return SetProgress(ctx, run.database, run.progress)
 }
 
 // chunkAfterMark returns the chunk that follows phase's mark, or false when
@@ -313,7 +313,7 @@ func (run *syncRun) fetchItem(ctx context.Context, kindItem chunkItem, item stri
 // failure.
 func (run *syncRun) retryDone(ctx context.Context, phase *phase) error {
 	for _, kindItem := range phase.items {
-		items, err := run.database.RetryableItems(ctx, kindItem.prefix)
+		items, err := RetryableItems(ctx, run.database, kindItem.prefix)
 		if err != nil {
 			return err
 		}
@@ -386,7 +386,7 @@ func (run *syncRun) activityChunk(ctx context.Context, item string, chunk span) 
 	}
 	keep := make([]int64, 0, len(list))
 	for _, activity := range list {
-		if _, err := run.database.UpsertActivity(ctx, toActivity(activity, run.location)); err != nil {
+		if _, err := UpsertActivity(ctx, run.database, toActivity(activity, run.location)); err != nil {
 			return err
 		}
 		run.savedActivities[activity.ID] = true
@@ -394,10 +394,10 @@ func (run *syncRun) activityChunk(ctx context.Context, item string, chunk span) 
 	}
 	// Only the chunk itself: the extra days at each end belong to the chunks
 	// either side, and Garmin may file an activity near midnight differently.
-	if _, err := run.database.DeleteActivitiesNotIn(ctx, formatDay(chunk.from), formatDay(chunk.to), keep); err != nil {
+	if _, err := DeleteActivitiesNotIn(ctx, run.database, formatDay(chunk.from), formatDay(chunk.to), keep); err != nil {
 		return err
 	}
-	return run.database.ClearFailure(ctx, item)
+	return ClearFailure(ctx, run.database, item)
 }
 
 // failed handles a failed Garmin request for item. A throttle, a rejected

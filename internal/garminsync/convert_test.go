@@ -9,7 +9,6 @@ import (
 
 	garminconnect "github.com/dianabarsan/garmin-training/garmin-connect"
 
-	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
 )
 
@@ -49,11 +48,11 @@ func TestActivityDayFromLocalStartTime(t *testing.T) {
 
 		harness.run(worker)
 
-		acts, err := harness.database.LatestActivities(t.Context(), 10)
+		acts, err := garminsync.LatestActivities(t.Context(), harness.database, 10)
 		if err != nil || len(acts) != 2 {
 			t.Fatalf("LatestActivities = %+v, %v", acts, err)
 		}
-		byID := map[int64]db.Activity{acts[0].ID: acts[0], acts[1].ID: acts[1]}
+		byID := map[int64]garminsync.Activity{acts[0].ID: acts[0], acts[1].ID: acts[1]}
 		if activity := byID[1]; activity.Day != "2026-12-03" || activity.StartLocal.Format(time.RFC3339) != "2026-12-03T23:30:00+02:00" {
 			t.Errorf("late run day %s, start %s; want Garmin's local 2026-12-03 23:30+02:00", activity.Day, activity.StartLocal)
 		}
@@ -84,7 +83,7 @@ func TestSyncFillsParentType(t *testing.T) {
 		harness.fake.addActivity(fakeActivity{ID: 3, TypeKey: "indoor_rowing", TypeID: 15, ParentID: 29, Day: day(-1)})
 		harness.run(harness.worker)
 
-		got := map[int64]db.Activity{}
+		got := map[int64]garminsync.Activity{}
 		for _, activity := range harness.activities() {
 			got[activity.ID] = activity
 		}

@@ -113,7 +113,7 @@ type rememberArguments struct {
 // remember saves a chat entry. Its result names the text it replaced.
 func (tools *Tools) remember(ctx context.Context, _ int64, arguments string) (any, error) {
 	var parsed rememberArguments
-	if err := decodeArguments(arguments, &parsed); err != nil {
+	if err := llmtools.DecodeArguments(arguments, &parsed); err != nil {
 		return nil, err
 	}
 	if parsed.Kind != db.KindFact && parsed.Kind != db.KindCoachNote {
@@ -167,7 +167,7 @@ type forgetArguments struct {
 // forget removes a chat entry. A block entry can't be removed by the model.
 func (tools *Tools) forget(ctx context.Context, _ int64, arguments string) (any, error) {
 	var parsed forgetArguments
-	if err := decodeArguments(arguments, &parsed); err != nil {
+	if err := llmtools.DecodeArguments(arguments, &parsed); err != nil {
 		return nil, err
 	}
 	if strings.TrimSpace(parsed.Reason) == "" {
@@ -213,20 +213,20 @@ func (tools *Tools) chatEntry(ctx context.Context, key string) (*db.Memory, erro
 // getAboutMeHistory returns every about-me version, oldest first.
 func (tools *Tools) getAboutMeHistory(ctx context.Context, _ int64, arguments string) (any, error) {
 	var parsed struct{}
-	if err := decodeArguments(arguments, &parsed); err != nil {
+	if err := llmtools.DecodeArguments(arguments, &parsed); err != nil {
 		return nil, err
 	}
 	versions, err := tools.database.AboutMeVersions(ctx)
 	if err != nil {
 		return nil, err
 	}
-	list := listResult{
-		key:     "versions",
-		items:   make([]map[string]any, 0, len(versions)),
-		cutHint: "older versions left out",
+	list := llmtools.List{
+		Key:     "versions",
+		Items:   make([]map[string]any, 0, len(versions)),
+		CutHint: "older versions left out",
 	}
 	for _, version := range versions {
-		list.items = append(list.items, map[string]any{
+		list.Items = append(list.Items, map[string]any{
 			"date": version.CreatedAt.In(tools.location).Format(time.DateTime),
 			"text": version.Text,
 		})

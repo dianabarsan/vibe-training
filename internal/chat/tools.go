@@ -1,6 +1,6 @@
 // Package chat answers questions about the owner's Garmin data with an LLM.
-// This file holds the data tools the model calls: their registry, argument
-// checks and the result size cut.
+// This file holds the memory and search tools and the runner for every tool
+// the model calls: argument checks are in llmtools, the result size cut here.
 package chat
 
 import (
@@ -8,13 +8,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"maps"
 	"strings"
 	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/garminconnector"
+	"github.com/dianabarsan/vibe-training/internal/garminsync"
 	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 	"github.com/dianabarsan/vibe-training/internal/llmtools"
 	"github.com/dianabarsan/vibe-training/internal/search"
@@ -23,14 +23,9 @@ import (
 const (
 	// maxResultBytes caps the JSON text, in bytes, one tool result sends to the model.
 	maxResultBytes = 20000
-	// maxRangeDays caps a from-to range, both days counted.
-	maxRangeDays = 366
 	// cutNote tells the model that a list was cut.
 	cutNote = "result cut; narrow the range"
 )
-
-// dateRule is the part of every ranged tool's description about dates.
-const dateRule = "`from` and `to` are local dates YYYY-MM-DD, both required and inclusive, at most 366 days, counting both ends."
 
 // ToolResult is one tool call's outcome. Content is the JSON text sent to the
 // model; ErrCode is empty on success. A cut result carries both its data and
@@ -113,127 +108,8 @@ type toolSpec struct {
 	run                           handler
 }
 
-// rangeParameters is the schema of the ranged health tools.
-const rangeParameters = `{
-  "type": "object",
-  "properties": {
-    "from": {
-      "type": "string",
-      "description": "first local date, YYYY-MM-DD"
-    },
-    "to": {
-      "type": "string",
-      "description": "last local date, YYYY-MM-DD, inclusive"
-    },
-    "full": {
-      "type": "boolean",
-      "description": "return Garmin's stored record instead of the picked fields; default false"
-    }
-  },
-  "required": [
-    "from",
-    "to"
-  ],
-  "additionalProperties": false
-}`
-
 // toolSpecs lists the tools in the order the model sees them.
 var toolSpecs = []toolSpec{
-	{
-		name: "list_activities",
-		description: "Lists activities, oldest first. " + dateRule + " Optional `type` is a Garmin type key; " +
-			"a parent key also matches its child types (running includes trail_running and treadmill_running). " +
-			"Each item: id, start (local YYYY-MM-DD HH:MM:SS), type, name, distance_km, duration (h:mm:ss), " +
-			"avg_hr (bpm), pace_min_km (m:ss per km, runs only), training_load, aerobic_te, place. " +
-			"Missing values are left out.",
-		parameters: `{
-  "type": "object",
-  "properties": {
-    "from": {
-      "type": "string",
-      "description": "first local date, YYYY-MM-DD"
-    },
-    "to": {
-      "type": "string",
-      "description": "last local date, YYYY-MM-DD, inclusive"
-    },
-    "type": {
-      "type": "string",
-      "description": "Garmin activity type key; empty for all"
-    }
-  },
-  "required": [
-    "from",
-    "to"
-  ],
-  "additionalProperties": false
-}`,
-		run: (*Tools).listActivities,
-	},
-	{
-		name: "get_activity",
-		description: "Returns one activity by id (from list_activities). Runs: start/end (local), distance_km, " +
-			"durations (h:mm:ss), pace and grade-adjusted pace (m:ss per km), heart rate (bpm) and time in " +
-			"HR zones, training effect, cadence, stride, power (W), fastest 1k/mile/5k, elevation (m), " +
-			"temperature (°C), body battery change, run/walk parts; `full: true` adds per-km splits. " +
-			"Strength: exercises with sets, reps, max_weight_kg, volume_kg. Other types: Garmin's fields in " +
-			"snake_case, distance in km, durations h:mm:ss, speeds as pace (m:ss per km) (vertical speed stays in m/s). " +
-			"Missing values are left out.",
-		parameters: `{
-  "type": "object",
-  "properties": {
-    "id": {
-      "type": "integer",
-      "description": "activity id"
-    },
-    "full": {
-      "type": "boolean",
-      "description": "runs: add per-km splits; default false"
-    }
-  },
-  "required": [
-    "id"
-  ],
-  "additionalProperties": false
-}`,
-		run: (*Tools).getActivity,
-	},
-	{
-		name: "get_sleep",
-		description: "Returns nights; `date` is the day the night ends. " + dateRule + " Each night: start and " +
-			"end (local YYYY-MM-DD HH:MM:SS), sleep and nap (h:mm:ss), score (0-100), score_label, avg_hr (bpm), " +
-			"spo2_avg and spo2_low (%), resp_avg, resp_low, resp_high (breaths/min), avg_stress (0-100), " +
-			"feedback, insight, personal_insight. `full: true` returns Garmin's stored night instead (its own " +
-			"key names, seconds and epoch milliseconds).",
-		parameters: rangeParameters,
-		run:        (*Tools).getSleep,
-	},
-	{
-		name: "get_daily",
-		description: "Returns daily summaries. " + dateRule + " Each day: steps, floors_up, floors_down, " +
-			"calories_total, calories_active, calories_resting (kcal), hr_resting, hr_min, hr_max (bpm), " +
-			"intensity_min_moderate and intensity_min_vigorous (minutes), resp_avg, resp_min, resp_max " +
-			"(breaths/min), stress_avg and stress_max (0-100), stress_label, stress_share (% of the day: rest, " +
-			"low, medium, high, activity), body_battery_min, _max, _charged, _drained, _latest (0-100), " +
-			"body_battery_feedback. `full: true` returns Garmin's stored day instead (its own key names).",
-		parameters: rangeParameters,
-		run:        (*Tools).getDaily,
-	},
-	{
-		name: "get_hrv",
-		description: "Returns overnight heart rate variability per day, in ms. " + dateRule + " Each day: " +
-			"last_night_avg, weekly_avg, last_night_5min_high, baseline_low_upper, baseline_balanced_low, " +
-			"baseline_balanced_upper, status, feedback. `full` adds nothing.",
-		parameters: rangeParameters,
-		run:        (*Tools).getHRV,
-	},
-	{
-		name: "get_vo2max",
-		description: "Returns VO2max (ml/kg/min) on the days Garmin updated it. " + dateRule + " Each day: " +
-			"vo2max, sport, sub_sport, cycling_vo2max (when there is one). `full` adds nothing.",
-		parameters: rangeParameters,
-		run:        (*Tools).getVO2Max,
-	},
 	memorySpecs[0],
 	memorySpecs[1],
 	memorySpecs[2],
@@ -263,7 +139,7 @@ func (toolbox *Toolbox) Definitions() []llmconnector.Tool {
 // typeList returns the stored activity type keys with their counts
 // ("running (12), strength_training (4)") for the system prompt.
 func typeList(ctx context.Context, database *db.DB) (string, error) {
-	types, err := database.ActivityTypes(ctx)
+	types, err := garminsync.ActivityTypes(ctx, database)
 	if err != nil {
 		return "", fmt.Errorf("activity types: %w", err)
 	}
@@ -273,7 +149,7 @@ func typeList(ctx context.Context, database *db.DB) (string, error) {
 // typeCountLabels formats the stored type counts for the model. A parent key
 // shows its own count and the total with its children, because the filter
 // matches children too.
-func typeCountLabels(types []db.TypeCount) []string {
+func typeCountLabels(types []garminsync.TypeCount) []string {
 	totals := make(map[string]int, len(types))
 	hasChildren := make(map[string]bool, len(types))
 	for _, typeCount := range types {
@@ -347,24 +223,14 @@ func errorContent(message string) string {
 	return string(content)
 }
 
-// listResult is a ranged tool's body: one named list of items.
-type listResult struct {
-	key   string
-	items []map[string]any
-	// cutHint ends the cut texts; "" means the ranged tools' "narrow the range".
-	cutHint string
-	// fields are the body's other top-level fields, kept whole when the list is cut.
-	fields map[string]any
-}
-
 // object is the list's JSON body: its fields, items under key and the note
 // when there is one.
-func (list listResult) object(items []json.RawMessage, note string) map[string]any {
-	object := maps.Clone(list.fields)
+func listObject(list llmtools.List, items []json.RawMessage, note string) map[string]any {
+	object := maps.Clone(list.Fields)
 	if object == nil {
 		object = map[string]any{}
 	}
-	object[list.key] = items
+	object[list.Key] = items
 	if note != "" {
 		object["note"] = note
 	}
@@ -372,16 +238,16 @@ func (list listResult) object(items []json.RawMessage, note string) map[string]a
 }
 
 // hint returns what the cut texts tell the model to do.
-func (list listResult) hint() string {
-	if list.cutHint == "" {
+func listHint(list llmtools.List) string {
+	if list.CutHint == "" {
 		return "narrow the range"
 	}
-	return list.cutHint
+	return list.CutHint
 }
 
 // encodeResult encodes body as JSON, cutting a list that doesn't fit.
 func encodeResult(body any) ToolResult {
-	if list, ok := body.(listResult); ok {
+	if list, ok := body.(llmtools.List); ok {
 		return encodeList(list)
 	}
 	content, err := json.Marshal(body)
@@ -399,25 +265,25 @@ func encodeResult(body any) ToolResult {
 // encodeList encodes {"<key>": [items]}. When that is over maxResultBytes it
 // keeps the newest whole items that fit, adds the cut note and reports
 // truncated.
-func encodeList(list listResult) ToolResult {
-	encoded := make([]json.RawMessage, len(list.items))
-	for index, item := range list.items {
+func encodeList(list llmtools.List) ToolResult {
+	encoded := make([]json.RawMessage, len(list.Items))
+	for index, item := range list.Items {
 		content, err := json.Marshal(item)
 		if err != nil {
 			return errorResult(err)
 		}
 		encoded[index] = content
 	}
-	whole, err := json.Marshal(list.object(encoded, ""))
+	whole, err := json.Marshal(listObject(list, encoded, ""))
 	if err != nil {
 		return errorResult(err)
 	}
 	if len(whole) <= maxResultBytes {
 		return ToolResult{Content: string(whole)}
 	}
-	note := "result cut; " + list.hint()
+	note := "result cut; " + listHint(list)
 	first := newestThatFit(list, note, encoded)
-	cut, err := json.Marshal(list.object(encoded[first:], note))
+	cut, err := json.Marshal(listObject(list, encoded[first:], note))
 	if err != nil {
 		return errorResult(err)
 	}
@@ -425,7 +291,7 @@ func encodeList(list listResult) ToolResult {
 		"result cut to the newest %d of %d items; %s",
 		len(encoded)-first,
 		len(encoded),
-		list.hint(),
+		listHint(list),
 	)
 	return ToolResult{
 		Content:    string(cut),
@@ -436,8 +302,8 @@ func encodeList(list listResult) ToolResult {
 
 // newestThatFit returns the index of the oldest item that still fits when the
 // newest items are kept with the cut note, within maxResultBytes.
-func newestThatFit(list listResult, note string, encoded []json.RawMessage) int {
-	empty, _ := json.Marshal(list.object([]json.RawMessage{}, note)) // fields hold strings and numbers: always encodes
+func newestThatFit(list llmtools.List, note string, encoded []json.RawMessage) int {
+	empty, _ := json.Marshal(listObject(list, []json.RawMessage{}, note)) // fields hold strings and numbers: always encodes
 	size, first := len(empty), len(encoded)
 	for first > 0 {
 		next := size + len(encoded[first-1])
@@ -450,46 +316,4 @@ func newestThatFit(list listResult, note string, encoded []json.RawMessage) int 
 		size, first = next, first-1
 	}
 	return first
-}
-
-// decodeArguments decodes the model's JSON arguments into target, refusing
-// unknown fields and anything after the object.
-func decodeArguments(arguments string, target any) error {
-	decoder := json.NewDecoder(strings.NewReader(arguments))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(target); err != nil {
-		return llmtools.Failed(llmtools.CodeBadArguments, "arguments are not the expected JSON object: %v", err)
-	}
-	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
-		return llmtools.Failed(llmtools.CodeBadArguments, "arguments have extra content after the JSON object")
-	}
-	return nil
-}
-
-// dayRange is a checked from-to range of local days.
-type dayRange struct {
-	from, to string
-}
-
-// checkRange checks a from-to range: both present, real dates, from <= to,
-// at most maxRangeDays days counting both ends.
-func checkRange(from, to string) (dayRange, error) {
-	if from == "" || to == "" {
-		return dayRange{}, llmtools.Failed(llmtools.CodeBadArguments, "from and to are both required (YYYY-MM-DD)")
-	}
-	first, err := time.Parse(time.DateOnly, from)
-	if err != nil {
-		return dayRange{}, llmtools.Failed(llmtools.CodeBadRange, "from %q is not a date in YYYY-MM-DD form", from)
-	}
-	last, err := time.Parse(time.DateOnly, to)
-	if err != nil {
-		return dayRange{}, llmtools.Failed(llmtools.CodeBadRange, "to %q is not a date in YYYY-MM-DD form", to)
-	}
-	if last.Before(first) {
-		return dayRange{}, llmtools.Failed(llmtools.CodeBadRange, "from %s is after to %s", from, to)
-	}
-	if days := int(last.Sub(first).Hours()/24) + 1; days > maxRangeDays {
-		return dayRange{}, llmtools.Failed(llmtools.CodeBadRange, "the range is %d days; at most %d", days, maxRangeDays)
-	}
-	return dayRange{from: from, to: to}, nil
 }

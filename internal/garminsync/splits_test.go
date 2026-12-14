@@ -50,7 +50,7 @@ func TestTreadmillRunWithoutDistance(t *testing.T) {
 		if recorded := harness.syncErrors(); len(recorded) != 0 {
 			t.Errorf("errors = %+v, want none", recorded)
 		}
-		done, total, err := harness.database.SplitCounts(t.Context())
+		done, total, err := garminsync.SplitCounts(t.Context(), harness.database)
 		if err != nil || done != 1 || total != 1 {
 			t.Errorf("SplitCounts = %d/%d, %v; want 1/1", done, total, err)
 		}

@@ -143,7 +143,7 @@ func (tools *Tools) searchPast(ctx context.Context, chatID int64, arguments stri
 // when dates are given, a range checked like the data tools'.
 func parseSearch(arguments string) (string, db.SearchFilter, error) {
 	var parsed searchArguments
-	if err := decodeArguments(arguments, &parsed); err != nil {
+	if err := llmtools.DecodeArguments(arguments, &parsed); err != nil {
 		return "", db.SearchFilter{}, err
 	}
 	if strings.TrimSpace(parsed.Query) == "" {
@@ -160,11 +160,11 @@ func parseSearch(arguments string) (string, db.SearchFilter, error) {
 	}
 	filter := db.SearchFilter{Kind: parsed.Kind}
 	if parsed.From != "" || parsed.To != "" {
-		days, err := checkRange(parsed.From, parsed.To)
+		days, err := llmtools.CheckRange(parsed.From, parsed.To)
 		if err != nil {
 			return "", db.SearchFilter{}, err
 		}
-		filter.From, filter.To = days.from, days.to
+		filter.From, filter.To = days.From, days.To
 	}
 	return parsed.Query, filter, nil
 }
@@ -222,7 +222,7 @@ type getChatArguments struct {
 // oldest first; a cut keeps the newest.
 func (tools *Tools) getChat(ctx context.Context, _ int64, arguments string) (any, error) {
 	var parsed getChatArguments
-	if err := decodeArguments(arguments, &parsed); err != nil {
+	if err := llmtools.DecodeArguments(arguments, &parsed); err != nil {
 		return nil, err
 	}
 	if parsed.ID == nil {
@@ -239,11 +239,11 @@ func (tools *Tools) getChat(ctx context.Context, _ int64, arguments string) (any
 	if err != nil {
 		return nil, err
 	}
-	list := listResult{
-		key:     "messages",
-		items:   make([]map[string]any, 0, len(rows)),
-		cutHint: "older messages left out",
-		fields: map[string]any{
+	list := llmtools.List{
+		Key:     "messages",
+		Items:   make([]map[string]any, 0, len(rows)),
+		CutHint: "older messages left out",
+		Fields: map[string]any{
 			"chat": map[string]any{
 				"id":         chat.ID,
 				"title":      chat.Title,
@@ -253,7 +253,7 @@ func (tools *Tools) getChat(ctx context.Context, _ int64, arguments string) (any
 	}
 	for _, row := range rows {
 		if role, text, ok := historyLine(row); ok {
-			list.items = append(list.items, map[string]any{
+			list.Items = append(list.Items, map[string]any{
 				"date": tools.localTime(row.CreatedAt),
 				"role": role,
 				"text": text,

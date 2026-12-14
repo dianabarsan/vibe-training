@@ -6,20 +6,18 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/chat"
+	"github.com/dianabarsan/vibe-training/internal/config"
 	"github.com/dianabarsan/vibe-training/internal/db"
+	"github.com/dianabarsan/vibe-training/internal/garminsync"
 	"github.com/dianabarsan/vibe-training/internal/llmtools"
 )
 
 // testZone is the owner's zone in these tests: UTC+2, like Bucharest in winter.
 var testZone = time.FixedZone("test", 2*60*60)
-
-// ownerValues are the person-name values in the fixtures; none may reach the model.
-var ownerValues = []string{"Ana Runner", "ana_runner", "profile.png"}
 
 // testEmbedModel is the embedding model of the fake searcher and the waker.
 const testEmbedModel = "embed-model"
@@ -53,15 +51,22 @@ func newTools(t *testing.T) (*chat.Toolbox, *db.DB) {
 
 // newToolsWith opens an empty store and returns tools over it that search
 // with searcher and cutoff.
-// toolList is chat's tools over database at the test clock.
+// toolList is every registered tool over database at the test clock, the
+// way main.go builds them, with chat's own tools searching with searcher and
+// cutoff.
 func toolList(database *db.DB, searcher chat.Searcher, cutoff float64) []llmtools.Tool {
-	return chat.NewTools(
-		database,
-		testZone,
-		func() time.Time { return testNow },
-		searcher,
-		cutoff,
-	).List()
+	env := llmtools.Env{DB: database, Config: config.Config{Location: testZone}, Now: func() time.Time { return testNow }}
+	own := map[string]llmtools.Tool{}
+	for _, tool := range chat.NewTools(database, testZone, env.Now, searcher, cutoff).List() {
+		own[tool.Spec.Name] = tool
+	}
+	all := llmtools.Build(env, nil, nil)
+	for index, tool := range all {
+		if replacement, ok := own[tool.Spec.Name]; ok {
+			all[index] = replacement
+		}
+	}
+	return all
 }
 
 func newToolsWith(t *testing.T, searcher chat.Searcher, cutoff float64) (*chat.Toolbox, *db.DB) {
@@ -79,20 +84,12 @@ func newToolsWith(t *testing.T, searcher chat.Searcher, cutoff float64) (*chat.T
 }
 
 // addActivity stores an activity with the given ids, type, start and raw JSON.
-func addActivity(t *testing.T, database *db.DB, activity db.Activity, raw string) {
+func addActivity(t *testing.T, database *db.DB, activity garminsync.Activity, raw string) {
 	t.Helper()
 	activity.Day = activity.StartLocal.Format(time.DateOnly)
 	activity.Raw = json.RawMessage(raw)
-	if _, err := database.UpsertActivity(t.Context(), activity); err != nil {
+	if _, err := garminsync.UpsertActivity(t.Context(), database, activity); err != nil {
 		t.Fatalf("UpsertActivity %d: %v", activity.ID, err)
-	}
-}
-
-// addHealth stores one health day of kind.
-func addHealth(t *testing.T, database *db.DB, kind, day, raw string) {
-	t.Helper()
-	if err := database.UpsertHealthDay(t.Context(), kind, day, json.RawMessage(raw)); err != nil {
-		t.Fatalf("UpsertHealthDay %s %s: %v", kind, day, err)
 	}
 }
 
@@ -183,13 +180,16 @@ func wantValues(t *testing.T, item map[string]any, want map[string]any) {
 	}
 }
 
-// wantNoPrivateData checks that content holds no owner name and no GPS.
-func wantNoPrivateData(t *testing.T, content string) {
+// storeTypes stores a run (101), a trail run under it (102), a strength
+// session (201) and a mobility session (301), for the prompt's type list.
+func storeTypes(t *testing.T, database *db.DB) {
 	t.Helper()
-	lower := strings.ToLower(content)
-	for _, banned := range append(slices.Clone(ownerValues), "owner", "latitude", "longitude", gpsLatitude, gpsLongitude) {
-		if strings.Contains(lower, strings.ToLower(banned)) {
-			t.Errorf("result contains %q:\n%s", banned, content)
-		}
+	for _, activity := range []garminsync.Activity{
+		{ID: 101, StartLocal: at("2026-12-03", "09:00:00"), TypeKey: "running", TypeID: 1, ParentTypeID: 17},
+		{ID: 102, StartLocal: at("2026-12-03", "18:00:00"), TypeKey: "trail_running", TypeID: 6, ParentTypeID: 1},
+		{ID: 201, StartLocal: at("2026-12-04", "18:00:00"), TypeKey: "strength_training", TypeID: 13, ParentTypeID: 29},
+		{ID: 301, StartLocal: at("2026-12-05", "07:30:00"), TypeKey: "mobility", TypeID: 266, ParentTypeID: 29},
+	} {
+		addActivity(t, database, activity, `{}`)
 	}
 }

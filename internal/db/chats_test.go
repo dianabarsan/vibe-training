@@ -1,7 +1,6 @@
 package db_test
 
 import (
-	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -156,121 +155,6 @@ func TestChatUnknown(t *testing.T) {
 	}
 	if _, err := database.AddMessage(t.Context(), db.Message{ChatID: 99, Role: "user"}); err == nil {
 		t.Error("AddMessage to an unknown chat succeeded")
-	}
-}
-
-func typedActivity(id int64, day, typeKey string, typeID, parentID int64) db.Activity {
-	activity := run(id, day)
-	activity.TypeKey, activity.TypeID = typeKey, typeID
-	activity.ParentTypeID = parentID
-	return activity
-}
-
-func seedTypedActivities(t *testing.T, database *db.DB) {
-	t.Helper()
-	mustUpsert(t, database, typedActivity(1, "2026-12-01", "running", 1, 17))
-	mustUpsert(t, database, typedActivity(2, "2026-12-02", "trail_running", 6, 1))
-	mustUpsert(t, database, typedActivity(3, "2026-12-03", "treadmill_running", 18, 1))
-	mustUpsert(t, database, typedActivity(4, "2026-12-04", "strength_training", 13, 29))
-	mustUpsert(t, database, typedActivity(5, "2026-12-09", "running", 1, 17))
-}
-
-func activityIDs(activities []db.Activity) []int64 {
-	ids := make([]int64, len(activities))
-	for index, activity := range activities {
-		ids[index] = activity.ID
-	}
-	return ids
-}
-
-func TestActivitiesBetweenParentKey(t *testing.T) {
-	database := openStore(t)
-	seedTypedActivities(t, database)
-
-	tests := []struct {
-		name    string
-		typeKey string
-		want    []int64
-	}{
-		{"running includes its sub types", "running", []int64{1, 2, 3}},
-		{"a sub type returns only itself", "trail_running", []int64{2}},
-		{"empty type returns all in range", "", []int64{1, 2, 3, 4}},
-		{"unknown type returns none", "swimming", nil},
-	}
-	for _, test := range tests {
-		got, err := database.ActivitiesBetween(t.Context(), "2026-12-01", "2026-12-04", test.typeKey)
-		if err != nil {
-			t.Fatalf("%s: %v", test.name, err)
-		}
-		for _, activity := range got {
-			if len(activity.Raw) == 0 {
-				t.Errorf("%s: activity %d has no Raw", test.name, activity.ID)
-			}
-		}
-		ids := activityIDs(got)
-		if len(ids) != len(test.want) {
-			t.Errorf("%s: ids = %v, want %v", test.name, ids, test.want)
-			continue
-		}
-		for index := range ids {
-			if ids[index] != test.want[index] {
-				t.Errorf("%s: ids = %v, want %v", test.name, ids, test.want)
-			}
-		}
-	}
-}
-
-func TestActivityTypesCounts(t *testing.T) {
-	database := openStore(t)
-	seedTypedActivities(t, database)
-	got, err := database.ActivityTypes(t.Context())
-	if err != nil {
-		t.Fatalf("ActivityTypes: %v", err)
-	}
-	if len(got) != 4 || got[0] != (db.TypeCount{Key: "running", Count: 2}) {
-		t.Errorf("ActivityTypes = %+v", got)
-	}
-	for _, typeCount := range got {
-		if typeCount.Key == "trail_running" && typeCount.ParentKey != "running" {
-			t.Errorf("trail_running parent = %q, want running", typeCount.ParentKey)
-		}
-		if typeCount.Key == "treadmill_running" && typeCount.ParentKey != "running" {
-			t.Errorf("treadmill_running parent = %q, want running", typeCount.ParentKey)
-		}
-	}
-}
-
-func TestActivityByID(t *testing.T) {
-	database := openStore(t)
-	seedTypedActivities(t, database)
-	got, err := database.Activity(t.Context(), 2)
-	if err != nil {
-		t.Fatalf("Activity: %v", err)
-	}
-	if got.TypeKey != "trail_running" || got.ParentTypeKey != "running" || got.TypeID != 6 || got.ParentTypeID != 1 || len(got.Raw) == 0 {
-		t.Errorf("Activity = %+v", got)
-	}
-	if _, err := database.Activity(t.Context(), 99); !errors.Is(err, db.ErrNotFound) {
-		t.Errorf("Activity(99) error = %v, want ErrNotFound", err)
-	}
-}
-
-func TestHealthDays(t *testing.T) {
-	database := openStore(t)
-	for _, day := range []string{"2026-12-03", "2026-12-01", "2026-12-02"} {
-		if err := database.UpsertHealthDay(t.Context(), db.KindSleep, day, json.RawMessage(`{"d":"`+day+`"}`)); err != nil {
-			t.Fatalf("UpsertHealthDay: %v", err)
-		}
-	}
-	if err := database.UpsertHealthDay(t.Context(), db.KindHRV, "2026-12-02", json.RawMessage(`{}`)); err != nil {
-		t.Fatalf("UpsertHealthDay: %v", err)
-	}
-	got, err := database.HealthDays(t.Context(), db.KindSleep, "2026-12-01", "2026-12-02")
-	if err != nil {
-		t.Fatalf("HealthDays: %v", err)
-	}
-	if len(got) != 2 || got[0].Day != "2026-12-01" || string(got[1].Raw) != `{"d":"2026-12-02"}` {
-		t.Errorf("HealthDays = %+v", got)
 	}
 }
 

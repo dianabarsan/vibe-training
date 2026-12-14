@@ -146,7 +146,7 @@ func (worker *Worker) Run(ctx context.Context) {
 // loadRefused shows the kinds Garmin refused before the restart as
 // unavailable, while the first sync asks for each of them once more.
 func (worker *Worker) loadRefused(ctx context.Context) {
-	missing, err := worker.database.RefusedKinds(ctx)
+	missing, err := RefusedKinds(ctx, worker.database)
 	if err != nil {
 		worker.logUnlessStopped(ctx, "garmin sync: read refused kinds", err)
 		return
@@ -219,7 +219,7 @@ func (worker *Worker) FetchAnotherYear() {
 	}
 	// Read under worker.mu: a sync clears worker.extend under it only after saving the
 	// extension, so this read sees either the flag or the saved extension.
-	progress, err := worker.database.GetProgress(context.Background())
+	progress, err := GetProgress(context.Background(), worker.database)
 	if err != nil {
 		worker.log.Error("garmin sync: read progress", "err", err)
 		return
@@ -234,7 +234,7 @@ func (worker *Worker) FetchAnotherYear() {
 
 // Status returns the worker's current state.
 func (worker *Worker) Status(ctx context.Context) Status {
-	lastSync, err := worker.database.LastSync(ctx)
+	lastSync, err := LastSync(ctx, worker.database)
 	if err != nil {
 		worker.log.Error("garmin sync: read last sync", "err", err)
 	}
@@ -388,7 +388,7 @@ func (worker *Worker) finish(ctx, syncCtx context.Context, run *syncRun, err err
 }
 
 // outcome returns the state and the syncs row that the run's end err leads to.
-func (worker *Worker) outcome(ctx, syncCtx context.Context, run *syncRun, err error) (string, db.SyncEnd) {
+func (worker *Worker) outcome(ctx, syncCtx context.Context, run *syncRun, err error) (string, SyncEnd) {
 	switch {
 	case err == nil:
 		return worker.ranToEnd(ctx, run)
@@ -405,7 +405,7 @@ func (worker *Worker) outcome(ctx, syncCtx context.Context, run *syncRun, err er
 // ranToEnd saves a sync that went through every phase as synced when it
 // reached today, and returns the state and syncs row: done when nothing was
 // left for the next sync.
-func (worker *Worker) ranToEnd(ctx context.Context, run *syncRun) (string, db.SyncEnd) {
+func (worker *Worker) ranToEnd(ctx context.Context, run *syncRun) (string, SyncEnd) {
 	if !run.complete() {
 		return StateIdle, run.end(outcomeFailed, run.stopErrorID)
 	}
@@ -443,7 +443,7 @@ func (worker *Worker) setLastSyncAt(lastSyncAt time.Time) {
 
 // updateSkipped refreshes the skipped item count shown by Status.
 func (worker *Worker) updateSkipped(ctx context.Context) {
-	skipped, err := worker.database.SkippedItems(ctx)
+	skipped, err := SkippedItems(ctx, worker.database)
 	if err != nil {
 		worker.log.Error("garmin sync: count skipped items", "err", err)
 		return

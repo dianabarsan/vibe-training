@@ -30,8 +30,6 @@ const (
 	busyTimeoutMS = 5000
 	// timeLayout is fixed-width UTC, so stored instants sort as text.
 	timeLayout = "2006-01-02T15:04:05.000000000Z"
-	// localLayout keeps the wall clock and its offset of a local start time.
-	localLayout = "2006-01-02T15:04:05Z07:00"
 )
 
 // DB is the app's database. It is safe for concurrent use.

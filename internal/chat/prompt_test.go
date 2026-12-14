@@ -15,7 +15,7 @@ import (
 func TestPromptHasDateAndTypes(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
-		storeAll(t, harness.database)
+		storeTypes(t, harness.database)
 
 		harness.start(t, "hi")
 
@@ -83,7 +83,7 @@ func dataLine(prompt string) string {
 // mustStartSync opens a syncs row and returns its id.
 func mustStartSync(t *testing.T, database *db.DB) int64 {
 	t.Helper()
-	id, err := database.StartSync(t.Context(), garminsync.TriggerServerStart, testNow)
+	id, err := garminsync.StartSync(t.Context(), database, garminsync.TriggerServerStart, testNow)
 	if err != nil {
 		t.Fatalf("StartSync: %v", err)
 	}
