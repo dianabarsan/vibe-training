@@ -120,10 +120,10 @@ func equalStrings(got, want []string) bool {
 
 func TestLiveChatsReads(t *testing.T) {
 	live, database := liveChats(t, nil)
-	first, _, err := database.CreateChat(
-		t.Context(),
+	first, _, err := chat.CreateChat(
+		t.Context(), database,
 		"T",
-		db.Message{Turn: 1, Role: "user", Content: "hi", CreatedAt: chatStart},
+		chat.Message{Turn: 1, Role: "user", Content: "hi", CreatedAt: chatStart},
 	)
 	if err != nil {
 		t.Fatalf("CreateChat: %v", err)

@@ -20,8 +20,8 @@ type fakeChat struct {
 	mu sync.Mutex
 
 	connected bool
-	chats     []db.Chat
-	rows      []db.Message
+	chats     []chat.Chat
+	rows      []chat.Message
 	running   bool
 
 	startErr, sendErr                        error
@@ -40,12 +40,12 @@ type fakeChat struct {
 
 func (fake *fakeChat) Connected() bool { return fake.connected }
 
-func (fake *fakeChat) Start(_ context.Context, text string) (db.Chat, error) {
+func (fake *fakeChat) Start(_ context.Context, text string) (chat.Chat, error) {
 	fake.mu.Lock()
 	defer fake.mu.Unlock()
 	fake.gotText = text
 	if fake.startErr != nil {
-		return db.Chat{}, fake.startErr
+		return chat.Chat{}, fake.startErr
 	}
 	return fake.chats[0], nil
 }
@@ -78,24 +78,24 @@ func (fake *fakeChat) Closing() <-chan struct{} { return fake.closing }
 
 func (fake *fakeChat) EndStreams() {}
 
-func (fake *fakeChat) Chats(context.Context) ([]db.Chat, error) {
+func (fake *fakeChat) Chats(context.Context) ([]chat.Chat, error) {
 	return fake.chats, fake.chatsErr
 }
 
-func (fake *fakeChat) Chat(_ context.Context, id int64) (db.Chat, error) {
+func (fake *fakeChat) Chat(_ context.Context, id int64) (chat.Chat, error) {
 	if fake.chatErr != nil {
-		return db.Chat{}, fake.chatErr
+		return chat.Chat{}, fake.chatErr
 	}
 	for _, found := range fake.chats {
 		if found.ID == id {
 			return found, nil
 		}
 	}
-	return db.Chat{}, db.ErrNotFound
+	return chat.Chat{}, db.ErrNotFound
 }
 
-func (fake *fakeChat) Messages(_ context.Context, _ int64, afterSeq int) ([]db.Message, error) {
-	var rows []db.Message
+func (fake *fakeChat) Messages(_ context.Context, _ int64, afterSeq int) ([]chat.Message, error) {
+	var rows []chat.Message
 	for _, row := range fake.rows {
 		if row.Seq > afterSeq {
 			rows = append(rows, row)

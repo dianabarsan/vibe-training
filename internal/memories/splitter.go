@@ -1,4 +1,4 @@
-package memory
+package memories
 
 import (
 	"cmp"
@@ -126,7 +126,7 @@ func (splitter *Splitter) Shutdown() {
 // Save stores text (trimmed) as the newest about-me version and wakes the loop.
 func (splitter *Splitter) Save(ctx context.Context, text string) error {
 	text = strings.TrimSpace(text)
-	newest, err := splitter.database.NewestAboutMe(ctx)
+	newest, err := NewestAboutMe(ctx, splitter.database)
 	switch {
 	case err == nil:
 		if newest.Text == text {
@@ -135,7 +135,7 @@ func (splitter *Splitter) Save(ctx context.Context, text string) error {
 	case !errors.Is(err, db.ErrNotFound):
 		return err
 	}
-	if _, err := splitter.database.AddAboutMe(ctx, text, splitter.now()); err != nil {
+	if _, err := AddAboutMe(ctx, splitter.database, text, splitter.now()); err != nil {
 		return err
 	}
 	splitter.wakeUp()
@@ -144,7 +144,7 @@ func (splitter *Splitter) Save(ctx context.Context, text string) error {
 
 // SplitAgain sets a failed newest version back to pending and wakes the loop.
 func (splitter *Splitter) SplitAgain(ctx context.Context) error {
-	if err := splitter.database.RetrySplit(ctx); err != nil {
+	if err := RetrySplit(ctx, splitter.database); err != nil {
 		return err
 	}
 	splitter.wakeUp()
@@ -177,7 +177,7 @@ func (splitter *Splitter) splitPending(ctx context.Context) {
 		return
 	}
 	for ctx.Err() == nil {
-		version, err := splitter.database.NewestAboutMe(ctx)
+		version, err := NewestAboutMe(ctx, splitter.database)
 		if errors.Is(err, db.ErrNotFound) {
 			return
 		}
@@ -187,7 +187,7 @@ func (splitter *Splitter) splitPending(ctx context.Context) {
 			}
 			return
 		}
-		if version.SplitStatus != db.SplitPending {
+		if version.SplitStatus != SplitPending {
 			return
 		}
 		if err := splitter.split(ctx, version); err != nil {
@@ -201,7 +201,7 @@ func (splitter *Splitter) splitPending(ctx context.Context) {
 
 // split asks the model to split version and records the outcome. A cancelled
 // call records nothing.
-func (splitter *Splitter) split(ctx context.Context, version db.AboutMe) error {
+func (splitter *Splitter) split(ctx context.Context, version AboutMe) error {
 	prompt, err := splitter.prompt(ctx, version.Text)
 	if err != nil {
 		return err
@@ -229,29 +229,29 @@ func (splitter *Splitter) split(ctx context.Context, version db.AboutMe) error {
 	if err != nil {
 		return splitter.fail(ctx, version.ID, errorlog.Error{Code: codeBadSplit, Message: err.Error()})
 	}
-	_, err = splitter.database.WriteSplit(ctx, version.ID, entries)
+	_, err = WriteSplit(ctx, splitter.database, version.ID, entries)
 	return err
 }
 
 func (splitter *Splitter) fail(ctx context.Context, versionID int64, failure errorlog.Error) error {
 	failure.At = splitter.now()
-	_, err := splitter.database.FailSplit(ctx, versionID, failure)
+	_, err := FailSplit(ctx, splitter.database, versionID, failure)
 	return err
 }
 
 func (splitter *Splitter) prompt(ctx context.Context, block string) (string, error) {
-	memories, err := splitter.database.Memories(ctx)
+	entries, err := Memories(ctx, splitter.database)
 	if err != nil {
 		return "", err
 	}
 	slices.SortStableFunc(
-		memories,
-		func(first, second db.Memory) int {
+		entries,
+		func(first, second Memory) int {
 			return cmp.Compare(first.Key, second.Key)
 		},
 	)
-	lines := make([]string, 0, len(memories))
-	for _, memory := range memories {
+	lines := make([]string, 0, len(entries))
+	for _, memory := range entries {
 		lines = append(lines, "- "+memory.Key+": "+memory.Text)
 	}
 	current := "(none)"
@@ -271,7 +271,7 @@ type splitEntry struct {
 }
 
 // entries reads and checks the save_entries call of reply.
-func (splitter *Splitter) entries(reply llmconnector.Reply) ([]db.Memory, error) {
+func (splitter *Splitter) entries(reply llmconnector.Reply) ([]Memory, error) {
 	var call *llmconnector.ToolCall
 	for index := range reply.ToolCalls {
 		if reply.ToolCalls[index].Name == saveEntriesTool {
@@ -295,9 +295,9 @@ func (splitter *Splitter) entries(reply llmconnector.Reply) ([]db.Memory, error)
 }
 
 // checkSplitEntries checks every entry and that no key is used twice.
-func checkSplitEntries(found []splitEntry) ([]db.Memory, error) {
+func checkSplitEntries(found []splitEntry) ([]Memory, error) {
 	seen := make(map[string]bool, len(found))
-	entries := make([]db.Memory, 0, len(found))
+	entries := make([]Memory, 0, len(found))
 	for index, entry := range found {
 		number := index + 1
 		text := OneLine(entry.Text)
@@ -309,7 +309,7 @@ func checkSplitEntries(found []splitEntry) ([]db.Memory, error) {
 			return nil, fmt.Errorf("entry %d: key %q is used twice", number, entry.Key)
 		}
 		seen[entry.Key] = true
-		entries = append(entries, db.Memory{
+		entries = append(entries, Memory{
 			Key:    entry.Key,
 			Text:   text,
 			Date:   date,

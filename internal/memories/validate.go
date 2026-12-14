@@ -1,5 +1,5 @@
-// Package memory holds the memory entry checks and the about-me split.
-package memory
+// Package memories holds the memory entry checks and the about-me split.
+package memories
 
 import (
 	"errors"

@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/chat"
-	"github.com/dianabarsan/vibe-training/internal/db"
 )
 
 const heartbeatEvery = 25 * time.Second
@@ -18,7 +17,7 @@ const heartbeatEvery = 25 * time.Second
 func rowEvent(seq int, role, content string) chat.Event {
 	return chat.Event{
 		Kind: chat.EventRow,
-		Row:  &db.Message{ID: int64(100 + seq), Seq: seq, Turn: 1, Role: role, Content: content, CreatedAt: chatStart},
+		Row:  &chat.Message{ID: int64(100 + seq), Seq: seq, Turn: 1, Role: role, Content: content, CreatedAt: chatStart},
 	}
 }
 

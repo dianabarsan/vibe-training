@@ -6,6 +6,7 @@ import (
 	"maps"
 	"testing"
 
+	"github.com/dianabarsan/vibe-training/internal/chat"
 	"github.com/dianabarsan/vibe-training/internal/db"
 )
 
@@ -60,7 +61,7 @@ func TestInTxRollsBackOnError(t *testing.T) {
 	if !errors.Is(err, failure) {
 		t.Errorf("InTx = %v, want the work's error", err)
 	}
-	chats, err := database.Chats(t.Context())
+	chats, err := chat.Chats(t.Context(), database)
 	if err != nil {
 		t.Fatalf("Chats: %v", err)
 	}

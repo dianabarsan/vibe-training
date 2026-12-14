@@ -13,8 +13,8 @@ import (
 
 var chatStart = time.Date(2026, 12, 9, 7, 44, 0, 0, time.UTC)
 
-func sampleChats() []db.Chat {
-	return []db.Chat{
+func sampleChats() []chat.Chat {
+	return []chat.Chat{
 		{ID: 2, Title: "Newer", StartedAt: chatStart.Add(time.Hour), LastMessageAt: chatStart.Add(2 * time.Hour)},
 		{ID: 1, Title: "Older", StartedAt: chatStart, LastMessageAt: chatStart.Add(time.Minute)},
 	}
@@ -165,8 +165,8 @@ func TestSendMessageChecks(t *testing.T) {
 	}
 }
 
-func chatRows() []db.Message {
-	return []db.Message{
+func chatRows() []chat.Message {
+	return []chat.Message{
 		{ID: 10, Seq: 1, Turn: 1, Role: "user", Content: "hi", CreatedAt: chatStart, DataFresh: true, SyncID: 4},
 		{
 			ID: 11, Seq: 2, Turn: 1, Round: 1, Role: "assistant", Content: "", ToolCalls: `[{"id":"c1"}]`,

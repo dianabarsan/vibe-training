@@ -69,10 +69,10 @@ Refactor in progress: the code is moving from one package per kind of code (`ser
 - `internal/server/`: `server.New(cfg, files, features)`: open routes, the login check around every feature route, the web app; `helpers.go` for handlers.
 - `internal/llmconnector/`: OpenAI-compatible chat and embeddings client.
 - `internal/llmtools/`: registry of the tools the model can call (each feature registers a builder in `init`, `main.go` builds them once at startup), argument and date-range checks.
-- `internal/chat/`: chat turns, memory and search tools, the tool runner, live stream hub.
+- `internal/chat/`: chat turns, the chat and message tables (and, for now, the memory writes of `remember` and `forget`), search tools, the tool runner, live stream hub.
 - `internal/errorlog/`: the `errors` table; `Add` takes a `*sql.DB` or the caller's `*sql.Tx`.
 - `internal/formatters/`: units (km, pace, h:mm:ss) and tool action lines.
-- `internal/memory/`: memory entry checks and the about-me split.
+- `internal/memories/`: the memory feature: the `about_me`, `memories` and `memory_archive` tables, the split worker, the `/api/memory` routes and the `remember`, `forget` and `get_about_me_history` tools.
 - `internal/search/`: background embedding of past talk, vector encoding and cosine score.
 - `internal/db/`: SQLite database, migrations and queries.
 - `internal/garminconnector/`: Garmin Connect API client; counts the requests it sends.

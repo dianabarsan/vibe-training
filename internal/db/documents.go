@@ -15,8 +15,8 @@ const (
 	KindMemoryArchive = "memory_archive"
 )
 
-// pieceDateLayout is the layout of documents.date and memory entry dates.
-const pieceDateLayout = time.DateTime
+// PieceDateLayout is the layout of documents.date and memory entry dates.
+const PieceDateLayout = time.DateTime
 
 // Document is one searchable piece of past talk.
 type Document struct {
@@ -52,8 +52,9 @@ type SearchFilter struct {
 	SkipChat int64  // pieces of this chat are left out; 0 = none
 }
 
-// insertPiece stores one piece, not yet embedded.
-func insertPiece(ctx context.Context, tx *sql.Tx, piece Document) error {
+// InsertPiece stores one piece, not yet embedded, in the caller's
+// transaction. TODO(refactor Task 12): becomes history.Add.
+func InsertPiece(ctx context.Context, tx *sql.Tx, piece Document) error {
 	_, err := tx.ExecContext(
 		ctx,
 		`INSERT INTO documents (kind, date, approx, text, link_id) VALUES (?, ?, ?, ?, ?)`,
@@ -69,29 +70,9 @@ func insertPiece(ctx context.Context, tx *sql.Tx, piece Document) error {
 	return nil
 }
 
-// insertMessagePiece writes the piece of message, if it has one: a user
-// message, or a final reply (text, no tool calls, not an error).
-func insertMessagePiece(ctx context.Context, tx *sql.Tx, location *time.Location, message Message) error {
-	var kind string
-	switch {
-	case message.Role == "user":
-		kind = KindUserMessage
-	case message.Role == "assistant" && message.Content != "" && message.ToolCalls == "" && !message.IsError:
-		kind = KindModelReply
-	default:
-		return nil
-	}
-	return insertPiece(ctx, tx, Document{
-		Kind:   kind,
-		Date:   message.CreatedAt.In(location).Format(pieceDateLayout),
-		Text:   message.Content,
-		LinkID: message.ID,
-	})
-}
-
-// insertArchivePieces writes a memory_archive piece for every row of the
-// memory_archive table with an id above afterID.
-func insertArchivePieces(ctx context.Context, tx *sql.Tx, afterID int64) error {
+// InsertArchivePieces writes a memory_archive piece for every row of the
+// memory_archive table with an id above afterID, in the caller's transaction.
+func InsertArchivePieces(ctx context.Context, tx *sql.Tx, afterID int64) error {
 	rows, err := tx.QueryContext(
 		ctx,
 		`SELECT id, key, kind, text, archive_reason, date, approx FROM memory_archive WHERE id > ? ORDER BY id`,
@@ -112,7 +93,7 @@ func insertArchivePieces(ctx context.Context, tx *sql.Tx, afterID int64) error {
 		return fmt.Errorf("read archived entries: %w", err)
 	}
 	for _, piece := range pieces {
-		if err := insertPiece(ctx, tx, piece); err != nil {
+		if err := InsertPiece(ctx, tx, piece); err != nil {
 			return err
 		}
 	}
@@ -257,4 +238,12 @@ func (database *DB) SearchCandidates(ctx context.Context, model string, filter S
 		return nil, fmt.Errorf("search candidates: %w", err)
 	}
 	return candidates, nil
+}
+
+// nullableText stores "" as NULL.
+func nullableText(value string) any {
+	if value == "" {
+		return nil
+	}
+	return value
 }

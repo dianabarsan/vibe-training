@@ -5,8 +5,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dianabarsan/vibe-training/internal/chat"
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/errorlog"
+	"github.com/dianabarsan/vibe-training/internal/memories"
 )
 
 const testModel = "embed-v1"
@@ -20,9 +22,9 @@ func pendingPieces(t *testing.T, database *db.DB) []db.Document {
 	return pieces
 }
 
-func addRow(t *testing.T, database *db.DB, message db.Message) db.Message {
+func addRow(t *testing.T, database *db.DB, message chat.Message) chat.Message {
 	t.Helper()
-	added, err := database.AddMessage(t.Context(), message)
+	added, err := chat.AddMessage(t.Context(), database, message)
 	if err != nil {
 		t.Fatalf("AddMessage: %v", err)
 	}
@@ -31,8 +33,8 @@ func addRow(t *testing.T, database *db.DB, message db.Message) db.Message {
 
 func TestUserMessageWritesPiece(t *testing.T) {
 	database := openStore(t)
-	chat, first := mustCreateChat(t, database, "chat")
-	second := addRow(t, database, db.Message{ChatID: chat.ID, Turn: 1, Role: "user", Content: "how was my week", CreatedAt: memoryAt})
+	conversation, first := mustCreateChat(t, database)
+	second := addRow(t, database, chat.Message{ChatID: conversation.ID, Turn: 1, Role: "user", Content: "how was my week", CreatedAt: memoryAt})
 
 	pieces := pendingPieces(t, database)
 
@@ -57,9 +59,9 @@ func TestUserMessageWritesPiece(t *testing.T) {
 
 func TestFinalReplyWritesPiece(t *testing.T) {
 	database := openStore(t)
-	chat, _ := mustCreateChat(t, database, "chat")
-	reply := addRow(t, database, db.Message{
-		ChatID:    chat.ID,
+	conversation, _ := mustCreateChat(t, database)
+	reply := addRow(t, database, chat.Message{
+		ChatID:    conversation.ID,
 		Turn:      1,
 		Role:      "assistant",
 		Content:   "Rest today.",
@@ -69,23 +71,23 @@ func TestFinalReplyWritesPiece(t *testing.T) {
 	pieces := pendingPieces(t, database)
 
 	if len(pieces) != 2 || pieces[1].Kind != db.KindModelReply || pieces[1].Text != "Rest today." ||
-		pieces[1].LinkID != reply.ID || pieces[1].ChatID != chat.ID {
+		pieces[1].LinkID != reply.ID || pieces[1].ChatID != conversation.ID {
 		t.Errorf("pieces = %+v, want a model_reply for %d", pieces, reply.ID)
 	}
 }
 
 func TestToolCallRowWritesNoPiece(t *testing.T) {
 	database := openStore(t)
-	chat, _ := mustCreateChat(t, database, "chat")
-	addRow(t, database, db.Message{
-		ChatID:    chat.ID,
+	conversation, _ := mustCreateChat(t, database)
+	addRow(t, database, chat.Message{
+		ChatID:    conversation.ID,
 		Turn:      1,
 		Role:      "assistant",
 		Content:   "Let me look.",
 		ToolCalls: `[{"id":"call_1"}]`,
 		CreatedAt: memoryAt,
 	})
-	addRow(t, database, db.Message{ChatID: chat.ID, Turn: 1, Role: "tool", Content: "{}", CreatedAt: memoryAt})
+	addRow(t, database, chat.Message{ChatID: conversation.ID, Turn: 1, Role: "tool", Content: "{}", CreatedAt: memoryAt})
 
 	if pieces := pendingPieces(t, database); len(pieces) != 1 {
 		t.Errorf("pieces = %+v, want only the user message", pieces)
@@ -94,11 +96,11 @@ func TestToolCallRowWritesNoPiece(t *testing.T) {
 
 func TestErrorRowWritesNoPiece(t *testing.T) {
 	database := openStore(t)
-	chat, _ := mustCreateChat(t, database, "chat")
-	_, err := database.AddErrorMessage(
-		t.Context(),
-		db.Message{
-			ChatID:    chat.ID,
+	conversation, _ := mustCreateChat(t, database)
+	_, err := chat.AddErrorMessage(
+		t.Context(), database,
+		chat.Message{
+			ChatID:    conversation.ID,
 			Turn:      1,
 			Role:      "assistant",
 			Content:   "model failed",
@@ -140,17 +142,17 @@ func pieceTexts(pieces []db.Document, kind string) []string {
 
 func firstChatEntryID(t *testing.T, database *db.DB) int64 {
 	t.Helper()
-	memories, err := database.Memories(t.Context())
-	if err != nil || len(memories) == 0 {
-		t.Fatalf("Memories = %v, %v", memories, err)
+	entries, err := memories.Memories(t.Context(), database)
+	if err != nil || len(entries) == 0 {
+		t.Fatalf("Memories = %v, %v", entries, err)
 	}
-	return memories[0].ID
+	return entries[0].ID
 }
 
 func TestArchiveWritesMemoryArchivePiece(t *testing.T) {
-	entry := db.Memory{
+	entry := memories.Memory{
 		Key:    "knee",
-		Kind:   db.KindFact,
+		Kind:   memories.KindFact,
 		Text:   "left knee hurts on downhills",
 		Reason: "felt it twice",
 		Date:   "2026-11-20 08:00:00",
@@ -164,7 +166,7 @@ func TestArchiveWritesMemoryArchivePiece(t *testing.T) {
 	}{
 		{
 			name: "remember replaces an entry",
-			kind: db.KindFact,
+			kind: memories.KindFact,
 			do: func(t *testing.T, database *db.DB, chatID int64) {
 				replacement := entry
 				replacement.Text = "knee is fine"
@@ -174,12 +176,12 @@ func TestArchiveWritesMemoryArchivePiece(t *testing.T) {
 		},
 		{
 			name: "forget with a reason",
-			kind: db.KindFact,
+			kind: memories.KindFact,
 			do: func(t *testing.T, database *db.DB, chatID int64) {
-				_, err := database.AddMessageWithMemory(
-					t.Context(),
-					db.Message{ChatID: chatID, Turn: 1, Role: "tool", CreatedAt: memoryAt},
-					db.MemoryChange{Forget: "knee", Reason: "healed"},
+				_, err := chat.AddMessageWithMemory(
+					t.Context(), database,
+					chat.Message{ChatID: chatID, Turn: 1, Role: "tool", CreatedAt: memoryAt},
+					memories.Change{Forget: "knee", Reason: "healed"},
 				)
 				if err != nil {
 					t.Fatalf("AddMessageWithMemory: %v", err)
@@ -189,10 +191,10 @@ func TestArchiveWritesMemoryArchivePiece(t *testing.T) {
 		},
 		{
 			name: "page edit keeps the entry date",
-			kind: db.KindFact,
+			kind: memories.KindFact,
 			do: func(t *testing.T, database *db.DB, _ int64) {
-				edit := db.MemoryEdit{Text: "new", Date: "2026-12-01 00:00:00", ArchiveReason: "typo"}
-				if err := database.EditMemory(t.Context(), firstChatEntryID(t, database), edit, memoryAt); err != nil {
+				edit := memories.MemoryEdit{Text: "new", Date: "2026-12-01 00:00:00", ArchiveReason: "typo"}
+				if err := memories.EditMemory(t.Context(), database, firstChatEntryID(t, database), edit, memoryAt); err != nil {
 					t.Fatalf("EditMemory: %v", err)
 				}
 			},
@@ -200,9 +202,9 @@ func TestArchiveWritesMemoryArchivePiece(t *testing.T) {
 		},
 		{
 			name: "page delete of a coach note",
-			kind: db.KindCoachNote,
+			kind: memories.KindCoachNote,
 			do: func(t *testing.T, database *db.DB, _ int64) {
-				if err := database.DeleteMemory(t.Context(), firstChatEntryID(t, database), memoryAt); err != nil {
+				if err := memories.DeleteMemory(t.Context(), database, firstChatEntryID(t, database), memoryAt); err != nil {
 					t.Fatalf("DeleteMemory: %v", err)
 				}
 			},
@@ -212,12 +214,12 @@ func TestArchiveWritesMemoryArchivePiece(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			database := openStore(t)
-			chat, _ := mustCreateChat(t, database, "chat")
+			conversation, _ := mustCreateChat(t, database)
 			seeded := entry
 			seeded.Kind = test.kind
-			remember(t, database, chat.ID, seeded, "")
+			remember(t, database, conversation.ID, seeded, "")
 
-			test.do(t, database, chat.ID)
+			test.do(t, database, conversation.ID)
 
 			pieces := pendingPieces(t, database)
 			got := pieceTexts(pieces, db.KindMemoryArchive)
@@ -254,10 +256,10 @@ func embed(id int64, model string) db.Embedded {
 
 func TestPendingDocuments(t *testing.T) {
 	database := openStore(t)
-	chat, _ := mustCreateChat(t, database, "chat")
-	addAt(t, database, chat.ID, "user", "two", memoryAt)
-	addAt(t, database, chat.ID, "user", "three", memoryAt)
-	addAt(t, database, chat.ID, "user", "four", memoryAt)
+	conversation, _ := mustCreateChat(t, database)
+	addAt(t, database, conversation.ID, "user", "two", memoryAt)
+	addAt(t, database, conversation.ID, "user", "three", memoryAt)
+	addAt(t, database, conversation.ID, "user", "four", memoryAt)
 	pieces := pendingPieces(t, database)
 	err := database.SaveEmbeddings(t.Context(), []db.Embedded{embed(pieces[0].ID, "old"), embed(pieces[1].ID, testModel)})
 	if err != nil {
@@ -281,8 +283,8 @@ func TestPendingDocuments(t *testing.T) {
 
 func TestSaveEmbeddingsAndCounts(t *testing.T) {
 	database := openStore(t)
-	chat, _ := mustCreateChat(t, database, "chat")
-	addAt(t, database, chat.ID, "user", "two", memoryAt)
+	conversation, _ := mustCreateChat(t, database)
+	addAt(t, database, conversation.ID, "user", "two", memoryAt)
 	pieces := pendingPieces(t, database)
 
 	if err := database.SaveEmbeddings(t.Context(), []db.Embedded{embed(pieces[0].ID, testModel)}); err != nil {
@@ -312,18 +314,18 @@ func candidateTexts(candidates []db.Candidate) []string {
 	return texts
 }
 
-func mustCreateChatAt(t *testing.T, database *db.DB, text string, at time.Time) (db.Chat, db.Message) {
+func mustCreateChatAt(t *testing.T, database *db.DB, text string, at time.Time) (chat.Chat, chat.Message) {
 	t.Helper()
-	chat, first, err := database.CreateChat(t.Context(), "chat", userMessage(text, at))
+	conversation, first, err := chat.CreateChat(t.Context(), database, "chat", userMessage(text, at))
 	if err != nil {
 		t.Fatalf("CreateChat: %v", err)
 	}
-	return chat, first
+	return conversation, first
 }
 
 func addAt(t *testing.T, database *db.DB, chatID int64, role, content string, at time.Time) {
 	t.Helper()
-	addRow(t, database, db.Message{ChatID: chatID, Turn: 1, Role: role, Content: content, CreatedAt: at})
+	addRow(t, database, chat.Message{ChatID: chatID, Turn: 1, Role: role, Content: content, CreatedAt: at})
 }
 
 func TestSearchCandidatesFilters(t *testing.T) {
@@ -337,7 +339,7 @@ func TestSearchCandidatesFilters(t *testing.T) {
 	chatB, _ := mustCreateChatAt(t, database, "b-user", utc(1, 22, 0, 0))                                 // 12-02 00:00:00
 	addAt(t, database, chatB.ID, "assistant", "b-reply", utc(3, 8, 0, 0))                                 // 12-03 10:00:00
 	addAt(t, database, chatB.ID, "user", "b-stale", utc(2, 8, 0, 0))
-	entry := db.Memory{Key: "k", Kind: db.KindFact, Text: "t", Date: "2026-12-01 12:00:00"}
+	entry := memories.Memory{Key: "k", Kind: memories.KindFact, Text: "t", Date: "2026-12-01 12:00:00"}
 	remember(t, database, chatB.ID, entry, "")
 	entry.Text = "t2"
 	remember(t, database, chatB.ID, entry, "")
@@ -380,7 +382,7 @@ func TestSearchCandidatesFilters(t *testing.T) {
 
 func TestSearchCandidatesChatID(t *testing.T) {
 	database := openStore(t)
-	chat, _ := mustCreateChat(t, database, "chat")
+	conversation, _ := mustCreateChat(t, database)
 	pieces := pendingPieces(t, database)
 	if err := database.SaveEmbeddings(t.Context(), []db.Embedded{embed(pieces[0].ID, testModel)}); err != nil {
 		t.Fatalf("SaveEmbeddings: %v", err)
@@ -388,17 +390,17 @@ func TestSearchCandidatesChatID(t *testing.T) {
 
 	candidates, err := database.SearchCandidates(t.Context(), testModel, db.SearchFilter{})
 
-	if err != nil || len(candidates) != 1 || candidates[0].ChatID != chat.ID {
-		t.Errorf("candidates = %+v, %v, want chat %d", candidates, err, chat.ID)
+	if err != nil || len(candidates) != 1 || candidates[0].ChatID != conversation.ID {
+		t.Errorf("candidates = %+v, %v, want chat %d", candidates, err, conversation.ID)
 	}
 }
 
 func TestArchivePieceLeavesOutEntryReason(t *testing.T) {
 	database := openStore(t)
-	chat, _ := mustCreateChat(t, database, "chat")
-	entry := db.Memory{Key: "knee", Kind: db.KindFact, Text: "sore", Reason: "entry why", Date: "2026-11-20 08:00:00"}
-	remember(t, database, chat.ID, entry, "")
-	if err := database.DeleteMemory(t.Context(), firstChatEntryID(t, database), memoryAt); err != nil {
+	conversation, _ := mustCreateChat(t, database)
+	entry := memories.Memory{Key: "knee", Kind: memories.KindFact, Text: "sore", Reason: "entry why", Date: "2026-11-20 08:00:00"}
+	remember(t, database, conversation.ID, entry, "")
+	if err := memories.DeleteMemory(t.Context(), database, firstChatEntryID(t, database), memoryAt); err != nil {
 		t.Fatalf("DeleteMemory: %v", err)
 	}
 

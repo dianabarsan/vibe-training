@@ -22,7 +22,7 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
 	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 	"github.com/dianabarsan/vibe-training/internal/llmtools"
-	"github.com/dianabarsan/vibe-training/internal/memory"
+	"github.com/dianabarsan/vibe-training/internal/memories"
 	"github.com/dianabarsan/vibe-training/internal/search"
 	"github.com/dianabarsan/vibe-training/internal/server"
 	"github.com/dianabarsan/vibe-training/web"
@@ -80,16 +80,17 @@ func runWithStore(ctx context.Context, cfg config.Config, logger *slog.Logger) e
 	garminSync := garminsync.Start(env, model, garmin)
 	defer garminSync.Shutdown()
 
-	splitter := memory.NewSplitter(database, model, cfg.Location, time.Now)
-	splitter.Start()
-	// Deferred after the worker's, like chats.Shutdown below: a running split
-	// ends before the worker and the database go.
-	defer splitter.Shutdown()
 	embedder := search.NewEmbedder(database, model, cfg.EmbeddingModel, time.Now)
 	embedder.Start()
 	// Deferred like the splitter's: a running embeddings call is cancelled
 	// before the worker and the database go.
 	defer embedder.Shutdown()
+
+	// The embedder is the waker until history owns it (refactor Task 12).
+	memoryFeature := memories.Start(env, model, garmin, embedder)
+	// Deferred after the worker's: a running split ends before the worker and
+	// the database go.
+	defer memoryFeature.Shutdown()
 
 	chats := newChats(env, garmin, garminSync, embedder, model)
 	// Deferred after the worker's, so it runs first: by then the HTTP server
@@ -97,9 +98,7 @@ func runWithStore(ctx context.Context, cfg config.Config, logger *slog.Logger) e
 	// the worker and the database go.
 	defer chats.Shutdown()
 
-	memories := server.NewLiveMemory(splitter, database, embedder, time.Now)
-
-	return serve(ctx, newHTTPServer(cfg, garminSync, chats, memories, embedder), logger)
+	return serve(ctx, newHTTPServer(cfg, garminSync, chats, memoryFeature, embedder), logger)
 }
 
 // llmModel is the one LLM client, serving chat, the about-me split and
@@ -107,7 +106,7 @@ func runWithStore(ctx context.Context, cfg config.Config, logger *slog.Logger) e
 type llmModel interface {
 	llmconnector.Model
 	chat.Model
-	memory.Model
+	memories.Model
 	search.Model
 }
 
@@ -148,13 +147,13 @@ func newHTTPServer(
 	cfg config.Config,
 	garminSync *garminsync.Feature,
 	chats *server.LiveChats,
-	memories server.MemoryService,
+	memoryFeature *memories.Feature,
 	searchStatus server.SearchStatusSource,
 ) *http.Server {
 	features := []server.Feature{
 		garminSync,
 		server.ChatRoutes(chats),
-		server.MemoryRoutes(memories, cfg.Location),
+		memoryFeature,
 		server.SearchRoutes(searchStatus),
 	}
 	httpServer := &http.Server{

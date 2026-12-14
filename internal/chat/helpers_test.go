@@ -3,15 +3,14 @@ package chat_test
 import (
 	"context"
 	"encoding/json"
-	"maps"
 	"path/filepath"
-	"slices"
 	"testing"
 	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/chat"
 	"github.com/dianabarsan/vibe-training/internal/config"
 	"github.com/dianabarsan/vibe-training/internal/db"
+	"github.com/dianabarsan/vibe-training/internal/errorlog"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
 	"github.com/dianabarsan/vibe-training/internal/llmtools"
 )
@@ -71,15 +70,7 @@ func toolList(database *db.DB, searcher chat.Searcher, cutoff float64) []llmtool
 
 func newToolsWith(t *testing.T, searcher chat.Searcher, cutoff float64) (*chat.Toolbox, *db.DB) {
 	t.Helper()
-	database, err := db.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"), testZone)
-	if err != nil {
-		t.Fatalf("db.Open: %v", err)
-	}
-	t.Cleanup(func() {
-		if err := database.Close(); err != nil {
-			t.Errorf("close store: %v", err)
-		}
-	})
+	database := openStore(t)
 	return chat.NewToolbox(toolList(database, searcher, cutoff)), database
 }
 
@@ -102,12 +93,12 @@ func at(day, clock string) time.Time {
 	return moment
 }
 
-// runTool runs a tool that must succeed and decodes its result.
-func runTool(t *testing.T, tools *chat.Toolbox, name, arguments string) map[string]any {
+// runSearch runs search_past, which must succeed, and decodes its result.
+func runSearch(t *testing.T, tools *chat.Toolbox, arguments string) map[string]any {
 	t.Helper()
-	result := tools.Run(t.Context(), 0, name, arguments)
+	result := tools.Run(t.Context(), 0, "search_past", arguments)
 	if result.ErrCode != "" {
-		t.Fatalf("%s(%s): %s: %s", name, arguments, result.ErrCode, result.ErrMessage)
+		t.Fatalf("search_past(%s): %s: %s", arguments, result.ErrCode, result.ErrMessage)
 	}
 	return decode(t, result.Content)
 }
@@ -158,16 +149,6 @@ func object(t *testing.T, body map[string]any, key string) map[string]any {
 	return found
 }
 
-// wantKeys checks that item has exactly the keys in want.
-func wantKeys(t *testing.T, item map[string]any, want ...string) {
-	t.Helper()
-	got := slices.Sorted(maps.Keys(item))
-	slices.Sort(want)
-	if !slices.Equal(got, want) {
-		t.Errorf("keys = %v\nwant %v", got, want)
-	}
-}
-
 // wantValues checks the listed values in item, compared as JSON.
 func wantValues(t *testing.T, item map[string]any, want map[string]any) {
 	t.Helper()
@@ -192,4 +173,29 @@ func storeTypes(t *testing.T, database *db.DB) {
 	} {
 		addActivity(t, database, activity, `{}`)
 	}
+}
+
+// openStore opens an empty database in testZone and closes it after the test.
+func openStore(t *testing.T) *db.DB {
+	t.Helper()
+	database, err := db.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"), testZone)
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := database.Close(); err != nil {
+			t.Errorf("close store: %v", err)
+		}
+	})
+	return database
+}
+
+// listErrors returns the newest error rows of errorType.
+func listErrors(t *testing.T, database *db.DB, errorType string, limit int) []errorlog.Error {
+	t.Helper()
+	got, err := errorlog.Recent(t.Context(), database.SQL(), errorType, limit)
+	if err != nil {
+		t.Fatalf("errorlog.Recent(%q, %d): %v", errorType, limit, err)
+	}
+	return got
 }

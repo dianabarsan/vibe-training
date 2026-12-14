@@ -25,7 +25,7 @@ const (
 // ChatService is the chat the /api/chats routes use. *LiveChats is the real one.
 type ChatService interface {
 	Connected() bool
-	Start(ctx context.Context, text string) (db.Chat, error)
+	Start(ctx context.Context, text string) (chat.Chat, error)
 	Send(ctx context.Context, chatID int64, text string) error
 	Running(chatID int64) bool
 	// Subscribe fails when the chat or its backlog can't be read.
@@ -34,9 +34,9 @@ type ChatService interface {
 	Closing() <-chan struct{}
 	// EndStreams makes every open and later stream end, at shutdown.
 	EndStreams()
-	Chats(ctx context.Context) ([]db.Chat, error)
-	Chat(ctx context.Context, id int64) (db.Chat, error)
-	Messages(ctx context.Context, chatID int64, afterSeq int) ([]db.Message, error)
+	Chats(ctx context.Context) ([]chat.Chat, error)
+	Chat(ctx context.Context, id int64) (chat.Chat, error)
+	Messages(ctx context.Context, chatID int64, afterSeq int) ([]chat.Message, error)
 }
 
 // LiveChats joins the chat service and the store behind ChatService.
@@ -62,32 +62,32 @@ func (live *LiveChats) EndStreams() {
 func (live *LiveChats) Closing() <-chan struct{} { return live.closing }
 
 // Chats returns every chat, newest first.
-func (live *LiveChats) Chats(ctx context.Context) ([]db.Chat, error) {
-	return live.database.Chats(ctx)
+func (live *LiveChats) Chats(ctx context.Context) ([]chat.Chat, error) {
+	return chat.Chats(ctx, live.database)
 }
 
 // Chat returns one chat, or db.ErrNotFound.
-func (live *LiveChats) Chat(ctx context.Context, id int64) (db.Chat, error) {
-	return live.database.Chat(ctx, id)
+func (live *LiveChats) Chat(ctx context.Context, id int64) (chat.Chat, error) {
+	return chat.ChatByID(ctx, live.database, id)
 }
 
 // Messages returns the rows of a chat after afterSeq.
-func (live *LiveChats) Messages(ctx context.Context, chatID int64, afterSeq int) ([]db.Message, error) {
-	return live.database.Messages(ctx, chatID, afterSeq)
+func (live *LiveChats) Messages(ctx context.Context, chatID int64, afterSeq int) ([]chat.Message, error) {
+	return chat.Messages(ctx, live.database, chatID, afterSeq)
 }
 
 type chatHandlers struct {
-	chat ChatService
+	service ChatService
 }
 
 // ChatRoutes is the chat feature: the chat list, start, status, one chat,
 // send and the live stream.
 func ChatRoutes(chats ChatService) Feature {
-	return &chatHandlers{chat: chats}
+	return &chatHandlers{service: chats}
 }
 
 // EndStreams ends every open chat stream at shutdown.
-func (handlers *chatHandlers) EndStreams() { handlers.chat.EndStreams() }
+func (handlers *chatHandlers) EndStreams() { handlers.service.EndStreams() }
 
 func (handlers *chatHandlers) Routes() map[string]http.HandlerFunc {
 	return map[string]http.HandlerFunc{
@@ -134,7 +134,7 @@ type textRequest struct {
 	Text string `json:"text"`
 }
 
-func toChatJSON(found db.Chat) chatJSON {
+func toChatJSON(found chat.Chat) chatJSON {
 	return chatJSON{
 		ID:            found.ID,
 		Title:         found.Title,
@@ -143,7 +143,7 @@ func toChatJSON(found db.Chat) chatJSON {
 	}
 }
 
-func toRowJSON(row db.Message) rowJSON {
+func toRowJSON(row chat.Message) rowJSON {
 	out := rowJSON{
 		ID:           row.ID,
 		Seq:          row.Seq,
@@ -163,7 +163,7 @@ func toRowJSON(row db.Message) rowJSON {
 }
 
 func (handlers *chatHandlers) list(writer http.ResponseWriter, request *http.Request) {
-	chats, err := handlers.chat.Chats(request.Context())
+	chats, err := handlers.service.Chats(request.Context())
 	if err != nil {
 		InternalError(writer, "list chats", err)
 		return
@@ -176,7 +176,7 @@ func (handlers *chatHandlers) list(writer http.ResponseWriter, request *http.Req
 }
 
 func (handlers *chatHandlers) status(writer http.ResponseWriter, _ *http.Request) {
-	WriteJSON(writer, http.StatusOK, map[string]bool{"llm_connected": handlers.chat.Connected()})
+	WriteJSON(writer, http.StatusOK, map[string]bool{"llm_connected": handlers.service.Connected()})
 }
 
 func (handlers *chatHandlers) start(writer http.ResponseWriter, request *http.Request) {
@@ -184,7 +184,7 @@ func (handlers *chatHandlers) start(writer http.ResponseWriter, request *http.Re
 	if !ok {
 		return
 	}
-	started, err := handlers.chat.Start(request.Context(), text)
+	started, err := handlers.service.Start(request.Context(), text)
 	if err != nil {
 		chatFailure(writer, "start chat", err)
 		return
@@ -201,7 +201,7 @@ func (handlers *chatHandlers) send(writer http.ResponseWriter, request *http.Req
 	if !ok {
 		return
 	}
-	if err := handlers.chat.Send(request.Context(), chatID, text); err != nil {
+	if err := handlers.service.Send(request.Context(), chatID, text); err != nil {
 		chatFailure(writer, "send chat message", err)
 		return
 	}
@@ -214,12 +214,12 @@ func (handlers *chatHandlers) get(writer http.ResponseWriter, request *http.Requ
 		return
 	}
 	ctx := request.Context()
-	found, err := handlers.chat.Chat(ctx, chatID)
+	found, err := handlers.service.Chat(ctx, chatID)
 	if err != nil {
 		chatFailure(writer, "read chat", err)
 		return
 	}
-	stored, err := handlers.chat.Messages(ctx, chatID, 0)
+	stored, err := handlers.service.Messages(ctx, chatID, 0)
 	if err != nil {
 		InternalError(writer, "read chat rows", err)
 		return
@@ -234,7 +234,7 @@ func (handlers *chatHandlers) get(writer http.ResponseWriter, request *http.Requ
 		chatDetailJSON{
 			chatJSON:    toChatJSON(found),
 			Rows:        rows,
-			TurnRunning: handlers.chat.Running(chatID),
+			TurnRunning: handlers.service.Running(chatID),
 		},
 	)
 }

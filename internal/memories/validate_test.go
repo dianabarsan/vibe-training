@@ -1,10 +1,10 @@
-package memory_test
+package memories_test
 
 import (
 	"strings"
 	"testing"
 
-	"github.com/dianabarsan/vibe-training/internal/memory"
+	"github.com/dianabarsan/vibe-training/internal/memories"
 )
 
 func TestCheckEntryValid(t *testing.T) {
@@ -22,7 +22,7 @@ func TestCheckEntryValid(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			got, err := memory.CheckEntry(test.key, "Run a marathon", test.date, test.approx)
+			got, err := memories.CheckEntry(test.key, "Run a marathon", test.date, test.approx)
 			if err != nil {
 				t.Fatalf("CheckEntry: %v", err)
 			}
@@ -92,7 +92,7 @@ func TestCheckEntryRejects(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			_, err := memory.CheckEntry(test.key, test.text, test.date, test.approx)
+			_, err := memories.CheckEntry(test.key, test.text, test.date, test.approx)
 			if err == nil || err.Error() != test.want {
 				t.Errorf("error = %v, want %q", err, test.want)
 			}
@@ -101,16 +101,16 @@ func TestCheckEntryRejects(t *testing.T) {
 }
 
 func TestCheckEntryCountsCharacters(t *testing.T) {
-	if _, err := memory.CheckEntry("goal", strings.Repeat("ă", 300), "", false); err != nil {
+	if _, err := memories.CheckEntry("goal", strings.Repeat("ă", 300), "", false); err != nil {
 		t.Errorf("300 characters: %v", err)
 	}
-	if _, err := memory.CheckEntry("goal", strings.Repeat("ă", 301), "", false); err == nil {
+	if _, err := memories.CheckEntry("goal", strings.Repeat("ă", 301), "", false); err == nil {
 		t.Error("301 characters passed")
 	}
-	if _, err := memory.CheckEntry(strings.Repeat("a", 40), "x", "", false); err != nil {
+	if _, err := memories.CheckEntry(strings.Repeat("a", 40), "x", "", false); err != nil {
 		t.Errorf("40-character key: %v", err)
 	}
-	if _, err := memory.CheckEntry(strings.Repeat("a", 41), "x", "", false); err == nil {
+	if _, err := memories.CheckEntry(strings.Repeat("a", 41), "x", "", false); err == nil {
 		t.Error("41-character key passed")
 	}
 }
@@ -130,7 +130,7 @@ func TestOneLine(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if got := memory.OneLine(test.text); got != test.want {
+			if got := memories.OneLine(test.text); got != test.want {
 				t.Errorf("OneLine(%q) = %q, want %q", test.text, got, test.want)
 			}
 		})
@@ -138,14 +138,14 @@ func TestOneLine(t *testing.T) {
 }
 
 func TestCheckReason(t *testing.T) {
-	got, err := memory.CheckReason(" a\r\nb\n")
+	got, err := memories.CheckReason(" a\r\nb\n")
 	if err != nil || got != "a b" {
 		t.Errorf("CheckReason = %q, %v, want %q", got, err, "a b")
 	}
-	if _, err := memory.CheckReason(strings.Repeat("ă", 300)); err != nil {
+	if _, err := memories.CheckReason(strings.Repeat("ă", 300)); err != nil {
 		t.Errorf("300 characters: %v", err)
 	}
-	_, err = memory.CheckReason(strings.Repeat("ă", 301))
+	_, err = memories.CheckReason(strings.Repeat("ă", 301))
 	if err == nil || err.Error() != "reason is 301 characters, over 300" {
 		t.Errorf("301 characters: err = %v, want the reason message", err)
 	}

@@ -15,6 +15,7 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
 	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 	"github.com/dianabarsan/vibe-training/internal/llmtools"
+	"github.com/dianabarsan/vibe-training/internal/memories"
 )
 
 const (
@@ -102,14 +103,14 @@ func (service *Service) Connected() bool {
 }
 
 // Start creates a chat with text as its first message and starts its turn.
-func (service *Service) Start(ctx context.Context, text string) (db.Chat, error) {
+func (service *Service) Start(ctx context.Context, text string) (Chat, error) {
 	if err := service.check(text); err != nil {
-		return db.Chat{}, err
+		return Chat{}, err
 	}
 	first := service.userMessage(0, 1, text, service.sync.Status(ctx))
-	created, _, err := service.database.CreateChat(ctx, title(text), first)
+	created, _, err := CreateChat(ctx, service.database, title(text), first)
 	if err != nil {
-		return db.Chat{}, fmt.Errorf("start chat: %w", err)
+		return Chat{}, fmt.Errorf("start chat: %w", err)
 	}
 	service.wake()
 	state := service.addState(created.ID, newChatState(1))
@@ -184,7 +185,7 @@ func (service *Service) Subscribe(ctx context.Context, chatID int64, afterSeq in
 	if service.isClosed() {
 		return closedStream(), func() {}, nil
 	}
-	backlog, err := service.database.Messages(ctx, chatID, afterSeq)
+	backlog, err := Messages(ctx, service.database, chatID, afterSeq)
 	if err != nil {
 		service.logUnlessStopped("read chat stream backlog", chatID, err)
 		return nil, nil, fmt.Errorf("read chat %d stream backlog: %w", chatID, err)
@@ -226,15 +227,15 @@ func (service *Service) check(text string) error {
 }
 
 // userMessage builds a user row seen with the sync state status.
-func (service *Service) userMessage(chatID int64, turn int, text string, status garminsync.Status) db.Message {
-	message := db.Message{ChatID: chatID, Turn: turn, Role: roleUser, Content: text}
+func (service *Service) userMessage(chatID int64, turn int, text string, status garminsync.Status) Message {
+	message := Message{ChatID: chatID, Turn: turn, Role: roleUser, Content: text}
 	applyStatus(&message, status)
 	message.CreatedAt = service.now()
 	return message
 }
 
 // applyStatus sets message's sync fields from status (decision 13).
-func applyStatus(message *db.Message, status garminsync.Status) {
+func applyStatus(message *Message, status garminsync.Status) {
 	message.SyncID = status.LastSyncID
 	message.DataFresh = status.LastSyncDone
 }
@@ -247,10 +248,10 @@ func (service *Service) state(ctx context.Context, chatID int64) (*chatState, er
 	if state != nil {
 		return state, nil
 	}
-	if _, err := service.database.Chat(ctx, chatID); err != nil {
+	if _, err := ChatByID(ctx, service.database, chatID); err != nil {
 		return nil, err
 	}
-	rows, err := service.database.Messages(ctx, chatID, 0)
+	rows, err := Messages(ctx, service.database, chatID, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -297,22 +298,22 @@ func (service *Service) launchLocked(chatID int64, state *chatState) {
 func (service *Service) saveLocked(
 	ctx context.Context,
 	state *chatState,
-	message db.Message,
+	message Message,
 	failure *errorlog.Error,
-	change *db.MemoryChange,
-) (db.Message, error) {
-	var saved db.Message
+	change *memories.Change,
+) (Message, error) {
+	var saved Message
 	var err error
 	switch {
 	case failure != nil:
-		saved, err = service.database.AddErrorMessage(ctx, message, *failure)
+		saved, err = AddErrorMessage(ctx, service.database, message, *failure)
 	case change != nil:
-		saved, err = service.database.AddMessageWithMemory(ctx, message, *change)
+		saved, err = AddMessageWithMemory(ctx, service.database, message, *change)
 	default:
-		saved, err = service.database.AddMessage(ctx, message)
+		saved, err = AddMessage(ctx, service.database, message)
 	}
 	if err != nil {
-		return db.Message{}, err
+		return Message{}, err
 	}
 	service.wake()
 	state.publishLocked(Event{Kind: EventRow, Row: &saved})
@@ -330,10 +331,10 @@ func (service *Service) wake() {
 func (service *Service) save(
 	ctx context.Context,
 	state *chatState,
-	message db.Message,
+	message Message,
 	failure *errorlog.Error,
-	change *db.MemoryChange,
-) (db.Message, error) {
+	change *memories.Change,
+) (Message, error) {
 	state.mu.Lock()
 	defer state.mu.Unlock()
 	return service.saveLocked(ctx, state, message, failure, change)

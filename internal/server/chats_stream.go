@@ -22,13 +22,13 @@ func (handlers *chatHandlers) stream(writer http.ResponseWriter, request *http.R
 	if !ok {
 		return
 	}
-	if _, err := handlers.chat.Chat(request.Context(), chatID); err != nil {
+	if _, err := handlers.service.Chat(request.Context(), chatID); err != nil {
 		chatFailure(writer, "open chat stream", err)
 		return
 	}
 	// A failure here is a database failure: answer 500, not 200 and a close,
 	// so the page's EventSource stops instead of reconnecting (decision 25).
-	events, unsubscribe, err := handlers.chat.Subscribe(request.Context(), chatID, afterSeq)
+	events, unsubscribe, err := handlers.service.Subscribe(request.Context(), chatID, afterSeq)
 	if err != nil {
 		InternalError(writer, "open chat stream", err)
 		return
@@ -75,7 +75,7 @@ func (handlers *chatHandlers) relay(
 		select {
 		case <-request.Context().Done():
 			return
-		case <-handlers.chat.Closing():
+		case <-handlers.service.Closing():
 			return
 		case <-heartbeat.C:
 			frame = ": heartbeat\n\n"

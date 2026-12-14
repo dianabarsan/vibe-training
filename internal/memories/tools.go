@@ -1,25 +1,65 @@
-package chat
+package memories
 
 import (
 	"context"
-	"fmt"
+	"encoding/json"
 	"strings"
 	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/db"
+	"github.com/dianabarsan/vibe-training/internal/garminconnector"
+	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 	"github.com/dianabarsan/vibe-training/internal/llmtools"
-	"github.com/dianabarsan/vibe-training/internal/memory"
 )
 
-// memoryResult is what a memory tool's handler returns: the body for the
-// model and the change to save with the tool row.
-type memoryResult struct {
-	body   any
-	change db.MemoryChange
+// ToolResult is what remember and forget return: the body for the model and
+// the change to save. Chat saves the change in the transaction of the tool
+// row, so the entry keeps the row's id (refactor plan question P2).
+type ToolResult struct {
+	Body   any
+	Change Change
 }
 
-// memorySpecs are the memory tools, in the order the model sees them after
-// the data tools (plan decision 36).
+func init() {
+	llmtools.Register(buildTools)
+}
+
+// memoryTools reads and changes the memory for the model. location and now
+// give the default date of a new entry.
+type memoryTools struct {
+	database *db.DB
+	location *time.Location
+	now      func() time.Time
+}
+
+// toolSpec is one tool as the model sees it, with its handler.
+type toolSpec struct {
+	name, description, parameters string
+	run                           func(tools *memoryTools, ctx context.Context, chatID int64, arguments string) (any, error)
+}
+
+// buildTools is the memory feature's tool builder, in the order the model
+// sees them after the data tools (plan decision 36).
+func buildTools(env llmtools.Env, _ llmconnector.Model, _ garminconnector.Garmin) []llmtools.Tool {
+	tools := &memoryTools{database: env.DB, location: env.Config.Location, now: env.Now}
+	list := make([]llmtools.Tool, 0, len(memorySpecs))
+	for _, spec := range memorySpecs {
+		run := spec.run
+		list = append(list, llmtools.Tool{
+			Spec: llmconnector.Tool{
+				Name:        spec.name,
+				Description: spec.description,
+				Parameters:  json.RawMessage(spec.parameters),
+			},
+			Run: func(ctx context.Context, chatID int64, arguments string) (any, error) {
+				return run(tools, ctx, chatID, arguments)
+			},
+		})
+	}
+	return list
+}
+
+// memorySpecs are the memory tools.
 var memorySpecs = [3]toolSpec{
 	{
 		name: "remember",
@@ -63,7 +103,7 @@ var memorySpecs = [3]toolSpec{
     "text"
   ]
 }`,
-		run: (*Tools).remember,
+		run: (*memoryTools).remember,
 	},
 	{
 		name: "forget",
@@ -86,7 +126,7 @@ var memorySpecs = [3]toolSpec{
     "reason"
   ]
 }`,
-		run: (*Tools).forget,
+		run: (*memoryTools).forget,
 	},
 	{
 		name: "get_about_me_history",
@@ -96,7 +136,7 @@ var memorySpecs = [3]toolSpec{
   "type": "object",
   "properties": {}
 }`,
-		run: (*Tools).getAboutMeHistory,
+		run: (*memoryTools).getAboutMeHistory,
 	},
 }
 
@@ -111,24 +151,24 @@ type rememberArguments struct {
 }
 
 // remember saves a chat entry. Its result names the text it replaced.
-func (tools *Tools) remember(ctx context.Context, _ int64, arguments string) (any, error) {
+func (tools *memoryTools) remember(ctx context.Context, _ int64, arguments string) (any, error) {
 	var parsed rememberArguments
 	if err := llmtools.DecodeArguments(arguments, &parsed); err != nil {
 		return nil, err
 	}
-	if parsed.Kind != db.KindFact && parsed.Kind != db.KindCoachNote {
+	if parsed.Kind != KindFact && parsed.Kind != KindCoachNote {
 		return nil, llmtools.Failed(llmtools.CodeBadArguments, "kind must be fact or coach_note")
 	}
-	reason, err := memory.CheckReason(parsed.Reason)
+	reason, err := CheckReason(parsed.Reason)
 	if err != nil {
 		return nil, llmtools.Failed(llmtools.CodeBadArguments, "%v", err)
 	}
 	parsed.Reason = reason
-	if parsed.Kind == db.KindCoachNote && parsed.Reason == "" {
+	if parsed.Kind == KindCoachNote && parsed.Reason == "" {
 		return nil, llmtools.Failed(llmtools.CodeBadArguments, "a coach_note needs a reason")
 	}
-	parsed.Text = memory.OneLine(parsed.Text)
-	date, err := memory.CheckEntry(parsed.Key, parsed.Text, parsed.Date, parsed.Approx)
+	parsed.Text = OneLine(parsed.Text)
+	date, err := CheckEntry(parsed.Key, parsed.Text, parsed.Date, parsed.Approx)
 	if err != nil {
 		return nil, llmtools.Failed(llmtools.CodeBadArguments, "%v", err)
 	}
@@ -143,18 +183,18 @@ func (tools *Tools) remember(ctx context.Context, _ int64, arguments string) (an
 	if existing != nil {
 		body["replaced"] = existing.Text
 	}
-	entry := db.Memory{
+	entry := Memory{
 		Key:    parsed.Key,
 		Kind:   parsed.Kind,
-		Source: db.SourceChat,
+		Source: SourceChat,
 		Text:   parsed.Text,
 		Reason: parsed.Reason,
 		Date:   date,
 		Approx: parsed.Approx,
 	}
-	return memoryResult{
-		body:   body,
-		change: db.MemoryChange{Remember: &entry, Reason: parsed.Reason},
+	return ToolResult{
+		Body:   body,
+		Change: Change{Remember: &entry, Reason: parsed.Reason},
 	}, nil
 }
 
@@ -165,7 +205,7 @@ type forgetArguments struct {
 }
 
 // forget removes a chat entry. A block entry can't be removed by the model.
-func (tools *Tools) forget(ctx context.Context, _ int64, arguments string) (any, error) {
+func (tools *memoryTools) forget(ctx context.Context, _ int64, arguments string) (any, error) {
 	var parsed forgetArguments
 	if err := llmtools.DecodeArguments(arguments, &parsed); err != nil {
 		return nil, err
@@ -173,7 +213,7 @@ func (tools *Tools) forget(ctx context.Context, _ int64, arguments string) (any,
 	if strings.TrimSpace(parsed.Reason) == "" {
 		return nil, llmtools.Failed(llmtools.CodeBadArguments, "reason is required")
 	}
-	entries, err := tools.database.Memories(ctx)
+	entries, err := Memories(ctx, tools.database)
 	if err != nil {
 		return nil, err
 	}
@@ -182,10 +222,10 @@ func (tools *Tools) forget(ctx context.Context, _ int64, arguments string) (any,
 		if entry.Key != parsed.Key {
 			continue
 		}
-		if entry.Source == db.SourceChat {
-			return memoryResult{
-				body:   map[string]string{"removed": entry.Text},
-				change: db.MemoryChange{Forget: parsed.Key, Reason: parsed.Reason},
+		if entry.Source == SourceChat {
+			return ToolResult{
+				Body:   map[string]string{"removed": entry.Text},
+				Change: Change{Forget: parsed.Key, Reason: parsed.Reason},
 			}, nil
 		}
 		inBlock = true
@@ -197,13 +237,13 @@ func (tools *Tools) forget(ctx context.Context, _ int64, arguments string) (any,
 }
 
 // chatEntry returns the chat entry with key, or nil.
-func (tools *Tools) chatEntry(ctx context.Context, key string) (*db.Memory, error) {
-	entries, err := tools.database.Memories(ctx)
+func (tools *memoryTools) chatEntry(ctx context.Context, key string) (*Memory, error) {
+	entries, err := Memories(ctx, tools.database)
 	if err != nil {
 		return nil, err
 	}
 	for _, entry := range entries {
-		if entry.Source == db.SourceChat && entry.Key == key {
+		if entry.Source == SourceChat && entry.Key == key {
 			return &entry, nil
 		}
 	}
@@ -211,12 +251,12 @@ func (tools *Tools) chatEntry(ctx context.Context, key string) (*db.Memory, erro
 }
 
 // getAboutMeHistory returns every about-me version, oldest first.
-func (tools *Tools) getAboutMeHistory(ctx context.Context, _ int64, arguments string) (any, error) {
+func (tools *memoryTools) getAboutMeHistory(ctx context.Context, _ int64, arguments string) (any, error) {
 	var parsed struct{}
 	if err := llmtools.DecodeArguments(arguments, &parsed); err != nil {
 		return nil, err
 	}
-	versions, err := tools.database.AboutMeVersions(ctx)
+	versions, err := AboutMeVersions(ctx, tools.database)
 	if err != nil {
 		return nil, err
 	}
@@ -232,55 +272,4 @@ func (tools *Tools) getAboutMeHistory(ctx context.Context, _ int64, arguments st
 		})
 	}
 	return list, nil
-}
-
-// memoryLines is the prompt's memory section (decisions 8-10 and N8), or ""
-// when there are no entries. memories are sorted by source, then key.
-func memoryLines(memories []db.Memory) string {
-	var block, chats []string
-	for _, entry := range memories {
-		if entry.Source == db.SourceBlock {
-			block = append(block, blockLine(entry))
-		} else {
-			chats = append(chats, chatLine(entry))
-		}
-	}
-	var sections []string
-	if len(block) > 0 {
-		sections = append(sections, "About me (from my block):\n"+strings.Join(block, "\n"))
-	}
-	if len(chats) > 0 {
-		sections = append(sections, "From chats:\n"+strings.Join(chats, "\n"))
-	}
-	if len(sections) == 0 {
-		return ""
-	}
-	return "Memory:\n" + strings.Join(sections, "\n")
-}
-
-func blockLine(entry db.Memory) string {
-	return fmt.Sprintf("- %s: %s%s", entry.Key, entry.Text, sinceSuffix(entry))
-}
-
-func chatLine(entry db.Memory) string {
-	kind := "fact"
-	if entry.Kind == db.KindCoachNote {
-		kind = "coach note"
-	}
-	line := fmt.Sprintf("- %s (%s): %s", entry.Key, kind, entry.Text)
-	if entry.Reason != "" {
-		line += ". Reason: " + entry.Reason
-	}
-	return line + sinceSuffix(entry)
-}
-
-// sinceSuffix is " (since <date>[, approx])", or "" for an undated entry.
-func sinceSuffix(entry db.Memory) string {
-	if entry.Date == "" {
-		return ""
-	}
-	if entry.Approx {
-		return " (since " + entry.Date + ", approx)"
-	}
-	return " (since " + entry.Date + ")"
 }

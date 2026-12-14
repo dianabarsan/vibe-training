@@ -7,10 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/errorlog"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
 	"github.com/dianabarsan/vibe-training/internal/llmconnector"
+	"github.com/dianabarsan/vibe-training/internal/memories"
 )
 
 const (
@@ -77,19 +77,19 @@ func (service *Service) callModel(
 	turn int,
 	round int,
 	state *chatState,
-) (db.Message, []llmconnector.ToolCall, error) {
+) (Message, []llmconnector.ToolCall, error) {
 	status := service.sync.Status(ctx)
 	messages, definitions, err := service.conversation(ctx, chatID, turn, round, status)
 	if err != nil {
-		return db.Message{}, nil, err
+		return Message{}, nil, err
 	}
 	started := service.now()
 	reply, callErr := service.model.Chat(ctx, messages, definitions)
 	finished := service.now()
 	if ctx.Err() != nil {
-		return db.Message{}, nil, nil // shut down: nothing more is saved (N6)
+		return Message{}, nil, nil // shut down: nothing more is saved (N6)
 	}
-	row := db.Message{
+	row := Message{
 		ChatID:     chatID,
 		Turn:       turn,
 		Round:      round,
@@ -107,7 +107,7 @@ func (service *Service) callModel(
 			modelError(callErr, finished),
 			nil,
 		)
-		return db.Message{}, nil, err
+		return Message{}, nil, err
 	}
 	if strings.TrimSpace(reply.Content) == "" && len(reply.ToolCalls) == 0 {
 		row.IsError = true
@@ -118,7 +118,7 @@ func (service *Service) callModel(
 			emptyReplyError(finished),
 			nil,
 		)
-		return db.Message{}, nil, err
+		return Message{}, nil, err
 	}
 	row.Content, row.ToolCalls, row.Model = reply.Content, encodeCalls(reply.ToolCalls), reply.Model
 	row.TokensIn, row.TokensOut = reply.TokensIn, reply.TokensOut
@@ -130,7 +130,7 @@ func (service *Service) callModel(
 		nil,
 	)
 	if err != nil {
-		return db.Message{}, nil, err
+		return Message{}, nil, err
 	}
 	return saved, reply.ToolCalls, nil
 }
@@ -144,7 +144,7 @@ func (service *Service) conversation(
 	round int,
 	status garminsync.Status,
 ) ([]llmconnector.Message, []llmconnector.Tool, error) {
-	rows, err := service.database.Messages(ctx, chatID, 0)
+	rows, err := Messages(ctx, service.database, chatID, 0)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -157,7 +157,7 @@ func (service *Service) conversation(
 	if err != nil {
 		return nil, nil, err
 	}
-	memories, err := service.database.Memories(ctx)
+	entries, err := memories.Memories(ctx, service.database)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -166,7 +166,7 @@ func (service *Service) conversation(
 		service.location,
 		status.LastSyncDone,
 		types,
-		memories,
+		entries,
 	)
 	messages := append([]llmconnector.Message{{Role: roleSystem, Content: prompt}}, replayed...)
 	if round > roundCap {
@@ -178,7 +178,7 @@ func (service *Service) conversation(
 // runTools runs assistant's tool calls in order and saves a row for each.
 func (service *Service) runTools(
 	ctx context.Context,
-	assistant db.Message,
+	assistant Message,
 	calls []llmconnector.ToolCall,
 	state *chatState,
 ) error {
@@ -190,7 +190,7 @@ func (service *Service) runTools(
 		if ctx.Err() != nil {
 			return nil
 		}
-		row := db.Message{
+		row := Message{
 			ChatID:     assistant.ChatID,
 			Turn:       assistant.Turn,
 			Round:      assistant.Round,
@@ -229,7 +229,7 @@ func (service *Service) runTools(
 
 // recordRoundCap logs the round_cap error, linked to the last allowed
 // round's assistant row (decision 24a).
-func (service *Service) recordRoundCap(ctx context.Context, assistant db.Message) error {
+func (service *Service) recordRoundCap(ctx context.Context, assistant Message) error {
 	_, err := errorlog.Add(
 		ctx,
 		service.database.SQL(),

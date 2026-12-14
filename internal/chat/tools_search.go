@@ -228,14 +228,14 @@ func (tools *Tools) getChat(ctx context.Context, _ int64, arguments string) (any
 	if parsed.ID == nil {
 		return nil, llmtools.Failed(llmtools.CodeBadArguments, "id is required")
 	}
-	chat, err := tools.database.Chat(ctx, *parsed.ID)
+	chat, err := ChatByID(ctx, tools.database, *parsed.ID)
 	if errors.Is(err, db.ErrNotFound) {
 		return nil, llmtools.Failed(llmtools.CodeNotFound, "no chat with id %d", *parsed.ID)
 	}
 	if err != nil {
 		return nil, err
 	}
-	rows, err := tools.database.Messages(ctx, chat.ID, 0)
+	rows, err := Messages(ctx, tools.database, chat.ID, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -270,7 +270,7 @@ func (tools *Tools) localTime(moment time.Time) string {
 
 // historyLine returns the role and text get_chat shows for row: my messages,
 // final replies and successful tool calls. ok is false for the rest.
-func historyLine(row db.Message) (role, text string, ok bool) {
+func historyLine(row Message) (role, text string, ok bool) {
 	switch {
 	case row.Role == roleUser:
 		return roleUser, row.Content, true

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dianabarsan/vibe-training/internal/chat"
 	"github.com/dianabarsan/vibe-training/internal/db"
 )
 
@@ -26,7 +27,7 @@ func openAndClose(t *testing.T, path string, use func(database *db.DB)) {
 func TestOpenCreatesFolderAndMigrates(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "new", "folder", "app.db")
 	openAndClose(t, path, func(database *db.DB) {
-		if _, _, err := database.CreateChat(t.Context(), "kept", db.Message{Role: "user", Content: "hello", CreatedAt: time.Now()}); err != nil {
+		if _, _, err := chat.CreateChat(t.Context(), database, "kept", chat.Message{Role: "user", Content: "hello", CreatedAt: time.Now()}); err != nil {
 			t.Fatalf("CreateChat after migrate: %v", err)
 		}
 	})
@@ -41,7 +42,7 @@ func TestOpenCreatesFolderAndMigrates(t *testing.T) {
 		t.Fatalf("database file missing: %v", err)
 	}
 	openAndClose(t, path, func(database *db.DB) {
-		chats, err := database.Chats(t.Context())
+		chats, err := chat.Chats(t.Context(), database)
 		if err != nil {
 			t.Fatalf("Chats: %v", err)
 		}

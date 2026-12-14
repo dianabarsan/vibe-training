@@ -10,6 +10,7 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/chat"
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
+	"github.com/dianabarsan/vibe-training/internal/memories"
 )
 
 func TestPromptHasDateAndTypes(t *testing.T) {
@@ -140,13 +141,13 @@ func TestTurnRowsWithoutSync(t *testing.T) {
 }
 
 // storeBlockEntries saves an about-me version and its split entries.
-func storeBlockEntries(t *testing.T, database *db.DB, entries ...db.Memory) {
+func storeBlockEntries(t *testing.T, database *db.DB, entries ...memories.Memory) {
 	t.Helper()
-	version, err := database.AddAboutMe(t.Context(), "block text", testNow)
+	version, err := memories.AddAboutMe(t.Context(), database, "block text", testNow)
 	if err != nil {
 		t.Fatalf("AddAboutMe: %v", err)
 	}
-	if _, err := database.WriteSplit(t.Context(), version.ID, entries); err != nil {
+	if _, err := memories.WriteSplit(t.Context(), database, version.ID, entries); err != nil {
 		t.Fatalf("WriteSplit: %v", err)
 	}
 }
@@ -164,23 +165,23 @@ func TestPromptMemorySection(t *testing.T) {
 		storeBlockEntries(
 			t,
 			harness.database,
-			db.Memory{
+			memories.Memory{
 				Key:    "injury_ankle",
-				Kind:   db.KindFact,
+				Kind:   memories.KindFact,
 				Text:   "Left ankle sore since March, no hills",
 				Date:   "2026-03-01 00:00:00",
 				Approx: true,
 			},
-			db.Memory{Key: "goal", Kind: db.KindFact, Text: "Half marathon on 12 April, under 1:50"},
+			memories.Memory{Key: "goal", Kind: memories.KindFact, Text: "Half marathon on 12 April, under 1:50"},
 		)
 		addChatEntry(
 			t,
 			harness.database,
-			db.Memory{Key: "bench_default", Text: "Bench press default 40 kg", Date: "2026-11-02 18:20:11"},
+			memories.Memory{Key: "bench_default", Text: "Bench press default 40 kg", Date: "2026-11-02 18:20:11"},
 		)
-		addChatEntry(t, harness.database, db.Memory{
+		addChatEntry(t, harness.database, memories.Memory{
 			Key:    "easy_target",
-			Kind:   db.KindCoachNote,
+			Kind:   memories.KindCoachNote,
 			Text:   "Easy pace 6:00/km, app says 6:10",
 			Reason: "HR falling at the same pace",
 			Date:   "2026-11-20 19:05:42",
@@ -206,7 +207,7 @@ From chats:
 func TestPromptMemoryFactWithReasonAndNoDate(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
-		addChatEntry(t, harness.database, db.Memory{Key: "shoes", Text: "Prefers 4 mm drop", Reason: "said so"})
+		addChatEntry(t, harness.database, memories.Memory{Key: "shoes", Text: "Prefers 4 mm drop", Reason: "said so"})
 
 		prompt := firstPrompt(t, harness)
 
@@ -224,14 +225,14 @@ func TestPromptMemoryEmptyGroupsLeftOut(t *testing.T) {
 		}
 
 		chatOnly := newHarness(t)
-		addChatEntry(t, chatOnly.database, db.Memory{Key: "shoes", Text: "Prefers 4 mm drop"})
+		addChatEntry(t, chatOnly.database, memories.Memory{Key: "shoes", Text: "Prefers 4 mm drop"})
 		prompt := firstPrompt(t, chatOnly)
 		if !strings.Contains(prompt, "\n\nMemory:\nFrom chats:\n- shoes (fact): Prefers 4 mm drop") || strings.Contains(prompt, "About me") && strings.Contains(prompt, "About me (from my block):\n") {
 			t.Errorf("chat entries only: prompt =\n%s", prompt)
 		}
 
 		blockOnly := newHarness(t)
-		storeBlockEntries(t, blockOnly.database, db.Memory{Key: "goal", Kind: db.KindFact, Text: "Half marathon"})
+		storeBlockEntries(t, blockOnly.database, memories.Memory{Key: "goal", Kind: memories.KindFact, Text: "Half marathon"})
 		prompt = firstPrompt(t, blockOnly)
 		if !strings.HasSuffix(prompt, "\n\nMemory:\nAbout me (from my block):\n- goal: Half marathon") || strings.Contains(prompt, "From chats:") {
 			t.Errorf("block entries only: prompt =\n%s", prompt)

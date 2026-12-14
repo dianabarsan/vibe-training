@@ -17,6 +17,7 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
 	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 	"github.com/dianabarsan/vibe-training/internal/llmtools"
+	"github.com/dianabarsan/vibe-training/internal/memories"
 	"github.com/dianabarsan/vibe-training/internal/search"
 )
 
@@ -36,7 +37,7 @@ type ToolResult struct {
 	ErrMessage string
 	// Memory is the change a successful remember or forget makes; it is saved
 	// in the same transaction as the tool row. nil for every other result.
-	Memory *db.MemoryChange
+	Memory *memories.Change
 }
 
 // Tools reads the owner's stored Garmin data and memory for the model.
@@ -110,9 +111,6 @@ type toolSpec struct {
 
 // toolSpecs lists the tools in the order the model sees them.
 var toolSpecs = []toolSpec{
-	memorySpecs[0],
-	memorySpecs[1],
-	memorySpecs[2],
 	searchSpecs[0],
 	searchSpecs[1],
 }
@@ -192,9 +190,9 @@ func (toolbox *Toolbox) Run(ctx context.Context, chatID int64, name, arguments s
 			return errorResult(err)
 		}
 
-		if change, ok := body.(memoryResult); ok {
-			result := encodeResult(change.body)
-			result.Memory = &change.change
+		if change, ok := body.(memories.ToolResult); ok {
+			result := encodeResult(change.Body)
+			result.Memory = &change.Change
 			return result
 		}
 		return encodeResult(body)

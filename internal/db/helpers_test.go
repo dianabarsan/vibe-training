@@ -5,8 +5,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dianabarsan/vibe-training/internal/chat"
 	"github.com/dianabarsan/vibe-training/internal/db"
-	"github.com/dianabarsan/vibe-training/internal/errorlog"
+	"github.com/dianabarsan/vibe-training/internal/memories"
 )
 
 // openStore opens a fresh store in a temporary folder and closes it after the test.
@@ -30,11 +31,36 @@ func testZone() *time.Location {
 	return time.FixedZone("test", 2*3600)
 }
 
-func listErrors(t *testing.T, database *db.DB, errorType string, limit int) []errorlog.Error {
+// TODO(refactor Tasks 10 and 12): these tests move to memories and history,
+// which then seed chats the same way.
+
+var chatStart = time.Date(2026, 12, 8, 9, 0, 0, 0, time.FixedZone("east", 2*3600))
+
+func userMessage(content string, at time.Time) chat.Message {
+	return chat.Message{Role: "user", Content: content, CreatedAt: at}
+}
+
+func mustCreateChat(t *testing.T, database *db.DB) (chat.Chat, chat.Message) {
 	t.Helper()
-	got, err := errorlog.Recent(t.Context(), database.SQL(), errorType, limit)
+	conversation, first, err := chat.CreateChat(t.Context(), database, "chat", userMessage("hello", chatStart))
 	if err != nil {
-		t.Fatalf("errorlog.Recent(%q, %d): %v", errorType, limit, err)
+		t.Fatalf("CreateChat: %v", err)
 	}
-	return got
+	return conversation, first
+}
+
+var memoryAt = time.Date(2026, 12, 9, 9, 0, 0, 0, time.UTC)
+
+// remember saves a remember tool row with entry, as chat does.
+func remember(t *testing.T, database *db.DB, chatID int64, entry memories.Memory, reason string) chat.Message {
+	t.Helper()
+	message, err := chat.AddMessageWithMemory(
+		t.Context(), database,
+		chat.Message{ChatID: chatID, Turn: 1, Role: "tool", ToolName: "remember", CreatedAt: memoryAt},
+		memories.Change{Remember: &entry, Reason: reason},
+	)
+	if err != nil {
+		t.Fatalf("AddMessageWithMemory: %v", err)
+	}
+	return message
 }

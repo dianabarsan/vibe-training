@@ -1,4 +1,4 @@
-package db
+package chat
 
 import (
 	"context"
@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/errorlog"
+	"github.com/dianabarsan/vibe-training/internal/memories"
 )
 
 // Chat is one conversation. Totals (tokens, errors, turns) are added up from
@@ -58,10 +60,10 @@ const (
 
 // CreateChat starts a chat with first as its message 1 of turn 1, in one
 // transaction. The chat starts and last changes at first.CreatedAt.
-func (database *DB) CreateChat(ctx context.Context, title string, first Message) (Chat, Message, error) {
+func CreateChat(ctx context.Context, database *db.DB, title string, first Message) (Chat, Message, error) {
 	var chat Chat
 	err := database.InTx(ctx, func(tx *sql.Tx) error {
-		stamp := FormatTime(first.CreatedAt)
+		stamp := db.FormatTime(first.CreatedAt)
 		err := tx.QueryRowContext(
 			ctx,
 			`
@@ -74,7 +76,7 @@ func (database *DB) CreateChat(ctx context.Context, title string, first Message)
 			return err
 		}
 		first.ChatID, first.Seq, first.Turn = chat.ID, 1, 1
-		first.ID, err = insertMessage(ctx, tx, database.location, first)
+		first.ID, err = insertMessage(ctx, tx, database.Location(), first)
 		return err
 	})
 	if err != nil {
@@ -88,10 +90,10 @@ func (database *DB) CreateChat(ctx context.Context, title string, first Message)
 // AddMessage saves message at the end of its chat: Seq is the chat's last Seq
 // plus one, and the chat's last_message_at becomes message.CreatedAt. The
 // returned message has its ID and Seq.
-func (database *DB) AddMessage(ctx context.Context, message Message) (Message, error) {
+func AddMessage(ctx context.Context, database *db.DB, message Message) (Message, error) {
 	err := database.InTx(ctx, func(tx *sql.Tx) error {
 		var err error
-		message, err = appendMessage(ctx, tx, database.location, message)
+		message, err = appendMessage(ctx, tx, database.Location(), message)
 		return err
 	})
 	if err != nil {
@@ -104,13 +106,13 @@ func (database *DB) AddMessage(ctx context.Context, message Message) (Message, e
 // AddErrorMessage saves message like AddMessage together with failure, in one
 // transaction, linked both ways: the message's ErrorID is the error's id and
 // the error's LinkID is the message's id.
-func (database *DB) AddErrorMessage(ctx context.Context, message Message, failure errorlog.Error) (Message, error) {
+func AddErrorMessage(ctx context.Context, database *db.DB, message Message, failure errorlog.Error) (Message, error) {
 	err := database.InTx(ctx, func(tx *sql.Tx) error {
 		var err error
 		if message.ErrorID, err = errorlog.Add(ctx, tx, failure); err != nil {
 			return err
 		}
-		if message, err = appendMessage(ctx, tx, database.location, message); err != nil {
+		if message, err = appendMessage(ctx, tx, database.Location(), message); err != nil {
 			return err
 		}
 		_, err = tx.ExecContext(ctx, `UPDATE errors SET link_id = ? WHERE id = ?`, message.ID, message.ErrorID)
@@ -146,7 +148,7 @@ func appendMessage(
 	_, err = tx.ExecContext(
 		ctx,
 		`UPDATE chats SET last_message_at = ? WHERE id = ?`,
-		FormatTime(message.CreatedAt),
+		db.FormatTime(message.CreatedAt),
 		message.ChatID,
 	)
 	return message, err
@@ -179,7 +181,7 @@ func insertMessage(ctx context.Context, tx *sql.Tx, location *time.Location, mes
 		nullableID(message.ErrorID),
 		nullableID(message.SyncID),
 		message.DataFresh,
-		FormatTime(message.CreatedAt),
+		db.FormatTime(message.CreatedAt),
 	).Scan(&id)
 	if err != nil {
 		return 0, err
@@ -194,12 +196,12 @@ func nullableID(id int64) sql.NullInt64 {
 }
 
 // Chats returns every chat, newest last_message_at first.
-func (database *DB) Chats(ctx context.Context) ([]Chat, error) {
-	rows, err := database.conn.QueryContext(
+func Chats(ctx context.Context, database *db.DB) ([]Chat, error) {
+	rows, err := database.SQL().QueryContext(
 		ctx,
 		`SELECT `+chatColumns+` FROM chats ORDER BY last_message_at DESC, id DESC`,
 	)
-	chats, err := ScanAll(rows, err, scanChat)
+	chats, err := db.ScanAll(rows, err, scanChat)
 	if err != nil {
 		return nil, fmt.Errorf("chats: %w", err)
 	}
@@ -207,14 +209,14 @@ func (database *DB) Chats(ctx context.Context) ([]Chat, error) {
 }
 
 // Chat returns one chat, or ErrNotFound.
-func (database *DB) Chat(ctx context.Context, id int64) (Chat, error) {
-	rows, err := database.conn.QueryContext(ctx, `SELECT `+chatColumns+` FROM chats WHERE id = ?`, id)
-	chats, err := ScanAll(rows, err, scanChat)
+func ChatByID(ctx context.Context, database *db.DB, id int64) (Chat, error) {
+	rows, err := database.SQL().QueryContext(ctx, `SELECT `+chatColumns+` FROM chats WHERE id = ?`, id)
+	chats, err := db.ScanAll(rows, err, scanChat)
 	if err != nil {
 		return Chat{}, fmt.Errorf("chat %d: %w", id, err)
 	}
 	if len(chats) == 0 {
-		return Chat{}, fmt.Errorf("chat %d: %w", id, ErrNotFound)
+		return Chat{}, fmt.Errorf("chat %d: %w", id, db.ErrNotFound)
 	}
 	return chats[0], nil
 }
@@ -226,18 +228,18 @@ func scanChat(rows *sql.Rows) (Chat, error) {
 		return Chat{}, err
 	}
 	var err error
-	if chat.StartedAt, err = ParseTime(started); err != nil {
+	if chat.StartedAt, err = db.ParseTime(started); err != nil {
 		return Chat{}, fmt.Errorf("chat %d started_at: %w", chat.ID, err)
 	}
-	if chat.LastMessageAt, err = ParseTime(last); err != nil {
+	if chat.LastMessageAt, err = db.ParseTime(last); err != nil {
 		return Chat{}, fmt.Errorf("chat %d last_message_at: %w", chat.ID, err)
 	}
 	return chat, nil
 }
 
 // Messages returns the messages of a chat with Seq above afterSeq, in order.
-func (database *DB) Messages(ctx context.Context, chatID int64, afterSeq int) ([]Message, error) {
-	rows, err := database.conn.QueryContext(
+func Messages(ctx context.Context, database *db.DB, chatID int64, afterSeq int) ([]Message, error) {
+	rows, err := database.SQL().QueryContext(
 		ctx,
 		`SELECT `+messageColumns+`
 		FROM messages LEFT JOIN errors ON errors.id = messages.error_id
@@ -246,7 +248,7 @@ func (database *DB) Messages(ctx context.Context, chatID int64, afterSeq int) ([
 		chatID,
 		afterSeq,
 	)
-	messages, err := ScanAll(rows, err, scanMessage)
+	messages, err := db.ScanAll(rows, err, scanMessage)
 	if err != nil {
 		return nil, fmt.Errorf("messages of chat %d: %w", chatID, err)
 	}
@@ -284,8 +286,74 @@ func scanMessage(rows *sql.Rows) (Message, error) {
 		return Message{}, err
 	}
 	message.ErrorID, message.SyncID = errorID.Int64, syncID.Int64
-	if message.CreatedAt, err = ParseTime(created); err != nil {
+	if message.CreatedAt, err = db.ParseTime(created); err != nil {
 		return Message{}, fmt.Errorf("message %d created_at: %w", message.ID, err)
 	}
 	return message, nil
+}
+
+// insertMessagePiece writes the piece of message, if it has one: a user
+// message, or a final reply (text, no tool calls, not an error).
+func insertMessagePiece(ctx context.Context, tx *sql.Tx, location *time.Location, message Message) error {
+	var kind string
+	switch {
+	case message.Role == "user":
+		kind = db.KindUserMessage
+	case message.Role == "assistant" && message.Content != "" && message.ToolCalls == "" && !message.IsError:
+		kind = db.KindModelReply
+	default:
+		return nil
+	}
+	return db.InsertPiece(ctx, tx, db.Document{
+		Kind:   kind,
+		Date:   message.CreatedAt.In(location).Format(db.PieceDateLayout),
+		Text:   message.Content,
+		LinkID: message.ID,
+	})
+}
+
+// AddMessageWithMemory saves message like AddMessage and applies change in
+// the same transaction, so a tool result never exists without its effect.
+// Remember archives the chat entry it replaces and writes the new one; Forget
+// archives and deletes the chat entry with the key, or changes nothing when
+// there is none.
+func AddMessageWithMemory(
+	ctx context.Context, database *db.DB,
+	message Message,
+	change memories.Change,
+) (Message, error) {
+	err := database.InTx(ctx, func(tx *sql.Tx) error {
+		var err error
+		if message, err = appendMessage(ctx, tx, database.Location(), message); err != nil {
+			return err
+		}
+		return applyMemoryChange(ctx, tx, message, change)
+	})
+	if err != nil {
+		return Message{}, fmt.Errorf("add message to chat %d with memory: %w", message.ChatID, err)
+	}
+	message.CreatedAt = message.CreatedAt.UTC()
+	return message, nil
+}
+
+func applyMemoryChange(ctx context.Context, tx *sql.Tx, message Message, change memories.Change) error {
+	key := change.Forget
+	if change.Remember != nil {
+		key = change.Remember.Key
+	}
+	archive := archiveRow{
+		by:         archivedByModel,
+		reason:     change.Reason,
+		at:         message.CreatedAt,
+		replacedBy: message.ID,
+	}
+	if err := archive.chatEntry(ctx, tx, `key = ?`, key); err != nil {
+		return err
+	}
+	if change.Remember == nil {
+		return nil
+	}
+	entry := *change.Remember
+	entry.Source, entry.MessageID = memories.SourceChat, message.ID
+	return insertMemory(ctx, tx, entry)
 }

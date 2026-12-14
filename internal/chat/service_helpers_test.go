@@ -173,7 +173,7 @@ func steppingClock() func() time.Time {
 }
 
 // start starts a chat and waits for its turns to end.
-func (harness *harness) start(t *testing.T, text string) db.Chat {
+func (harness *harness) start(t *testing.T, text string) chat.Chat {
 	t.Helper()
 	started, err := harness.service.Start(t.Context(), text)
 	if err != nil {
@@ -219,9 +219,9 @@ func nextEvent(t *testing.T, events <-chan chat.Event) chat.Event {
 }
 
 // rows returns every stored row of chatID.
-func (harness *harness) rows(t *testing.T, chatID int64) []db.Message {
+func (harness *harness) rows(t *testing.T, chatID int64) []chat.Message {
 	t.Helper()
-	rows, err := harness.database.Messages(t.Context(), chatID, 0)
+	rows, err := chat.Messages(t.Context(), harness.database, chatID, 0)
 	if err != nil {
 		t.Fatalf("Messages: %v", err)
 	}
@@ -231,7 +231,7 @@ func (harness *harness) rows(t *testing.T, chatID int64) []db.Message {
 // onlyChat returns the id of the store's single chat.
 func (harness *harness) onlyChat(ctx context.Context, t *testing.T) int64 {
 	t.Helper()
-	chats, err := harness.database.Chats(ctx)
+	chats, err := chat.Chats(ctx, harness.database)
 	if err != nil || len(chats) != 1 {
 		t.Errorf("Chats = %v, %v; want one chat", chats, err)
 		return 0
@@ -272,7 +272,7 @@ func roles(messages []llmconnector.Message) []string {
 }
 
 // rowRoles lists the role and turn of each row as "user/1".
-func rowRoles(rows []db.Message) []string {
+func rowRoles(rows []chat.Message) []string {
 	list := make([]string, 0, len(rows))
 	for _, row := range rows {
 		list = append(list, fmt.Sprintf("%s/%d", row.Role, row.Turn))

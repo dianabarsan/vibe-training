@@ -88,7 +88,7 @@ func TestNotConnected(t *testing.T) {
 		if err := service.Send(t.Context(), 1, "hi"); !errors.Is(err, chat.ErrNotConnected) {
 			t.Errorf("Send = %v, want ErrNotConnected", err)
 		}
-		if chats, err := database.Chats(t.Context()); err != nil || len(chats) != 0 {
+		if chats, err := chat.Chats(t.Context(), database); err != nil || len(chats) != 0 {
 			t.Errorf("Chats = %v, %v; want none", chats, err)
 		}
 	})
@@ -246,13 +246,13 @@ func TestReplayFillsMissingToolResult(t *testing.T) {
 // assistant row with two tool calls and the second tool row.
 func storeInterruptedChat(t *testing.T, database *db.DB) int64 {
 	t.Helper()
-	started, _, err := database.CreateChat(t.Context(), "sleep", db.Message{Role: "user", Content: "sleep?", CreatedAt: testNow})
+	started, _, err := chat.CreateChat(t.Context(), database, "sleep", chat.Message{Role: "user", Content: "sleep?", CreatedAt: testNow})
 	if err != nil {
 		t.Fatalf("CreateChat: %v", err)
 	}
 	calls := `[{"id":"call_1","type":"function","function":{"name":"get_sleep","arguments":"{}"}},` +
 		`{"id":"call_2","type":"function","function":{"name":"get_hrv","arguments":"{}"}}]`
-	for _, row := range []db.Message{
+	for _, row := range []chat.Message{
 		{ChatID: started.ID, Turn: 1, Round: 1, Role: "assistant", ToolCalls: calls, CreatedAt: testNow},
 		{
 			ChatID:     started.ID,
@@ -267,7 +267,7 @@ func storeInterruptedChat(t *testing.T, database *db.DB) int64 {
 			CreatedAt: testNow,
 		},
 	} {
-		if _, err := database.AddMessage(t.Context(), row); err != nil {
+		if _, err := chat.AddMessage(t.Context(), database, row); err != nil {
 			t.Fatalf("AddMessage: %v", err)
 		}
 	}
@@ -277,12 +277,12 @@ func storeInterruptedChat(t *testing.T, database *db.DB) int64 {
 func TestReplayBadToolCallsEndsTurn(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
-		started, _, err := harness.database.CreateChat(t.Context(), "x", db.Message{Role: "user", Content: "x", CreatedAt: testNow})
+		started, _, err := chat.CreateChat(t.Context(), harness.database, "x", chat.Message{Role: "user", Content: "x", CreatedAt: testNow})
 		if err != nil {
 			t.Fatalf("CreateChat: %v", err)
 		}
-		broken := db.Message{ChatID: started.ID, Turn: 1, Role: "assistant", ToolCalls: "not json", CreatedAt: testNow}
-		if _, err := harness.database.AddMessage(t.Context(), broken); err != nil {
+		broken := chat.Message{ChatID: started.ID, Turn: 1, Role: "assistant", ToolCalls: "not json", CreatedAt: testNow}
+		if _, err := chat.AddMessage(t.Context(), harness.database, broken); err != nil {
 			t.Fatalf("AddMessage: %v", err)
 		}
 

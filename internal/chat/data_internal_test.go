@@ -1,7 +1,10 @@
-package db
+package chat
 
 import (
 	"testing"
+
+	"github.com/dianabarsan/vibe-training/internal/db"
+	"github.com/dianabarsan/vibe-training/internal/memories"
 )
 
 func TestChatWriteFailuresAreReported(t *testing.T) {
@@ -12,8 +15,8 @@ func TestChatWriteFailuresAreReported(t *testing.T) {
 				"chat that can't be created",
 				"INSERT",
 				"chats",
-				func(t *testing.T, database *DB) error {
-					_, _, err := database.CreateChat(t.Context(), "t", Message{Role: "user"})
+				func(t *testing.T, database *db.DB) error {
+					_, _, err := CreateChat(t.Context(), database, "t", Message{Role: "user"})
 					return err
 				},
 			},
@@ -21,8 +24,8 @@ func TestChatWriteFailuresAreReported(t *testing.T) {
 				"first message that can't be saved",
 				"INSERT",
 				"messages",
-				func(t *testing.T, database *DB) error {
-					_, _, err := database.CreateChat(t.Context(), "t", Message{Role: "user"})
+				func(t *testing.T, database *db.DB) error {
+					_, _, err := CreateChat(t.Context(), database, "t", Message{Role: "user"})
 					return err
 				},
 			},
@@ -30,8 +33,8 @@ func TestChatWriteFailuresAreReported(t *testing.T) {
 				"message that can't be saved",
 				"INSERT",
 				"messages",
-				func(t *testing.T, database *DB) error {
-					_, err := database.AddMessage(t.Context(), Message{ChatID: 1, Role: "user"})
+				func(t *testing.T, database *db.DB) error {
+					_, err := AddMessage(t.Context(), database, Message{ChatID: 1, Role: "user"})
 					return err
 				},
 			},
@@ -39,9 +42,9 @@ func TestChatWriteFailuresAreReported(t *testing.T) {
 				"chat time that can't be moved",
 				"UPDATE",
 				"chats",
-				func(t *testing.T, database *DB) error {
+				func(t *testing.T, database *db.DB) error {
 					execSQL(t, database, "INSERT INTO chats (title, started_at, last_message_at) VALUES ('t', '', '')")
-					_, err := database.AddMessage(t.Context(), Message{ChatID: 1, Role: "user"})
+					_, err := AddMessage(t.Context(), database, Message{ChatID: 1, Role: "user"})
 					return err
 				},
 			},
@@ -56,9 +59,9 @@ func TestChatReadsOnAClosedDatabaseAreReported(t *testing.T) {
 	}
 	ctx := t.Context()
 	reads := map[string]func() error{
-		"Chats":    func() error { _, err := database.Chats(ctx); return err },
-		"Chat":     func() error { _, err := database.Chat(ctx, 1); return err },
-		"Messages": func() error { _, err := database.Messages(ctx, 1, 0); return err },
+		"Chats":    func() error { _, err := Chats(ctx, database); return err },
+		"Chat":     func() error { _, err := ChatByID(ctx, database, 1); return err },
+		"Messages": func() error { _, err := Messages(ctx, database, 1, 0); return err },
 	}
 	for name, read := range reads {
 		if err := read(); err == nil {
@@ -74,16 +77,16 @@ func TestCorruptChatRowsAreReported(t *testing.T) {
 			{
 				"bad chat start",
 				"INSERT INTO chats (title, started_at, last_message_at) VALUES ('t', 'then', '')",
-				func(t *testing.T, database *DB) error {
-					_, err := database.Chats(t.Context())
+				func(t *testing.T, database *db.DB) error {
+					_, err := Chats(t.Context(), database)
 					return err
 				},
 			},
 			{
 				"bad chat last message",
 				"INSERT INTO chats (title, started_at, last_message_at) VALUES ('t', '', 'then')",
-				func(t *testing.T, database *DB) error {
-					_, err := database.Chat(t.Context(), 1)
+				func(t *testing.T, database *db.DB) error {
+					_, err := ChatByID(t.Context(), database, 1)
 					return err
 				},
 			},
@@ -91,19 +94,29 @@ func TestCorruptChatRowsAreReported(t *testing.T) {
 				"bad message time",
 				`INSERT INTO chats (title, started_at, last_message_at) VALUES ('t', '', '');
 			INSERT INTO messages (chat_id, seq, turn, role, created_at) VALUES (1, 1, 1, 'user', 'then')`,
-				func(t *testing.T, database *DB) error {
-					_, err := database.Messages(t.Context(), 1, 0)
+				func(t *testing.T, database *db.DB) error {
+					_, err := Messages(t.Context(), database, 1, 0)
 					return err
 				},
 			},
 			{
 				"bad about-me time",
 				"INSERT INTO about_me (text, created_at, split_status) VALUES ('t', 'then', 'done')",
-				func(t *testing.T, database *DB) error {
-					_, err := database.AboutMeVersions(t.Context())
+				func(t *testing.T, database *db.DB) error {
+					_, err := memories.AboutMeVersions(t.Context(), database)
 					return err
 				},
 			},
 		},
 	)
+}
+
+func TestMessageWithoutDocumentsTableIsReported(t *testing.T) {
+	database := openTestStore(t)
+	execSQL(t, database, "INSERT INTO chats (title, started_at, last_message_at) VALUES ('t', '', '')")
+	execSQL(t, database, "DROP TABLE documents")
+
+	if _, err := AddMessage(t.Context(), database, Message{ChatID: 1, Role: "user"}); err == nil {
+		t.Error("AddMessage without a documents table succeeded")
+	}
 }

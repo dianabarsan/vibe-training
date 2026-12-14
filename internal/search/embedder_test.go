@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/dianabarsan/vibe-training/internal/chat"
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/errorlog"
 	"github.com/dianabarsan/vibe-training/internal/llmconnector"
@@ -104,13 +105,13 @@ func openStore(t *testing.T) (*db.DB, string) {
 // piece. It returns the pending pieces, oldest first.
 func addPieces(t *testing.T, database *db.DB, texts ...string) []db.Document {
 	t.Helper()
-	chat, _, err := database.CreateChat(t.Context(), "chat", db.Message{Role: "user", Content: texts[0], CreatedAt: testNow})
+	conversation, _, err := chat.CreateChat(t.Context(), database, "chat", chat.Message{Role: "user", Content: texts[0], CreatedAt: testNow})
 	if err != nil {
 		t.Fatalf("CreateChat: %v", err)
 	}
 	for _, text := range texts[1:] {
-		_, err := database.AddMessage(t.Context(), db.Message{
-			ChatID:    chat.ID,
+		_, err := chat.AddMessage(t.Context(), database, chat.Message{
+			ChatID:    conversation.ID,
 			Turn:      1,
 			Role:      "user",
 			Content:   text,

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/dianabarsan/vibe-training/internal/db"
+	"github.com/dianabarsan/vibe-training/internal/memories"
 )
 
 // promptTemplate is the 3b system prompt (plan: "System prompt text"). Its
@@ -48,11 +48,11 @@ func systemPrompt(
 	location *time.Location,
 	fresh bool,
 	typeList string,
-	memories []db.Memory,
+	entries []memories.Memory,
 ) string {
 	today := now.In(location).Format("Monday, 2006-01-02, 15:04") + " (" + location.String() + ")"
 	prompt := fmt.Sprintf(promptTemplate, today, dataState(fresh), typeList) + "\n" + memoryRules + "\n" + searchRules
-	if lines := memoryLines(memories); lines != "" {
+	if lines := memories.PromptLines(entries); lines != "" {
 		prompt += "\n\n" + lines
 	}
 	return prompt

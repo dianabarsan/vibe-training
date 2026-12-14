@@ -1,4 +1,4 @@
-package db_test
+package memories_test
 
 import (
 	"errors"
@@ -7,28 +7,29 @@ import (
 
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/errorlog"
+	"github.com/dianabarsan/vibe-training/internal/memories"
 )
 
 var aboutMeAt = time.Date(2026, 12, 9, 8, 0, 0, 0, time.UTC)
 
-func mustAddAboutMe(t *testing.T, database *db.DB, text string) db.AboutMe {
+func mustAddAboutMe(t *testing.T, database *db.DB, text string) memories.AboutMe {
 	t.Helper()
-	version, err := database.AddAboutMe(t.Context(), text, aboutMeAt)
+	version, err := memories.AddAboutMe(t.Context(), database, text, aboutMeAt)
 	if err != nil {
 		t.Fatalf("AddAboutMe: %v", err)
 	}
 	return version
 }
 
-func blockEntries(t *testing.T, database *db.DB) []db.Memory {
+func blockEntries(t *testing.T, database *db.DB) []memories.Memory {
 	t.Helper()
-	all, err := database.Memories(t.Context())
+	all, err := memories.Memories(t.Context(), database)
 	if err != nil {
 		t.Fatalf("Memories: %v", err)
 	}
-	var found []db.Memory
+	var found []memories.Memory
 	for _, memory := range all {
-		if memory.Source == db.SourceBlock {
+		if memory.Source == memories.SourceBlock {
 			found = append(found, memory)
 		}
 	}
@@ -39,11 +40,11 @@ func TestAddAboutMeStartsPending(t *testing.T) {
 	database := openStore(t)
 	added := mustAddAboutMe(t, database, "I run for fun")
 
-	newest, err := database.NewestAboutMe(t.Context())
+	newest, err := memories.NewestAboutMe(t.Context(), database)
 	if err != nil {
 		t.Fatalf("NewestAboutMe: %v", err)
 	}
-	if newest.ID != added.ID || newest.Text != "I run for fun" || newest.SplitStatus != db.SplitPending {
+	if newest.ID != added.ID || newest.Text != "I run for fun" || newest.SplitStatus != memories.SplitPending {
 		t.Errorf("newest = %+v, want pending version %d", newest, added.ID)
 	}
 	if newest.SplitError != "" || !newest.CreatedAt.Equal(aboutMeAt) {
@@ -53,7 +54,7 @@ func TestAddAboutMeStartsPending(t *testing.T) {
 
 func TestNewestAboutMeWithoutVersionsIsNotFound(t *testing.T) {
 	database := openStore(t)
-	if _, err := database.NewestAboutMe(t.Context()); !errors.Is(err, db.ErrNotFound) {
+	if _, err := memories.NewestAboutMe(t.Context(), database); !errors.Is(err, db.ErrNotFound) {
 		t.Errorf("err = %v, want ErrNotFound", err)
 	}
 }
@@ -63,7 +64,7 @@ func TestAboutMeVersionsOldestFirst(t *testing.T) {
 	first := mustAddAboutMe(t, database, "one")
 	second := mustAddAboutMe(t, database, "two")
 
-	versions, err := database.AboutMeVersions(t.Context())
+	versions, err := memories.AboutMeVersions(t.Context(), database)
 	if err != nil {
 		t.Fatalf("AboutMeVersions: %v", err)
 	}
@@ -75,13 +76,13 @@ func TestAboutMeVersionsOldestFirst(t *testing.T) {
 func TestAddEmptyAboutMeClearsBlockEntries(t *testing.T) {
 	database := openStore(t)
 	version := mustAddAboutMe(t, database, "I run")
-	if _, err := database.WriteSplit(t.Context(), version.ID, []db.Memory{{Key: "runs", Text: "runs"}}); err != nil {
+	if _, err := memories.WriteSplit(t.Context(), database, version.ID, []memories.Memory{{Key: "runs", Text: "runs"}}); err != nil {
 		t.Fatalf("WriteSplit: %v", err)
 	}
 
 	empty := mustAddAboutMe(t, database, "")
 
-	if empty.SplitStatus != db.SplitDone {
+	if empty.SplitStatus != memories.SplitDone {
 		t.Errorf("status = %q, want done", empty.SplitStatus)
 	}
 	if got := blockEntries(t, database); len(got) != 0 {
@@ -93,9 +94,9 @@ func TestWriteSplitOnlyNewest(t *testing.T) {
 	database := openStore(t)
 	older := mustAddAboutMe(t, database, "one")
 	newer := mustAddAboutMe(t, database, "two")
-	entries := []db.Memory{{Key: "runs", Text: "runs"}}
+	entries := []memories.Memory{{Key: "runs", Text: "runs"}}
 
-	written, err := database.WriteSplit(t.Context(), older.ID, entries)
+	written, err := memories.WriteSplit(t.Context(), database, older.ID, entries)
 	if err != nil || written {
 		t.Fatalf("WriteSplit(older) = %v, %v, want false", written, err)
 	}
@@ -103,50 +104,50 @@ func TestWriteSplitOnlyNewest(t *testing.T) {
 		t.Errorf("rows after stale split = %+v", got)
 	}
 
-	written, err = database.WriteSplit(t.Context(), newer.ID, entries)
+	written, err = memories.WriteSplit(t.Context(), database, newer.ID, entries)
 	if err != nil || !written {
 		t.Fatalf("WriteSplit(newer) = %v, %v, want true", written, err)
 	}
 	got := blockEntries(t, database)
-	if len(got) != 1 || got[0].AboutMeID != newer.ID || got[0].Kind != db.KindFact {
+	if len(got) != 1 || got[0].AboutMeID != newer.ID || got[0].Kind != memories.KindFact {
 		t.Errorf("rows = %+v, want one fact of version %d", got, newer.ID)
 	}
-	versions, err := database.AboutMeVersions(t.Context())
+	versions, err := memories.AboutMeVersions(t.Context(), database)
 	if err != nil {
 		t.Fatalf("AboutMeVersions: %v", err)
 	}
-	if versions[0].SplitStatus != db.SplitPending || versions[1].SplitStatus != db.SplitDone {
+	if versions[0].SplitStatus != memories.SplitPending || versions[1].SplitStatus != memories.SplitDone {
 		t.Errorf("statuses = %q, %q", versions[0].SplitStatus, versions[1].SplitStatus)
 	}
 }
 
 func TestWriteSplitReplacesBlockEntriesOnly(t *testing.T) {
 	database := openStore(t)
-	chat, _ := mustCreateChat(t, database, "t")
-	remember(t, database, chat.ID, db.Memory{Key: "goal", Kind: db.KindFact, Text: "chat goal"}, "")
+	chat, _ := mustCreateChat(t, database)
+	remember(t, database, chat.ID, memories.Memory{Key: "goal", Kind: memories.KindFact, Text: "chat goal"}, "")
 	first := mustAddAboutMe(t, database, "one")
-	mustWriteSplit(t, database, first.ID, db.Memory{Key: "goal", Text: "old block goal"}, db.Memory{Key: "gone", Text: "x"})
+	mustWriteSplit(t, database, first.ID, memories.Memory{Key: "goal", Text: "old block goal"}, memories.Memory{Key: "gone", Text: "x"})
 	second := mustAddAboutMe(t, database, "two")
-	mustWriteSplit(t, database, second.ID, db.Memory{Key: "goal", Text: "new block goal"})
+	mustWriteSplit(t, database, second.ID, memories.Memory{Key: "goal", Text: "new block goal"})
 
-	all, err := database.Memories(t.Context())
+	all, err := memories.Memories(t.Context(), database)
 	if err != nil {
 		t.Fatalf("Memories: %v", err)
 	}
 	if len(all) != 2 {
 		t.Fatalf("memories = %+v, want chat goal and new block goal", all)
 	}
-	if all[0].Source != db.SourceBlock || all[0].Text != "new block goal" {
+	if all[0].Source != memories.SourceBlock || all[0].Text != "new block goal" {
 		t.Errorf("block entry = %+v", all[0])
 	}
-	if all[1].Source != db.SourceChat || all[1].Text != "chat goal" {
+	if all[1].Source != memories.SourceChat || all[1].Text != "chat goal" {
 		t.Errorf("chat entry = %+v", all[1])
 	}
 }
 
-func mustWriteSplit(t *testing.T, database *db.DB, versionID int64, entries ...db.Memory) {
+func mustWriteSplit(t *testing.T, database *db.DB, versionID int64, entries ...memories.Memory) {
 	t.Helper()
-	written, err := database.WriteSplit(t.Context(), versionID, entries)
+	written, err := memories.WriteSplit(t.Context(), database, versionID, entries)
 	if err != nil || !written {
 		t.Fatalf("WriteSplit = %v, %v", written, err)
 	}
@@ -156,16 +157,16 @@ func TestFailSplitRecordsError(t *testing.T) {
 	database := openStore(t)
 	version := mustAddAboutMe(t, database, "one")
 
-	failed, err := database.FailSplit(t.Context(), version.ID, errorlog.Error{At: aboutMeAt, Message: "model said no"})
+	failed, err := memories.FailSplit(t.Context(), database, version.ID, errorlog.Error{At: aboutMeAt, Message: "model said no"})
 	if err != nil || !failed {
 		t.Fatalf("FailSplit = %v, %v", failed, err)
 	}
 
-	newest, err := database.NewestAboutMe(t.Context())
+	newest, err := memories.NewestAboutMe(t.Context(), database)
 	if err != nil {
 		t.Fatalf("NewestAboutMe: %v", err)
 	}
-	if newest.SplitStatus != db.SplitFailed || newest.SplitError != "model said no" {
+	if newest.SplitStatus != memories.SplitFailed || newest.SplitError != "model said no" {
 		t.Errorf("newest = %+v", newest)
 	}
 	recorded, err := errorlog.Recent(t.Context(), database.SQL(), "model", 10)
@@ -182,7 +183,7 @@ func TestFailSplitOnlyNewest(t *testing.T) {
 	older := mustAddAboutMe(t, database, "one")
 	mustAddAboutMe(t, database, "two")
 
-	failed, err := database.FailSplit(t.Context(), older.ID, errorlog.Error{At: aboutMeAt, Message: "late"})
+	failed, err := memories.FailSplit(t.Context(), database, older.ID, errorlog.Error{At: aboutMeAt, Message: "late"})
 	if err != nil || failed {
 		t.Fatalf("FailSplit(older) = %v, %v, want false", failed, err)
 	}
@@ -197,25 +198,25 @@ func TestFailSplitOnlyNewest(t *testing.T) {
 
 func TestRetrySplit(t *testing.T) {
 	database := openStore(t)
-	if err := database.RetrySplit(t.Context()); !errors.Is(err, db.ErrNotFailed) {
+	if err := memories.RetrySplit(t.Context(), database); !errors.Is(err, memories.ErrNotFailed) {
 		t.Errorf("no versions: err = %v, want ErrNotFailed", err)
 	}
 	version := mustAddAboutMe(t, database, "one")
-	if err := database.RetrySplit(t.Context()); !errors.Is(err, db.ErrNotFailed) {
+	if err := memories.RetrySplit(t.Context(), database); !errors.Is(err, memories.ErrNotFailed) {
 		t.Errorf("pending: err = %v, want ErrNotFailed", err)
 	}
-	if _, err := database.FailSplit(t.Context(), version.ID, errorlog.Error{At: aboutMeAt, Message: "no"}); err != nil {
+	if _, err := memories.FailSplit(t.Context(), database, version.ID, errorlog.Error{At: aboutMeAt, Message: "no"}); err != nil {
 		t.Fatalf("FailSplit: %v", err)
 	}
 
-	if err := database.RetrySplit(t.Context()); err != nil {
+	if err := memories.RetrySplit(t.Context(), database); err != nil {
 		t.Fatalf("RetrySplit: %v", err)
 	}
-	newest, err := database.NewestAboutMe(t.Context())
+	newest, err := memories.NewestAboutMe(t.Context(), database)
 	if err != nil {
 		t.Fatalf("NewestAboutMe: %v", err)
 	}
-	if newest.SplitStatus != db.SplitPending || newest.SplitError != "" {
+	if newest.SplitStatus != memories.SplitPending || newest.SplitError != "" {
 		t.Errorf("newest = %+v, want pending without error", newest)
 	}
 }

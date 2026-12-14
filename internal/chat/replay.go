@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 )
 
@@ -81,9 +80,9 @@ type resultKey struct {
 // turn (N4). Rows go by turn, so that message follows the tool results of the
 // turn it interrupted; each tool result follows its call, and a missing one
 // is filled (N5). Failed model calls are left out.
-func replay(rows []db.Message, turn int) ([]llmconnector.Message, error) {
-	ordered := slices.DeleteFunc(slices.Clone(rows), func(row db.Message) bool { return row.Turn > turn })
-	slices.SortStableFunc(ordered, func(first, second db.Message) int { return cmp.Compare(first.Turn, second.Turn) })
+func replay(rows []Message, turn int) ([]llmconnector.Message, error) {
+	ordered := slices.DeleteFunc(slices.Clone(rows), func(row Message) bool { return row.Turn > turn })
+	slices.SortStableFunc(ordered, func(first, second Message) int { return cmp.Compare(first.Turn, second.Turn) })
 	results := map[resultKey]string{}
 	for _, row := range ordered {
 		key := resultKey{row.Turn, row.Round, row.ToolCallID}
@@ -112,7 +111,7 @@ func replay(rows []db.Message, turn int) ([]llmconnector.Message, error) {
 func appendResults(
 	messages []llmconnector.Message,
 	results map[resultKey]string,
-	assistant db.Message,
+	assistant Message,
 	calls []llmconnector.ToolCall,
 ) []llmconnector.Message {
 	for _, call := range calls {

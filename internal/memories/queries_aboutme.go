@@ -1,4 +1,4 @@
-package db
+package memories
 
 import (
 	"context"
@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/errorlog"
 )
 
@@ -36,7 +37,7 @@ const aboutMeColumns = `about_me.id, about_me.text, about_me.created_at, about_m
 // AddAboutMe saves text as the newest version. A non-empty text starts
 // pending, until its split is written. An empty text starts done and, in the
 // same transaction, deletes the block entries: nothing is left to split.
-func (database *DB) AddAboutMe(ctx context.Context, text string, at time.Time) (AboutMe, error) {
+func AddAboutMe(ctx context.Context, database *db.DB, text string, at time.Time) (AboutMe, error) {
 	version := AboutMe{Text: text, CreatedAt: at.UTC(), SplitStatus: SplitPending}
 	if text == "" {
 		version.SplitStatus = SplitDone
@@ -46,7 +47,7 @@ func (database *DB) AddAboutMe(ctx context.Context, text string, at time.Time) (
 			ctx,
 			`INSERT INTO about_me (text, created_at, split_status) VALUES (?, ?, ?) RETURNING id`,
 			version.Text,
-			FormatTime(at),
+			db.FormatTime(at),
 			version.SplitStatus,
 		).Scan(&version.ID)
 		if err != nil || text != "" {
@@ -66,32 +67,32 @@ func deleteBlockEntries(ctx context.Context, tx *sql.Tx) error {
 }
 
 // NewestAboutMe returns the newest version, or ErrNotFound when there is none.
-func (database *DB) NewestAboutMe(ctx context.Context) (AboutMe, error) {
-	rows, err := database.conn.QueryContext(
+func NewestAboutMe(ctx context.Context, database *db.DB) (AboutMe, error) {
+	rows, err := database.SQL().QueryContext(
 		ctx,
 		`SELECT `+aboutMeColumns+`
 		FROM about_me LEFT JOIN errors ON errors.id = about_me.split_error_id
 		ORDER BY about_me.id DESC LIMIT 1`,
 	)
-	versions, err := ScanAll(rows, err, scanAboutMe)
+	versions, err := db.ScanAll(rows, err, scanAboutMe)
 	if err != nil {
 		return AboutMe{}, fmt.Errorf("newest about-me version: %w", err)
 	}
 	if len(versions) == 0 {
-		return AboutMe{}, fmt.Errorf("newest about-me version: %w", ErrNotFound)
+		return AboutMe{}, fmt.Errorf("newest about-me version: %w", db.ErrNotFound)
 	}
 	return versions[0], nil
 }
 
 // AboutMeVersions returns every version, oldest first.
-func (database *DB) AboutMeVersions(ctx context.Context) ([]AboutMe, error) {
-	rows, err := database.conn.QueryContext(
+func AboutMeVersions(ctx context.Context, database *db.DB) ([]AboutMe, error) {
+	rows, err := database.SQL().QueryContext(
 		ctx,
 		`SELECT `+aboutMeColumns+`
 		FROM about_me LEFT JOIN errors ON errors.id = about_me.split_error_id
 		ORDER BY about_me.id`,
 	)
-	versions, err := ScanAll(rows, err, scanAboutMe)
+	versions, err := db.ScanAll(rows, err, scanAboutMe)
 	if err != nil {
 		return nil, fmt.Errorf("about-me versions: %w", err)
 	}
@@ -105,7 +106,7 @@ func scanAboutMe(rows *sql.Rows) (AboutMe, error) {
 	if err != nil {
 		return AboutMe{}, err
 	}
-	if version.CreatedAt, err = ParseTime(created); err != nil {
+	if version.CreatedAt, err = db.ParseTime(created); err != nil {
 		return AboutMe{}, fmt.Errorf("about-me %d created_at: %w", version.ID, err)
 	}
 	return version, nil
@@ -115,7 +116,7 @@ func scanAboutMe(rows *sql.Rows) (AboutMe, error) {
 // block, from version versionID) and marks the version done. It does nothing
 // and returns false unless versionID is the newest version: a split of an
 // older text must not overwrite a newer one.
-func (database *DB) WriteSplit(ctx context.Context, versionID int64, entries []Memory) (bool, error) {
+func WriteSplit(ctx context.Context, database *db.DB, versionID int64, entries []Memory) (bool, error) {
 	written := false
 	err := database.InTx(ctx, func(tx *sql.Tx) error {
 		var err error
@@ -148,7 +149,7 @@ func (database *DB) WriteSplit(ctx context.Context, versionID int64, entries []M
 // FailSplit records failure as a model error of version versionID and marks
 // it failed. Like WriteSplit, it does nothing and returns false unless
 // versionID is the newest version.
-func (database *DB) FailSplit(ctx context.Context, versionID int64, failure errorlog.Error) (bool, error) {
+func FailSplit(ctx context.Context, database *db.DB, versionID int64, failure errorlog.Error) (bool, error) {
 	failed := false
 	err := database.InTx(ctx, func(tx *sql.Tx) error {
 		var err error
@@ -183,8 +184,8 @@ func isNewestAboutMe(ctx context.Context, tx *sql.Tx, versionID int64) (bool, er
 
 // RetrySplit sets the newest version back to pending when it has failed, or
 // returns ErrNotFailed.
-func (database *DB) RetrySplit(ctx context.Context) error {
-	result, err := database.conn.ExecContext(
+func RetrySplit(ctx context.Context, database *db.DB) error {
+	result, err := database.SQL().ExecContext(
 		ctx,
 		`UPDATE about_me SET split_status = ?, split_error_id = NULL
 		WHERE split_status = ? AND id = (SELECT MAX(id) FROM about_me)`,
