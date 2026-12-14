@@ -2,6 +2,7 @@ package garminsync
 
 import (
 	"context"
+	"testing"
 
 	"github.com/dianabarsan/vibe-training/internal/db"
 )
@@ -64,3 +65,13 @@ type DataSummary = dataSummary
 
 // BuildTools is buildTools.
 var BuildTools = buildTools
+
+// PretendSyncing marks a sync as running, as runSync does, and returns
+// whether its stop was called.
+func (worker *Worker) PretendSyncing(t *testing.T) (stopped func() bool) {
+	ctx, cancel := context.WithCancel(t.Context())
+	worker.mu.Lock()
+	worker.stopSync = cancel
+	worker.mu.Unlock()
+	return func() bool { return ctx.Err() != nil }
+}

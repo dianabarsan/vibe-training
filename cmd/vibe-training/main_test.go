@@ -1,0 +1,58 @@
+package main
+
+import (
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/dianabarsan/vibe-training/internal/config"
+	"github.com/dianabarsan/vibe-training/internal/db"
+)
+
+// TestStartFeaturesServesEveryRoute checks that every feature is in the list
+// main hands to the server: a feature left out would answer the /api/
+// catch-all's 404, and no feature's own test would notice.
+func TestStartFeaturesServesEveryRoute(t *testing.T) {
+	cfg := config.Config{Location: time.UTC, EmbeddingModel: "test-embedding"}
+	database, err := db.Open(t.Context(), filepath.Join(t.TempDir(), "app.db"), cfg.Location)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+
+	features, shutdown := startFeatures(cfg, database)
+	defer shutdown()
+
+	var got []string
+	for _, feature := range features {
+		for pattern := range feature.Routes() {
+			got = append(got, pattern)
+		}
+	}
+	slices.Sort(got)
+	want := []string{
+		"DELETE /api/memory/{id}",
+		"GET /api/chats",
+		"GET /api/chats/status",
+		"GET /api/chats/{id}",
+		"GET /api/chats/{id}/stream",
+		"GET /api/data/activities",
+		"GET /api/data/activities/{id}/splits",
+		"GET /api/data/status",
+		"GET /api/memory",
+		"GET /api/memory/me/versions",
+		"GET /api/search/status",
+		"POST /api/chats",
+		"POST /api/chats/{id}/messages",
+		"POST /api/data/fetch-year",
+		"POST /api/data/sync",
+		"POST /api/data/sync/stop",
+		"POST /api/memory/me/split",
+		"PUT /api/memory/me",
+		"PUT /api/memory/{id}",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("routes = %v\nwant %v", got, want)
+	}
+}

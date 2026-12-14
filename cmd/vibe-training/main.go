@@ -72,32 +72,28 @@ func runWithStore(ctx context.Context, cfg config.Config, logger *slog.Logger) e
 		}
 	}()
 
+	features, shutdown := startFeatures(cfg, database)
+	// Deferred after the database's, so the features stop before it closes.
+	defer shutdown()
+	return serve(ctx, newHTTPServer(cfg, features), logger)
+}
+
+// startFeatures starts every feature over database and returns them, with
+// a shutdown that stops them in order: running turns, then the split, the
+// embedder and the sync worker. By then the HTTP server has drained, so no
+// message is being sent.
+func startFeatures(cfg config.Config, database *db.DB) ([]server.Feature, func()) {
 	env := llmtools.Env{DB: database, Config: cfg, Now: time.Now}
 	model := newModel(cfg)
 	garmin := newGarmin(cfg)
 
-	// Deferred after the database's, so the worker stops before it closes.
 	garminSync := garminsync.Start(env, model, garmin)
-	defer garminSync.Shutdown()
-
 	embedder := search.NewEmbedder(database, model, cfg.EmbeddingModel, time.Now)
 	embedder.Start()
-	// Deferred like the splitter's: a running embeddings call is cancelled
-	// before the worker and the database go.
-	defer embedder.Shutdown()
-
 	// The embedder is the waker until history owns it (refactor Task 12).
 	memoryFeature := memories.Start(env, model, garmin, embedder)
-	// Deferred after the worker's: a running split ends before the worker and
-	// the database go.
-	defer memoryFeature.Shutdown()
-
 	tools := llmtools.Build(env, model, garmin)
 	chatFeature := chats.Start(env, model, garmin, embedder, garminSync, tools)
-	// Deferred after the worker's, so it runs first: by then the HTTP server
-	// has drained, so no message is being sent, and running turns end before
-	// the worker and the database go.
-	defer chatFeature.Shutdown()
 
 	features := []server.Feature{
 		garminSync,
@@ -105,7 +101,13 @@ func runWithStore(ctx context.Context, cfg config.Config, logger *slog.Logger) e
 		memoryFeature,
 		server.SearchRoutes(embedder),
 	}
-	return serve(ctx, newHTTPServer(cfg, features), logger)
+	shutdown := func() {
+		chatFeature.Shutdown()
+		memoryFeature.Shutdown()
+		embedder.Shutdown()
+		garminSync.Shutdown()
+	}
+	return features, shutdown
 }
 
 // llmModel is the one LLM client, serving chat, the about-me split and

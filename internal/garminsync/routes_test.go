@@ -131,12 +131,12 @@ func TestStatusBodyZeroTimesAndNilsAreNullOrEmpty(t *testing.T) {
 			t.Errorf("%s = %v (present %v), want null", key, value, ok)
 		}
 	}
-	if got["unavailable"] == nil {
-		t.Error("unavailable is null, want []")
+	if list, ok := got["unavailable"].([]any); !ok || len(list) != 0 {
+		t.Errorf("unavailable = %#v, want []", got["unavailable"])
 	}
 	for _, key := range []string{"counts", "health"} {
-		if got[key] == nil {
-			t.Errorf("%s is null, want {}", key)
+		if object, ok := got[key].(map[string]any); !ok || len(object) != 0 {
+			t.Errorf("%s = %#v, want {}", key, got[key])
 		}
 	}
 }
@@ -244,21 +244,43 @@ func TestDataSyncRejectsBadTrigger(t *testing.T) {
 }
 
 // Stop and FetchAnotherYear themselves are tested in worker_test.go; these
-// check the answers.
+// check the routes call them and answer.
 func TestDataSyncStop(t *testing.T) {
-	rec := newRouteFixture(t).call(t, "POST /api/data/sync/stop", "", "")
+	fixture := newRouteFixture(t)
+	stopped := fixture.worker.PretendSyncing(t)
+
+	rec := fixture.call(t, "POST /api/data/sync/stop", "", "")
+
 	if rec.Code != http.StatusNoContent {
 		t.Errorf("status = %d, want 204", rec.Code)
+	}
+	if !stopped() {
+		t.Error("the running sync was not stopped")
 	}
 }
 
 func TestDataFetchYear(t *testing.T) {
-	rec := newRouteFixture(t).call(t, "POST /api/data/fetch-year", "", "")
+	fixture := newRouteFixture(t)
+	synced := garminsync.Progress{
+		BackfillFrom:     "2025-12-04",
+		ActivitiesDoneTo: "2026-12-04",
+		HealthDoneTo:     "2026-12-04",
+		LastSyncAt:       time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC),
+	}
+	if err := garminsync.SetProgress(t.Context(), fixture.database, synced); err != nil {
+		t.Fatalf("SetProgress: %v", err)
+	}
+
+	rec := fixture.call(t, "POST /api/data/fetch-year", "", "")
+
 	if rec.Code != http.StatusAccepted {
 		t.Errorf("status = %d, want 202", rec.Code)
 	}
 	if rec.Body.Len() != 0 {
 		t.Errorf("body = %q, want empty", rec.Body)
+	}
+	if got := fixture.worker.PendingTrigger(); got != garminsync.TriggerFetchYear {
+		t.Errorf("pending trigger = %q, want %q", got, garminsync.TriggerFetchYear)
 	}
 }
 
