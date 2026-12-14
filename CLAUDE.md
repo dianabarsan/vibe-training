@@ -69,7 +69,8 @@ Refactor in progress: the code is moving from one package per kind of code (`ser
 - `internal/memory/`: memory entry checks and the about-me split.
 - `internal/search/`: background embedding of past talk, vector encoding and cosine score.
 - `internal/db/`: SQLite database, migrations and queries.
-- `internal/garminsync/`: backfill and ongoing sync of Garmin data into the store.
+- `internal/garminconnector/`: Garmin Connect API client; counts the requests it sends.
+- `internal/garminsync/`: backfill and ongoing sync of Garmin data into the database.
 - `web/`: the React app; `web/embed.go` embeds the built files with `go:embed`.
 
 ## Commands

@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -44,8 +45,9 @@ type call struct {
 // fakeGarmin serves activities and health days from memory and records every
 // call. hook, when set, runs first and can block or return an error.
 type fakeGarmin struct {
-	t       *testing.T
-	counter *garminsync.RequestCounter
+	t *testing.T
+	// requests counts the calls made since the last ResetRequestCount.
+	requests atomic.Int64
 
 	mu         sync.Mutex
 	activities map[int64]fakeActivity
@@ -64,9 +66,13 @@ type fakeActivity struct {
 	DistanceM float64
 }
 
-func newFakeGarmin(t *testing.T, counter *garminsync.RequestCounter) *fakeGarmin {
-	return &fakeGarmin{t: t, counter: counter, activities: map[int64]fakeActivity{}}
+func newFakeGarmin(t *testing.T) *fakeGarmin {
+	return &fakeGarmin{t: t, activities: map[int64]fakeActivity{}}
 }
+
+func (fake *fakeGarmin) RequestCount() int { return int(fake.requests.Load()) }
+
+func (fake *fakeGarmin) ResetRequestCount() { fake.requests.Store(0) }
 
 func (fake *fakeGarmin) addActivity(activity fakeActivity) {
 	fake.mu.Lock()
@@ -123,7 +129,7 @@ func (fake *fakeGarmin) begin(ctx context.Context, call call) error {
 	fake.calls = append(fake.calls, call)
 	hook := fake.hook
 	fake.mu.Unlock()
-	garminsync.CountRequest(fake.counter)
+	fake.requests.Add(1)
 	if hook != nil {
 		return hook(ctx, call)
 	}
@@ -399,7 +405,6 @@ type harness struct {
 	database *db.DB
 	path     string // the store's file
 	fake     *fakeGarmin
-	counter  *garminsync.RequestCounter
 	logs     *lockedBuffer
 	now      func() time.Time
 	worker   *garminsync.Worker
@@ -422,11 +427,10 @@ func newHarness(t *testing.T) *harness {
 		t:        t,
 		database: database,
 		path:     path,
-		counter:  &garminsync.RequestCounter{},
 		logs:     &lockedBuffer{},
 		now:      func() time.Time { return base.Add(time.Since(start)) },
 	}
-	built.fake = newFakeGarmin(t, built.counter)
+	built.fake = newFakeGarmin(t)
 	built.worker = built.newWorker()
 	return built
 }
@@ -435,7 +439,7 @@ func newHarness(t *testing.T) *harness {
 // restart.
 func (harness *harness) newWorker() *garminsync.Worker {
 	logger := slog.New(slog.NewTextHandler(harness.logs, nil))
-	return garminsync.New(harness.database, harness.fake, harness.counter, time.UTC, logger, harness.now)
+	return garminsync.New(harness.database, harness.fake, time.UTC, logger, harness.now)
 }
 
 // run starts worker.Run and waits until the worker has nothing left to do. The

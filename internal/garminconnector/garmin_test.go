@@ -1,4 +1,4 @@
-package garminsync_test
+package garminconnector_test
 
 import (
 	"encoding/base64"
@@ -13,13 +13,13 @@ import (
 
 	garminconnect "github.com/dianabarsan/garmin-training/garmin-connect"
 
-	"github.com/dianabarsan/vibe-training/internal/garminsync"
+	"github.com/dianabarsan/vibe-training/internal/garminconnector"
 )
 
 func TestRequestCounterCountsRoundTrips(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {}))
 	defer srv.Close()
-	counter := &garminsync.RequestCounter{}
+	counter := &garminconnector.RequestCounter{}
 	httpClient := &http.Client{Transport: counter}
 
 	for range 3 {
@@ -116,18 +116,17 @@ func (api *garminAPI) ServeHTTP(writer http.ResponseWriter, request *http.Reques
 // testFrom and testTo are the day range the Garmin client tests ask for.
 var testFrom, testTo = time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)
 
-// newTestGarmin returns a Garmin client against a fake API, and its counter.
-func newTestGarmin(t *testing.T) (*garminAPI, *garminsync.RequestCounter, garminsync.Garmin) {
+// newTestGarmin returns a Garmin client against a fake API.
+func newTestGarmin(t *testing.T) (*garminAPI, garminconnector.Garmin) {
 	t.Helper()
 	api := &garminAPI{}
 	server := httptest.NewServer(api)
 	t.Cleanup(server.Close)
-	counter := &garminsync.RequestCounter{}
-	return api, counter, garminsync.NewGarminAt("test-key", counter, server.URL)
+	return api, garminconnector.NewGarminAt("test-key", server.URL)
 }
 
 // fetchEachKind asks garmin for every kind of data once and checks the answers.
-func fetchEachKind(t *testing.T, garmin garminsync.Garmin) {
+func fetchEachKind(t *testing.T, garmin garminconnector.Garmin) {
 	t.Helper()
 	ctx := t.Context()
 	if activities, err := garmin.Activities(ctx, testFrom, testTo); err != nil || len(activities) != 1 || activities[0].ID != 42 {
@@ -151,19 +150,19 @@ func fetchEachKind(t *testing.T, garmin garminsync.Garmin) {
 }
 
 func TestNewGarminTalksToGarmin(t *testing.T) {
-	api, counter, garmin := newTestGarmin(t)
+	api, garmin := newTestGarmin(t)
 	fetchEachKind(t, garmin)
 	api.mu.Lock()
 	sent := len(api.paths)
 	api.mu.Unlock()
 	// The token exchange uses its own client; every API request is counted.
-	if got := counter.Count(); got != sent-1 {
-		t.Errorf("Count = %d, want %d (all requests but the token exchange)", got, sent-1)
+	if got := garmin.RequestCount(); got != sent-1 {
+		t.Errorf("RequestCount = %d, want %d (all requests but the token exchange)", got, sent-1)
 	}
 }
 
 func TestNewGarminReportsForbidden(t *testing.T) {
-	api, _, garmin := newTestGarmin(t)
+	api, garmin := newTestGarmin(t)
 	api.mu.Lock()
 	api.forbidActivities = true
 	api.mu.Unlock()
@@ -173,11 +172,102 @@ func TestNewGarminReportsForbidden(t *testing.T) {
 }
 
 func TestNewGarminSendsNothingUntilAsked(t *testing.T) {
-	counter := &garminsync.RequestCounter{}
-	if garmin := garminsync.NewGarmin("test-key", counter); garmin == nil {
+	garmin := garminconnector.NewGarmin("test-key")
+	if garmin == nil {
 		t.Fatal("NewGarmin returned nil")
 	}
-	if got := counter.Count(); got != 0 {
-		t.Errorf("Count = %d, want 0", got)
+	if got := garmin.RequestCount(); got != 0 {
+		t.Errorf("RequestCount = %d, want 0", got)
 	}
+}
+
+func TestNewGarminCountsRequests(t *testing.T) {
+	api := &garminAPI{}
+	server := httptest.NewServer(api)
+	t.Cleanup(server.Close)
+	garmin := garminconnector.NewGarminAt("test-key", server.URL)
+
+	if _, err := garmin.Dailies(t.Context(), testFrom, testTo); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := garmin.HRV(t.Context(), testFrom, testTo); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := garmin.RequestCount(); got != 2 {
+		t.Errorf("RequestCount = %d, want 2", got)
+	}
+
+	garmin.ResetRequestCount()
+	if got := garmin.RequestCount(); got != 0 {
+		t.Errorf("RequestCount after ResetRequestCount = %d, want 0", got)
+	}
+}
+
+// seriesJSON is a steady activity covering distanceM metres in Garmin's
+// per-second details format, one sample every 100 m at 5:00/km,
+// climbing 2 m per 100 m.
+func seriesJSON(distanceM float64) string {
+	rows := []string{}
+	for distance := 0.0; distance <= distanceM; distance += 100 {
+		rows = append(
+			rows,
+			fmt.Sprintf(
+				`{
+  "metrics": [
+    %g,
+    %g,
+    150,
+    %g
+  ]
+}`,
+				distance*0.3,
+				distance,
+				distance*0.02,
+			),
+		)
+	}
+	if distanceM == 0 {
+		rows = append(
+			rows,
+			`{
+  "metrics": [
+    600,
+    0,
+    90,
+    0
+  ]
+}`,
+		)
+	}
+	return fmt.Sprintf(
+		`{
+  "metricDescriptors": [
+    {
+      "key": "sumDuration",
+      "metricsIndex": 0
+    },
+    {
+      "key": "sumDistance",
+      "metricsIndex": 1
+    },
+    {
+      "key": "directHeartRate",
+      "metricsIndex": 2
+    },
+    {
+      "key": "directElevation",
+      "metricsIndex": 3
+    }
+  ],
+  "activityDetailMetrics": [
+    %s
+  ],
+  "metricsCount": %d,
+  "totalMetricsCount": %d
+}`,
+		strings.Join(rows, ","),
+		len(rows),
+		len(rows),
+	)
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/dianabarsan/garmin-training/garmin-connect/auth"
 
 	"github.com/dianabarsan/vibe-training/internal/db"
+	"github.com/dianabarsan/vibe-training/internal/garminconnector"
 )
 
 // syncRun is the state of one sync, kept across the passes that follow a
@@ -21,8 +22,7 @@ type syncRun struct {
 	// reads or writes goes through the fields below.
 	worker   *Worker
 	database *db.DB
-	garmin   Garmin
-	counter  *RequestCounter
+	garmin   garminconnector.Garmin
 	location *time.Location
 	log      *slog.Logger
 	now      func() time.Time
@@ -81,7 +81,6 @@ func newSyncRun(worker *Worker) *syncRun {
 		worker:          worker,
 		database:        worker.database,
 		garmin:          worker.garmin,
-		counter:         worker.counter,
 		location:        worker.location,
 		log:             worker.log,
 		now:             worker.now,

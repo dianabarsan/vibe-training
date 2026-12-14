@@ -398,7 +398,7 @@ func TestNoErrorLoggedWhenStoppedBeforeSync(t *testing.T) {
 func TestNotConnected(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
-		worker := garminsync.New(harness.database, nil, harness.counter, time.UTC, slog.New(slog.DiscardHandler), harness.now)
+		worker := garminsync.New(harness.database, nil, time.UTC, slog.New(slog.DiscardHandler), harness.now)
 		if got := worker.Status(t.Context()).State; got != "not_connected" {
 			t.Errorf("State = %q, want not_connected", got)
 		}

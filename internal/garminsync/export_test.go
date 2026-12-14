@@ -2,12 +2,6 @@ package garminsync
 
 import "context"
 
-// NewGarminAt is NewGarmin against a local test server.
-var NewGarminAt = newGarmin
-
-// CountRequest counts one request, for fakes that send none.
-func CountRequest(counter *RequestCounter) { counter.count.Add(1) }
-
 // SyncCancelledAtEnd runs one sync as Run's first, and cancels ctx once the
 // phases have returned, before the sync is closed: a shutdown right after the
 // last phase.
@@ -16,7 +10,7 @@ func (worker *Worker) SyncCancelledAtEnd(ctx context.Context, cancel context.Can
 	defer worker.endSync()
 	run := newSyncRun(worker)
 	worker.recordStart(ctx, run, TriggerServerStart, request)
-	worker.counter.Reset()
+	worker.garmin.ResetRequestCount()
 	err := worker.startRun(syncCtx, run, request)
 	if err == nil {
 		err = run.pass(syncCtx)
@@ -33,7 +27,7 @@ func (worker *Worker) SyncStoppedAtEnd(ctx context.Context) {
 	defer worker.endSync()
 	run := newSyncRun(worker)
 	worker.recordStart(ctx, run, TriggerServerStart, request)
-	worker.counter.Reset()
+	worker.garmin.ResetRequestCount()
 	err := worker.startRun(syncCtx, run, request)
 	if err == nil {
 		err = run.pass(syncCtx)

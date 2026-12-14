@@ -51,7 +51,7 @@ func TestVO2MaxDayFromAnyEstimate(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		worker := garminsync.New(harness.database, vo2Garmin{harness.fake, list}, harness.counter, time.UTC, slog.New(slog.DiscardHandler), harness.now)
+		worker := garminsync.New(harness.database, vo2Garmin{harness.fake, list}, time.UTC, slog.New(slog.DiscardHandler), harness.now)
 
 		harness.run(worker)
 

@@ -20,6 +20,7 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/chat"
 	"github.com/dianabarsan/vibe-training/internal/config"
 	"github.com/dianabarsan/vibe-training/internal/db"
+	"github.com/dianabarsan/vibe-training/internal/garminconnector"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
 	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 	"github.com/dianabarsan/vibe-training/internal/memory"
@@ -204,12 +205,11 @@ func serve(ctx context.Context, httpServer *http.Server, logger *slog.Logger) er
 // newWorker builds the sync worker. Without a Garmin key it gets no Garmin
 // client and reports "not connected".
 func newWorker(cfg config.Config, database *db.DB, logger *slog.Logger) *garminsync.Worker {
-	counter := &garminsync.RequestCounter{}
-	var garmin garminsync.Garmin
+	var garmin garminconnector.Garmin
 	if cfg.GarminAPIKey != "" {
-		garmin = garminsync.NewGarmin(cfg.GarminAPIKey, counter)
+		garmin = garminconnector.NewGarmin(cfg.GarminAPIKey)
 	}
-	return garminsync.New(database, garmin, counter, cfg.Location, logger, time.Now)
+	return garminsync.New(database, garmin, cfg.Location, logger, time.Now)
 }
 
 func newLogger() *slog.Logger {

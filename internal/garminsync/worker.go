@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/db"
+	"github.com/dianabarsan/vibe-training/internal/garminconnector"
 )
 
 const (
@@ -80,8 +81,7 @@ type Status struct {
 // Worker fetches Garmin data into the store, one sync at a time.
 type Worker struct {
 	database *db.DB
-	garmin   Garmin
-	counter  *RequestCounter
+	garmin   garminconnector.Garmin
 	location *time.Location
 	log      *slog.Logger
 	now      func() time.Time
@@ -106,7 +106,7 @@ type Worker struct {
 // New returns a worker that syncs garmin into db, with "today" and the sync
 // window in location. A nil garmin means no Garmin key is configured: the
 // worker does nothing.
-func New(database *db.DB, garmin Garmin, counter *RequestCounter, location *time.Location, log *slog.Logger, now func() time.Time) *Worker {
+func New(database *db.DB, garmin garminconnector.Garmin, location *time.Location, log *slog.Logger, now func() time.Time) *Worker {
 	state := StateIdle
 	if garmin == nil {
 		state = StateNotConnected
@@ -114,7 +114,6 @@ func New(database *db.DB, garmin Garmin, counter *RequestCounter, location *time
 	return &Worker{
 		database: database,
 		garmin:   garmin,
-		counter:  counter,
 		location: location,
 		log:      log,
 		now:      now,
@@ -263,7 +262,7 @@ func (worker *Worker) sync(ctx context.Context, trigger string) bool {
 		worker.setState(previous, time.Time{})
 		return ctx.Err() == nil
 	}
-	worker.counter.Reset()
+	worker.garmin.ResetRequestCount()
 	if !request.retryRefused {
 		for _, kind := range request.refused {
 			run.refused[kind] = true

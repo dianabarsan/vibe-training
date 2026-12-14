@@ -42,7 +42,6 @@ func TestActivityDayFromLocalStartTime(t *testing.T) {
 		worker := garminsync.New(
 			harness.database,
 			listGarmin{harness.fake, list},
-			harness.counter,
 			zone,
 			slog.New(slog.DiscardHandler),
 			harness.now,

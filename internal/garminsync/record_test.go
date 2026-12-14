@@ -177,7 +177,7 @@ func TestCrashedSyncClosedWithoutGarminKey(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		worker := garminsync.New(harness.database, nil, harness.counter, time.UTC, slog.New(slog.NewTextHandler(harness.logs, nil)), harness.now)
+		worker := garminsync.New(harness.database, nil, time.UTC, slog.New(slog.NewTextHandler(harness.logs, nil)), harness.now)
 
 		harness.run(worker)
 

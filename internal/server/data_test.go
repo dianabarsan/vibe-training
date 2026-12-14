@@ -331,7 +331,7 @@ func realDataSource(t *testing.T) (server.DataSource, *db.DB) {
 	}
 	t.Cleanup(func() { _ = database.Close() }) // nothing to recover from at test end
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	worker := garminsync.New(database, nil, &garminsync.RequestCounter{}, time.UTC, log, time.Now)
+	worker := garminsync.New(database, nil, time.UTC, log, time.Now)
 	return server.NewDataSource(worker, database), database
 }
 
