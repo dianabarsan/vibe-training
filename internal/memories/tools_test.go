@@ -399,6 +399,15 @@ func TestToolForgetDefinition(t *testing.T) {
 	}
 }
 
+func TestToolGetAboutMeHistoryDefinition(t *testing.T) {
+	tools, _ := newTools(t)
+	want := "Returns every version of my about-me block, oldest first, each with the local date it was saved " +
+		"(YYYY-MM-DD HH:MM:SS). The last one is current."
+	if got := tools["get_about_me_history"].Spec.Description; got != want {
+		t.Errorf("get_about_me_history description = %q, want %q", got, want)
+	}
+}
+
 // wantValues checks item holds each value in want, compared as JSON.
 func wantValues(t *testing.T, item map[string]any, want map[string]any) {
 	t.Helper()

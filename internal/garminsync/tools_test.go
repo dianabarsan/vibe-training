@@ -124,3 +124,47 @@ func TestToolGetSleepDefinition(t *testing.T) {
 		t.Errorf("get_sleep description lacks the range limit:\n%s", description)
 	}
 }
+
+func TestToolListActivitiesDefinition(t *testing.T) {
+	tools, _ := newTools(t)
+	want := "Lists activities, oldest first. " + llmtools.DateRule + " Optional `type` is a Garmin type key; " +
+		"a parent key also matches its child types (running includes trail_running and treadmill_running). " +
+		"Each item: id, start (local YYYY-MM-DD HH:MM:SS), type, name, distance_km, duration (h:mm:ss), " +
+		"avg_hr (bpm), pace_min_km (m:ss per km, runs only), training_load, aerobic_te, place. " +
+		"Missing values are left out."
+	if got := tools["list_activities"].Spec.Description; got != want {
+		t.Errorf("list_activities description = %q, want %q", got, want)
+	}
+}
+
+func TestToolGetDailyDefinition(t *testing.T) {
+	tools, _ := newTools(t)
+	want := "Returns daily summaries. " + llmtools.DateRule + " Each day: steps, floors_up, floors_down, " +
+		"calories_total, calories_active, calories_resting (kcal), hr_resting, hr_min, hr_max (bpm), " +
+		"intensity_min_moderate and intensity_min_vigorous (minutes), resp_avg, resp_min, resp_max (breaths/min), " +
+		"stress_avg and stress_max (0-100), stress_label, stress_share (% of the day: rest, low, medium, high, " +
+		"activity), body_battery_min, _max, _charged, _drained, _latest (0-100), body_battery_feedback. " +
+		"`full: true` returns Garmin's stored day instead (its own key names)."
+	if got := tools["get_daily"].Spec.Description; got != want {
+		t.Errorf("get_daily description = %q, want %q", got, want)
+	}
+}
+
+func TestToolGetHrvDefinition(t *testing.T) {
+	tools, _ := newTools(t)
+	want := "Returns overnight heart rate variability per day, in ms. " + llmtools.DateRule + " Each day: " +
+		"last_night_avg, weekly_avg, last_night_5min_high, baseline_low_upper, baseline_balanced_low, " +
+		"baseline_balanced_upper, status, feedback. `full` adds nothing."
+	if got := tools["get_hrv"].Spec.Description; got != want {
+		t.Errorf("get_hrv description = %q, want %q", got, want)
+	}
+}
+
+func TestToolGetVo2maxDefinition(t *testing.T) {
+	tools, _ := newTools(t)
+	want := "Returns VO2max (ml/kg/min) on the days Garmin updated it. " + llmtools.DateRule + " Each day: " +
+		"vo2max, sport, sub_sport, cycling_vo2max (when there is one). `full` adds nothing."
+	if got := tools["get_vo2max"].Spec.Description; got != want {
+		t.Errorf("get_vo2max description = %q, want %q", got, want)
+	}
+}
