@@ -218,7 +218,7 @@ func TestMemoryReadAgainEachCall(t *testing.T) {
 }
 
 // TestRememberSavesRowAndChangeTogether checks the remember tool row and its
-// memory entry are saved in one transaction (plan question P2): when the
+// memory entry are saved in one transaction: when the
 // entry can't be written, neither is kept.
 func TestRememberSavesRowAndChangeTogether(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {

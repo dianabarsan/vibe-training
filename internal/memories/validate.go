@@ -19,15 +19,15 @@ const (
 
 var lineBreak = strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ")
 
-// OneLine turns each line break in an entry's text into one space
-// (decision 37) and trims the outer white space.
+// OneLine turns each line break in an entry's text into one space, so each
+// entry is one line in the prompt, and trims the outer white space.
 func OneLine(text string) string {
 	return strings.TrimSpace(lineBreak.Replace(text))
 }
 
 var keyPattern = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 
-// CheckEntry checks one entry (decision 17) and returns its date as stored:
+// CheckEntry checks one entry from save_entries or remember and returns its date as stored:
 // "YYYY-MM-DD HH:MM:SS", a day-only date with 00:00:00, "" when none.
 // The messages are read by the model and the page.
 func CheckEntry(key, text, date string, approx bool) (string, error) {
@@ -55,7 +55,7 @@ func CheckEntry(key, text, date string, approx bool) (string, error) {
 }
 
 // CheckReason joins the line breaks of an entry's reason, trims it and
-// checks its length (decision 39). It returns the reason as stored.
+// checks its length. It returns the reason as stored.
 func CheckReason(reason string) (string, error) {
 	reason = OneLine(reason)
 	if count := utf8.RuneCountInString(reason); count > MaxTextChars {

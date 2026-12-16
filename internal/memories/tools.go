@@ -14,7 +14,7 @@ import (
 
 // ToolResult is what remember and forget return: the body for the model and
 // the change to save. Chat saves the change in the transaction of the tool
-// row, so the entry keeps the row's id (refactor plan question P2).
+// row, so the entry keeps the row's id.
 type ToolResult struct {
 	Body   any
 	Change Change
@@ -38,8 +38,7 @@ type toolSpec struct {
 	run                           func(tools *memoryTools, ctx context.Context, chatID int64, arguments string) (any, error)
 }
 
-// buildTools is the memory feature's tool builder, in the order the model
-// sees them after the data tools (plan decision 36).
+// buildTools is the memory feature's tool builder.
 func buildTools(env llmtools.Env, _ llmconnector.Model, _ garminconnector.Garmin) []llmtools.Tool {
 	tools := &memoryTools{database: env.DB, location: env.Config.Location, now: env.Now}
 	list := make([]llmtools.Tool, 0, len(memorySpecs))

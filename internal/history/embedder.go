@@ -17,10 +17,10 @@ import (
 )
 
 const (
-	// BatchSize is the most pieces sent in one embeddings call (decision 4).
+	// BatchSize is the most pieces sent in one embeddings call.
 	BatchSize = 100
-	// MaxEmbedChars is the most characters of a text that are embedded
-	// (decision 6).
+	// MaxEmbedChars is the most characters of a text that are embedded; the
+	// stored piece keeps its full text.
 	MaxEmbedChars = 8000
 
 	errorTypeEmbedding = "embedding"
@@ -63,7 +63,7 @@ type Embedder struct {
 }
 
 // NewEmbedder returns an embedder that embeds with model. A nil client means
-// the LLM is not connected: pieces stay pending (decision 15). Only a started
+// the LLM is not connected: pieces stay pending and are embedded at the first start with a key. Only a started
 // embedder embeds pieces; any embedder embeds queries.
 func NewEmbedder(database *db.DB, client Model, model string, now func() time.Time) *Embedder {
 	return &Embedder{
@@ -162,7 +162,8 @@ func (embedder *Embedder) setRunning(running bool) {
 }
 
 // embedPending embeds the pending pieces in batches of BatchSize, logging the
-// progress after each batch (decision 14).
+// progress after each batch, so a long re-embed after a model change shows in
+// the log.
 func (embedder *Embedder) embedPending(ctx context.Context) error {
 	_, total, err := Counts(ctx, embedder.database, embedder.model)
 	if err != nil {
@@ -186,8 +187,8 @@ func (embedder *Embedder) embedPending(ctx context.Context) error {
 }
 
 // embedBatch embeds pieces in one call and saves the vectors, with the call's
-// tokens and duration split by text length (decision 4). A failed call is
-// recorded as an errors row linked to the first piece (N4).
+// tokens and duration split between the pieces by text length. A failed call
+// is recorded as an errors row linked to the first piece.
 func (embedder *Embedder) embedBatch(ctx context.Context, pieces []Piece) error {
 	texts := make([]string, len(pieces))
 	lengths := make([]int, len(pieces))

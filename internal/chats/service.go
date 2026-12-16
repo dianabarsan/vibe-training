@@ -19,14 +19,16 @@ import (
 )
 
 const (
-	// maxTextLength is the longest message, in characters (decision 8).
+	// maxTextLength is the longest message, in characters.
 	maxTextLength = 8000
-	// titleLength is the longest chat title, in characters (decision 9).
+	// titleLength is the longest chat title, in characters: the start of the
+	// first message.
 	titleLength = 60
 )
 
 var (
-	// ErrNotConnected means no model is configured (N8).
+	// ErrNotConnected means no model is configured: starting or sending
+	// answers 503, while old chats still open.
 	ErrNotConnected = errors.New("LLM not connected: set LLM_API_KEY")
 	// ErrTextEmpty means the message text is empty or only whitespace.
 	ErrTextEmpty = errors.New("text is required")
@@ -39,7 +41,8 @@ type Model interface {
 	Chat(ctx context.Context, messages []llmconnector.Message, tools []llmconnector.Tool) (llmconnector.Reply, error)
 }
 
-// SyncState reports the sync worker's status (decision 23: read only).
+// SyncState reports the sync worker's status. Chat only reads it: a turn
+// never waits for a sync.
 type SyncState interface {
 	Status(ctx context.Context) garminsync.Status
 }
@@ -61,7 +64,8 @@ type Service struct {
 	location *time.Location
 	now      func() time.Time
 
-	// ctx is given to every turn; Shutdown cancels it (N6).
+	// ctx is given to every turn; Shutdown cancels it, which cancels the
+	// model call in flight.
 	ctx    context.Context
 	cancel context.CancelFunc
 	turns  sync.WaitGroup
@@ -137,7 +141,7 @@ func (service *Service) Start(ctx context.Context, text string) (Chat, error) {
 
 // Send adds text to the chat as a new turn's message. During a running turn
 // it joins that turn's goroutine: the turn ends after its current round and
-// the new one follows (N4). An unknown chat gives db.ErrNotFound.
+// the new one follows. An unknown chat gives db.ErrNotFound.
 func (service *Service) Send(ctx context.Context, chatID int64, text string) error {
 	if err := service.check(text); err != nil {
 		return err
@@ -183,8 +187,8 @@ func (service *Service) Running(chatID int64) bool {
 
 // Subscribe returns chatID's stream: the stored rows after afterSeq (read
 // with ctx, the request's), the current turn state, then live events. The stream closes when the listener
-// falls behind (N10) or on Shutdown. An unknown chat or a failed read of the
-// chat or its backlog is an error and no stream (decision 25). The returned
+// falls behind or on Shutdown. An unknown chat or a failed read of the
+// chat or its backlog is an error and no stream. The returned
 // function unsubscribes; it may be called more than once.
 func (service *Service) Subscribe(ctx context.Context, chatID int64, afterSeq int) (<-chan Event, func(), error) {
 	if service.isClosed() {
@@ -210,7 +214,8 @@ func (service *Service) Subscribe(ctx context.Context, chatID int64, afterSeq in
 }
 
 // Shutdown cancels running turns, waits for them to end and closes every
-// stream (N6). Later messages are saved but start no turn.
+// stream; rows saved so far stay and no errors row is written. Later messages
+// are saved but start no turn.
 func (service *Service) Shutdown() {
 	service.mu.Lock()
 	service.closed = true
@@ -249,7 +254,8 @@ func (service *Service) userMessage(chatID int64, turn int, text string, status 
 	return message
 }
 
-// applyStatus sets message's sync fields from status (decision 13).
+// applyStatus sets message's sync fields from status: the same value as the
+// prompt's data line for that model call.
 func applyStatus(message *Message, status garminsync.Status) {
 	message.SyncID = status.LastSyncID
 	message.DataFresh = status.LastSyncDone

@@ -18,7 +18,8 @@ const (
 )
 
 // listenerBuffer is how many live events a listener may fall behind before
-// it is dropped (N10).
+// it is dropped; its stream closes and the browser reconnects and catches up
+// from its last seq.
 const listenerBuffer = 64
 
 // Event is one item of a chat's live stream.
@@ -133,7 +134,8 @@ func (feature *Feature) stream(writer http.ResponseWriter, request *http.Request
 		return
 	}
 	// A failure here is a database failure: answer 500, not 200 and a close,
-	// so the page's EventSource stops instead of reconnecting (decision 25).
+	// so the page's EventSource stops instead of reconnecting. Database
+	// failures are not retried.
 	events, unsubscribe, err := feature.service.Subscribe(request.Context(), chatID, afterSeq)
 	if err != nil {
 		server.InternalError(writer, "open chat stream", err)
@@ -158,7 +160,9 @@ func (feature *Feature) stream(writer http.ResponseWriter, request *http.Request
 // frame alone (the server's write timeout would cut a quiet stream; none at
 // all would let a client that stops reading hold Shutdown). A writer without
 // deadlines (a test's) ignores the deadline. It reports whether the stream
-// is still writable.
+// is still writable. The deadline uses the real clock, not the app's: the
+// network compares it with real time, so a fixed test clock would end every
+// frame at once.
 func writeFrame(writer http.ResponseWriter, controller *http.ResponseController, frame string) bool {
 	_ = controller.SetWriteDeadline(time.Now().Add(streamWriteTimeout))
 	if _, err := fmt.Fprint(writer, frame); err != nil {

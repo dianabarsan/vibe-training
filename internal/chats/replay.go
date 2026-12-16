@@ -17,7 +17,9 @@ const (
 	roleTool      = "tool"
 )
 
-// interruptedResult stands in for a tool result the server never saved (N5).
+// interruptedResult stands in for a tool result the server never saved (it
+// stopped between the call and its result): the provider rejects a tool call
+// left unanswered.
 const interruptedResult = `{"error": "interrupted"}`
 
 // storedCall is one tool call in the messages.tool_calls column: the
@@ -77,9 +79,9 @@ type resultKey struct {
 
 // replay turns a chat's rows up to turn into the messages sent to the model.
 // Rows of later turns are left out: a message sent mid-turn waits for its own
-// turn (N4). Rows go by turn, so that message follows the tool results of the
+// turn. Rows go by turn, so that message follows the tool results of the
 // turn it interrupted; each tool result follows its call, and a missing one
-// is filled (N5). Failed model calls are left out.
+// is filled with interruptedResult. Failed model calls are left out.
 func replay(rows []Message, turn int) ([]llmconnector.Message, error) {
 	ordered := slices.DeleteFunc(slices.Clone(rows), func(row Message) bool { return row.Turn > turn })
 	slices.SortStableFunc(ordered, func(first, second Message) int { return cmp.Compare(first.Turn, second.Turn) })

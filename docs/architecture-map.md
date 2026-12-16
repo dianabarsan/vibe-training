@@ -1,6 +1,7 @@
 # Architecture map: tables, routes, tools
 
-A picture of how the app fits together, as built at the end of stage 3d.
+A picture of how the app fits together, as built at the end of stage 3d,
+with the code in one package per feature (refactor of 2026-12-14).
 The diagrams are Mermaid: they render on GitHub and in the IDE's Markdown
 preview.
 
@@ -34,7 +35,31 @@ flowchart LR
     splitter --> db
 ```
 
-## 2. Tables
+## 2. Packages
+
+Each feature package owns its tables, its routes and its tools. `main.go`
+starts the features, hands their routes to the server and stops them before
+the database closes.
+
+| Package | Tables it owns | Routes | Tools | Background work |
+|---|---|---|---|---|
+| `garminsync` | `activities`, `splits`, `health_days`, `sync_progress`, `syncs`, `sync_failures`, `refused_kinds` | `/api/data/*` | `list_activities`, `get_activity`, `get_sleep`, `get_daily`, `get_hrv`, `get_vo2max` | Garmin sync worker |
+| `chats` | `chats`, `messages` | `/api/chats*` | `get_chat` | chat turns, live streams |
+| `memories` | `about_me`, `memories`, `memory_archive` | `/api/memory*` | `remember`, `forget`, `get_about_me_history` | about-me splitter |
+| `history` | `documents` | `GET /api/history/status` | — | embedder |
+| `search` | — (reads `documents` and `messages`) | — | `search_past` | — |
+| `errorlog` | `errors` | — | — | — |
+
+Shared packages: `server` (open routes, login check, handler helpers), `auth`
+(login, sessions), `db` (open, migrations, query helpers), `llmtools` (tool
+registry), `llmconnector` and `garminconnector` (API clients), `config`,
+`formatters`.
+
+Known exceptions to "only the owner writes its tables" are in
+`docs/future-issues.md`: chat writes `memories` and `memory_archive` (in the
+same transaction as its tool row) and sets `errors.link_id`.
+
+## 3. Tables
 
 Four groups. Lines are links between rows (the column that points to the
 other table is written on the line).
@@ -178,7 +203,7 @@ erDiagram
   embedding. `search_past` reads only this table (plus `messages` to find a
   piece's chat).
 
-## 3. What writes a searchable piece
+## 4. What writes a searchable piece
 
 ```mermaid
 flowchart TD
@@ -200,7 +225,7 @@ flowchart TD
 In-between text written alongside tool calls ("Let me check your sleep…")
 and tool rows are never pieces.
 
-## 4. A chat turn and its tools
+## 5. A chat turn and its tools
 
 ```mermaid
 sequenceDiagram
@@ -248,7 +273,7 @@ sequenceDiagram
 | `search_past` | embeddings API, then `documents` (+ `messages` for the chat id) |
 | `get_chat` | `chats`, `messages` |
 
-## 5. HTTP routes
+## 6. HTTP routes
 
 Everything under `/api/` except login and logout needs the login cookie.
 
@@ -264,7 +289,7 @@ Everything under `/api/` except login and logout needs the login cookie.
 | `POST /api/data/fetch-year` | fetch an older year | Garmin → data tables |
 | `GET /api/chats` | chat list | `chats` |
 | `POST /api/chats` | start a chat with a first message | `chats`, `messages`, `documents` |
-| `GET /api/chats/status` | is a turn running | — |
+| `GET /api/chats/status` | is a model set up (`llm_connected`) | — |
 | `GET /api/chats/{id}` | one chat's messages | `chats`, `messages` |
 | `POST /api/chats/{id}/messages` | send a message, starts a turn | `messages`, `documents` |
 | `GET /api/chats/{id}/stream` | live updates of a running turn | — |

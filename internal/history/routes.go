@@ -13,7 +13,8 @@ func (feature *Feature) Routes() map[string]http.HandlerFunc {
 	}
 }
 
-// statusJSON is the body of GET /api/history/status (plan decision 19).
+// statusJSON is the body of GET /api/history/status ; the owner calls it by hand to see
+// how far the embedding has got.
 type statusJSON struct {
 	Model    string `json:"model"`
 	Embedded int    `json:"embedded"`

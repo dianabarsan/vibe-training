@@ -5,9 +5,20 @@ These rules apply to everything under `cmd/` and `internal/`. Reviewers check ev
 ## Layout
 
 - `cmd/vibe-training/` holds only startup: read config, wire things together, run. No logic worth testing lives there.
-- `internal/<area>/`, one package per area of responsibility (`config`, `auth`, `server`, later `garmin`, `store`, `llm`, …). Packages are named after what they provide, never `util`, `common` or `helpers`.
+- **One package per feature** under `internal/`: `garminsync`, `chats`, `memories`, `history`, `search`. A feature owns its tables' queries, its routes and its tools. Other features read or write those tables only through it; the known exceptions are in `docs/future-issues.md`.
+- **Shared pieces** are packages of their own: `config`, `auth`, `server` (routes, login check, handler helpers), `db` (open, migrate, shared query helpers), `errorlog`, `llmconnector`, `garminconnector`, `llmtools` (the tool registry), `formatters`. Packages are named after what they provide, never `util`, `common` or `helpers`.
 - Files that change together live together. A file has one clear job. Split it when it no longer fits on a screen or two.
-- No package-level mutable state. Dependencies (config, clock, stores, HTTP clients) are passed in through constructors.
+- No package-level mutable state. Dependencies (config, clock, database, HTTP clients) are passed in through constructors. The one exception is the tool registry: each feature adds its tool builder in `init`, before `main` runs.
+
+### Adding a feature
+
+1. Create `internal/<feature>/` with:
+   - `feature.go`: `Start(env llmtools.Env, model llmconnector.Model, garmin garminconnector.Garmin, …) *Feature`, starting any background work, and `Shutdown()`, stopping it. Read the time through `env.Now`, never `time.Now()`.
+   - `routes.go`, if it has routes: `func (feature *Feature) Routes() map[string]http.HandlerFunc`, keyed by `"METHOD /path"`. The server puts every route behind the login check. Use the `server` helpers (`ReadBody`, `WriteJSON`, `WriteError`, `InternalError`). A feature with live streams also implements `server.StreamEnder`.
+   - `tools.go`, if the model can call it: `func init() { llmtools.Register(buildTools) }`, and one `TestTool<Name>Definition` per tool.
+   - Its queries, next to the feature, for the tables it owns.
+2. In `cmd/vibe-training/main.go`, `startFeatures`: call `Start`, add the feature to the `features` list if it has routes, and call its `Shutdown` in `shutdown` before the database closes. A feature with tools but no routes (like `search`) needs a blank import (`_ ".../internal/<feature>"`) so its `init` runs.
+3. Add its routes to `TestStartFeaturesServesEveryRoute` and its tools to `TestMainBuildsEveryTool` in `cmd/vibe-training/main_test.go`.
 
 ## Style
 

@@ -11,8 +11,8 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/server"
 )
 
-// memoryTimeLayout is the date format of the memory API (decision 7), in the
-// configured zone.
+// memoryTimeLayout is the date format of the memory API, the same as the data
+// tools and the stored entries, in the configured zone.
 const memoryTimeLayout = "2006-01-02 15:04:05"
 
 // Routes returns the memory routes: about-me, its versions and split, and the
@@ -66,7 +66,8 @@ type versionJSON struct {
 	CreatedAt string `json:"created_at"`
 }
 
-// editRequest is the PUT /api/memory/{id} body (decision 24).
+// editRequest is the PUT /api/memory/{id} body: an edit changes text, reason,
+// date and approx; key and kind stay fixed.
 type editRequest struct {
 	Text          string `json:"text"`
 	Reason        string `json:"reason"`

@@ -15,7 +15,7 @@ import (
 // file, not in the memory feature, so a tool row and its memory change are
 // saved in one transaction and the archived entry keeps the id of the message
 // that replaced it. This is a known exception to "writes go through the
-// table's owner": see docs/future-issues.md (refactor plan question P2).
+// table's owner": see docs/future-issues.md.
 
 // archivedByModel marks an entry the model replaced or forgot.
 const archivedByModel = "model"

@@ -62,7 +62,7 @@ After a design is approved, use `superpowers:writing-plans` to turn it into step
 
 ## Project layout
 
-Refactor in progress: the code is moving from one package per kind of code (`server`, `store`, `chat`) to one package per feature. Decisions so far are in `docs/designs/2026-12-13-refactor-findings.md`. The list below is the layout today.
+One package per feature (decisions in `docs/designs/2026-12-13-refactor-findings.md`). How to add a feature: `docs/guidelines/go.md`, Layout. Map of packages, tables, routes and tools: `docs/architecture-map.md`.
 
 - `cmd/vibe-training/`: startup (config, server, shutdown); one run mode.
 - `cmd/hash-password/`: reads a password from stdin and prints its bcrypt hash.
@@ -76,7 +76,7 @@ Refactor in progress: the code is moving from one package per kind of code (`ser
 - `internal/formatters/`: units (km, pace, h:mm:ss) and tool action lines.
 - `internal/memories/`: the memory feature: the `about_me`, `memories` and `memory_archive` tables, the split worker, the `/api/memory` routes and the `remember`, `forget` and `get_about_me_history` tools.
 - `internal/history/`: the history feature: the `documents` table (searchable pieces of past talk, `history.Add` in the caller's transaction), the waker, the background embedder, vector encoding and `GET /api/history/status`.
-- `internal/search/`: the `search_past` tool: its query over the `documents` table and cosine score. No routes; `main.go` imports it so its tools register.
+- `internal/search/`: the `search_past` tool: its query over the `documents` table and cosine score. No routes; `main.go` imports it so its tool registers.
 - `internal/db/`: SQLite database, migrations and shared query helpers.
 - `internal/garminconnector/`: Garmin Connect API client; counts the requests it sends.
 - `internal/garminsync/`: the Garmin data feature: sync worker, the activity, split, health, progress and sync tables, the `/api/data` routes and the activity and health tools.

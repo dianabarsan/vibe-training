@@ -24,7 +24,7 @@ Rules:
 - When data is stale or a tool says something is missing, say that the newest data may be missing.
 - Activity types: use these keys for list_activities' type filter: %s.`
 
-// memoryRules end the Rules list (plan decision 34).
+// memoryRules end the Rules list.
 const memoryRules = `- Save facts about me and your coaching judgments with remember as soon as they come up. Don't ask first.
 - A coach note needs a reason: what in my data or my words led to it.
 - Keys name the topic, not the judgment (easy_target, not easy_too_fast). Reuse the existing key for the same topic; the new entry replaces the old.
@@ -33,7 +33,7 @@ const memoryRules = `- Save facts about me and your coaching judgments with reme
 - If a key is under both headings with different values, tell me and ask which is right.
 - Use forget when an entry is no longer true, with the reason.`
 
-// searchRules follow memoryRules in the Rules list (plan decision 17).
+// searchRules follow memoryRules in the Rules list.
 const searchRules = `- When I refer to something from before, or you need my history (injuries, past advice, what I said), call search_past before answering. Use get_chat to read around a hit.
 - search_past finds my past messages, your past final replies and old memory entries. It does not search Garmin data; use the data tools for numbers.
 - A hit's date is when it was said (approx when worked out). Say when something was said if it matters.`
@@ -42,7 +42,8 @@ const searchRules = `- When I refer to something from before, or you need my his
 const roundCapMessage = "You have used the 8 tool rounds this turn allows. Answer now with what you have."
 
 // systemPrompt builds the prompt for one model call: now in location, the
-// data state (decision 13) and the stored activity types with counts.
+// data state (fresh when the last sync finished, stale otherwise) and the
+// stored activity types with counts.
 func systemPrompt(
 	now time.Time,
 	location *time.Location,

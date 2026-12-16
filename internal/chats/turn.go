@@ -23,7 +23,8 @@ const (
 )
 
 // runTurns runs chatID's turns until no message is pending, then marks the
-// chat idle. A chained turn sends no turn events (decision 24c).
+// chat idle. turn events go out only when "running" changes, so a turn chained
+// from a mid-turn message sends none.
 func (service *Service) runTurns(chatID int64, state *chatState) {
 	for {
 		state.mu.Lock()
@@ -44,7 +45,9 @@ func (service *Service) runTurns(chatID int64, state *chatState) {
 }
 
 // runTurn calls the model and runs its tools, round after round, until it
-// answers, fails, a message arrives (N4) or the round cap ends it.
+// answers, fails, a message arrives or the round cap ends it. A message sent
+// mid-turn does not cancel the model call in flight: its reply is saved and its
+// tools run, then the turn ends and the next one starts.
 func (service *Service) runTurn(chatID int64, turn int, state *chatState) error {
 	ctx := service.ctx
 	for round := 1; ; round++ {
@@ -87,7 +90,7 @@ func (service *Service) callModel(
 	reply, callErr := service.model.Chat(ctx, messages, definitions)
 	finished := service.now()
 	if ctx.Err() != nil {
-		return Message{}, nil, nil // shut down: nothing more is saved (N6)
+		return Message{}, nil, nil // shut down: nothing more is saved, no errors row
 	}
 	row := Message{
 		ChatID:     chatID,
@@ -228,7 +231,7 @@ func (service *Service) runTools(
 }
 
 // recordRoundCap logs the round_cap error, linked to the last allowed
-// round's assistant row (decision 24a).
+// round's assistant row, whether the model then answers or not.
 func (service *Service) recordRoundCap(ctx context.Context, assistant Message) error {
 	_, err := errorlog.Add(
 		ctx,
@@ -245,7 +248,7 @@ func (service *Service) recordRoundCap(ctx context.Context, assistant Message) e
 }
 
 // emptyReplyError is the errors row of a reply with no text and no tool
-// calls (decision 29).
+// calls; like other failed assistant rows, it is left out of later calls.
 func emptyReplyError(at time.Time) *errorlog.Error {
 	return &errorlog.Error{
 		At:      at,

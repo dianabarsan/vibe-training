@@ -5,8 +5,9 @@ import (
 	"strings"
 )
 
-// PromptLines is the chat prompt's memory section (decisions 8-10 and N8),
-// or "" when there are no entries. entries are sorted by source, then key.
+// PromptLines is the chat prompt's memory section: plain lines after the
+// rules, an empty group left out, a chat entry's reason shown after its text;
+// "" when there are no entries. entries are sorted by source, then key.
 func PromptLines(entries []Memory) string {
 	var block, conversations []string
 	for _, entry := range entries {
