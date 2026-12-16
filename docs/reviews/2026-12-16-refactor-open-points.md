@@ -10,8 +10,9 @@ The owner said it is very important that test file names match what they
 test. 23 files break the rule; most have a clear new home. Three questions
 are open there:
 
-1. Extra helper files (chats has four, about 730 lines together): merge each
-   package's into one `helpers_test.go`, or allow more than one?
+1. ~~Extra helper files~~ **Done (2026-12-16):** owner: "merge all test
+   helpers in one file". Each package now has one `helpers_test.go` (plus
+   `helpers_internal_test.go` for internal tests, which can't share it).
 2. Tests of `server/helpers.go`: their matching name, `helpers_test.go`, is
    taken by the shared test helpers. Where do they go?
 3. Tests that cover many files at once (closed-database tests over every
