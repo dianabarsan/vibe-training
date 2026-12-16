@@ -1,16 +1,18 @@
-package chats
+package search
 
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"math"
 	"slices"
 	"strings"
-	"time"
 
+	"github.com/dianabarsan/vibe-training/internal/db"
+	"github.com/dianabarsan/vibe-training/internal/garminconnector"
 	"github.com/dianabarsan/vibe-training/internal/history"
+	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 	"github.com/dianabarsan/vibe-training/internal/llmtools"
-	"github.com/dianabarsan/vibe-training/internal/search"
 )
 
 const (
@@ -28,15 +30,40 @@ type Searcher interface {
 	Model() string
 }
 
-// searchSpecs are the past-search tools, in the order the model sees them
-// after the memory tools (plan decision 18).
-var searchSpecs = [2]toolSpec{
-	{
-		name: "search_past",
-		description: "Searches my past chat messages, your past final replies and old memory entries by meaning. " +
-			"Leaves out the current chat. Returns up to 5 hits, best first, each with date, approx, kind, text, " +
-			"link_id, chat_id (messages only) and score; 'no matches' when nothing is close.",
-		parameters: `{
+// searchTools runs search_past over database: it embeds the query with
+// searcher and keeps hits scoring above cutoff.
+type searchTools struct {
+	database *db.DB
+	searcher Searcher
+	cutoff   float64
+}
+
+func init() {
+	llmtools.Register(buildTools)
+}
+
+// buildTools is the search feature's tool builder: search_past, embedding
+// its query with model.
+func buildTools(env llmtools.Env, model llmconnector.Model, _ garminconnector.Garmin) []llmtools.Tool {
+	searcher := history.NewEmbedder(env.DB, model, env.Config.EmbeddingModel, env.Now)
+	return NewTools(env.DB, searcher, env.Config.SearchCutoff)
+}
+
+// NewTools returns search_past over database, embedding its query with
+// searcher and keeping hits scoring above cutoff. The app builds it through
+// the registry; chat's tests call it with a fake searcher.
+func NewTools(database *db.DB, searcher Searcher, cutoff float64) []llmtools.Tool {
+	tools := &searchTools{database: database, searcher: searcher, cutoff: cutoff}
+	return []llmtools.Tool{{Spec: searchPastSpec, Run: tools.searchPast}}
+}
+
+// searchPastSpec is search_past as the model sees it.
+var searchPastSpec = llmconnector.Tool{
+	Name: "search_past",
+	Description: "Searches my past chat messages, your past final replies and old memory entries by meaning. " +
+		"Leaves out the current chat. Returns up to 5 hits, best first, each with date, approx, kind, text, " +
+		"link_id, chat_id (messages only) and score; 'no matches' when nothing is close.",
+	Parameters: json.RawMessage(`{
   "type": "object",
   "properties": {
     "query": {
@@ -65,28 +92,7 @@ var searchSpecs = [2]toolSpec{
     "query"
   ],
   "additionalProperties": false
-}`,
-		run: (*Tools).searchPast,
-	},
-	{
-		name: "get_chat",
-		description: "Returns one past chat: my messages, your final replies and action lines for tool calls, " +
-			"oldest first. No tool results; read numbers again with the data tools.",
-		parameters: `{
-  "type": "object",
-  "properties": {
-    "id": {
-      "type": "integer",
-      "description": "chat_id from a search_past hit"
-    }
-  },
-  "required": [
-    "id"
-  ],
-  "additionalProperties": false
-}`,
-		run: (*Tools).getChat,
-	},
+}`),
 }
 
 // searchArguments are search_past's arguments.
@@ -116,7 +122,7 @@ type searchResult struct {
 
 // searchPast scores the stored pieces against the query, leaving out
 // chatID's own messages.
-func (tools *Tools) searchPast(ctx context.Context, chatID int64, arguments string) (any, error) {
+func (tools *searchTools) searchPast(ctx context.Context, chatID int64, arguments string) (any, error) {
 	query, filter, err := parseSearch(arguments)
 	if err != nil {
 		return nil, err
@@ -169,14 +175,14 @@ func parseSearch(arguments string) (string, searchFilter, error) {
 
 // bestHits returns the candidates scoring above the cutoff, best first and
 // newer first on a tie, at most maxHits.
-func (tools *Tools) bestHits(vector []float32, candidates []candidate) []searchHit {
+func (tools *searchTools) bestHits(vector []float32, candidates []candidate) []searchHit {
 	type scored struct {
 		piece history.Piece
 		score float64
 	}
 	var kept []scored
 	for _, found := range candidates {
-		score := search.Cosine(vector, history.Decode(found.Vector))
+		score := Cosine(vector, history.Decode(found.Vector))
 		if score > tools.cutoff {
 			kept = append(kept, scored{piece: found.Piece, score: score})
 		}
@@ -209,9 +215,4 @@ func firstChars(text string, limit int) string {
 		return text
 	}
 	return string(runes[:limit])
-}
-
-// localTime formats moment as a local "YYYY-MM-DD HH:MM:SS".
-func (tools *Tools) localTime(moment time.Time) string {
-	return moment.In(tools.location).Format(time.DateTime)
 }

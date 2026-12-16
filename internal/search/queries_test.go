@@ -1,4 +1,4 @@
-package chats_test
+package search_test
 
 import (
 	"slices"
@@ -9,9 +9,10 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/history"
 	"github.com/dianabarsan/vibe-training/internal/memories"
+	"github.com/dianabarsan/vibe-training/internal/search"
 )
 
-func candidateTexts(candidates []chats.Candidate) []string {
+func candidateTexts(candidates []search.Candidate) []string {
 	var texts []string
 	for _, candidate := range candidates {
 		texts = append(texts, candidate.Text)
@@ -63,19 +64,19 @@ func TestSearchCandidatesFilters(t *testing.T) {
 
 	tests := []struct {
 		name   string
-		filter chats.SearchFilter
+		filter search.SearchFilter
 		want   []string
 	}{
-		{"current model only", chats.SearchFilter{}, []string{"a-reply", "a-start", "b-reply", "b-user", "k (fact): t"}},
-		{"kind", chats.SearchFilter{Kind: history.KindUserMessage}, []string{"a-start", "b-user"}},
-		{"from edge", chats.SearchFilter{From: "2026-12-02"}, []string{"b-reply", "b-user"}},
-		{"to edge", chats.SearchFilter{To: "2026-12-01"}, []string{"a-reply", "a-start", "k (fact): t"}},
-		{"single day", chats.SearchFilter{From: "2026-12-02", To: "2026-12-02"}, []string{"b-user"}},
-		{"skip chat keeps memory archive", chats.SearchFilter{SkipChat: chatA.ID}, []string{"b-reply", "b-user", "k (fact): t"}},
+		{"current model only", search.SearchFilter{}, []string{"a-reply", "a-start", "b-reply", "b-user", "k (fact): t"}},
+		{"kind", search.SearchFilter{Kind: history.KindUserMessage}, []string{"a-start", "b-user"}},
+		{"from edge", search.SearchFilter{From: "2026-12-02"}, []string{"b-reply", "b-user"}},
+		{"to edge", search.SearchFilter{To: "2026-12-01"}, []string{"a-reply", "a-start", "k (fact): t"}},
+		{"single day", search.SearchFilter{From: "2026-12-02", To: "2026-12-02"}, []string{"b-user"}},
+		{"skip chat keeps memory archive", search.SearchFilter{SkipChat: chatA.ID}, []string{"b-reply", "b-user", "k (fact): t"}},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			candidates, err := chats.SearchCandidates(t.Context(), database, searchModel, test.filter)
+			candidates, err := search.SearchCandidates(t.Context(), database, searchModel, test.filter)
 			if err != nil {
 				t.Fatalf("SearchCandidates: %v", err)
 			}
@@ -94,7 +95,7 @@ func TestSearchCandidatesChatID(t *testing.T) {
 		t.Fatalf("SaveEmbeddings: %v", err)
 	}
 
-	candidates, err := chats.SearchCandidates(t.Context(), database, searchModel, chats.SearchFilter{})
+	candidates, err := search.SearchCandidates(t.Context(), database, searchModel, search.SearchFilter{})
 
 	if err != nil || len(candidates) != 1 || candidates[0].ChatID != conversation.ID {
 		t.Errorf("candidates = %+v, %v, want chat %d", candidates, err, conversation.ID)
@@ -135,7 +136,7 @@ func TestSearchCandidatesOnABrokenDatabase(t *testing.T) {
 		t.Fatalf("drop documents: %v", err)
 	}
 
-	if _, err := chats.SearchCandidates(t.Context(), database, "m", chats.SearchFilter{}); err == nil {
+	if _, err := search.SearchCandidates(t.Context(), database, "m", search.SearchFilter{}); err == nil {
 		t.Error("SearchCandidates without a documents table succeeded")
 	}
 }

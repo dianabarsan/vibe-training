@@ -13,6 +13,7 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/errorlog"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
 	"github.com/dianabarsan/vibe-training/internal/llmtools"
+	"github.com/dianabarsan/vibe-training/internal/search"
 )
 
 // testZone is the owner's zone in these tests: UTC+2, like Bucharest in winter.
@@ -48,15 +49,13 @@ func newTools(t *testing.T) (*chats.Toolbox, *db.DB) {
 	return newToolsWith(t, &fakeSearcher{}, testCutoff)
 }
 
-// newToolsWith opens an empty store and returns tools over it that search
-// with searcher and cutoff.
 // toolList is every registered tool over database at the test clock, the
-// way main.go builds them, with chat's own tools searching with searcher and
+// way main.go builds them, with search_past searching with searcher and
 // cutoff.
-func toolList(database *db.DB, searcher chats.Searcher, cutoff float64) []llmtools.Tool {
+func toolList(database *db.DB, searcher search.Searcher, cutoff float64) []llmtools.Tool {
 	env := llmtools.Env{DB: database, Config: config.Config{Location: testZone}, Now: func() time.Time { return testNow }}
 	own := map[string]llmtools.Tool{}
-	for _, tool := range chats.NewTools(database, testZone, env.Now, searcher, cutoff).List() {
+	for _, tool := range search.NewTools(database, searcher, cutoff) {
 		own[tool.Spec.Name] = tool
 	}
 	all := llmtools.Build(env, nil, nil)
@@ -68,7 +67,9 @@ func toolList(database *db.DB, searcher chats.Searcher, cutoff float64) []llmtoo
 	return all
 }
 
-func newToolsWith(t *testing.T, searcher chats.Searcher, cutoff float64) (*chats.Toolbox, *db.DB) {
+// newToolsWith opens an empty store and returns every tool over it, with
+// search_past searching with searcher and cutoff.
+func newToolsWith(t *testing.T, searcher search.Searcher, cutoff float64) (*chats.Toolbox, *db.DB) {
 	t.Helper()
 	database := openStore(t)
 	return chats.NewToolbox(toolList(database, searcher, cutoff)), database
@@ -91,16 +92,6 @@ func at(day, clock string) time.Time {
 		panic(err)
 	}
 	return moment
-}
-
-// runSearch runs search_past, which must succeed, and decodes its result.
-func runSearch(t *testing.T, tools *chats.Toolbox, arguments string) map[string]any {
-	t.Helper()
-	result := tools.Run(t.Context(), 0, "search_past", arguments)
-	if result.ErrCode != "" {
-		t.Fatalf("search_past(%s): %s: %s", arguments, result.ErrCode, result.ErrMessage)
-	}
-	return decode(t, result.Content)
 }
 
 // runFailing runs a tool that must fail with code and checks the error body.

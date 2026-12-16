@@ -35,14 +35,7 @@ func liveChats(t *testing.T, model chats.Model) (*chats.Feature, *chats.Service,
 	if err != nil {
 		t.Fatalf("db.Open: %v", err)
 	}
-	// These tests never search, so the tools get no searcher.
-	tools := chats.NewTools(
-		database,
-		time.UTC,
-		time.Now,
-		nil,
-		0,
-	).List()
+	tools := chats.NewTools(database, time.UTC).List()
 	service := chats.NewService(
 		database,
 		model,

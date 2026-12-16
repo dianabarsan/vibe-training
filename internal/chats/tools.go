@@ -1,6 +1,5 @@
 // Package chats answers questions about the owner's Garmin data with an LLM.
-// This file holds the memory and search tools and the runner for every tool
-// the model calls: argument checks are in llmtools, the result size cut here.
+// This file holds get_chat and the runner for every tool the model calls: argument checks are in llmtools, the result size cut here.
 package chats
 
 import (
@@ -16,7 +15,6 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/formatters"
 	"github.com/dianabarsan/vibe-training/internal/garminconnector"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
-	"github.com/dianabarsan/vibe-training/internal/history"
 	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 	"github.com/dianabarsan/vibe-training/internal/llmtools"
 	"github.com/dianabarsan/vibe-training/internal/memories"
@@ -45,75 +43,51 @@ type ToolResult struct {
 type Tools struct {
 	database *db.DB
 	location *time.Location
-	now      func() time.Time
-	searcher Searcher
-	cutoff   float64
 }
 
-// NewTools returns the tools over db. location is the owner's zone, used for
-// times Garmin stores as epoch milliseconds and for dates shown to the model.
-// now is the clock remember uses for an entry without a date. search_past
-// embeds its query with searcher and keeps hits scoring above cutoff.
-func NewTools(
-	database *db.DB,
-	location *time.Location,
-	now func() time.Time,
-	searcher Searcher,
-	cutoff float64,
-) *Tools {
-	return &Tools{
-		database: database,
-		location: location,
-		now:      now,
-		searcher: searcher,
-		cutoff:   cutoff,
-	}
+// NewTools returns chat's tools over database. location is the owner's zone,
+// used for dates shown to the model.
+func NewTools(database *db.DB, location *time.Location) *Tools {
+	return &Tools{database: database, location: location}
 }
 
 func init() {
 	llmtools.Register(buildTools)
 }
 
-// buildTools is chat's tool builder: the data, memory and search tools over
-// env's database. search_past embeds its query with model.
-func buildTools(env llmtools.Env, model llmconnector.Model, _ garminconnector.Garmin) []llmtools.Tool {
-	searcher := history.NewEmbedder(env.DB, model, env.Config.EmbeddingModel, env.Now)
-	return NewTools(env.DB, env.Config.Location, env.Now, searcher, env.Config.SearchCutoff).List()
+// buildTools is chat's tool builder: get_chat over env's database.
+func buildTools(env llmtools.Env, _ llmconnector.Model, _ garminconnector.Garmin) []llmtools.Tool {
+	return NewTools(env.DB, env.Config.Location).List()
 }
 
-// List returns the tools for the model, in the order it sees them.
+// List returns chat's tools for the model.
 func (tools *Tools) List() []llmtools.Tool {
-	list := make([]llmtools.Tool, 0, len(toolSpecs))
-	for _, spec := range toolSpecs {
-		run := spec.run
-		list = append(list, llmtools.Tool{
-			Spec: llmconnector.Tool{
-				Name:        spec.name,
-				Description: spec.description,
-				Parameters:  json.RawMessage(spec.parameters),
-			},
-			Run: func(ctx context.Context, chatID int64, arguments string) (any, error) {
-				return run(tools, ctx, chatID, arguments)
-			},
-		})
-	}
-	return list
+	return []llmtools.Tool{{Spec: getChatSpec, Run: tools.getChat}}
 }
 
-// handler runs one tool on its raw arguments and returns its result body.
-// chatID is the chat the call belongs to.
-type handler func(tools *Tools, ctx context.Context, chatID int64, arguments string) (any, error)
-
-// toolSpec is one tool as the model sees it, with its handler.
-type toolSpec struct {
-	name, description, parameters string
-	run                           handler
+// getChatSpec is get_chat as the model sees it.
+var getChatSpec = llmconnector.Tool{
+	Name: "get_chat",
+	Description: "Returns one past chat: my messages, your final replies and action lines for tool calls, " +
+		"oldest first. No tool results; read numbers again with the data tools.",
+	Parameters: json.RawMessage(`{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "integer",
+      "description": "chat_id from a search_past hit"
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "additionalProperties": false
+}`),
 }
 
-// toolSpecs lists the tools in the order the model sees them.
-var toolSpecs = []toolSpec{
-	searchSpecs[0],
-	searchSpecs[1],
+// localTime formats moment as a local "YYYY-MM-DD HH:MM:SS".
+func (tools *Tools) localTime(moment time.Time) string {
+	return moment.In(tools.location).Format(time.DateTime)
 }
 
 // Toolbox runs the tools chat is given, whichever feature they come from.

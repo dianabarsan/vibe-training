@@ -24,6 +24,8 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 	"github.com/dianabarsan/vibe-training/internal/llmtools"
 	"github.com/dianabarsan/vibe-training/internal/memories"
+	// Registers search_past; search has no routes, so nothing else imports it.
+	_ "github.com/dianabarsan/vibe-training/internal/search"
 	"github.com/dianabarsan/vibe-training/internal/server"
 	"github.com/dianabarsan/vibe-training/web"
 )

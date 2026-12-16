@@ -54,7 +54,7 @@ would have to know every feature's tools.
 
 ## A piece can wait for the next signal after a round ends (2026-12-13)
 
-**Where:** the embedding round in `internal/search` (refactor decision 9,
+**Where:** the embedding round in `internal/history` (refactor decision 9,
 code in `docs/designs/2026-12-13-embedding-round-code.md`).
 
 **What:** a round stops when the database returns 0 pending pieces, then
@@ -69,7 +69,7 @@ than expected, or chat traffic gets busy enough that it happens.
 
 ## One bad piece fails a whole embedding batch (2026-12-13)
 
-**Where:** `internal/search/embedder.go`, `embedBatch` and `recordFailure`.
+**Where:** `internal/history/embedder.go`, `embedBatch` and `recordFailure`.
 
 **What:** up to 100 pieces (`BatchSize`) go to the embeddings API in one call,
 and the API fails the call as a whole: it has no per-input errors. Our own

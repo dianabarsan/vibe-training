@@ -1,4 +1,4 @@
-package chats
+package search
 
 import (
 	"context"
@@ -8,9 +8,6 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/history"
 )
-
-// The past-search query, here until search_past moves to search (refactor
-// Task 13).
 
 // candidate is an embedded piece with its vector.
 type candidate struct {

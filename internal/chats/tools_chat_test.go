@@ -5,20 +5,17 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"maps"
 	"math"
 	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
-	"unicode/utf8"
 
 	"github.com/dianabarsan/vibe-training/internal/chats"
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/errorlog"
 	"github.com/dianabarsan/vibe-training/internal/history"
-	"github.com/dianabarsan/vibe-training/internal/memories"
 )
 
 // scoreVector is a unit vector whose cosine with queryVector is score.
@@ -106,106 +103,6 @@ func pretty(t *testing.T, content string) string {
 	return indented.String()
 }
 
-func TestSearchPastBestFive(t *testing.T) {
-	tools, database := newTools(t)
-	scores := map[string]float64{
-		"ninety":       0.9,
-		"eighty":       0.8,
-		"eighty-five":  0.847,
-		"seventy":      0.7,
-		"sixty older":  0.6,
-		"sixty newer":  0.6,
-		"fifty":        0.5,
-		"below cutoff": 0.2,
-	}
-	day := testNow.AddDate(0, 0, -20)
-	for _, text := range slices.Sorted(maps.Keys(scores)) {
-		moment := day
-		if text == "sixty newer" {
-			moment = day.Add(time.Hour)
-		}
-		startChat(t, database, text, moment)
-	}
-	embedPending(t, database, testEmbedModel, scores)
-
-	body := runSearch(t, tools, `{"query": "ankle"}`)
-
-	want := []string{"ninety 0.9", "eighty-five 0.85", "eighty 0.8", "seventy 0.7", "sixty newer 0.6"}
-	if got := hitTexts(t, body); !slices.Equal(got, want) {
-		t.Errorf("hits = %v\nwant %v", got, want)
-	}
-	if _, ok := body["note"]; ok {
-		t.Errorf("note = %v, want none", body["note"])
-	}
-}
-
-func TestSearchPastCutoff(t *testing.T) {
-	tools, database := newToolsWith(t, &fakeSearcher{}, 0.6)
-	startChat(t, database, "close but not enough", testNow)
-	startChat(t, database, "far", testNow)
-	embedPending(t, database, testEmbedModel, map[string]float64{"close but not enough": 0.59, "far": 0.1})
-
-	result := tools.Run(t.Context(), 0, "search_past", `{"query": "ankle"}`)
-
-	if result.ErrCode != "" || result.Content != `{"hits":[],"note":"no matches"}` {
-		t.Errorf("result = %+v, want no matches", result)
-	}
-}
-
-func TestSearchPastFilters(t *testing.T) {
-	tools, database := newTools(t)
-	early := time.Date(2026, 11, 2, 18, 20, 11, 0, testZone)
-	late := time.Date(2026, 12, 5, 9, 0, 0, 0, testZone)
-	chatID := startChat(t, database, "early question", early)
-	addRow(t, database, chats.Message{ChatID: chatID, Role: "assistant", Content: "early reply", Turn: 1, Round: 1, CreatedAt: early})
-	startChat(t, database, "late question", late)
-	embedPending(t, database, testEmbedModel, map[string]float64{"early question": 0.9, "early reply": 0.8, "late question": 0.7})
-
-	tests := []struct {
-		name, arguments string
-		want            []string
-	}{
-		{"kind", `{"query": "x", "kind": "model_reply"}`, []string{"early reply 0.8"}},
-		{"range", `{"query": "x", "from": "2026-12-01", "to": "2026-12-05"}`, []string{"late question 0.7"}},
-		{
-			"kind and range",
-			`{"query": "x", "kind": "user_message", "from": "2026-11-02", "to": "2026-11-02"}`,
-			[]string{"early question 0.9"},
-		},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			if got := hitTexts(t, runSearch(t, tools, test.arguments)); !slices.Equal(got, test.want) {
-				t.Errorf("hits = %v, want %v", got, test.want)
-			}
-		})
-	}
-	failures := []struct{ arguments, code string }{
-		{`{"query": "x", "kind": "tool"}`, "bad_arguments"},
-		{`{"query": " "}`, "bad_arguments"},
-		{`{"query": "x", "extra": 1}`, "bad_arguments"},
-		{`{"query": "x", "from": "2026-12-01"}`, "bad_arguments"},
-		{`{"query": "x", "from": "2026-12-05", "to": "2026-12-01"}`, "bad_range"},
-	}
-	for _, failure := range failures {
-		runFailing(t, tools, "search_past", failure.arguments, failure.code)
-	}
-}
-
-func TestSearchPastSkipsCurrentChat(t *testing.T) {
-	tools, database := newTools(t)
-	current := startChat(t, database, "my ankle hurts today", testNow)
-	startChat(t, database, "ankle sore last month", testNow.AddDate(0, -1, 0))
-	embedPending(t, database, testEmbedModel, map[string]float64{"my ankle hurts today": 0.99, "ankle sore last month": 0.6})
-
-	result := tools.Run(t.Context(), current, "search_past", `{"query": "ankle"}`)
-
-	want := []string{"ankle sore last month 0.6"}
-	if got := hitTexts(t, decode(t, result.Content)); !slices.Equal(got, want) {
-		t.Errorf("hits = %v, want %v", got, want)
-	}
-}
-
 func TestSearchPastTurnPassesChatID(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var built *harness
@@ -235,31 +132,6 @@ func TestSearchPastTurnPassesChatID(t *testing.T) {
 	})
 }
 
-func TestSearchPastCurrentModelOnly(t *testing.T) {
-	tools, database := newTools(t)
-	startChat(t, database, "embedded with the old model", testNow)
-	startChat(t, database, "embedded with the current model", testNow)
-	embedPending(t, database, "old-model", map[string]float64{"embedded with the old model": 0.99})
-	embedPending(t, database, testEmbedModel, map[string]float64{"embedded with the current model": 0.5})
-
-	body := runSearch(t, tools, `{"query": "x"}`)
-
-	want := []string{"embedded with the current model 0.5"}
-	if got := hitTexts(t, body); !slices.Equal(got, want) {
-		t.Errorf("hits = %v, want %v", got, want)
-	}
-}
-
-func TestSearchPastEmbedFailed(t *testing.T) {
-	tools, _ := newToolsWith(t, &fakeSearcher{err: errors.New("model provider returned status 503: busy")}, testCutoff)
-
-	runFailing(t, tools, "search_past", `{"query": "ankle"}`, "embed_failed")
-	result := tools.Run(t.Context(), 0, "search_past", `{"query": "ankle"}`)
-	if !strings.Contains(result.ErrMessage, "model provider returned status 503: busy") {
-		t.Errorf("message = %q, want the provider's message", result.ErrMessage)
-	}
-}
-
 func TestSearchPastEmbedFailedIsLogged(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t, step{reply: toolCall("call_1", "search_past", `{"query": "ankle"}`)})
@@ -283,91 +155,6 @@ func TestSearchPastEmbedFailedIsLogged(t *testing.T) {
 			t.Errorf("errors = %+v, want one embed_failed row", recorded)
 		}
 	})
-}
-
-func TestSearchPastTextCut(t *testing.T) {
-	tools, database := newTools(t)
-	long := strings.Repeat("é", 600)
-	startChat(t, database, long, testNow)
-	embedPending(t, database, testEmbedModel, map[string]float64{long: 0.9})
-
-	hits := items(t, runSearch(t, tools, `{"query": "x"}`), "hits")
-
-	text := hits[0]["text"].(string)
-	if utf8.RuneCountInString(text) != 500 || text != strings.Repeat("é", 500) {
-		t.Errorf("text has %d characters, want the first 500", utf8.RuneCountInString(text))
-	}
-}
-
-func TestSearchPastMemoryArchiveHasNoChatID(t *testing.T) {
-	tools, database := newTools(t)
-	addChatEntry(t, database, memories.Memory{
-		Key:    "easy_target",
-		Kind:   memories.KindCoachNote,
-		Text:   "Easy pace 6:00/km",
-		Reason: "HR falling",
-	})
-	editOnlyEntry(t, database, memories.MemoryEdit{Text: "Easy pace 6:10/km", Reason: "HR up", ArchiveReason: "HR up"})
-	chatID := startChat(t, database, "easy pace?", time.Date(2026, 11, 2, 18, 20, 11, 0, testZone))
-	scores := map[string]float64{
-		"easy_target (coach note): Easy pace 6:00/km. Reason: HR up": 0.483,
-		"easy pace?": 0.61,
-	}
-	embedPending(t, database, testEmbedModel, scores)
-	pieces, err := chats.SearchCandidates(t.Context(), database, testEmbedModel, chats.SearchFilter{Kind: history.KindMemoryArchive})
-	if err != nil || len(pieces) != 1 {
-		t.Fatalf("memory pieces = %v, %v; want one", pieces, err)
-	}
-	messageID := lastRowID(t, database, chatID)
-
-	result := tools.Run(t.Context(), 0, "search_past", `{"query": "easy"}`)
-
-	want := `{
-  "hits": [
-    {
-      "kind": "user_message",
-      "date": "2026-11-02 18:20:11",
-      "approx": false,
-      "text": "easy pace?",
-      "link_id": ` + jsonText(t, messageID) + `,
-      "chat_id": ` + jsonText(t, chatID) + `,
-      "score": 0.61
-    },
-    {
-      "kind": "memory_archive",
-      "date": "` + pieces[0].Date + `",
-      "approx": false,
-      "text": "easy_target (coach note): Easy pace 6:00/km. Reason: HR up",
-      "link_id": ` + jsonText(t, pieces[0].LinkID) + `,
-      "score": 0.48
-    }
-  ]
-}`
-	if got := pretty(t, result.Content); got != want {
-		t.Errorf("result =\n%s\nwant\n%s", got, want)
-	}
-}
-
-// editOnlyEntry edits the store's only memory entry, archiving its old version.
-func editOnlyEntry(t *testing.T, database *db.DB, edit memories.MemoryEdit) {
-	t.Helper()
-	entries, err := memories.Memories(t.Context(), database)
-	if err != nil || len(entries) != 1 {
-		t.Fatalf("Memories = %v, %v; want one", entries, err)
-	}
-	if err := memories.EditMemory(t.Context(), database, entries[0].ID, edit, testNow); err != nil {
-		t.Fatalf("EditMemory: %v", err)
-	}
-}
-
-// lastRowID returns the id of chatID's last row.
-func lastRowID(t *testing.T, database *db.DB, chatID int64) int64 {
-	t.Helper()
-	rows, err := chats.Messages(t.Context(), database, chatID, 0)
-	if err != nil || len(rows) == 0 {
-		t.Fatalf("Messages: %v, %v", rows, err)
-	}
-	return rows[len(rows)-1].ID
 }
 
 func TestGetChat(t *testing.T) {

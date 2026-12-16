@@ -8,6 +8,7 @@ import (
 
 	"github.com/dianabarsan/vibe-training/internal/config"
 	"github.com/dianabarsan/vibe-training/internal/db"
+	"github.com/dianabarsan/vibe-training/internal/llmtools"
 )
 
 // TestStartFeaturesServesEveryRoute checks that every feature is in the list
@@ -54,5 +55,33 @@ func TestStartFeaturesServesEveryRoute(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("routes = %v\nwant %v", got, want)
+	}
+}
+
+// TestMainBuildsEveryTool checks that main links every feature that
+// registers tools: a feature package nothing imports never runs its init,
+// and its tools silently vanish from the model's list.
+func TestMainBuildsEveryTool(t *testing.T) {
+	env := llmtools.Env{Config: config.Config{Location: time.UTC}, Now: time.Now}
+	var got []string
+	for _, tool := range llmtools.Build(env, nil, nil) {
+		got = append(got, tool.Spec.Name)
+	}
+	slices.Sort(got)
+	want := []string{
+		"forget",
+		"get_about_me_history",
+		"get_activity",
+		"get_chat",
+		"get_daily",
+		"get_hrv",
+		"get_sleep",
+		"get_vo2max",
+		"list_activities",
+		"remember",
+		"search_past",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("tools = %v\nwant %v", got, want)
 	}
 }
