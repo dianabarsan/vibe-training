@@ -51,14 +51,9 @@ func (counter *RequestCounter) Reset() { counter.count.Store(0) }
 // Count returns the requests sent since the last Reset.
 func (counter *RequestCounter) Count() int { return int(counter.count.Load()) }
 
-// NewGarmin returns a Garmin backed by the Garmin Connect Personal API, which
-// counts every request it sends.
-func NewGarmin(apiKey string) Garmin {
-	return newGarmin(apiKey, garminconnect.DefaultBaseURL)
-}
-
-// newGarmin is NewGarmin against another host, so tests can use a local server.
-func newGarmin(apiKey, baseURL string) Garmin {
+// NewGarmin returns a Garmin backed by the Garmin Connect Personal API at
+// baseURL, which counts every request it sends.
+func NewGarmin(apiKey, baseURL string) Garmin {
 	counter := &RequestCounter{}
 	return client{
 		api: garminconnect.New(

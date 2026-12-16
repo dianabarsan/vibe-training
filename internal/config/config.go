@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dianabarsan/garmin-training/garmin-connect"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -33,8 +34,11 @@ type Config struct {
 	CookieSecure  bool
 	// GarminAPIKey is a secret. Empty means Garmin is not connected.
 	GarminAPIKey string
-	DatabasePath string
-	LLMBaseURL   string
+	// GarminBaseURL is the Garmin Connect API address; always Garmin's own,
+	// tests point it at a local fake.
+	GarminBaseURL string
+	DatabasePath  string
+	LLMBaseURL    string
 	// LLMAPIKey is a secret. Empty means the chat model is not connected.
 	LLMAPIKey string
 	LLMModel  string
@@ -55,6 +59,7 @@ func Load(getenv func(string) string) (Config, error) {
 		PasswordHash:   getenv("APP_PASSWORD_HASH"),
 		SessionSecret:  []byte(getenv("SESSION_SECRET")),
 		GarminAPIKey:   getenv("GARMIN_API_KEY"),
+		GarminBaseURL:  garminconnect.DefaultBaseURL,
 		DatabasePath:   withDefault(getenv("DATABASE_PATH"), defaultDatabasePath),
 		LLMBaseURL:     withDefault(getenv("LLM_BASE_URL"), defaultLLMBaseURL),
 		LLMAPIKey:      getenv("LLM_API_KEY"),

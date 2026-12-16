@@ -179,7 +179,7 @@ func newGarmin(cfg config.Config) garminconnector.Garmin {
 	if cfg.GarminAPIKey == "" {
 		return nil
 	}
-	return garminconnector.NewGarmin(cfg.GarminAPIKey)
+	return garminconnector.NewGarmin(cfg.GarminAPIKey, cfg.GarminBaseURL)
 }
 
 func newLogger() *slog.Logger {

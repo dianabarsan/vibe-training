@@ -122,7 +122,7 @@ func newTestGarmin(t *testing.T) (*garminAPI, garminconnector.Garmin) {
 	api := &garminAPI{}
 	server := httptest.NewServer(api)
 	t.Cleanup(server.Close)
-	return api, garminconnector.NewGarminAt("test-key", server.URL)
+	return api, garminconnector.NewGarmin("test-key", server.URL)
 }
 
 // fetchEachKind asks garmin for every kind of data once and checks the answers.
@@ -172,7 +172,7 @@ func TestNewGarminReportsForbidden(t *testing.T) {
 }
 
 func TestNewGarminSendsNothingUntilAsked(t *testing.T) {
-	garmin := garminconnector.NewGarmin("test-key")
+	garmin := garminconnector.NewGarmin("test-key", "http://127.0.0.1:1")
 	if garmin == nil {
 		t.Fatal("NewGarmin returned nil")
 	}
@@ -185,7 +185,7 @@ func TestNewGarminCountsRequests(t *testing.T) {
 	api := &garminAPI{}
 	server := httptest.NewServer(api)
 	t.Cleanup(server.Close)
-	garmin := garminconnector.NewGarminAt("test-key", server.URL)
+	garmin := garminconnector.NewGarmin("test-key", server.URL)
 
 	if _, err := garmin.Dailies(t.Context(), testFrom, testTo); err != nil {
 		t.Fatal(err)
