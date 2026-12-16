@@ -110,3 +110,17 @@ func TestInitRegistersGarminTools(t *testing.T) {
 		t.Errorf("registered tools = %v, want %v", names, want)
 	}
 }
+
+func TestToolGetActivityDefinition(t *testing.T) {
+	tools, _ := newTools(t)
+	if description := tools["get_activity"].Spec.Description; !strings.Contains(description, "(vertical speed stays in m/s)") {
+		t.Errorf("get_activity description lacks the vertical speed note:\n%s", description)
+	}
+}
+
+func TestToolGetSleepDefinition(t *testing.T) {
+	tools, _ := newTools(t)
+	if description := tools["get_sleep"].Spec.Description; !strings.Contains(description, "at most 366 days, counting both ends") {
+		t.Errorf("get_sleep description lacks the range limit:\n%s", description)
+	}
+}

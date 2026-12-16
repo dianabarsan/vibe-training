@@ -314,25 +314,21 @@ func lastRowID(t *testing.T, database *db.DB, chatID int64) int64 {
 	return rows[len(rows)-1].ID
 }
 
-func TestSearchToolDefinitions(t *testing.T) {
+func TestToolSearchPastDefinition(t *testing.T) {
 	tools, _ := newTools(t)
 	spec := tools.searchPast.Spec
-	byName := map[string]string{spec.Name: spec.Description + "\n" + string(spec.Parameters)}
-	for name, parts := range map[string][]string{
-		"search_past": {
-			"Searches my past chat messages, your past final replies and old memory entries by meaning. " +
-				"Leaves out the current chat. Returns up to 5 hits, best first, each with date, approx, kind, " +
-				"text, link_id, chat_id (messages only) and score; 'no matches' when nothing is close.\n",
-			`"what to look for, in plain words"`,
-			`"only this kind: user_message, model_reply or memory_archive"`,
-			`"first day, local YYYY-MM-DD"`,
-			`"last day, local YYYY-MM-DD"`,
-		},
+	text := spec.Description + "\n" + string(spec.Parameters)
+	for _, part := range []string{
+		"Searches my past chat messages, your past final replies and old memory entries by meaning. " +
+			"Leaves out the current chat. Returns up to 5 hits, best first, each with date, approx, kind, " +
+			"text, link_id, chat_id (messages only) and score; 'no matches' when nothing is close.\n",
+		`"what to look for, in plain words"`,
+		`"only this kind: user_message, model_reply or memory_archive"`,
+		`"first day, local YYYY-MM-DD"`,
+		`"last day, local YYYY-MM-DD"`,
 	} {
-		for _, part := range parts {
-			if !strings.Contains(byName[name], part) {
-				t.Errorf("%s lacks %q:\n%s", name, part, byName[name])
-			}
+		if !strings.Contains(text, part) {
+			t.Errorf("search_past lacks %q:\n%s", part, text)
 		}
 	}
 }

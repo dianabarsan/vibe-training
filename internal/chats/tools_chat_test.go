@@ -273,33 +273,16 @@ func TestGetChatCutKeepsNewest(t *testing.T) {
 	}
 }
 
-func TestSearchToolDefinitions(t *testing.T) {
-	tools, _ := newTools(t)
-	definitions := tools.Definitions()
-	byName := map[string]string{}
-	for _, definition := range definitions {
-		byName[definition.Name] = definition.Description + "\n" + string(definition.Parameters)
-	}
-	for name, parts := range map[string][]string{
-		"search_past": {
-			"Searches my past chat messages, your past final replies and old memory entries by meaning. " +
-				"Leaves out the current chat. Returns up to 5 hits, best first, each with date, approx, kind, " +
-				"text, link_id, chat_id (messages only) and score; 'no matches' when nothing is close.\n",
-			`"what to look for, in plain words"`,
-			`"only this kind: user_message, model_reply or memory_archive"`,
-			`"first day, local YYYY-MM-DD"`,
-			`"last day, local YYYY-MM-DD"`,
-		},
-		"get_chat": {
-			"Returns one past chat: my messages, your final replies and action lines for tool calls, " +
-				"oldest first. No tool results; read numbers again with the data tools.\n",
-			`"chat_id from a search_past hit"`,
-		},
+func TestToolGetChatDefinition(t *testing.T) {
+	spec := chats.NewTools(nil, testZone).List()[0].Spec
+	text := spec.Description + "\n" + string(spec.Parameters)
+	for _, part := range []string{
+		"Returns one past chat: my messages, your final replies and action lines for tool calls, " +
+			"oldest first. No tool results; read numbers again with the data tools.\n",
+		`"chat_id from a search_past hit"`,
 	} {
-		for _, part := range parts {
-			if !strings.Contains(byName[name], part) {
-				t.Errorf("%s lacks %q:\n%s", name, part, byName[name])
-			}
+		if !strings.Contains(text, part) {
+			t.Errorf("get_chat lacks %q:\n%s", part, text)
 		}
 	}
 }

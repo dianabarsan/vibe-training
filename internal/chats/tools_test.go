@@ -34,14 +34,6 @@ func TestDefinitions(t *testing.T) {
 	if !slices.Equal(names, want) {
 		t.Errorf("names = %v, want %v", names, want)
 	}
-	for index, part := range map[int]string{
-		2: "at most 366 days, counting both ends",
-		1: "(vertical speed stays in m/s)",
-	} {
-		if !strings.Contains(definitions[index].Description, part) {
-			t.Errorf("%s description lacks %q:\n%s", definitions[index].Name, part, definitions[index].Description)
-		}
-	}
 }
 
 func TestTypeListCountsStoredTypes(t *testing.T) {
