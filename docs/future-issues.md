@@ -3,6 +3,24 @@
 Known problems we chose not to fix yet, each with what should make us look at
 it again. Newest first.
 
+## Chat routes use a test-only service interface (2026-12-16)
+
+**Where:** `chatService` in `internal/chats/feature.go`; the fake is
+`fakeChat` in `internal/chats/routes_helpers_test.go`.
+
+**What:** chat's `Feature` holds its service through the private
+`chatService` interface (9 methods). The app always passes the real
+`*Service`; the interface exists only so 22 route tests
+(`routes_test.go`, `stream_routes_test.go`) can run over `fakeChat`, a
+scripted fake of about 85 lines, without a model or a database. Tests reach
+it through `NewFeatureWith` in `export_test.go`.
+
+**Why not fixed:** the owner accepted it for now (2026-12-16); there is no
+agreed design for testing the routes without it.
+
+**Look again when:** `chatService` gains methods or `fakeChat` keeps growing,
+or the route tests change to run over a real `Service`.
+
 ## Chat sets the error's link itself (2026-12-14)
 
 **Where:** `AddErrorMessage` in chat's data file in `internal/chats`.
