@@ -1,0 +1,60 @@
+# Decision log
+
+Every decision Claude makes while working, one line each, newest at the
+bottom. These are Claude's calls, not agreed with the owner unless a line
+says so. Each line says what was decided, why, and what it costs if wrong.
+Decisions the owner made are recorded in the design and findings docs.
+
+## Refactor: one package per feature (plan `docs/plans/2026-12-14-refactor-features.md`)
+
+Copied from the plan's working ledger, 2026-12-16.
+
+- Setup: no new worktree — user chose branch unsloppify-attempt in place (decision 12) — cost: none.
+- Setup: stop after every task to show the user — user rule (refactor one step at a time) overrides executing-plans' continuous run — cost: slower.
+- Setup: no commits — user commits only when asked; BASE is the working tree — cost: task ranges not separable in git.
+- Task 1: *sql.DB field/vars inside db named `conn` (not `db`) — `db` would shadow the package name in db_test and read badly — cost: none.
+- Task 1: store.go/store_test.go renamed db.go/db_test.go — file named after package — cost: none.
+- Task 1: comments saying "the store" left for Task 15 (comments pass); CLAUDE.md layout line updated now — cost: none.
+- Task 2: features keep their own narrow Model interfaces (chat.Model, memory.Model, search.Model) until their own task — swapping them now would touch every fake early; Tasks 9–13 switch to llmconnector.Model — cost: none.
+- Task 3: seriesJSON test helper copied into garminconnector tests — the two test packages can't share a _test.go helper — cost: two copies of a test fixture.
+- Task 3: no nil guard on worker.garmin for the count — a sync never runs without a client (Run returns early) — cost: a panic if that changes.
+- Task 4: cmd/hash-password coverage 66.7% (main() untested) — the coverage gate only covers internal/; main is a 4-line wrapper, checked by hand (printf secret | go run → $2a$ hash; empty → exit 1) — cost: none.
+- Task 6: route groups stay in internal/server as Feature values for now (DataRoutes, ChatRoutes, MemoryRoutes, SearchRoutes) — plan says "inside server for now"; Tasks 9–12 move them into features — cost: none.
+- Task 6: ChatService gains EndStreams() so ChatRoutes takes the interface (tests pass fakes) instead of *LiveChats — cost: one more fake method.
+- Task 6: TestCrossOriginPostRejected moved to server tests — cross-origin protection is the server's, not auth's — cost: none.
+- Task 6: added TestDuplicateRoutePanics — plan says keep ServeMux's panic; pin it — cost: none.
+- Task 7: chat's builder makes its own search.Embedder (not started) as the search_past searcher — the running embedder isn't reachable from a builder until Task 12/13 split history and search — cost: a second, idle Embedder value until then.
+- Task 7: main passes garmin=nil to llmtools.Build — the Garmin client is still built inside newWorker until Task 9 — cost: none (no tool uses it yet).
+- Task 7: type-count assertions moved from TestDefinitions to TestTypeListCountsStoredTypes (export_test TypeList) — the counts now live only in the system prompt — cost: none.
+- Task 7: added TestInitRegistersChatTools — Review Focus "tools missing if a feature isn't imported" — cost: none.
+- Task 8: errorlog keeps its own copy of db's time layout (not importing db, per plan, to avoid the cycle) — pinned by TestAddStoresTimeLikeDB — cost: two copies of one constant.
+- Task 8: added coverage tests (zero time, bad stored time, bad link, closed db) — coverage gate 95% failed at 85.7% — cost: none.
+- Task 9: garminsync has a temporary copy of writeJSON/writeError/internalError (httphelpers.go) — garminsync -> server -> chat -> garminsync is an import cycle until Task 11 — user approved doing 9-11 together; Task 11 removes the copy.
+- Task 9: DecodeArguments, CheckRange/DayRange, DateRule, MaxRangeDays and List moved to llmtools — chat and garminsync tools both need them; chat keeps the cut — cost: llmtools grows.
+- Task 9: garminsync tool tests use a small local runner (no size cut); cut, read_failed and unknown-tool tests stay in chat, which builds every registered tool — feature tests don't import chat.
+- Task 9: Feature.Start uses slog.Default() as the worker's logger; main sets nothing else — keeps the Start(env, model, garmin) shape.
+- Task 9: route test for status splits into StatusBody (pure JSON shape) plus a real-database test; the fake DataSource is gone.
+- Task 10: chat/message queries moved from db to chat/data.go in Task 10, not 11 — memories tests and chat's AddMessageWithMemory needed them out of db first — cost: part of Task 11's data.go move done early.
+- Task 10: memories has a temporary copy of the JSON helpers and readBody (httphelpers.go) — same cycle as Task 9 — removed in Task 11.
+- Task 10: db exports InsertPiece, InsertArchivePieces and PieceDateLayout for chat and memories — the document writes stay in db until history.Add (Task 12) — cost: temporary exported names.
+- Task 10: memory route tests rewritten on a real database (fake service gone); pure tool tests moved to memories with a local runner; cut, offered-order and full-turn tests stay in chat.
+- Task 10: Start drops the nil-location fallback — config.Load always sets Location.
+- Task 10: local variables named memories renamed entries; local chat variables renamed conversation — they shadowed the packages.
+- Task 11: routes keep an unexported chatService seam (turns + chat reads) that *Service implements; route tests use the scripted fake — preserves the stream/error tests without a model; cost: one test-driven interface, as ChatService was before.
+- Task 11: TestRememberSavesRowAndChangeTogether uses a failing SQL trigger, not a test hook — passed at once (behavior already held); verified by mutation (ignoring the memory error makes it fail).
+- Task 11: the chat login test is dropped — server's TestFeatureRouteNeedsLogin covers every feature route.
+- Task 11: server helpers got direct tests (ReadBody, InternalError) — coverage fell to 82% when their callers moved out.
+- Task 11: smoke-ran the binary on a scratch database without keys: all feature routes answer, shutdown clean.
+- Task 12: SearchCandidates (joins messages) moved to chats/data_search.go, not history — it reads chat's table and Task 13 moves it to search; history keeps only documents-table code.
+- Task 12: vector Encode/Decode moved to history (the embedder writes vectors); Cosine stays in search.
+- Task 12: Embedder.Start takes the *Waker; Embedder.Wake removed — one wake path; history.Start wakes once at start via Embedder.Start.
+- Task 12: main's llmModel keeps a history.Model line (was search.Model) as compile-time check.
+- Task 12: db fell to 90.6% coverage after the move; added tests for FormatTime zero, ScanAll query error, Open on a non-database file and the activity-types migration's read/write failures.
+- Task 12: README and docs/architecture-map.md path updated to /api/history/status now (route changed this task); the rest of the map waits for Task 15.
+- Task 13: `search` builds `search_past` as a plain `llmtools.Tool` (spec plus `Run`), not through chat's `toolSpec` list; chat's `toolSpec` and `handler` types are removed since `get_chat` is its only tool — one tool each needs no list — cost: none.
+- Task 13: `chats.NewTools` drops its `now`, `searcher` and `cutoff` parameters; `search.NewTools(database, searcher, cutoff)` takes the last two — each feature takes only what its own tools use — cost: none.
+- Task 13: the `get_chat` tests that sat in the search test file move to `chats/tools_chat_test.go`; the search_past tests that run a whole chat turn stay in chats — they need chat's turn runner — cost: none.
+- Task 13: `chats.TestDefinitions` now expects `get_chat` before `search_past` — the registry follows Go's package start order and chats starts before search; the owner said tool order does not matter (plan question P1) — cost: none.
+- Task 13: chat's tests import `search` and build `search_past` with `search.NewTools` and a fake searcher, so chat turns that call it still run end to end — cost: chat's tests depend on the search package.
+- Task 13: search's tests get their own small runner and helpers (like memories) instead of chat's `Toolbox` — feature tests don't import chat's runner; `addChatEntry`, `openStore` and `userMessage` are copied, not shared — cost: a few duplicated test helpers.
+- Task 13: `main.go` imports `search` with a blank import so its `init` registers `search_past` — search has no routes and no Start (not in the server list, D4), so nothing else links it; without the import the app silently lost the tool. Pinned by `TestMainBuildsEveryTool` (RED without the import) — cost: a blank import to keep in mind for any future tool-only feature.

@@ -20,6 +20,7 @@ We go through these phases in order. Don't move to the next one until I agree th
 - **I decide technical design, data structures and flows.** Never assume, and never treat them as agreed without asking me. Wait for my explicit answer. If I don't answer a point or move on to something else, it is still open: never mark it agreed or write it down as decided. Nothing is "left to the builder." Mark your sketches as not decided.
 - **Keep it simple.** Build only what the current stage needs. No features or setup "for later."
 - **Record decisions.** When we agree on something important, write it down in `docs/` so it survives between sessions.
+- **Log every decision you make.** Each time you decide something yourself (a name, where code goes, a test approach, a deviation from a plan), add a line to `docs/decision-log.md` right away: what you decided, why, and what it costs if wrong. These are your calls, not agreed decisions.
 - **Never run the app on port 8080 (or other conventional ports) locally.** The app uses 47813, the Vite dev server 47814.
 
 ### Remind me to brainstorm
@@ -44,6 +45,7 @@ After a design is approved, use `superpowers:writing-plans` to turn it into step
 - `docs/designs/` holds the approved design documents.
 - `docs/plans/` holds the step-by-step plans for building.
 - `docs/guidelines/` holds the coding guidelines and the review process.
+- `docs/decision-log.md` lists every call Claude made on its own, with why and the cost if wrong.
 - `docs/future-issues.md` tracks known problems we chose not to fix yet, each with when to look again.
 - `CLAUDE.md` is this file. Keep it short, and update it when the technology, project layout or commands are decided.
 
