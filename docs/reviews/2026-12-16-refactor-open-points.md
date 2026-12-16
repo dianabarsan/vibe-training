@@ -13,8 +13,9 @@ are open there:
 1. ~~Extra helper files~~ **Done (2026-12-16):** owner: "merge all test
    helpers in one file". Each package now has one `helpers_test.go` (plus
    `helpers_internal_test.go` for internal tests, which can't share it).
-2. Tests of `server/helpers.go`: their matching name, `helpers_test.go`, is
-   taken by the shared test helpers. Where do they go?
+2. ~~Tests of `server/helpers.go`~~ **Done (2026-12-16):** owner: code
+   helpers are `utils`, test helpers stay `helpers`. `server/helpers.go` is
+   now `utils.go`, its tests `utils_test.go`; rule in `docs/guidelines/go.md`.
 3. Tests that cover many files at once (closed-database tests over every
    query file, the migration tests): split per source file, or name the file
    after what they share?

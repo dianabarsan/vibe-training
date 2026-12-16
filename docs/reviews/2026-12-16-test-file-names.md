@@ -19,7 +19,7 @@ cases the rule doesn't settle.
 | | `TestEndStreams` | `EndStreams` in `feature.go` | `feature_test.go` (new) |
 | `chats/tools_chat_test.go` | `get_chat` and search-turn tests | `tools.go` | `tools_test.go` |
 | `chats/tools_memory_test.go` | remember/forget through chat | `data_memory.go` | `data_memory_test.go` (new) |
-| `db/helpers_exported_test.go` | `CheckLimit`, `CountBy`, `InTx` | `db.go` | `db_test.go` |
+| ~~`db/helpers_exported_test.go`~~ | `CheckLimit`, `CountBy`, `InTx` | `db.go` | done: moved to `db_test.go` |
 | `db/pieces_internal_test.go` | `ParseTime`, `FormatTime`, `ScanAll` | `db.go` | `db_internal_test.go` (new) |
 | `history/pieces_failures_test.go` | 4 failure tests | `pieces.go` | `pieces_test.go` |
 | `history/pieces_tx_test.go` | `TestAddRollsBackWithCaller` | `pieces.go` | `pieces_test.go` |
@@ -40,7 +40,9 @@ cases the rule doesn't settle.
      `queries_helpers_internal_test.go`.
    - memories: `queries_helpers_test.go`, `queries_helpers_internal_test.go`.
    Merge each package's into one helpers file, or allow more than one?
-2. **`server/helpers.go`'s own tests.** `helpers_body_test.go` tests
+2. **Done:** `server/helpers.go` is now `utils.go` and these tests are in
+   `utils_test.go` (owner: code helpers are utils, test helpers are helpers).
+   Was: **`server/helpers.go`'s own tests.** `helpers_body_test.go` tests
    `ReadBody` and `InternalError` from `helpers.go`. Its matching name,
    `helpers_test.go`, is taken by the shared test helpers. Where do they go?
 3. **Tests that cover many files at once.**

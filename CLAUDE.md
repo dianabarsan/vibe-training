@@ -68,7 +68,7 @@ One package per feature (decisions in `docs/designs/2026-12-13-refactor-findings
 - `cmd/hash-password/`: reads a password from stdin and prints its bcrypt hash.
 - `internal/auth/`: password, sessions, login rate limit, and the login, logout and `/api/me` routes with the login check.
 - `internal/config/`: settings from the environment.
-- `internal/server/`: `server.New(cfg, files, features)`: open routes, the login check around every feature route, the web app; `helpers.go` for feature handlers.
+- `internal/server/`: `server.New(cfg, files, features)`: open routes, the login check around every feature route, the web app; `utils.go` for feature handlers.
 - `internal/llmconnector/`: OpenAI-compatible chat and embeddings client.
 - `internal/llmtools/`: registry of the tools the model can call (each feature registers a builder in `init`, `main.go` builds them once at startup), argument and date-range checks.
 - `internal/chats/`: the chat feature: turns, the `chats` and `messages` tables (and, for now, the memory writes of `remember` and `forget`), the `/api/chats` routes and live streams, `get_chat`, the tool runner.
