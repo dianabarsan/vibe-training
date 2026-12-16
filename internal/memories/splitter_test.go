@@ -228,6 +228,29 @@ func TestPromptWithoutEntriesSaysNone(t *testing.T) {
 	})
 }
 
+// TestSplitPromptDateRuleIsOneLine checks the date rule reaches the model as
+// one line: how the code wraps its lines must not change the model's text.
+func TestSplitPromptDateRuleIsOneLine(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		database := openStore(t)
+		model := &fakeModel{handlers: []func(context.Context) (llmconnector.Reply, error){
+			replying(entriesReply(entry("goal", "x")), nil),
+		}}
+		splitter := newSplitter(database, model)
+		splitter.Start()
+		if err := splitter.Save(t.Context(), "text"); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		splitter.Shutdown()
+		want := "\n- date: when the thing became true, YYYY-MM-DD HH:MM:SS or YYYY-MM-DD. Leave it out when the text " +
+			"gives no time. Set approx true when you worked the date out from vague words (\"since March\", \"last year\").\n"
+		if !strings.Contains(model.messages[0][0].Content, want) {
+			t.Errorf("prompt lacks the one-line date rule:\n%s", model.messages[0][0].Content)
+		}
+	})
+}
+
 func TestSaveWhileSplitRunsOnlyNewestWrites(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		database := openStore(t)

@@ -54,3 +54,18 @@ Routes (same set except the agreed `/api/history/status`), tool definitions
 transaction, migrations (byte-identical), workers and shutdown order, wiring in
 `main.go`, package boundaries, no lost tests (23 renamed tests traced to their
 successors), README, CLAUDE.md and architecture map.
+
+## Owner's answers (2026-12-16)
+
+- 2: code line length must not change what the model gets. Fixed: the date
+  rule is one line again, `splitPrompt` is exempt from `lll`, and
+  `TestSplitPromptDateRuleIsOneLine` pins it. Rule added to `docs/guidelines/go.md`.
+- 3: fixed the three comments.
+- 4: fixed: `TestWakeNeverBlocks` now fails on a blocking Wake (synctest
+  deadlock) and checks exactly one wake is kept. Delivery to the embedder is
+  checked by `TestFailureLeavesPendingAndRecords`'s wake-and-retry step.
+- Shutdown timing (sync runs during the drain): fine, not important.
+- Test file names: check that every test file's name matches what it tests;
+  very important.
+- Time zone fallback: not a worry for now.
+- `docs/guidelines/go.md` layout: done in Task 15.

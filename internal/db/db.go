@@ -1,4 +1,5 @@
-// Package store keeps Garmin data and sync state in SQLite.
+// Package db opens the app's SQLite database, runs its migrations and holds
+// the query helpers the features share.
 //
 // The SQL is kept to what Postgres also accepts, so a later move stays easy.
 // Times are stored as TEXT in fixed-width RFC 3339 (so they sort as text) and

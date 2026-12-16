@@ -179,8 +179,8 @@ func (toolbox *Toolbox) Run(ctx context.Context, chatID int64, name, arguments s
 // stays in ErrMessage.
 const readFailedText = "reading the stored data failed"
 
-// errorResult turns err into a result. An error that isn't a toolError is a
-// store read failure.
+// errorResult turns err into a result. An error that isn't an
+// *llmtools.Error is a database read failure.
 func errorResult(err error) ToolResult {
 	failure, ok := errors.AsType[*llmtools.Error](err)
 	if !ok {

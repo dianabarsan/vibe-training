@@ -55,6 +55,8 @@ These rules apply to everything under `cmd/` and `internal/`. Reviewers check ev
 - **JSON in code:** a JSON literal in Go code (schemas, fixtures, expected values) is written one value per line with 2-space indents, the way `JSON.stringify(value, null, 2)` prints it, so it reads easily. An object with a single key may stay on one line (`{"error": "slow"}`), and so may JSON compared byte for byte or sent to the model as exact text.
 - **Values:** no magic values. Name constants (`maxLoginFailures = 5`) or take them from config.
 
+- **Text sent to the model is not wrapped for line length.** Prompts and tool texts reach the model exactly as written, so a line break added to please `lll` changes what the model reads. Keep such a constant as one block and mark it `//nolint:lll // model text, not code`. (Owner, 2026-12-16.)
+
 ## Errors
 
 - Every error is handled or returned. Never `_ =` an error without a comment. The only exceptions, set in `.golangci.yml`: closing `*sql.Rows` (we check `rows.Err()`), a `*sql.DB` or a body we only read, and `io.WriteString` in test handlers.

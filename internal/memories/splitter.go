@@ -57,6 +57,10 @@ const saveEntriesSchema = `{
   ]
 }`
 
+// splitPrompt is sent to the model as written: its lines are not wrapped
+// for line length, because a line break changes the model's text.
+//
+//nolint:lll // model text, not code
 const splitPrompt = `Split my about-me text into memory entries and save them with save_entries.
 
 Now: %s (local time).
@@ -66,8 +70,7 @@ Rules:
 - Keys: lowercase letters, digits and _, starting with a letter, at most 40 characters. Keys name the topic (goal, injury_ankle, long_run_day).
 - Reuse a key from the current entries below when the topic matches.
 - Leave nothing out: every statement in my text goes into some entry.
-- date: when the thing became true, YYYY-MM-DD HH:MM:SS or YYYY-MM-DD. Leave it out when the text gives no time.
-  Set approx true when you worked the date out from vague words ("since March", "last year").
+- date: when the thing became true, YYYY-MM-DD HH:MM:SS or YYYY-MM-DD. Leave it out when the text gives no time. Set approx true when you worked the date out from vague words ("since March", "last year").
 
 Current entries:
 %s

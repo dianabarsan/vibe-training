@@ -45,7 +45,7 @@ type SyncState interface {
 }
 
 // Waker is told after each saved row, so new pieces get embedded;
-// *history.Embedder satisfies it.
+// *history.Waker satisfies it.
 type Waker interface {
 	Wake()
 }
