@@ -41,6 +41,23 @@ func TestPromptHasDateAndTypes(t *testing.T) {
 	})
 }
 
+// TestPromptAsksForCavemanStyle pins the owner's choice that the coach
+// answers in caveman style (2026-12-16).
+func TestPromptAsksForCavemanStyle(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t)
+
+		harness.start(t, "hi")
+
+		got := harness.model.calls()[0][0].Content
+		want := "Respond terse like smart caveman. All technical substance stay. Only fluff die.\n" +
+			"Reader pays per token on small screen. Every word earns its place. Every fact survives.\n"
+		if !strings.Contains(got, want) {
+			t.Errorf("system prompt lacks the caveman style lines:\n%s", got)
+		}
+	})
+}
+
 func TestPromptDataLine(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
