@@ -2,7 +2,7 @@ package garminsync_test
 
 import (
 	"context"
-	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -50,17 +50,14 @@ func queryCalls(ctx context.Context, database *db.DB) map[string]func() error {
 	}
 }
 
-func TestQueriesFailAfterClose(t *testing.T) {
-	closed, err := db.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"), time.UTC)
-	if err != nil {
-		t.Fatalf("Open: %v", err)
-	}
-	if err := closed.Close(); err != nil {
-		t.Fatalf("Close: %v", err)
-	}
-	for name, call := range queryCalls(t.Context(), closed) {
-		if err := call(); err == nil {
-			t.Errorf("%s on a closed database succeeded, want error", name)
+// TestQueriesReturnDatabaseErrors checks every query hands back the database's
+// own error instead of hiding it or failing some other way.
+func TestQueriesReturnDatabaseErrors(t *testing.T) {
+	database := openStore(t)
+	breakDatabase(t, database)
+	for name, call := range queryCalls(t.Context(), database) {
+		if err := call(); err == nil || !strings.Contains(err.Error(), "no such table") {
+			t.Errorf("%s = %v, want the database's \"no such table\" error", name, err)
 		}
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,11 +15,11 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/memories"
 )
 
-func TestQueriesFailOnAClosedDatabase(t *testing.T) {
+// TestQueriesReturnDatabaseErrors checks every query hands back the database's
+// own error instead of hiding it or failing some other way.
+func TestQueriesReturnDatabaseErrors(t *testing.T) {
 	database := openStore(t)
-	if err := database.Close(); err != nil {
-		t.Fatalf("Close: %v", err)
-	}
+	breakDatabase(t, database)
 	ctx := t.Context()
 	calls := map[string]func() error{
 		"Memories":        func() error { _, err := memories.Memories(ctx, database); return err },
@@ -35,8 +36,8 @@ func TestQueriesFailOnAClosedDatabase(t *testing.T) {
 		"RetrySplit": func() error { return memories.RetrySplit(ctx, database) },
 	}
 	for name, call := range calls {
-		if err := call(); err == nil {
-			t.Errorf("%s on a closed database succeeded", name)
+		if err := call(); err == nil || !strings.Contains(err.Error(), "no such table") {
+			t.Errorf("%s = %v, want the database's \"no such table\" error", name, err)
 		}
 	}
 }

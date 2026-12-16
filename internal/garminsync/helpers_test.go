@@ -1463,3 +1463,33 @@ const vo2maxCyclingJSON = `{
     "vo2MaxValue": 44.0
   }
 }`
+
+// breakDatabase drops every table of database, so each query fails with the
+// database's own "no such table" error.
+func breakDatabase(t *testing.T, database *db.DB) {
+	t.Helper()
+	rows, err := database.SQL().QueryContext(t.Context(),
+		`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`)
+	if err != nil {
+		t.Fatalf("list tables: %v", err)
+	}
+	var tables []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			t.Fatalf("scan table name: %v", err)
+		}
+		tables = append(tables, name)
+	}
+	if err := rows.Close(); err != nil {
+		t.Fatalf("close rows: %v", err)
+	}
+	if _, err := database.SQL().ExecContext(t.Context(), "PRAGMA foreign_keys = OFF"); err != nil {
+		t.Fatalf("foreign keys off: %v", err)
+	}
+	for _, table := range tables {
+		if _, err := database.SQL().ExecContext(t.Context(), "DROP TABLE "+table); err != nil {
+			t.Fatalf("drop %s: %v", table, err)
+		}
+	}
+}
