@@ -89,7 +89,8 @@ func startFeatures(cfg config.Config, database *db.DB) ([]server.Feature, func()
 	model := newModel(cfg)
 	garmin := newGarmin(cfg)
 
-	// Chat and memories wake history after each saved row (plan P5).
+	// Chat and memories wake history after each saved row, so the new search
+	// pieces get embedded.
 	waker := history.NewWaker()
 
 	garminSync := garminsync.Start(env, model, garmin)
