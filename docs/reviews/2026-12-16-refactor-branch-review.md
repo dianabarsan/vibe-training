@@ -15,6 +15,8 @@ coverage or more.
    now sends this style rule, so the coach's replies change for every owner.
    Likely the caveman chat style for Claude's own messages leaking into the
    product. Confirmed: the lines are not on `main`.
+   **Resolved, not a bug:** the owner added these lines on purpose, wanting the
+   coach to answer in caveman style (2026-12-16). They stay.
 2. **Minor: the about-me split prompt text changed.** `internal/memories/splitter.go:70`.
    The `date:` rule was wrapped for line length, so "Set approx true …" now
    starts a new, indented line where there was a space. Text sent to the model;
