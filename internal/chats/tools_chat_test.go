@@ -274,15 +274,20 @@ func TestGetChatCutKeepsNewest(t *testing.T) {
 }
 
 func TestToolGetChatDefinition(t *testing.T) {
-	spec := chats.NewTools(nil, testZone).List()[0].Spec
-	text := spec.Description + "\n" + string(spec.Parameters)
-	for _, part := range []string{
-		"Returns one past chat: my messages, your final replies and action lines for tool calls, " +
-			"oldest first. No tool results; read numbers again with the data tools.\n",
-		`"chat_id from a search_past hit"`,
-	} {
-		if !strings.Contains(text, part) {
-			t.Errorf("get_chat lacks %q:\n%s", part, text)
-		}
-	}
+	wantDefinition(t, chats.NewTools(nil, testZone).List()[0].Spec,
+		"Returns one past chat: my messages, your final replies and action lines for tool calls, oldest first. "+
+			"No tool results; read numbers again with the data tools.",
+		`{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "integer",
+      "description": "chat_id from a search_past hit"
+    }
+  },
+  "required": [
+    "id"
+  ],
+  "additionalProperties": false
+}`)
 }

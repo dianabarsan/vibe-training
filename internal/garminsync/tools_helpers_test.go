@@ -1,6 +1,7 @@
 package garminsync_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"maps"
@@ -12,6 +13,7 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/config"
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
+	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 	"github.com/dianabarsan/vibe-training/internal/llmtools"
 )
 
@@ -179,5 +181,25 @@ func wantNoPrivateData(t *testing.T, content string) {
 		if strings.Contains(lower, strings.ToLower(banned)) {
 			t.Errorf("result contains %q:\n%s", banned, content)
 		}
+	}
+}
+
+// wantDefinition checks that spec, a tool as the model sees it, has exactly
+// description and parameters; the parameters are compared as JSON, so
+// spacing does not count.
+func wantDefinition(t *testing.T, spec llmconnector.Tool, description, parameters string) {
+	t.Helper()
+	if spec.Description != description {
+		t.Errorf("%s description = %q\nwant %q", spec.Name, spec.Description, description)
+	}
+	var got, want bytes.Buffer
+	if err := json.Compact(&got, spec.Parameters); err != nil {
+		t.Fatalf("%s parameters are not JSON: %v", spec.Name, err)
+	}
+	if err := json.Compact(&want, []byte(parameters)); err != nil {
+		t.Fatalf("want parameters are not JSON: %v", err)
+	}
+	if got.String() != want.String() {
+		t.Errorf("%s parameters = %s\nwant %s", spec.Name, got.String(), want.String())
 	}
 }

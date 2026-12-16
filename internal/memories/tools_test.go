@@ -1,6 +1,7 @@
 package memories_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"maps"
@@ -381,33 +382,6 @@ func TestRememberReasonRules(t *testing.T) {
 	runMemoryTool(t, tools, "remember", accepted)
 }
 
-func TestToolRememberDefinition(t *testing.T) {
-	tools, _ := newTools(t)
-	want := "Saves an entry to memory; an existing entry with the same key is replaced. " +
-		"Returns the saved key and the replaced text, if any."
-	if got := tools["remember"].Spec.Description; got != want {
-		t.Errorf("remember description = %q, want %q", got, want)
-	}
-}
-
-func TestToolForgetDefinition(t *testing.T) {
-	tools, _ := newTools(t)
-	want := "Removes a chat entry from memory. Entries from my about-me block can't be removed. " +
-		"Returns the removed text."
-	if got := tools["forget"].Spec.Description; got != want {
-		t.Errorf("forget description = %q, want %q", got, want)
-	}
-}
-
-func TestToolGetAboutMeHistoryDefinition(t *testing.T) {
-	tools, _ := newTools(t)
-	want := "Returns every version of my about-me block, oldest first, each with the local date it was saved " +
-		"(YYYY-MM-DD HH:MM:SS). The last one is current."
-	if got := tools["get_about_me_history"].Spec.Description; got != want {
-		t.Errorf("get_about_me_history description = %q, want %q", got, want)
-	}
-}
-
 // wantValues checks item holds each value in want, compared as JSON.
 func wantValues(t *testing.T, item map[string]any, want map[string]any) {
 	t.Helper()
@@ -427,5 +401,106 @@ func wantKeys(t *testing.T, item map[string]any, want ...string) {
 	slices.Sort(want)
 	if !slices.Equal(got, want) {
 		t.Errorf("keys = %v\nwant %v", got, want)
+	}
+}
+
+func TestToolRememberDefinition(t *testing.T) {
+	tools, _ := newTools(t)
+	wantDefinition(t, tools["remember"].Spec,
+		"Saves an entry to memory; an existing entry with the same key is replaced. "+
+			"Returns the saved key and the replaced text, if any.",
+		`{
+  "type": "object",
+  "properties": {
+    "kind": {
+      "type": "string",
+      "enum": [
+        "fact",
+        "coach_note"
+      ],
+      "description": "fact (about me) or coach_note (your judgment)"
+    },
+    "key": {
+      "type": "string",
+      "description": "topic key: lowercase letters, digits and _, starting with a letter, max 40 characters"
+    },
+    "text": {
+      "type": "string",
+      "description": "the entry, max 300 characters"
+    },
+    "reason": {
+      "type": "string",
+      "description": "why; required for coach_note"
+    },
+    "date": {
+      "type": "string",
+      "description": "when it became true, local YYYY-MM-DD HH:MM:SS or YYYY-MM-DD; default now"
+    },
+    "approx": {
+      "type": "boolean",
+      "description": "true when you worked the date out; only with date"
+    }
+  },
+  "required": [
+    "kind",
+    "key",
+    "text"
+  ]
+}`)
+}
+
+func TestToolForgetDefinition(t *testing.T) {
+	tools, _ := newTools(t)
+	wantDefinition(t, tools["forget"].Spec,
+		"Removes a chat entry from memory. "+
+			"Entries from my about-me block can't be removed. "+
+			"Returns the removed text.",
+		`{
+  "type": "object",
+  "properties": {
+    "key": {
+      "type": "string",
+      "description": "key of the entry to remove"
+    },
+    "reason": {
+      "type": "string",
+      "description": "why the entry is no longer true"
+    }
+  },
+  "required": [
+    "key",
+    "reason"
+  ]
+}`)
+}
+
+func TestToolGetAboutMeHistoryDefinition(t *testing.T) {
+	tools, _ := newTools(t)
+	wantDefinition(t, tools["get_about_me_history"].Spec,
+		"Returns every version of my about-me block, oldest first, each with the local date it was saved (YYYY-MM-DD HH:MM:SS). "+
+			"The last one is current.",
+		`{
+  "type": "object",
+  "properties": {}
+}`)
+}
+
+// wantDefinition checks that spec, a tool as the model sees it, has exactly
+// description and parameters; the parameters are compared as JSON, so
+// spacing does not count.
+func wantDefinition(t *testing.T, spec llmconnector.Tool, description, parameters string) {
+	t.Helper()
+	if spec.Description != description {
+		t.Errorf("%s description = %q\nwant %q", spec.Name, spec.Description, description)
+	}
+	var got, want bytes.Buffer
+	if err := json.Compact(&got, spec.Parameters); err != nil {
+		t.Fatalf("%s parameters are not JSON: %v", spec.Name, err)
+	}
+	if err := json.Compact(&want, []byte(parameters)); err != nil {
+		t.Fatalf("want parameters are not JSON: %v", err)
+	}
+	if got.String() != want.String() {
+		t.Errorf("%s parameters = %s\nwant %s", spec.Name, got.String(), want.String())
 	}
 }

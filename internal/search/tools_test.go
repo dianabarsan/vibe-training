@@ -316,19 +316,38 @@ func lastRowID(t *testing.T, database *db.DB, chatID int64) int64 {
 
 func TestToolSearchPastDefinition(t *testing.T) {
 	tools, _ := newTools(t)
-	spec := tools.searchPast.Spec
-	text := spec.Description + "\n" + string(spec.Parameters)
-	for _, part := range []string{
-		"Searches my past chat messages, your past final replies and old memory entries by meaning. " +
-			"Leaves out the current chat. Returns up to 5 hits, best first, each with date, approx, kind, " +
-			"text, link_id, chat_id (messages only) and score; 'no matches' when nothing is close.\n",
-		`"what to look for, in plain words"`,
-		`"only this kind: user_message, model_reply or memory_archive"`,
-		`"first day, local YYYY-MM-DD"`,
-		`"last day, local YYYY-MM-DD"`,
-	} {
-		if !strings.Contains(text, part) {
-			t.Errorf("search_past lacks %q:\n%s", part, text)
-		}
-	}
+	wantDefinition(t, tools.searchPast.Spec,
+		"Searches my past chat messages, your past final replies and old memory entries by meaning. "+
+			"Leaves out the current chat. "+
+			"Returns up to 5 hits, best first, each with date, approx, kind, text, link_id, chat_id (messages only) and score; 'no matches' when nothing is close.",
+		`{
+  "type": "object",
+  "properties": {
+    "query": {
+      "type": "string",
+      "description": "what to look for, in plain words"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "user_message",
+        "model_reply",
+        "memory_archive"
+      ],
+      "description": "only this kind: user_message, model_reply or memory_archive"
+    },
+    "from": {
+      "type": "string",
+      "description": "first day, local YYYY-MM-DD"
+    },
+    "to": {
+      "type": "string",
+      "description": "last day, local YYYY-MM-DD"
+    }
+  },
+  "required": [
+    "query"
+  ],
+  "additionalProperties": false
+}`)
 }

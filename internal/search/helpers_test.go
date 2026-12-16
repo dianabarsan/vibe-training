@@ -1,6 +1,7 @@
 package search_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/dianabarsan/vibe-training/internal/chats"
 	"github.com/dianabarsan/vibe-training/internal/db"
+	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 	"github.com/dianabarsan/vibe-training/internal/llmtools"
 	"github.com/dianabarsan/vibe-training/internal/memories"
 	"github.com/dianabarsan/vibe-training/internal/search"
@@ -196,5 +198,25 @@ func addChatEntry(t *testing.T, database *db.DB, entry memories.Memory) {
 	)
 	if err != nil {
 		t.Fatalf("AddMessageWithMemory: %v", err)
+	}
+}
+
+// wantDefinition checks that spec, a tool as the model sees it, has exactly
+// description and parameters; the parameters are compared as JSON, so
+// spacing does not count.
+func wantDefinition(t *testing.T, spec llmconnector.Tool, description, parameters string) {
+	t.Helper()
+	if spec.Description != description {
+		t.Errorf("%s description = %q\nwant %q", spec.Name, spec.Description, description)
+	}
+	var got, want bytes.Buffer
+	if err := json.Compact(&got, spec.Parameters); err != nil {
+		t.Fatalf("%s parameters are not JSON: %v", spec.Name, err)
+	}
+	if err := json.Compact(&want, []byte(parameters)); err != nil {
+		t.Fatalf("want parameters are not JSON: %v", err)
+	}
+	if got.String() != want.String() {
+		t.Errorf("%s parameters = %s\nwant %s", spec.Name, got.String(), want.String())
 	}
 }

@@ -54,3 +54,12 @@ func TestCheckRange(t *testing.T) {
 		})
 	}
 }
+
+// TestDateRule checks the date sentence every ranged tool's description
+// shares; the tools' own definition tests take it as it is.
+func TestDateRule(t *testing.T) {
+	want := "`from` and `to` are local dates YYYY-MM-DD, both required and inclusive, at most 366 days, counting both ends."
+	if llmtools.DateRule != want {
+		t.Errorf("DateRule = %q, want %q", llmtools.DateRule, want)
+	}
+}
