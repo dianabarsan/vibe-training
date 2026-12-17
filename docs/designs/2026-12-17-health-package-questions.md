@@ -46,6 +46,9 @@ These come from `docs/designs/2026-12-17-activities-package-questions.md`.
 6. **"type", not "kind"** (owner, 2026-12-17: "everything that says "kind" should be "type"").
 7. **Everything in the health and sync code listed under question 7 changes from "kind" to "type".** This covers columns, names, parameters, the JSON field and the item names.
 8. **"kind" becomes "type" in the whole codebase** (owner, 2026-12-17: "yes, i don't like kind"). This includes memories, history, search, chats, formatters, the migrations' columns (through new migrations) and the web app.
+9. **Go names:** a Go variable or parameter that would be called `type` gets a descriptive name instead, for example `healthType` (owner, 2026-12-17).
+10. **The web app is renamed too**, in the same work (owner, 2026-12-17).
+11. **The rename is done before the health move** (owner, 2026-12-17).
 
 ## Questions
 
@@ -124,3 +127,14 @@ Related points:
 - **SQL:** a column named `type` works in SQLite (it is not reserved), and `activities` already has `type_key`.
 - **Web app:** memory JSON sends `kind` (`web/src/api/memory.ts`). Renaming it breaks the Memory page unless the web app changes too. The earlier "ignore UI changes for now" ruling was made for the Data page.
 - **Order:** the rename can be done before or after the health move.
+
+### 11. Saved chats that use "kind"
+
+Two tools take a `kind` argument that the model fills in: `remember` (fact or coach_note) and `search_past` (user_message, model_reply or memory_archive). Each saved chat keeps the arguments of its tool calls. The chat screen builds its action line from them: `formatters/actionline.go` reads `kind` for `search_past`.
+
+After the rename:
+- tool calls saved before it still say `kind`, so their action lines lose the kind;
+- the model still sees `kind` in the old calls of a chat's history;
+- `actionline.go` already reads a `type` argument (`list_activities`), so a `search_past` call would also show its type in that slot.
+
+What should happen to the saved tool calls?
