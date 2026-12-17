@@ -18,7 +18,7 @@
 - Clearing a changed or deleted run's split failures is a second write, after the activity write (decision 10).
 - The sync adds given-up `"splits:"` runs to `run.tried` at the start of the splits phase (decision 11).
 - `activities` registers its own tools; `garminsync` registers only the health tools until `health` exists (decisions 5, 18). Each package keeps its own small tools struct (decision 8).
-- Routes: `activities` serves `GET /api/data/activities`, `GET /api/data/activities/{id}/splits`, `GET /api/data/activity-count` → `{counts, splits: {done, total}}`. `garminsync` serves `GET /api/data/sync-status` → `{state, lastSyncAt, retryAt, skippedItems, unavailable, historyFrom}`. `GET /api/data/status` is removed (decisions 12, 13).
+- Routes: `activities` serves `GET /api/data/activities`, `GET /api/data/activities/{id}/splits`, `GET /api/data/activity-count` → `{counts, splits: {done, total}}`. `garminsync` serves `GET /api/data/sync-status` → `{state, lastSyncAt, retryAt, skippedItems, unavailable, historyFrom}`. `garminsync` also serves `GET /api/data/health-count` → `{health}` until `health` is designed (owner, 2026-12-17). `GET /api/data/status` is removed (decisions 12, 13).
 - The web app is not changed; the Data page and the chat sync line stay broken until it is (decision 14).
 - Test helpers needed by `activities` tests are copied from `garminsync` for now (decision 16).
 - Health code does not move in this plan (decision 18).
@@ -29,10 +29,6 @@
 - Garmin calls and database writes are separate functions (`Fetch…` vs `Replace…`/`MarkNoSplits`), so the sync can still send each failed Garmin request through `syncRun.failed`.
 - Exported names drop the package name (go.md "no stutter"): `activities.Upsert`, `activities.Latest`, `activities.Counts`, `activities.Types`, `activities.Between`, `activities.ByID`. `Activity`, `Split`, `TypeCount`, `IsRun` keep their names.
 - `activities.Start` follows the feature signature but has no `Shutdown` (no background work).
-
-## Open (owner to answer before Task 5)
-
-- **`GET /api/data/health-count`:** decision 13 has each call served by its own package, but `health` is designed later (decision 18). Until then, does `garminsync` serve `health-count` → `{health}`, or is it left out?
 
 ## Review Focus
 
@@ -113,10 +109,10 @@
 
 **Files:**
 - Create: `internal/activities/feature.go` (`Start(env llmtools.Env, _ llmconnector.Model, _ garminconnector.Garmin) *Feature`), `internal/activities/routes.go`, `internal/activities/routes_test.go`
-- Modify: `internal/garminsync/routes.go` (`sync-status` replaces `status`; activity routes leave), `internal/garminsync/routes_test.go`, `cmd/vibe-training/main.go` (`startFeatures`), `cmd/vibe-training/main_test.go`, `docs/architecture-map.md`
+- Modify: `internal/garminsync/routes.go` (`sync-status` and `health-count` replace `status`; activity routes leave), `internal/garminsync/routes_test.go`, `cmd/vibe-training/main.go` (`startFeatures`), `cmd/vibe-training/main_test.go`, `docs/architecture-map.md`
 
-- [ ] **Step 1: Write failing tests:** `TestActivityCount` (`GET /api/data/activity-count` with runs and one split → `{"counts":{"running":2},"splits":{"done":1,"total":2}}`, empty store → `{"counts":{},"splits":{"done":0,"total":0}}`); `TestSyncStatus` (`GET /api/data/sync-status` → only the six sync fields, nulls for unset times); `TestDataStatusIsGone` (`GET /api/data/status` → 404 through `server.New`); `TestStartFeaturesServesEveryRoute` lists the new routes. Move the `TestDataActivities*` and `TestDataSplits*` tests to `activities`.
+- [ ] **Step 1: Write failing tests:** `TestActivityCount` (`GET /api/data/activity-count` with runs and one split → `{"counts":{"running":2},"splits":{"done":1,"total":2}}`, empty store → `{"counts":{},"splits":{"done":0,"total":0}}`); `TestSyncStatus` (`GET /api/data/sync-status` → only the six sync fields, nulls for unset times); `TestHealthCount` (`GET /api/data/health-count` with two sleep days → `{"health":{"sleep":2}}`, empty → `{"health":{}}`); `TestDataStatusIsGone` (`GET /api/data/status` → 404 through `server.New`); `TestStartFeaturesServesEveryRoute` lists the new routes. Move the `TestDataActivities*` and `TestDataSplits*` tests to `activities`.
 - [ ] **Step 2: Run** them. Expected: FAIL.
-- [ ] **Step 3: Implement**; `health-count` per the owner's answer to the open question.
+- [ ] **Step 3: Implement**; `garminsync` serves `health-count`.
 - [ ] **Step 4: Run** `make test`, `make lint`, and a smoke run on port 47813 with a scratch database: login, then each route answers 200 (Review Focus 5).
 - [ ] **Step 5: Commit** `refactor: activity routes and the split status calls`.

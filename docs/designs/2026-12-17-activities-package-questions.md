@@ -21,5 +21,6 @@ Goal (owner, 2026-12-17): move all activity code out of `internal/garminsync` in
 15. **`chats` points at `activities`** instead of `garminsync` (owner, 2026-12-17): `ActivityTypes`, and `Activity` / `UpsertActivity` in its tests.
 16. **Test helpers are copied for now** (owner, 2026-12-17): `activities` tests get copies of the garminsync helpers they need.
 17. **Everything about failures to sync stays in the sync** (owner, 2026-12-17), including the refused health kinds (`RefusedKinds`, `SetRefusedFrom`, `RefuseFrom`, `ClearRefused`) and their retry (`retry_refused.go`).
+19. **`garminsync` serves `GET /api/data/health-count` until `health` is designed** (owner, 2026-12-17).
 18. **Fetching health from Garmin stays in the sync for now** (owner, 2026-12-17). The `health` package is designed after the activities move is done.
 7. **Fetching activities from Garmin moves to `activities`** (owner, 2026-12-17): `activityChunk`'s work, `toActivity`, `localStart`.
