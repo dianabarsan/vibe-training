@@ -27,7 +27,7 @@ func insertMemory(ctx context.Context, tx *sql.Tx, memory memories.Memory) error
 		INSERT INTO memories (key, type, source, text, reason, about_me_id, message_id, date, approx)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		memory.Key,
-		memory.Kind,
+		memory.Type,
 		memory.Source,
 		memory.Text,
 		memory.Reason,

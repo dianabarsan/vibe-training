@@ -31,7 +31,7 @@ func TestAddMessageWithMemoryAppendsLikeAddMessage(t *testing.T) {
 	database := openStore(t)
 	conversation, first := mustCreateChat(t, database)
 
-	message := remember(t, database, conversation.ID, memories.Memory{Key: "goal", Kind: memories.KindFact, Text: "x"}, "")
+	message := remember(t, database, conversation.ID, memories.Memory{Key: "goal", Type: memories.TypeFact, Text: "x"}, "")
 
 	if message.ID == 0 || message.Seq != first.Seq+1 || message.CreatedAt.Location() != time.UTC {
 		t.Errorf("message = %+v", message)
@@ -54,7 +54,7 @@ func TestRememberWritesChatEntry(t *testing.T) {
 		conversation.ID,
 		memories.Memory{
 			Key:    "knee",
-			Kind:   memories.KindCoachNote,
+			Type:   memories.TypeCoachNote,
 			Source: memories.SourceBlock, // the store forces chat
 			Text:   "sore knee",
 			Reason: "said so",
@@ -71,7 +71,7 @@ func TestRememberWritesChatEntry(t *testing.T) {
 	want := memories.Memory{
 		ID:        all[0].ID,
 		Key:       "knee",
-		Kind:      memories.KindCoachNote,
+		Type:      memories.TypeCoachNote,
 		Source:    memories.SourceChat,
 		Text:      "sore knee",
 		Reason:    "said so",
@@ -87,7 +87,7 @@ func TestRememberWritesChatEntry(t *testing.T) {
 func TestForgetUnknownKeyChangesNothing(t *testing.T) {
 	database := openStore(t)
 	conversation, _ := mustCreateChat(t, database)
-	remember(t, database, conversation.ID, memories.Memory{Key: "goal", Kind: memories.KindFact, Text: "x"}, "")
+	remember(t, database, conversation.ID, memories.Memory{Key: "goal", Type: memories.TypeFact, Text: "x"}, "")
 
 	_, err := chats.AddMessageWithMemory(
 		t.Context(), database,
@@ -110,8 +110,8 @@ func TestForgetUnknownKeyChangesNothing(t *testing.T) {
 func TestMemoriesSortedBySourceThenKey(t *testing.T) {
 	database := openStore(t)
 	conversation, _ := mustCreateChat(t, database)
-	remember(t, database, conversation.ID, memories.Memory{Key: "b", Kind: memories.KindFact, Text: "x"}, "")
-	remember(t, database, conversation.ID, memories.Memory{Key: "a", Kind: memories.KindFact, Text: "x"}, "")
+	remember(t, database, conversation.ID, memories.Memory{Key: "b", Type: memories.TypeFact, Text: "x"}, "")
+	remember(t, database, conversation.ID, memories.Memory{Key: "a", Type: memories.TypeFact, Text: "x"}, "")
 	version := mustAddAboutMe(t, database, "one")
 	mustWriteSplit(t, database, version.ID, memories.Memory{Key: "z", Text: "x"}, memories.Memory{Key: "y", Text: "x"})
 

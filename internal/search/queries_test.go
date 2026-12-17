@@ -46,7 +46,7 @@ func TestSearchCandidatesFilters(t *testing.T) {
 	chatB, _ := mustCreateChatAt(t, database, "b-user", utc(1, 22, 0, 0))                                 // 12-02 00:00:00
 	addAt(t, database, chatB.ID, "assistant", "b-reply", utc(3, 8, 0, 0))                                 // 12-03 10:00:00
 	addAt(t, database, chatB.ID, "user", "b-stale", utc(2, 8, 0, 0))
-	entry := memories.Memory{Key: "k", Kind: memories.KindFact, Text: "t", Date: "2026-12-01 12:00:00"}
+	entry := memories.Memory{Key: "k", Type: memories.TypeFact, Text: "t", Date: "2026-12-01 12:00:00"}
 	rememberEntry(t, database, chatB.ID, entry, "")
 	entry.Text = "t2"
 	rememberEntry(t, database, chatB.ID, entry, "")
@@ -68,7 +68,7 @@ func TestSearchCandidatesFilters(t *testing.T) {
 		want   []string
 	}{
 		{"current model only", search.SearchFilter{}, []string{"a-reply", "a-start", "b-reply", "b-user", "k (fact): t"}},
-		{"kind", search.SearchFilter{Kind: history.KindUserMessage}, []string{"a-start", "b-user"}},
+		{"kind", search.SearchFilter{Type: history.TypeUserMessage}, []string{"a-start", "b-user"}},
 		{"from edge", search.SearchFilter{From: "2026-12-02"}, []string{"b-reply", "b-user"}},
 		{"to edge", search.SearchFilter{To: "2026-12-01"}, []string{"a-reply", "a-start", "k (fact): t"}},
 		{"single day", search.SearchFilter{From: "2026-12-02", To: "2026-12-02"}, []string{"b-user"}},

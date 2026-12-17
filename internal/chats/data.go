@@ -304,17 +304,17 @@ func scanMessage(rows *sql.Rows) (Message, error) {
 // insertMessagePiece writes the piece of message, if it has one: a user
 // message, or a final reply (text, no tool calls, not an error).
 func insertMessagePiece(ctx context.Context, tx *sql.Tx, location *time.Location, message Message) error {
-	var kind string
+	var documentType string
 	switch {
 	case message.Role == "user":
-		kind = history.KindUserMessage
+		documentType = history.TypeUserMessage
 	case message.Role == "assistant" && message.Content != "" && message.ToolCalls == "" && !message.IsError:
-		kind = history.KindModelReply
+		documentType = history.TypeModelReply
 	default:
 		return nil
 	}
 	return history.Add(ctx, tx, history.Piece{
-		Kind:   kind,
+		Type:   documentType,
 		Date:   message.CreatedAt.In(location).Format(history.DateLayout),
 		Text:   message.Content,
 		LinkID: message.ID,

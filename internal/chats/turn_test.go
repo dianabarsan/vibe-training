@@ -22,27 +22,27 @@ func TestTurnAnswersWithoutTools(t *testing.T) {
 			t.Fatalf("Subscribe: %v", err)
 		}
 		defer unsubscribe()
-		if event := nextEvent(t, events); event.Kind != chats.EventTurn || event.Running {
+		if event := nextEvent(t, events); event.Type != chats.EventTurn || event.Running {
 			t.Fatalf("first event = %+v, want turn not running", event)
 		}
 
 		if err := harness.service.Send(t.Context(), started.ID, "how are you"); err != nil {
 			t.Fatalf("Send: %v", err)
 		}
-		var kinds []string
-		for len(kinds) < 4 {
+		var eventTypes []string
+		for len(eventTypes) < 4 {
 			event := nextEvent(t, events)
-			kind := event.Kind
-			if event.Kind == chats.EventTurn {
-				kind += map[bool]string{true: " on", false: " off"}[event.Running]
+			eventType := event.Type
+			if event.Type == chats.EventTurn {
+				eventType += map[bool]string{true: " on", false: " off"}[event.Running]
 			} else {
-				kind += " " + event.Row.Role
+				eventType += " " + event.Row.Role
 			}
-			kinds = append(kinds, kind)
+			eventTypes = append(eventTypes, eventType)
 		}
 		want := []string{"row user", "turn on", "row assistant", "turn off"}
-		if !slices.Equal(kinds, want) {
-			t.Errorf("events = %v, want %v", kinds, want)
+		if !slices.Equal(eventTypes, want) {
+			t.Errorf("events = %v, want %v", eventTypes, want)
 		}
 		rows := harness.rows(t, started.ID)
 		if got := rowRoles(rows); !slices.Equal(got, []string{"user/1", "assistant/1", "user/2", "assistant/2"}) {

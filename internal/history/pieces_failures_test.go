@@ -33,7 +33,7 @@ func TestAddStoresEmptyDateAsNull(t *testing.T) {
 	database := openStoreForFailures(t)
 
 	err := database.InTx(t.Context(), func(tx *sql.Tx) error {
-		return history.Add(t.Context(), tx, history.Piece{Kind: history.KindMemoryArchive, Text: "t", LinkID: 1})
+		return history.Add(t.Context(), tx, history.Piece{Type: history.TypeMemoryArchive, Text: "t", LinkID: 1})
 	})
 	if err != nil {
 		t.Fatalf("Add: %v", err)
@@ -54,7 +54,7 @@ func TestPieceWriteFailuresAreReported(t *testing.T) {
 			"piece without a documents table",
 			[]string{"DROP TABLE documents"},
 			func(tx *sql.Tx) error {
-				return history.Add(t.Context(), tx, history.Piece{Kind: history.KindMemoryArchive})
+				return history.Add(t.Context(), tx, history.Piece{Type: history.TypeMemoryArchive})
 			},
 		},
 		{

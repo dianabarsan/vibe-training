@@ -337,7 +337,7 @@ func (service *Service) saveLocked(
 		return Message{}, err
 	}
 	service.wake()
-	state.publishLocked(Event{Kind: EventRow, Row: &saved})
+	state.publishLocked(Event{Type: EventRow, Row: &saved})
 	return saved, nil
 }
 

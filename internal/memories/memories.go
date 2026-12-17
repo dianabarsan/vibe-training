@@ -32,7 +32,7 @@ func scanMemory(rows *sql.Rows) (Memory, error) {
 	err := rows.Scan(
 		&memory.ID,
 		&memory.Key,
-		&memory.Kind,
+		&memory.Type,
 		&memory.Source,
 		&memory.Text,
 		&memory.Reason,

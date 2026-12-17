@@ -16,13 +16,13 @@ const heartbeatEvery = 25 * time.Second
 
 func rowEvent(seq int, role, content string) chats.Event {
 	return chats.Event{
-		Kind: chats.EventRow,
+		Type: chats.EventRow,
 		Row:  &chats.Message{ID: int64(100 + seq), Seq: seq, Turn: 1, Role: role, Content: content, CreatedAt: routeStart},
 	}
 }
 
 func turnEvent(running bool) chats.Event {
-	return chats.Event{Kind: chats.EventTurn, Running: running}
+	return chats.Event{Type: chats.EventTurn, Running: running}
 }
 
 // streamFake returns a fake with chat 1 and events already queued.
@@ -85,7 +85,7 @@ func checkFrames(t *testing.T, frames []string) {
 
 func TestStreamRowCarriesErrorMessage(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		event := chats.Event{Kind: chats.EventRow, Row: &chatRows()[2]}
+		event := chats.Event{Type: chats.EventRow, Row: &chatRows()[2]}
 		fake := streamFake(event)
 		handler := chatHandler(t, fake)
 

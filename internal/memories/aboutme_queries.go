@@ -99,7 +99,7 @@ func AboutMeVersions(ctx context.Context, database *db.DB) ([]AboutMe, error) {
 	return versions, nil
 }
 
-// WriteSplit replaces every block entry with entries (kind fact, source
+// WriteSplit replaces every block entry with entries (type fact, source
 // block, from version versionID) and marks the version done. It does nothing
 // and returns false unless versionID is the newest version: a split of an
 // older text must not overwrite a newer one.
@@ -114,7 +114,7 @@ func WriteSplit(ctx context.Context, database *db.DB, versionID int64, entries [
 			return err
 		}
 		for _, entry := range entries {
-			entry.Kind, entry.Source, entry.AboutMeID, entry.MessageID = KindFact, SourceBlock, versionID, 0
+			entry.Type, entry.Source, entry.AboutMeID, entry.MessageID = TypeFact, SourceBlock, versionID, 0
 			if err := insertMemory(ctx, tx, entry); err != nil {
 				return err
 			}

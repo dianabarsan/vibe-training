@@ -117,3 +117,9 @@ Copied from the plan's working ledger, 2026-12-16.
   - Names are mine: `TypeDaily`…, `RefusedHealthTypes`, `healthTypeItem`, `MemoryType`, and locals `healthType`, `memoryType`, `documentType`, `stepType`. Cost if wrong: a rename.
   - Old `kind` tool arguments get `bad_arguments` (strict decoding) instead of being accepted. This follows decision 13 ("take the fall").
 - kind-to-type Task 1: `openAtVersion` in the migration tests now uses the real `newProvider` (SQL plus the Go migration), because going up to version 10 needs Go migration 7; the old tests only went to 4 and 5. The SQL renames used a script that touched only string literals holding SQL; one column-list constant without a SQL keyword was fixed by hand. Cost if wrong: none known.
+- kind-to-type Task 2:
+  - Renamed with a token-aware tool (`go/scanner`): identifiers and comments changed, string literals left for Task 3.
+  - Local names beyond the plan: `eventType`/`eventTypes` in `chats` stream code and tests; `memoryType` in `history`'s archive-entry code (fact or coach_note), `documentType` elsewhere in `history`; the private health constants `kindSleep`… became `typeSleep`….
+  - Doc comments that named the old `kind` parameter now name `healthType`.
+  - The `db` migration tests keep their `kind` names, because they test the rename itself.
+  - Cost if wrong: renames only.

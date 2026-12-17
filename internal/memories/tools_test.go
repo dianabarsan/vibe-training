@@ -149,8 +149,8 @@ func items(t *testing.T, body map[string]any, key string) []map[string]any {
 func addChatEntry(t *testing.T, database *db.DB, entry memories.Memory) {
 	t.Helper()
 	entry.Source = memories.SourceChat
-	if entry.Kind == "" {
-		entry.Kind = memories.KindFact
+	if entry.Type == "" {
+		entry.Type = memories.TypeFact
 	}
 	chatRow, _, err := chats.CreateChat(
 		t.Context(), database,
@@ -181,7 +181,7 @@ func TestRememberSavesEntry(t *testing.T) {
 	}
 	want := memories.Memory{
 		Key:    "easy_target",
-		Kind:   memories.KindCoachNote,
+		Type:   memories.TypeCoachNote,
 		Source: memories.SourceChat,
 		Text:   "Easy pace 6:00/km",
 		Reason: "HR falling",
@@ -200,7 +200,7 @@ func TestRememberReplaced(t *testing.T) {
 	addChatEntry(
 		t,
 		database,
-		memories.Memory{Key: "easy_target", Kind: memories.KindCoachNote, Text: "Easy pace 6:10/km", Reason: "old"},
+		memories.Memory{Key: "easy_target", Type: memories.TypeCoachNote, Text: "Easy pace 6:10/km", Reason: "old"},
 	)
 
 	result := runMemoryTool(t, tools, "remember", coachArguments)
@@ -244,7 +244,7 @@ func TestRememberCoachNoteNeedsReason(t *testing.T) {
 	}
 }
 
-func TestRememberBadKind(t *testing.T) {
+func TestRememberBadType(t *testing.T) {
 	tools, _ := newTools(t)
 
 	rememberRejected(t, tools, `{"kind":"opinion","key":"easy_target","text":"x"}`)
@@ -288,7 +288,7 @@ func TestForgetBlockKey(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewestAboutMe: %v", err)
 	}
-	entries := []memories.Memory{{Key: "goal", Kind: memories.KindFact, Text: "Half marathon"}}
+	entries := []memories.Memory{{Key: "goal", Type: memories.TypeFact, Text: "Half marathon"}}
 	if _, err := memories.WriteSplit(
 		t.Context(), database,
 		newest.ID,

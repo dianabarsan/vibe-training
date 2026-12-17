@@ -13,7 +13,7 @@ import (
 
 // describe names an event: "row 3" (its seq), "turn on" or "turn off".
 func describe(event chats.Event) string {
-	if event.Kind == chats.EventRow {
+	if event.Type == chats.EventRow {
 		return fmt.Sprintf("row %d", event.Row.Seq)
 	}
 	return map[bool]string{true: "turn on", false: "turn off"}[event.Running]

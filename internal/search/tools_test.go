@@ -247,7 +247,7 @@ func TestSearchPastMemoryArchiveHasNoChatID(t *testing.T) {
 	tools, database := newTools(t)
 	addChatEntry(t, database, memories.Memory{
 		Key:    "easy_target",
-		Kind:   memories.KindCoachNote,
+		Type:   memories.TypeCoachNote,
 		Text:   "Easy pace 6:00/km",
 		Reason: "HR falling",
 	})
@@ -258,7 +258,7 @@ func TestSearchPastMemoryArchiveHasNoChatID(t *testing.T) {
 		"easy pace?": 0.61,
 	}
 	embedPending(t, database, testEmbedModel, scores)
-	pieces, err := search.SearchCandidates(t.Context(), database, testEmbedModel, search.SearchFilter{Kind: history.KindMemoryArchive})
+	pieces, err := search.SearchCandidates(t.Context(), database, testEmbedModel, search.SearchFilter{Type: history.TypeMemoryArchive})
 	if err != nil || len(pieces) != 1 {
 		t.Fatalf("memory pieces = %v, %v; want one", pieces, err)
 	}

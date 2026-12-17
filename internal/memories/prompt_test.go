@@ -9,10 +9,10 @@ import (
 func TestPromptLines(t *testing.T) {
 	block := memories.Memory{Key: "goal", Source: memories.SourceBlock, Text: "Half marathon", Date: "2026-04-12 00:00:00", Approx: true}
 	note := memories.Memory{
-		Key: "easy_target", Kind: memories.KindCoachNote, Source: memories.SourceChat,
+		Key: "easy_target", Type: memories.TypeCoachNote, Source: memories.SourceChat,
 		Text: "Easy pace 6:00/km", Reason: "HR falling", Date: "2026-11-20 19:05:42",
 	}
-	fact := memories.Memory{Key: "shoes", Kind: memories.KindFact, Source: memories.SourceChat, Text: "Prefers 4 mm drop"}
+	fact := memories.Memory{Key: "shoes", Type: memories.TypeFact, Source: memories.SourceChat, Text: "Prefers 4 mm drop"}
 
 	tests := []struct {
 		name    string

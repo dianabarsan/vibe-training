@@ -48,7 +48,7 @@ type blockEntryJSON struct {
 type chatEntryJSON struct {
 	ID     int64   `json:"id"`
 	Key    string  `json:"key"`
-	Kind   string  `json:"kind"`
+	Type   string  `json:"kind"`
 	Text   string  `json:"text"`
 	Reason string  `json:"reason"`
 	Date   *string `json:"date"`
@@ -67,7 +67,7 @@ type versionJSON struct {
 }
 
 // editRequest is the PUT /api/memory/{id} body: an edit changes text, reason,
-// date and approx; key and kind stay fixed.
+// date and approx; key and type stay fixed.
 type editRequest struct {
 	Text          string `json:"text"`
 	Reason        string `json:"reason"`
@@ -132,7 +132,7 @@ func (feature *Feature) toMemoryJSON(block *AboutMe, entries []Memory) memoryJSO
 		out.ChatEntries = append(out.ChatEntries, chatEntryJSON{
 			ID:     entry.ID,
 			Key:    entry.Key,
-			Kind:   entry.Kind,
+			Type:   entry.Type,
 			Text:   entry.Text,
 			Reason: entry.Reason,
 			Date:   dateOrNil(entry.Date),
@@ -219,7 +219,7 @@ func (feature *Feature) put(writer http.ResponseWriter, request *http.Request) {
 		server.WriteError(writer, http.StatusBadRequest, err.Error())
 		return
 	}
-	if found.Kind == KindCoachNote && body.Reason == "" {
+	if found.Type == TypeCoachNote && body.Reason == "" {
 		server.WriteError(writer, http.StatusBadRequest, "a coach_note needs a reason")
 		return
 	}

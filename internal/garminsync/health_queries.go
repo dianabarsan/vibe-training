@@ -10,36 +10,36 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/db"
 )
 
-// Kinds of daily health data, one stored day per kind.
+// Types of daily health data, one stored day per type.
 const (
-	KindDaily  = "daily"
-	KindSleep  = "sleep"
-	KindHRV    = "hrv"
-	KindVO2Max = "vo2max"
+	TypeDaily  = "daily"
+	TypeSleep  = "sleep"
+	TypeHRV    = "hrv"
+	TypeVO2Max = "vo2max"
 )
 
-// UpsertHealthDay stores Garmin's raw JSON for one kind of health data on one
+// UpsertHealthDay stores Garmin's raw JSON for healthType on one
 // day, replacing what was stored for that day.
-func UpsertHealthDay(ctx context.Context, database *db.DB, kind, day string, raw json.RawMessage) error {
-	if !slices.Contains(healthKinds, kind) {
-		return fmt.Errorf("upsert health day: unknown kind %q", kind)
+func UpsertHealthDay(ctx context.Context, database *db.DB, healthType, day string, raw json.RawMessage) error {
+	if !slices.Contains(healthTypes, healthType) {
+		return fmt.Errorf("upsert health day: unknown kind %q", healthType)
 	}
 	_, err := database.SQL().ExecContext(
 		ctx,
 		`
 		INSERT INTO health_days (type, day, raw) VALUES (?, ?, ?)
 		ON CONFLICT (type, day) DO UPDATE SET raw = excluded.raw`,
-		kind,
+		healthType,
 		day,
 		string(raw),
 	)
 	if err != nil {
-		return fmt.Errorf("upsert %s health day %s: %w", kind, day, err)
+		return fmt.Errorf("upsert %s health day %s: %w", healthType, day, err)
 	}
 	return nil
 }
 
-// HealthDayCounts returns how many days are stored per kind.
+// HealthDayCounts returns how many days are stored per type.
 func HealthDayCounts(ctx context.Context, database *db.DB) (map[string]int, error) {
 	counts, err := db.CountBy(ctx, database.SQL(), `SELECT type, COUNT(*) FROM health_days GROUP BY type`)
 	if err != nil {
@@ -48,9 +48,9 @@ func HealthDayCounts(ctx context.Context, database *db.DB) (map[string]int, erro
 	return counts, nil
 }
 
-// RefusedKinds returns, per health kind Garmin refused, the first day whose
+// RefusedHealthTypes returns, per health type Garmin refused, the first day whose
 // data is still to fetch once Garmin provides it.
-func RefusedKinds(ctx context.Context, database *db.DB) (map[string]string, error) {
+func RefusedHealthTypes(ctx context.Context, database *db.DB) (map[string]string, error) {
 	rows, err := database.SQL().QueryContext(ctx, `SELECT type, from_day FROM refused_health_types`)
 	pairs, err := db.ScanAll(rows, err, func(rows *sql.Rows) (pair [2]string, err error) {
 		err = rows.Scan(&pair[0], &pair[1])
@@ -66,61 +66,61 @@ func RefusedKinds(ctx context.Context, database *db.DB) (map[string]string, erro
 	return out, nil
 }
 
-// SetRefusedFrom saves fromDay as the first day of kind still to fetch,
+// SetRefusedFrom saves fromDay as the first day of healthType still to fetch,
 // replacing any earlier value.
-func SetRefusedFrom(ctx context.Context, database *db.DB, kind, fromDay string) error {
+func SetRefusedFrom(ctx context.Context, database *db.DB, healthType, fromDay string) error {
 	if _, err := database.SQL().ExecContext(
 		ctx,
 		`
 		INSERT INTO refused_health_types (type, from_day) VALUES (?, ?)
 		ON CONFLICT (type) DO UPDATE SET from_day = excluded.from_day`,
-		kind,
+		healthType,
 		fromDay,
 	); err != nil {
-		return fmt.Errorf("set refused %s: %w", kind, err)
+		return fmt.Errorf("set refused %s: %w", healthType, err)
 	}
 	return nil
 }
 
-// RefuseFrom records that kind's history from fromDay is still to fetch,
+// RefuseFrom records that healthType's history from fromDay is still to fetch,
 // keeping the saved day if it is earlier.
-func RefuseFrom(ctx context.Context, database *db.DB, kind, fromDay string) error {
+func RefuseFrom(ctx context.Context, database *db.DB, healthType, fromDay string) error {
 	if _, err := database.SQL().ExecContext(
 		ctx,
 		`
 		INSERT INTO refused_health_types (type, from_day) VALUES (?, ?)
 		ON CONFLICT (type) DO UPDATE SET from_day = excluded.from_day
 		WHERE excluded.from_day < refused_health_types.from_day`,
-		kind,
+		healthType,
 		fromDay,
 	); err != nil {
-		return fmt.Errorf("refuse %s from %s: %w", kind, fromDay, err)
+		return fmt.Errorf("refuse %s from %s: %w", healthType, fromDay, err)
 	}
 	return nil
 }
 
-// ClearRefused forgets kind's missing history, once it is fetched.
-func ClearRefused(ctx context.Context, database *db.DB, kind string) error {
-	if _, err := database.SQL().ExecContext(ctx, `DELETE FROM refused_health_types WHERE type = ?`, kind); err != nil {
-		return fmt.Errorf("clear refused %s: %w", kind, err)
+// ClearRefused forgets healthType's missing history, once it is fetched.
+func ClearRefused(ctx context.Context, database *db.DB, healthType string) error {
+	if _, err := database.SQL().ExecContext(ctx, `DELETE FROM refused_health_types WHERE type = ?`, healthType); err != nil {
+		return fmt.Errorf("clear refused %s: %w", healthType, err)
 	}
 	return nil
 }
 
-// HealthDay is one stored day of one kind of health data.
+// HealthDay is one stored day of one type of health data.
 type HealthDay struct {
 	Day string
 	Raw json.RawMessage
 }
 
-// HealthDays returns the stored days of kind from fromDay to toDay
+// HealthDays returns the stored days of healthType from fromDay to toDay
 // (inclusive), oldest first.
-func HealthDays(ctx context.Context, database *db.DB, kind, fromDay, toDay string) ([]HealthDay, error) {
+func HealthDays(ctx context.Context, database *db.DB, healthType, fromDay, toDay string) ([]HealthDay, error) {
 	rows, err := database.SQL().QueryContext(
 		ctx,
 		`
 		SELECT day, raw FROM health_days WHERE type = ? AND day BETWEEN ? AND ? ORDER BY day`,
-		kind,
+		healthType,
 		fromDay,
 		toDay,
 	)
@@ -131,7 +131,7 @@ func HealthDays(ctx context.Context, database *db.DB, kind, fromDay, toDay strin
 		return day, err
 	})
 	if err != nil {
-		return nil, fmt.Errorf("health days %s %s to %s: %w", kind, fromDay, toDay, err)
+		return nil, fmt.Errorf("health days %s %s to %s: %w", healthType, fromDay, toDay, err)
 	}
 	return days, nil
 }

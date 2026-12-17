@@ -125,8 +125,8 @@ func newTestGarmin(t *testing.T) (*garminAPI, garminconnector.Garmin) {
 	return api, garminconnector.NewGarmin("test-key", server.URL)
 }
 
-// fetchEachKind asks garmin for every kind of data once and checks the answers.
-func fetchEachKind(t *testing.T, garmin garminconnector.Garmin) {
+// fetchEachType asks garmin for every type of data once and checks the answers.
+func fetchEachType(t *testing.T, garmin garminconnector.Garmin) {
 	t.Helper()
 	ctx := t.Context()
 	if activities, err := garmin.Activities(ctx, testFrom, testTo); err != nil || len(activities) != 1 || activities[0].ID != 42 {
@@ -151,7 +151,7 @@ func fetchEachKind(t *testing.T, garmin garminconnector.Garmin) {
 
 func TestNewGarminTalksToGarmin(t *testing.T) {
 	api, garmin := newTestGarmin(t)
-	fetchEachKind(t, garmin)
+	fetchEachType(t, garmin)
 	api.mutex.Lock()
 	sent := len(api.paths)
 	api.mutex.Unlock()

@@ -40,7 +40,7 @@ type syncRun struct {
 	attempted map[string]bool
 	// tried holds the runs whose splits this sync already attempted.
 	tried map[int64]bool
-	// refused holds the health kinds not to request in this sync: refused by
+	// refused holds the health types not to request in this sync: refused by
 	// Garmin in it, or in an earlier sync unless this is the first since a
 	// restart.
 	refused map[string]bool
@@ -71,7 +71,7 @@ type phase struct {
 	blocked bool
 }
 
-// chunkItem fetches and stores one kind of data for a chunk.
+// chunkItem fetches and stores one type of data for a chunk.
 type chunkItem struct {
 	prefix string
 	fetch  func(ctx context.Context, item string, chunk span) error
@@ -104,13 +104,13 @@ func newSyncRun(worker *Worker) *syncRun {
 		extendTo: &progress.HealthExtendTo,
 		resumeAt: &progress.HealthResumeAt,
 	}
-	for _, kind := range healthKinds {
+	for _, healthType := range healthTypes {
 		run.health.items = append(
 			run.health.items,
 			chunkItem{
-				kind + ":",
+				healthType + ":",
 				func(ctx context.Context, item string, chunk span) error {
-					return run.healthChunk(ctx, kind, item, chunk)
+					return run.healthChunk(ctx, healthType, item, chunk)
 				},
 			},
 		)
@@ -288,8 +288,8 @@ func (run *syncRun) limit(phase *phase) (time.Time, error) {
 // fetchChunk fetches each item of phase for chunk that this sync hasn't
 // attempted yet, so a pass resumed after a throttle doesn't fetch them again.
 func (run *syncRun) fetchChunk(ctx context.Context, phase *phase, chunk span) error {
-	for _, kindItem := range phase.items {
-		if err := run.fetchItem(ctx, kindItem, kindItem.prefix+formatDay(chunk.from), chunk); err != nil {
+	for _, healthTypeItem := range phase.items {
+		if err := run.fetchItem(ctx, healthTypeItem, healthTypeItem.prefix+formatDay(chunk.from), chunk); err != nil {
 			return err
 		}
 	}
@@ -297,11 +297,11 @@ func (run *syncRun) fetchChunk(ctx context.Context, phase *phase, chunk span) er
 }
 
 // fetchItem fetches item unless this sync already attempted it.
-func (run *syncRun) fetchItem(ctx context.Context, kindItem chunkItem, item string, chunk span) error {
+func (run *syncRun) fetchItem(ctx context.Context, healthTypeItem chunkItem, item string, chunk span) error {
 	if run.attempted[item] {
 		return nil
 	}
-	err := kindItem.fetch(ctx, item, chunk)
+	err := healthTypeItem.fetch(ctx, item, chunk)
 	if err == nil || errors.Is(err, errRetryLater) {
 		run.attempted[item] = true
 	}
@@ -314,13 +314,13 @@ func (run *syncRun) fetchItem(ctx context.Context, kindItem chunkItem, item stri
 // covered. Each starts on its failed chunk's first day, so success clears the
 // failure.
 func (run *syncRun) retryDone(ctx context.Context, phase *phase) error {
-	for _, kindItem := range phase.items {
-		items, err := RetryableItems(ctx, run.database, kindItem.prefix)
+	for _, healthTypeItem := range phase.items {
+		items, err := RetryableItems(ctx, run.database, healthTypeItem.prefix)
 		if err != nil {
 			return err
 		}
 		for _, item := range items {
-			if err := run.retryFailedChunk(ctx, phase, kindItem, item); err != nil {
+			if err := run.retryFailedChunk(ctx, phase, healthTypeItem, item); err != nil {
 				return err
 			}
 		}
@@ -330,8 +330,8 @@ func (run *syncRun) retryDone(ctx context.Context, phase *phase) error {
 
 // retryFailedChunk fetches the failed chunk item again if phase has passed its
 // day and this sync hasn't attempted it yet.
-func (run *syncRun) retryFailedChunk(ctx context.Context, phase *phase, kindItem chunkItem, item string) error {
-	day := strings.TrimPrefix(item, kindItem.prefix)
+func (run *syncRun) retryFailedChunk(ctx context.Context, phase *phase, healthTypeItem chunkItem, item string) error {
+	day := strings.TrimPrefix(item, healthTypeItem.prefix)
 	if run.attempted[item] || !phase.done(day) {
 		return nil
 	}
@@ -346,7 +346,7 @@ func (run *syncRun) retryFailedChunk(ctx context.Context, phase *phase, kindItem
 	if day > *phase.extendTo {
 		limit = run.today // past the added year
 	}
-	if err := run.fetchItem(ctx, kindItem, item, nextChunk(from, limit)); err != nil && !errors.Is(err, errRetryLater) {
+	if err := run.fetchItem(ctx, healthTypeItem, item, nextChunk(from, limit)); err != nil && !errors.Is(err, errRetryLater) {
 		return err
 	}
 	return nil

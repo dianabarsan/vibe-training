@@ -24,7 +24,7 @@ func startFeature(t *testing.T) (*history.Feature, *db.DB) {
 	}
 	t.Cleanup(func() { _ = database.Close() })
 	err = database.InTx(t.Context(), func(tx *sql.Tx) error {
-		return history.Add(t.Context(), tx, history.Piece{Kind: history.KindUserMessage, Text: "knee hurts", LinkID: 1})
+		return history.Add(t.Context(), tx, history.Piece{Type: history.TypeUserMessage, Text: "knee hurts", LinkID: 1})
 	})
 	if err != nil {
 		t.Fatalf("Add: %v", err)

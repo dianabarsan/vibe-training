@@ -184,12 +184,12 @@ func TestPromptMemorySection(t *testing.T) {
 			harness.database,
 			memories.Memory{
 				Key:    "injury_ankle",
-				Kind:   memories.KindFact,
+				Type:   memories.TypeFact,
 				Text:   "Left ankle sore since March, no hills",
 				Date:   "2026-03-01 00:00:00",
 				Approx: true,
 			},
-			memories.Memory{Key: "goal", Kind: memories.KindFact, Text: "Half marathon on 12 April, under 1:50"},
+			memories.Memory{Key: "goal", Type: memories.TypeFact, Text: "Half marathon on 12 April, under 1:50"},
 		)
 		addChatEntry(
 			t,
@@ -198,7 +198,7 @@ func TestPromptMemorySection(t *testing.T) {
 		)
 		addChatEntry(t, harness.database, memories.Memory{
 			Key:    "easy_target",
-			Kind:   memories.KindCoachNote,
+			Type:   memories.TypeCoachNote,
 			Text:   "Easy pace 6:00/km, app says 6:10",
 			Reason: "HR falling at the same pace",
 			Date:   "2026-11-20 19:05:42",
@@ -249,7 +249,7 @@ func TestPromptMemoryEmptyGroupsLeftOut(t *testing.T) {
 		}
 
 		blockOnly := newHarness(t)
-		storeBlockEntries(t, blockOnly.database, memories.Memory{Key: "goal", Kind: memories.KindFact, Text: "Half marathon"})
+		storeBlockEntries(t, blockOnly.database, memories.Memory{Key: "goal", Type: memories.TypeFact, Text: "Half marathon"})
 		prompt = firstPrompt(t, blockOnly)
 		if !strings.HasSuffix(prompt, "\n\nMemory:\nAbout me (from my block):\n- goal: Half marathon") || strings.Contains(prompt, "From chats:") {
 			t.Errorf("block entries only: prompt =\n%s", prompt)

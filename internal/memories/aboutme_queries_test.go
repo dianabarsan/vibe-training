@@ -110,7 +110,7 @@ func TestWriteSplitOnlyNewest(t *testing.T) {
 		t.Fatalf("WriteSplit(newer) = %v, %v, want true", written, err)
 	}
 	got := blockEntries(t, database)
-	if len(got) != 1 || got[0].AboutMeID != newer.ID || got[0].Kind != memories.KindFact {
+	if len(got) != 1 || got[0].AboutMeID != newer.ID || got[0].Type != memories.TypeFact {
 		t.Errorf("rows = %+v, want one fact of version %d", got, newer.ID)
 	}
 	versions, err := memories.AboutMeVersions(t.Context(), database)
@@ -125,7 +125,7 @@ func TestWriteSplitOnlyNewest(t *testing.T) {
 func TestWriteSplitReplacesBlockEntriesOnly(t *testing.T) {
 	database := openStore(t)
 	conversation, _ := mustCreateChat(t, database)
-	remember(t, database, conversation.ID, memories.Memory{Key: "goal", Kind: memories.KindFact, Text: "chat goal"}, "")
+	remember(t, database, conversation.ID, memories.Memory{Key: "goal", Type: memories.TypeFact, Text: "chat goal"}, "")
 	first := mustAddAboutMe(t, database, "one")
 	mustWriteSplit(t, database, first.ID, memories.Memory{Key: "goal", Text: "old block goal"}, memories.Memory{Key: "gone", Text: "x"})
 	second := mustAddAboutMe(t, database, "two")

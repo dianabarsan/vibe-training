@@ -850,11 +850,11 @@ func at(day, clock string) time.Time {
 	return moment
 }
 
-// addHealth stores one health day of kind.
-func addHealth(t *testing.T, database *db.DB, kind, day, raw string) {
+// addHealth stores one health day of healthType.
+func addHealth(t *testing.T, database *db.DB, healthType, day, raw string) {
 	t.Helper()
-	if err := garminsync.UpsertHealthDay(t.Context(), database, kind, day, json.RawMessage(raw)); err != nil {
-		t.Fatalf("UpsertHealthDay %s %s: %v", kind, day, err)
+	if err := garminsync.UpsertHealthDay(t.Context(), database, healthType, day, json.RawMessage(raw)); err != nil {
+		t.Fatalf("UpsertHealthDay %s %s: %v", healthType, day, err)
 	}
 }
 

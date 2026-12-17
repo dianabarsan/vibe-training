@@ -180,8 +180,8 @@ func mustCreateChat(t *testing.T, database *db.DB) (chats.Chat, chats.Message) {
 func addChatEntry(t *testing.T, database *db.DB, entry memories.Memory) {
 	t.Helper()
 	entry.Source = memories.SourceChat
-	if entry.Kind == "" {
-		entry.Kind = memories.KindFact
+	if entry.Type == "" {
+		entry.Type = memories.TypeFact
 	}
 	chatRow, _, err := chats.CreateChat(
 		t.Context(), database,

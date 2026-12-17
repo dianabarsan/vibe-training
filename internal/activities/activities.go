@@ -21,7 +21,7 @@ import (
 // (running, trail_running, treadmill_running, track_running).
 const runningMarker = "running"
 
-// IsRun reports whether a Garmin activity type key is a kind of run.
+// IsRun reports whether a Garmin activity type key is a type of run.
 func IsRun(typeKey string) bool {
 	return strings.Contains(typeKey, runningMarker)
 }

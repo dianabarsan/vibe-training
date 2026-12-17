@@ -11,7 +11,7 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/server"
 )
 
-// Event kinds.
+// Event types.
 const (
 	EventRow  = "row"  // a saved row, in Row
 	EventTurn = "turn" // a turn started or ended, in Running
@@ -24,7 +24,7 @@ const listenerBuffer = 64
 
 // Event is one item of a chat's live stream.
 type Event struct {
-	Kind    string
+	Type    string
 	Row     *Message
 	Running bool
 }
@@ -62,7 +62,7 @@ func (state *chatState) publishLocked(event Event) {
 // state.mutex must be held.
 func (state *chatState) setRunningLocked(running bool) {
 	state.running = running
-	state.publishLocked(Event{Kind: EventTurn, Running: running})
+	state.publishLocked(Event{Type: EventTurn, Running: running})
 }
 
 // listenLocked registers a listener whose stream starts with backlog and
@@ -70,9 +70,9 @@ func (state *chatState) setRunningLocked(running bool) {
 func (state *chatState) listenLocked(backlog []Message) chan Event {
 	listener := make(chan Event, len(backlog)+1+listenerBuffer)
 	for index := range backlog {
-		listener <- Event{Kind: EventRow, Row: &backlog[index]}
+		listener <- Event{Type: EventRow, Row: &backlog[index]}
 	}
-	listener <- Event{Kind: EventTurn, Running: state.running}
+	listener <- Event{Type: EventTurn, Running: state.running}
 	state.listeners[listener] = struct{}{}
 	return listener
 }
@@ -204,7 +204,7 @@ func (feature *Feature) relay(
 // eventFrame renders event as one SSE frame. A row's event id is its seq, so
 // the browser resends it as Last-Event-ID after a reconnect.
 func eventFrame(event Event) string {
-	if event.Kind == EventTurn {
+	if event.Type == EventTurn {
 		return fmt.Sprintf("event: turn\ndata: {\"running\":%t}\n\n", event.Running)
 	}
 	row := toRowJSON(*event.Row)

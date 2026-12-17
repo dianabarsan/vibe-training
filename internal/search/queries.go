@@ -17,7 +17,7 @@ type candidate struct {
 
 // searchFilter narrows searchCandidates. The zero value keeps every piece.
 type searchFilter struct {
-	Kind     string // "" = any
+	Type     string // "" = any
 	From, To string // local YYYY-MM-DD; "" = open
 	SkipChat int64  // pieces of this chat are left out; 0 = none
 }
@@ -27,10 +27,10 @@ func searchCandidates(ctx context.Context, database *db.DB, model string, filter
 	query := `SELECT d.id, d.type, d.date, d.approx, d.text, d.link_id, m.chat_id, d.embedding
 		FROM documents d LEFT JOIN messages m ON d.type <> ? AND m.id = d.link_id
 		WHERE d.embedded_at <> '' AND d.embedding_model = ?`
-	args := []any{history.KindMemoryArchive, model}
-	if filter.Kind != "" {
+	args := []any{history.TypeMemoryArchive, model}
+	if filter.Type != "" {
 		query += ` AND d.type = ?`
-		args = append(args, filter.Kind)
+		args = append(args, filter.Type)
 	}
 	if filter.From != "" {
 		query += ` AND d.date >= ?`

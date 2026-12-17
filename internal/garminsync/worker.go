@@ -73,7 +73,7 @@ type Status struct {
 	LastSyncDone bool
 	// SkippedItems counts items that failed db.MaxAttempts times.
 	SkippedItems int
-	// Unavailable lists the health kinds Garmin refuses to provide.
+	// Unavailable lists the health types Garmin refuses to provide.
 	Unavailable []string
 }
 
@@ -96,7 +96,7 @@ type Worker struct {
 	// extend is set by FetchAnotherYear and cleared once a sync has saved the
 	// extension, so a second press in between is ignored.
 	extend bool
-	// retryRefused makes the next sync ask again for the kinds in unavailable.
+	// retryRefused makes the next sync ask again for the types in unavailable.
 	retryRefused bool
 	// stopSync ends the running sync; nil when none runs.
 	stopSync context.CancelFunc
@@ -142,19 +142,19 @@ func (worker *Worker) Run(ctx context.Context) {
 	<-ctx.Done()
 }
 
-// loadRefused shows the kinds Garmin refused before the restart as
+// loadRefused shows the types Garmin refused before the restart as
 // unavailable, while the first sync asks for each of them once more.
 func (worker *Worker) loadRefused(ctx context.Context) {
-	missing, err := RefusedKinds(ctx, worker.database)
+	missing, err := RefusedHealthTypes(ctx, worker.database)
 	if err != nil {
 		worker.logUnlessStopped(ctx, "garmin sync: read refused kinds", err)
 		return
 	}
 	worker.mutex.Lock()
 	defer worker.mutex.Unlock()
-	for _, kind := range healthKinds {
-		if _, ok := missing[kind]; ok {
-			worker.unavailable = append(worker.unavailable, kind)
+	for _, healthType := range healthTypes {
+		if _, ok := missing[healthType]; ok {
+			worker.unavailable = append(worker.unavailable, healthType)
 		}
 	}
 	worker.retryRefused = true
@@ -263,8 +263,8 @@ func (worker *Worker) sync(ctx context.Context, trigger string) bool {
 	}
 	worker.garmin.ResetRequestCount()
 	if !request.retryRefused {
-		for _, kind := range request.refused {
-			run.refused[kind] = true
+		for _, healthType := range request.refused {
+			run.refused[healthType] = true
 		}
 	}
 	err := worker.startRun(syncCtx, run, request)
@@ -281,7 +281,7 @@ func (worker *Worker) sync(ctx context.Context, trigger string) bool {
 // syncRequest is what a sync was asked to do when it started.
 type syncRequest struct {
 	extend, retryRefused bool
-	// refused holds the kinds Garmin refused before this sync.
+	// refused holds the types Garmin refused before this sync.
 	refused []string
 }
 
@@ -452,18 +452,18 @@ func (worker *Worker) updateSkipped(ctx context.Context) {
 	worker.skipped = skipped
 }
 
-// markUnavailable records that Garmin refuses to provide kind.
-func (worker *Worker) markUnavailable(kind string) {
+// markUnavailable records that Garmin refuses to provide healthType.
+func (worker *Worker) markUnavailable(healthType string) {
 	worker.mutex.Lock()
 	defer worker.mutex.Unlock()
-	if !slices.Contains(worker.unavailable, kind) {
-		worker.unavailable = append(worker.unavailable, kind)
+	if !slices.Contains(worker.unavailable, healthType) {
+		worker.unavailable = append(worker.unavailable, healthType)
 	}
 }
 
-// markAvailable removes kind from the kinds Garmin refuses.
-func (worker *Worker) markAvailable(kind string) {
+// markAvailable removes healthType from the types Garmin refuses.
+func (worker *Worker) markAvailable(healthType string) {
 	worker.mutex.Lock()
 	defer worker.mutex.Unlock()
-	worker.unavailable = slices.DeleteFunc(worker.unavailable, func(unavailable string) bool { return unavailable == kind })
+	worker.unavailable = slices.DeleteFunc(worker.unavailable, func(unavailable string) bool { return unavailable == healthType })
 }

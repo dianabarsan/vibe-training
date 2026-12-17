@@ -10,11 +10,11 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/db"
 )
 
-// Kinds of searchable piece.
+// Types of searchable piece.
 const (
-	KindUserMessage   = "user_message"
-	KindModelReply    = "model_reply"
-	KindMemoryArchive = "memory_archive"
+	TypeUserMessage   = "user_message"
+	TypeModelReply    = "model_reply"
+	TypeMemoryArchive = "memory_archive"
 )
 
 // DateLayout is the layout of documents.date and memory entry dates.
@@ -23,7 +23,7 @@ const DateLayout = time.DateTime
 // Piece is one searchable piece of past talk.
 type Piece struct {
 	ID     int64
-	Kind   string
+	Type   string
 	Date   string // local "YYYY-MM-DD HH:MM:SS", "" when undated
 	Approx bool
 	Text   string
@@ -47,14 +47,14 @@ func Add(ctx context.Context, tx *sql.Tx, piece Piece) error {
 	_, err := tx.ExecContext(
 		ctx,
 		`INSERT INTO documents (type, date, approx, text, link_id) VALUES (?, ?, ?, ?, ?)`,
-		piece.Kind,
+		piece.Type,
 		nullableText(piece.Date),
 		piece.Approx,
 		piece.Text,
 		piece.LinkID,
 	)
 	if err != nil {
-		return fmt.Errorf("insert %s piece: %w", piece.Kind, err)
+		return fmt.Errorf("insert %s piece: %w", piece.Type, err)
 	}
 	return nil
 }
@@ -69,13 +69,13 @@ func AddArchivePieces(ctx context.Context, tx *sql.Tx, afterID int64) error {
 	)
 	pieces, err := db.ScanAll(rows, err, func(rows *sql.Rows) (Piece, error) {
 		var (
-			piece             Piece
-			key, kind, reason string
-			date              sql.NullString
+			piece                   Piece
+			key, memoryType, reason string
+			date                    sql.NullString
 		)
-		err := rows.Scan(&piece.LinkID, &key, &kind, &piece.Text, &reason, &date, &piece.Approx)
-		piece.Kind, piece.Date = KindMemoryArchive, date.String
-		piece.Text = memoryPieceText(key, kind, piece.Text, reason)
+		err := rows.Scan(&piece.LinkID, &key, &memoryType, &piece.Text, &reason, &date, &piece.Approx)
+		piece.Type, piece.Date = TypeMemoryArchive, date.String
+		piece.Text = memoryPieceText(key, memoryType, piece.Text, reason)
 		return piece, err
 	})
 	if err != nil {
@@ -91,8 +91,8 @@ func AddArchivePieces(ctx context.Context, tx *sql.Tx, afterID int64) error {
 
 // memoryPieceText reads "key (fact): text", with ". Reason: ..." when the
 // entry was archived with a reason (why it was replaced or removed).
-func memoryPieceText(key, kind, text, reason string) string {
-	label := strings.ReplaceAll(kind, "_", " ")
+func memoryPieceText(key, memoryType, text, reason string) string {
+	label := strings.ReplaceAll(memoryType, "_", " ")
 	piece := fmt.Sprintf("%s (%s): %s", key, label, text)
 	if reason != "" {
 		piece += ". Reason: " + reason
@@ -111,7 +111,7 @@ func Pending(ctx context.Context, database *db.DB, model string, limit int) ([]P
 		`SELECT d.id, d.type, d.date, d.approx, d.text, d.link_id, m.chat_id
 		FROM documents d LEFT JOIN messages m ON d.type <> ? AND m.id = d.link_id
 		WHERE `+pendingWhere+` ORDER BY d.id LIMIT ?`,
-		KindMemoryArchive,
+		TypeMemoryArchive,
 		model,
 		limit,
 	)
@@ -137,7 +137,7 @@ func ScanPiece(rows *sql.Rows, piece *Piece, extra ...any) error {
 		chatID sql.NullInt64
 	)
 	dest := append(
-		[]any{&piece.ID, &piece.Kind, &date, &piece.Approx, &piece.Text, &piece.LinkID, &chatID},
+		[]any{&piece.ID, &piece.Type, &date, &piece.Approx, &piece.Text, &piece.LinkID, &chatID},
 		extra...,
 	)
 	if err := rows.Scan(dest...); err != nil {

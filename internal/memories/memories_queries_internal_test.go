@@ -83,7 +83,7 @@ func TestEditMemoryArchivesByMe(t *testing.T) {
 	want := Memory{
 		ID:     before[0].ID,
 		Key:    "goal",
-		Kind:   KindFact,
+		Type:   TypeFact,
 		Source: SourceChat,
 		Text:   "half marathon",
 		Reason: "new goal",

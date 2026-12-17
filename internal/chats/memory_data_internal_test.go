@@ -49,7 +49,7 @@ func rememberEntry(t *testing.T, database *db.DB, chatID int64, key, text, reaso
 	message, err := AddMessageWithMemory(
 		t.Context(), database,
 		Message{ChatID: chatID, Turn: 1, Role: "tool", CreatedAt: archiveAt},
-		memories.Change{Remember: &memories.Memory{Key: key, Kind: memories.KindFact, Text: text}, Reason: reason},
+		memories.Change{Remember: &memories.Memory{Key: key, Type: memories.TypeFact, Text: text}, Reason: reason},
 	)
 	if err != nil {
 		t.Fatalf("AddMessageWithMemory: %v", err)

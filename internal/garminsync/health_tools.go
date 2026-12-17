@@ -10,12 +10,12 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/llmtools"
 )
 
-// Health kinds as the store keeps them.
+// Health types as the store keeps them.
 const (
-	kindSleep  = "sleep"
-	kindDaily  = "daily"
-	kindHRV    = "hrv"
-	kindVO2Max = "vo2max"
+	typeSleep  = "sleep"
+	typeDaily  = "daily"
+	typeHRV    = "hrv"
+	typeVO2Max = "vo2max"
 )
 
 // dailyFields are get_daily's fields besides date and stress_share.
@@ -129,12 +129,12 @@ type rangeArguments struct {
 // shallowItem maps one stored day for the model.
 type shallowItem func(item map[string]any, rec llmtools.Record)
 
-// healthList reads kind over the arguments' range. Each item carries the day
+// healthList reads healthType over the arguments' range. Each item carries the day
 // as date; full items are the cleaned stored record when full is set.
 func (tools *dataTools) healthList(
 	ctx context.Context,
 	arguments string,
-	kind string,
+	healthType string,
 	key string,
 	full *llmtools.Cleaner,
 	shallow shallowItem,
@@ -147,7 +147,7 @@ func (tools *dataTools) healthList(
 	if err != nil {
 		return nil, err
 	}
-	stored, err := HealthDays(ctx, tools.database, kind, days.From, days.To)
+	stored, err := HealthDays(ctx, tools.database, healthType, days.From, days.To)
 	if err != nil {
 		return nil, err
 	}
@@ -176,14 +176,14 @@ func (tools *dataTools) getSleep(ctx context.Context, _ int64, arguments string)
 		{Name: "start", Path: "sleepStartTimestampGMT", Convert: asLocal},
 		{Name: "end", Path: "sleepEndTimestampGMT", Convert: asLocal},
 	}
-	return tools.healthList(ctx, arguments, kindSleep, "nights", &sleepFull, func(item map[string]any, rec llmtools.Record) {
+	return tools.healthList(ctx, arguments, typeSleep, "nights", &sleepFull, func(item map[string]any, rec llmtools.Record) {
 		llmtools.PickInto(item, rec, times)
 		llmtools.PickInto(item, rec, sleepFields)
 	})
 }
 
 func (tools *dataTools) getDaily(ctx context.Context, _ int64, arguments string) (any, error) {
-	return tools.healthList(ctx, arguments, kindDaily, "days", &healthFull, func(item map[string]any, rec llmtools.Record) {
+	return tools.healthList(ctx, arguments, typeDaily, "days", &healthFull, func(item map[string]any, rec llmtools.Record) {
 		llmtools.PickInto(item, rec, dailyFields)
 		if share := llmtools.PickInto(map[string]any{}, rec, stressShareFields); len(share) > 0 {
 			item["stress_share"] = share
@@ -194,13 +194,13 @@ func (tools *dataTools) getDaily(ctx context.Context, _ int64, arguments string)
 // getHRV and getVO2Max keep nothing beyond their picked fields, so full is
 // the same as shallow.
 func (tools *dataTools) getHRV(ctx context.Context, _ int64, arguments string) (any, error) {
-	return tools.healthList(ctx, arguments, kindHRV, "days", nil, func(item map[string]any, rec llmtools.Record) {
+	return tools.healthList(ctx, arguments, typeHRV, "days", nil, func(item map[string]any, rec llmtools.Record) {
 		llmtools.PickInto(item, rec, hrvFields)
 	})
 }
 
 func (tools *dataTools) getVO2Max(ctx context.Context, _ int64, arguments string) (any, error) {
-	return tools.healthList(ctx, arguments, kindVO2Max, "days", nil, func(item map[string]any, rec llmtools.Record) {
+	return tools.healthList(ctx, arguments, typeVO2Max, "days", nil, func(item map[string]any, rec llmtools.Record) {
 		llmtools.PickInto(item, rec, vo2maxFields)
 	})
 }

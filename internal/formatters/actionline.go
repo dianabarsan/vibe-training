@@ -16,7 +16,7 @@ var memoryActions = map[string]struct{ verb, detail string }{
 
 // ActionLine is one line naming a successful tool call, worded like the Chat
 // page's actionLine (web/src/features/chat/rowText.ts): the tool, then its
-// id, search query and kind, date range, type and "(full)", e.g.
+// id, search query and document type, date range, activity type and "(full)", e.g.
 // "get_activity 123 (full)". remember and forget read "Saved <key>: <text>"
 // and "Forgot <key>: <reason>".
 func ActionLine(toolName, toolArgs string) string {
@@ -31,9 +31,9 @@ func ActionLine(toolName, toolArgs string) string {
 			return memoryAction.verb + " " + key + ": " + detail
 		}
 	}
-	var query, kind string
+	var query, documentType string
 	if toolName == "search_past" {
-		query, kind = stringArg(args, "query"), stringArg(args, "kind")
+		query, documentType = stringArg(args, "query"), stringArg(args, "kind")
 		if query != "" {
 			query = `"` + query + `"`
 		}
@@ -42,7 +42,7 @@ func ActionLine(toolName, toolArgs string) string {
 		toolName,
 		idArg(args),
 		query,
-		kind,
+		documentType,
 		rangeArg(args),
 		stringArg(args, "type"),
 	}

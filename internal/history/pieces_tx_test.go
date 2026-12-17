@@ -22,7 +22,7 @@ func TestAddRollsBackWithCaller(t *testing.T) {
 	failed := errors.New("caller failed")
 
 	err = database.InTx(t.Context(), func(tx *sql.Tx) error {
-		piece := history.Piece{Kind: history.KindUserMessage, Date: "2026-12-10 09:00:00", Text: "knee hurts", LinkID: 1}
+		piece := history.Piece{Type: history.TypeUserMessage, Date: "2026-12-10 09:00:00", Text: "knee hurts", LinkID: 1}
 		if err := history.Add(t.Context(), tx, piece); err != nil {
 			t.Fatalf("Add: %v", err)
 		}

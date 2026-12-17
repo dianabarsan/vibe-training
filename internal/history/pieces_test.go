@@ -41,12 +41,12 @@ func TestUserMessageWritesPiece(t *testing.T) {
 	if len(pieces) != 2 {
 		t.Fatalf("pieces = %+v, want 2", pieces)
 	}
-	if pieces[0].LinkID != first.ID || pieces[0].Kind != history.KindUserMessage {
+	if pieces[0].LinkID != first.ID || pieces[0].Type != history.TypeUserMessage {
 		t.Errorf("first piece = %+v, want user_message linked to %d", pieces[0], first.ID)
 	}
 	want := history.Piece{
 		ID:     pieces[1].ID,
-		Kind:   history.KindUserMessage,
+		Type:   history.TypeUserMessage,
 		Date:   "2026-12-09 11:00:00",
 		Text:   "how was my week",
 		LinkID: second.ID,
@@ -70,7 +70,7 @@ func TestFinalReplyWritesPiece(t *testing.T) {
 
 	pieces := pendingPieces(t, database)
 
-	if len(pieces) != 2 || pieces[1].Kind != history.KindModelReply || pieces[1].Text != "Rest today." ||
+	if len(pieces) != 2 || pieces[1].Type != history.TypeModelReply || pieces[1].Text != "Rest today." ||
 		pieces[1].LinkID != reply.ID || pieces[1].ChatID != conversation.ID {
 		t.Errorf("pieces = %+v, want a model_reply for %d", pieces, reply.ID)
 	}
@@ -132,10 +132,10 @@ func TestPieceDateIsLocal(t *testing.T) {
 	}
 }
 
-func pieceTexts(pieces []history.Piece, kind string) []string {
+func pieceTexts(pieces []history.Piece, documentType string) []string {
 	var texts []string
 	for _, piece := range pieces {
-		if piece.Kind == kind {
+		if piece.Type == documentType {
 			texts = append(texts, piece.Date+"|"+piece.Text)
 		}
 	}
@@ -154,21 +154,21 @@ func firstChatEntryID(t *testing.T, database *db.DB) int64 {
 func TestArchiveWritesMemoryArchivePiece(t *testing.T) {
 	entry := memories.Memory{
 		Key:    "knee",
-		Kind:   memories.KindFact,
+		Type:   memories.TypeFact,
 		Text:   "left knee hurts on downhills",
 		Reason: "felt it twice",
 		Date:   "2026-11-20 08:00:00",
 		Approx: true,
 	}
 	tests := []struct {
-		name string
-		kind string
-		do   func(t *testing.T, database *db.DB, chatID int64)
-		want string
+		name       string
+		memoryType string
+		do         func(t *testing.T, database *db.DB, chatID int64)
+		want       string
 	}{
 		{
-			name: "remember replaces an entry",
-			kind: memories.KindFact,
+			name:       "remember replaces an entry",
+			memoryType: memories.TypeFact,
 			do: func(t *testing.T, database *db.DB, chatID int64) {
 				replacement := entry
 				replacement.Text = "knee is fine"
@@ -177,8 +177,8 @@ func TestArchiveWritesMemoryArchivePiece(t *testing.T) {
 			want: "2026-11-20 08:00:00|knee (fact): left knee hurts on downhills. Reason: no pain for a week",
 		},
 		{
-			name: "forget with a reason",
-			kind: memories.KindFact,
+			name:       "forget with a reason",
+			memoryType: memories.TypeFact,
 			do: func(t *testing.T, database *db.DB, chatID int64) {
 				_, err := chats.AddMessageWithMemory(
 					t.Context(), database,
@@ -192,8 +192,8 @@ func TestArchiveWritesMemoryArchivePiece(t *testing.T) {
 			want: "2026-11-20 08:00:00|knee (fact): left knee hurts on downhills. Reason: healed",
 		},
 		{
-			name: "page edit keeps the entry date",
-			kind: memories.KindFact,
+			name:       "page edit keeps the entry date",
+			memoryType: memories.TypeFact,
 			do: func(t *testing.T, database *db.DB, _ int64) {
 				edit := memories.MemoryEdit{Text: "new", Date: "2026-12-01 00:00:00", ArchiveReason: "typo"}
 				if err := memories.EditMemory(t.Context(), database, firstChatEntryID(t, database), edit, memoryAt); err != nil {
@@ -203,8 +203,8 @@ func TestArchiveWritesMemoryArchivePiece(t *testing.T) {
 			want: "2026-11-20 08:00:00|knee (fact): left knee hurts on downhills. Reason: typo",
 		},
 		{
-			name: "page delete of a coach note",
-			kind: memories.KindCoachNote,
+			name:       "page delete of a coach note",
+			memoryType: memories.TypeCoachNote,
 			do: func(t *testing.T, database *db.DB, _ int64) {
 				if err := memories.DeleteMemory(t.Context(), database, firstChatEntryID(t, database), memoryAt); err != nil {
 					t.Fatalf("DeleteMemory: %v", err)
@@ -218,19 +218,19 @@ func TestArchiveWritesMemoryArchivePiece(t *testing.T) {
 			database := openZonedStore(t)
 			conversation, _ := mustCreateChat(t, database)
 			seeded := entry
-			seeded.Kind = test.kind
+			seeded.Type = test.memoryType
 			remember(t, database, conversation.ID, seeded, "")
 
 			test.do(t, database, conversation.ID)
 
 			pieces := pendingPieces(t, database)
-			got := pieceTexts(pieces, history.KindMemoryArchive)
+			got := pieceTexts(pieces, history.TypeMemoryArchive)
 			if !slices.Equal(got, []string{test.want}) {
 				t.Errorf("memory_archive = %q, want %q", got, test.want)
 			}
 			archiveID := lastArchiveID(t, database)
 			for _, piece := range pieces {
-				if piece.Kind == history.KindMemoryArchive && (!piece.Approx || piece.ChatID != 0 || piece.LinkID != archiveID) {
+				if piece.Type == history.TypeMemoryArchive && (!piece.Approx || piece.ChatID != 0 || piece.LinkID != archiveID) {
 					t.Errorf("piece = %+v, want approx, no chat, link %d", piece, archiveID)
 				}
 			}
@@ -308,13 +308,13 @@ func TestSaveEmbeddingsAndCounts(t *testing.T) {
 func TestArchivePieceLeavesOutEntryReason(t *testing.T) {
 	database := openZonedStore(t)
 	conversation, _ := mustCreateChat(t, database)
-	entry := memories.Memory{Key: "knee", Kind: memories.KindFact, Text: "sore", Reason: "entry why", Date: "2026-11-20 08:00:00"}
+	entry := memories.Memory{Key: "knee", Type: memories.TypeFact, Text: "sore", Reason: "entry why", Date: "2026-11-20 08:00:00"}
 	remember(t, database, conversation.ID, entry, "")
 	if err := memories.DeleteMemory(t.Context(), database, firstChatEntryID(t, database), memoryAt); err != nil {
 		t.Fatalf("DeleteMemory: %v", err)
 	}
 
-	got := pieceTexts(pendingPieces(t, database), history.KindMemoryArchive)
+	got := pieceTexts(pendingPieces(t, database), history.TypeMemoryArchive)
 
 	if want := []string{"2026-11-20 08:00:00|knee (fact): sore"}; !slices.Equal(got, want) {
 		t.Errorf("memory_archive = %q, want %q", got, want)

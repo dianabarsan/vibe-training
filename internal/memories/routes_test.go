@@ -35,7 +35,7 @@ func (waker *fakeWaker) Wake() {
 	}
 	count := 0
 	for _, piece := range pieces {
-		if piece.Kind == history.KindMemoryArchive {
+		if piece.Type == history.TypeMemoryArchive {
 			count++
 		}
 	}
@@ -169,9 +169,9 @@ func TestGetMemory(t *testing.T) {
 	version := fixture.addVersion(t, "Goal: half marathon", time.Date(2026, 12, 9, 10, 14, 3, 0, time.UTC))
 	mustWriteSplit(t, fixture.database, version.ID, memories.Memory{Key: "goal", Text: "Half marathon", Date: "2026-04-12 00:00:00"})
 	note := fixture.addChatEntry(t, memories.Memory{
-		Key: "easy_target", Kind: memories.KindCoachNote, Text: "Easy pace 6:00/km", Reason: "HR falling", Date: "2026-11-20 19:05:42",
+		Key: "easy_target", Type: memories.TypeCoachNote, Text: "Easy pace 6:00/km", Reason: "HR falling", Date: "2026-11-20 19:05:42",
 	}, "")
-	knee := fixture.addChatEntry(t, memories.Memory{Key: "knee", Kind: memories.KindFact, Text: "Left knee"}, "")
+	knee := fixture.addChatEntry(t, memories.Memory{Key: "knee", Type: memories.TypeFact, Text: "Left knee"}, "")
 	var block int64
 	for _, entry := range fixture.entries(t) {
 		if entry.Source == memories.SourceBlock {
@@ -306,7 +306,7 @@ func TestSplitAgain(t *testing.T) {
 
 func TestPutMemory(t *testing.T) {
 	fixture := newRouteFixture(t, time.UTC)
-	id := fixture.addChatEntry(t, memories.Memory{Key: "easy_target", Kind: memories.KindCoachNote, Text: "old"}, "why")
+	id := fixture.addChatEntry(t, memories.Memory{Key: "easy_target", Type: memories.TypeCoachNote, Text: "old"}, "why")
 	body := `{
   "text": "Easy pace 6:00/km",
   "reason": "HR falling",
@@ -335,17 +335,17 @@ func TestPutMemoryBadEntry(t *testing.T) {
 	_, emptyErr := memories.CheckEntry("easy_target", "", "", false)
 	_, approxErr := memories.CheckEntry("easy_target", "x", "", true)
 	tests := []struct {
-		name, kind, body, message string
+		name, memoryType, body, message string
 	}{
-		{"empty text", memories.KindFact, `{"text": ""}`, emptyErr.Error()},
-		{"approx without date", memories.KindFact, `{"text": "x", "approx": true}`, approxErr.Error()},
-		{"coach note without reason", memories.KindCoachNote, `{"text": "x"}`, "a coach_note needs a reason"},
-		{"coach note blank reason", memories.KindCoachNote, `{"text": "x", "reason": "  "}`, "a coach_note needs a reason"},
+		{"empty text", memories.TypeFact, `{"text": ""}`, emptyErr.Error()},
+		{"approx without date", memories.TypeFact, `{"text": "x", "approx": true}`, approxErr.Error()},
+		{"coach note without reason", memories.TypeCoachNote, `{"text": "x"}`, "a coach_note needs a reason"},
+		{"coach note blank reason", memories.TypeCoachNote, `{"text": "x", "reason": "  "}`, "a coach_note needs a reason"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			fixture := newRouteFixture(t, time.UTC)
-			id := fixture.addChatEntry(t, memories.Memory{Key: "easy_target", Kind: test.kind, Text: "old"}, "why")
+			id := fixture.addChatEntry(t, memories.Memory{Key: "easy_target", Type: test.memoryType, Text: "old"}, "why")
 
 			rec := fixture.put(t, id, test.body)
 
@@ -387,7 +387,7 @@ func TestPutMemoryBadID(t *testing.T) {
 
 func TestDeleteMemory(t *testing.T) {
 	fixture := newRouteFixture(t, time.UTC)
-	id := fixture.addChatEntry(t, memories.Memory{Key: "knee", Kind: memories.KindFact, Text: "x"}, "")
+	id := fixture.addChatEntry(t, memories.Memory{Key: "knee", Type: memories.TypeFact, Text: "x"}, "")
 	version := fixture.addVersion(t, "x", time.Now())
 	mustWriteSplit(t, fixture.database, version.ID, memories.Memory{Key: "goal", Text: "x"})
 
@@ -444,7 +444,7 @@ func TestMemoryServerErrors(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			fixture := newRouteFixture(t, time.UTC)
-			id := fixture.addChatEntry(t, memories.Memory{Key: "knee", Kind: memories.KindFact, Text: "x"}, "")
+			id := fixture.addChatEntry(t, memories.Memory{Key: "knee", Type: memories.TypeFact, Text: "x"}, "")
 			test.breakIt(t, fixture)
 			path := strings.Replace(strings.SplitN(test.route, " ", 2)[1], "{id}", strconv.FormatInt(id, 10), 1)
 
@@ -465,7 +465,7 @@ func TestMemoryServerErrors(t *testing.T) {
 // Focus 5).
 func TestMemoryEditWakes(t *testing.T) {
 	fixture := newRouteFixture(t, time.UTC)
-	id := fixture.addChatEntry(t, memories.Memory{Key: "knee", Kind: memories.KindFact, Text: "old"}, "")
+	id := fixture.addChatEntry(t, memories.Memory{Key: "knee", Type: memories.TypeFact, Text: "old"}, "")
 	path := "/api/memory/" + strconv.FormatInt(id, 10)
 
 	edit := fixture.call(t, "PUT /api/memory/{id}", path, `{"text": "new"}`)
@@ -483,7 +483,7 @@ func TestMemoryEditWakes(t *testing.T) {
 func TestPutMemoryJoinsLineBreaks(t *testing.T) {
 	for _, text := range []string{`a\nb`, `a\r\nb`, `  a b\n`} {
 		fixture := newRouteFixture(t, time.UTC)
-		id := fixture.addChatEntry(t, memories.Memory{Key: "knee", Kind: memories.KindFact, Text: "old"}, "")
+		id := fixture.addChatEntry(t, memories.Memory{Key: "knee", Type: memories.TypeFact, Text: "old"}, "")
 
 		rec := fixture.put(t, id, `{"text": "`+text+`"}`)
 
@@ -498,7 +498,7 @@ func TestPutMemoryJoinsLineBreaks(t *testing.T) {
 
 func TestPutMemoryReasonRules(t *testing.T) {
 	fixture := newRouteFixture(t, time.UTC)
-	id := fixture.addChatEntry(t, memories.Memory{Key: "easy_target", Kind: memories.KindCoachNote, Text: "old"}, "why")
+	id := fixture.addChatEntry(t, memories.Memory{Key: "easy_target", Type: memories.TypeCoachNote, Text: "old"}, "why")
 
 	rec := fixture.put(t, id, `{"text": "x", "reason": "a\nb"}`)
 	if got := fixture.entries(t)[0].Reason; rec.Code != http.StatusNoContent || got != "a b" {
@@ -524,7 +524,7 @@ func TestPutMemoryReasonRules(t *testing.T) {
 
 func TestPutMemoryBadBody(t *testing.T) {
 	fixture := newRouteFixture(t, time.UTC)
-	id := fixture.addChatEntry(t, memories.Memory{Key: "knee", Kind: memories.KindFact, Text: "x"}, "")
+	id := fixture.addChatEntry(t, memories.Memory{Key: "knee", Type: memories.TypeFact, Text: "x"}, "")
 	if rec := fixture.put(t, id, `{"txt": "x"}`); rec.Code != http.StatusBadRequest {
 		t.Errorf("status = %d, want 400", rec.Code)
 	}

@@ -35,11 +35,11 @@ func blockLine(entry Memory) string {
 }
 
 func chatLine(entry Memory) string {
-	kind := "fact"
-	if entry.Kind == KindCoachNote {
-		kind = "coach note"
+	memoryType := "fact"
+	if entry.Type == TypeCoachNote {
+		memoryType = "coach note"
 	}
-	line := fmt.Sprintf("- %s (%s): %s", entry.Key, kind, entry.Text)
+	line := fmt.Sprintf("- %s (%s): %s", entry.Key, memoryType, entry.Text)
 	if entry.Reason != "" {
 		line += ". Reason: " + entry.Reason
 	}

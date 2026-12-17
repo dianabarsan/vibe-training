@@ -35,7 +35,7 @@ func TestBackfillStoresTwelveMonths(t *testing.T) {
 		if got, want := harness.activityDays(), []string{day(-366), day(-200), day(0)}; !slices.Equal(got, want) {
 			t.Errorf("activity days = %v, want %v", got, want)
 		}
-		wantHealth := map[string]int{garminsync.KindDaily: 2, garminsync.KindSleep: 2, garminsync.KindHRV: 2, garminsync.KindVO2Max: 2}
+		wantHealth := map[string]int{garminsync.TypeDaily: 2, garminsync.TypeSleep: 2, garminsync.TypeHRV: 2, garminsync.TypeVO2Max: 2}
 		if got := harness.healthCounts(); fmt.Sprint(got) != fmt.Sprint(wantHealth) {
 			t.Errorf("health counts = %v, want %v", got, wantHealth)
 		}
@@ -343,7 +343,7 @@ func TestFetchAnotherYear(t *testing.T) {
 		if got := harness.activityIDs(); !slices.Equal(got, []int64{1, 2}) {
 			t.Errorf("stored after = %v, want [1 2]", got)
 		}
-		if got := harness.healthCounts()[garminsync.KindDaily]; got != 2 {
+		if got := harness.healthCounts()[garminsync.TypeDaily]; got != 2 {
 			t.Errorf("daily days = %d, want 2", got)
 		}
 		wantOnlyNewYear(t, harness.fake)
@@ -423,14 +423,14 @@ func TestFetchAnotherYearResumesAfterRestart(t *testing.T) {
 		if got := harness.activityIDs(); !slices.Equal(got, []int64{1, 2}) {
 			t.Errorf("stored = %v, want [1 2]", got)
 		}
-		if got := harness.healthCounts()[garminsync.KindSleep]; got != 2 {
+		if got := harness.healthCounts()[garminsync.TypeSleep]; got != 2 {
 			t.Errorf("sleep days = %d, want 2", got)
 		}
 		harness.wantState("up_to_date")
 	})
 }
 
-func TestThrottleMidHealthChunkSkipsDoneKinds(t *testing.T) {
+func TestThrottleMidHealthChunkSkipsDoneTypes(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
 		harness.setProgress(syncedProgress(time.Hour))

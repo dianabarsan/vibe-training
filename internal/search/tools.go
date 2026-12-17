@@ -98,14 +98,14 @@ var searchPastSpec = llmconnector.Tool{
 // searchArguments are search_past's arguments.
 type searchArguments struct {
 	Query string `json:"query"`
-	Kind  string `json:"kind"`
+	Type  string `json:"kind"`
 	From  string `json:"from"`
 	To    string `json:"to"`
 }
 
 // searchHit is one search_past hit; ChatID is left out for memory_archive.
 type searchHit struct {
-	Kind   string  `json:"kind"`
+	Type   string  `json:"kind"`
 	Date   string  `json:"date"`
 	Approx bool    `json:"approx"`
 	Text   string  `json:"text"`
@@ -143,7 +143,7 @@ func (tools *searchTools) searchPast(ctx context.Context, chatID int64, argument
 	return searchResult{Hits: hits}, nil
 }
 
-// parseSearch checks search_past's arguments: a query, a known kind and,
+// parseSearch checks search_past's arguments: a query, a known type and,
 // when dates are given, a range checked like the data tools'.
 func parseSearch(arguments string) (string, searchFilter, error) {
 	var parsed searchArguments
@@ -153,16 +153,16 @@ func parseSearch(arguments string) (string, searchFilter, error) {
 	if strings.TrimSpace(parsed.Query) == "" {
 		return "", searchFilter{}, llmtools.Failed(llmtools.CodeBadArguments, "query is required")
 	}
-	switch parsed.Kind {
-	case "", history.KindUserMessage, history.KindModelReply, history.KindMemoryArchive:
+	switch parsed.Type {
+	case "", history.TypeUserMessage, history.TypeModelReply, history.TypeMemoryArchive:
 	default:
 		return "", searchFilter{}, llmtools.Failed(
 			llmtools.CodeBadArguments,
 			"kind %q is not user_message, model_reply or memory_archive",
-			parsed.Kind,
+			parsed.Type,
 		)
 	}
-	filter := searchFilter{Kind: parsed.Kind}
+	filter := searchFilter{Type: parsed.Type}
 	if parsed.From != "" || parsed.To != "" {
 		days, err := llmtools.CheckRange(parsed.From, parsed.To)
 		if err != nil {
@@ -196,7 +196,7 @@ func (tools *searchTools) bestHits(vector []float32, candidates []candidate) []s
 	hits := make([]searchHit, 0, min(len(kept), maxHits))
 	for _, hit := range kept[:min(len(kept), maxHits)] {
 		hits = append(hits, searchHit{
-			Kind:   hit.piece.Kind,
+			Type:   hit.piece.Type,
 			Date:   hit.piece.Date,
 			Approx: hit.piece.Approx,
 			Text:   firstChars(hit.piece.Text, maxHitChars),

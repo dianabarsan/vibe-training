@@ -14,8 +14,8 @@ import (
 const (
 	SourceBlock   = "block"
 	SourceChat    = "chat"
-	KindFact      = "fact"
-	KindCoachNote = "coach_note"
+	TypeFact      = "fact"
+	TypeCoachNote = "coach_note"
 )
 
 // Who archived an entry.
@@ -27,7 +27,7 @@ const (
 // Memory is one entry. AboutMeID and MessageID are 0 when there is none.
 type Memory struct {
 	ID                   int64
-	Key, Kind, Source    string
+	Key, Type, Source    string
 	Text, Reason         string
 	AboutMeID, MessageID int64
 	// Date is local "YYYY-MM-DD HH:MM:SS"; "" when the entry is undated.
@@ -73,7 +73,7 @@ func insertMemory(ctx context.Context, tx *sql.Tx, memory Memory) error {
 		INSERT INTO memories (key, type, source, text, reason, about_me_id, message_id, date, approx)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		memory.Key,
-		memory.Kind,
+		memory.Type,
 		memory.Source,
 		memory.Text,
 		memory.Reason,

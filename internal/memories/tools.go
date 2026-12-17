@@ -117,7 +117,7 @@ func buildTools(env llmtools.Env, _ llmconnector.Model, _ garminconnector.Garmin
 
 // rememberArguments are remember's arguments.
 type rememberArguments struct {
-	Kind   string `json:"kind"`
+	Type   string `json:"kind"`
 	Key    string `json:"key"`
 	Text   string `json:"text"`
 	Reason string `json:"reason"`
@@ -131,7 +131,7 @@ func (tools *memoryTools) remember(ctx context.Context, _ int64, arguments strin
 	if err := llmtools.DecodeArguments(arguments, &parsed); err != nil {
 		return nil, err
 	}
-	if parsed.Kind != KindFact && parsed.Kind != KindCoachNote {
+	if parsed.Type != TypeFact && parsed.Type != TypeCoachNote {
 		return nil, llmtools.Failed(llmtools.CodeBadArguments, "kind must be fact or coach_note")
 	}
 	reason, err := CheckReason(parsed.Reason)
@@ -139,7 +139,7 @@ func (tools *memoryTools) remember(ctx context.Context, _ int64, arguments strin
 		return nil, llmtools.Failed(llmtools.CodeBadArguments, "%v", err)
 	}
 	parsed.Reason = reason
-	if parsed.Kind == KindCoachNote && parsed.Reason == "" {
+	if parsed.Type == TypeCoachNote && parsed.Reason == "" {
 		return nil, llmtools.Failed(llmtools.CodeBadArguments, "a coach_note needs a reason")
 	}
 	parsed.Text = OneLine(parsed.Text)
@@ -160,7 +160,7 @@ func (tools *memoryTools) remember(ctx context.Context, _ int64, arguments strin
 	}
 	entry := Memory{
 		Key:    parsed.Key,
-		Kind:   parsed.Kind,
+		Type:   parsed.Type,
 		Source: SourceChat,
 		Text:   parsed.Text,
 		Reason: parsed.Reason,

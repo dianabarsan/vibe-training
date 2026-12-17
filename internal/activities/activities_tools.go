@@ -120,8 +120,8 @@ var exerciseFields = []llmtools.Field{ //nolint:dupl // field table, not logic
 	{Name: "duration", Path: "duration", Convert: llmtools.AsClockMs},
 }
 
-// runWalkKinds maps Garmin's run/walk split summary types to our names.
-var runWalkKinds = map[string]string{"RWD_RUN": "run", "RWD_WALK": "walk", "RWD_STAND": "stand"}
+// runWalkTypes maps Garmin's run/walk split summary types to our names.
+var runWalkTypes = map[string]string{"RWD_RUN": "run", "RWD_WALK": "walk", "RWD_STAND": "stand"}
 
 // runWalkFields map one run/walk split summary.
 var runWalkFields = []llmtools.Field{
@@ -306,7 +306,7 @@ func (tools *activityTools) runActivity(ctx context.Context, activity Activity, 
 	return result, nil
 }
 
-// runWalkParts maps the run/walk split summaries by our kind name.
+// runWalkParts maps the run/walk split summaries by our type name.
 func runWalkParts(rec llmtools.Record) map[string]any {
 	summaries, _ := rec.At("splitSummaries").([]any) // not a list: no parts
 	parts := map[string]any{}
@@ -315,9 +315,9 @@ func runWalkParts(rec llmtools.Record) map[string]any {
 		if !ok {
 			continue
 		}
-		kind, ok := runWalkKinds[fmt.Sprint(object["splitType"])]
+		stepType, ok := runWalkTypes[fmt.Sprint(object["splitType"])]
 		if ok {
-			parts[kind] = llmtools.PickInto(map[string]any{}, object, runWalkFields)
+			parts[stepType] = llmtools.PickInto(map[string]any{}, object, runWalkFields)
 		}
 	}
 	return parts
