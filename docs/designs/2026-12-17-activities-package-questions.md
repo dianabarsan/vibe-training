@@ -4,20 +4,18 @@ Goal (owner, 2026-12-17): move all activity code out of `internal/garminsync` in
 
 ## Decided
 
+0. **Each package does one thing** (owner, 2026-12-17). `garminsync` only syncs between Garmin and the app, nothing else. Anything that reads or serves activities goes through `activities` (and health through `health`).
 1. **Splits belong to activities** (owner, 2026-12-17). The `splits` table, its queries, `Split`, `RunsNeedingSplits`, `MarkNoSplits`, `SplitCounts` and the split-reset on a changed or deleted activity all go to `activities`.
 2. **Health gets its own package too** (owner, 2026-12-17), called `health` (`internal/health`).
 3. **The sync owns `sync_failures`** (owner, 2026-12-17), the table of failed Garmin requests.
 4. **Fetching splits from Garmin moves to `activities`** (owner, 2026-12-17).
 5. **`activities` registers its own tools** (owner, 2026-12-17). `garminsync` registers only a sync tool, if one exists; today none does, so `garminsync` would register no tools.
 6. **`health` registers its own tools too** (owner, 2026-12-17).
+7. **Fetching activities from Garmin moves to `activities`** (owner, 2026-12-17): `activityChunk`'s work, `toActivity`, `localStart`.
 
 ## Open
 
 Answer each under its heading. Nothing below is decided.
-
-### 5. Fetching activities from Garmin
-
-Same question for the activities phase: `syncRun.activityChunk` (in `sync.go`) lists activities from Garmin, converts them (`toActivity`, `localStart`) and stores them. `toActivity` takes a `garminconnect.Activity`. Which parts go to `activities`?
 
 ### 6. The activity tools
 
