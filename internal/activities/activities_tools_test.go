@@ -1,4 +1,4 @@
-package garminsync_test
+package activities_test
 
 import (
 	"database/sql"
@@ -133,7 +133,7 @@ func TestListActivitiesFields(t *testing.T) {
 	tools, database := newTools(t)
 	storeAll(t, database)
 	body := runTool(t, tools, "list_activities", `{"from": "2026-12-01", "to": "2026-12-31"}`)
-	listed := items(t, body, "activities")
+	listed := listed(t, body)
 	if len(listed) != 4 {
 		t.Fatalf("got %d listed, want 4", len(listed))
 	}
@@ -196,7 +196,7 @@ func TestListActivitiesTypeFilter(t *testing.T) {
 			),
 		)
 		var gotIDs []float64
-		for _, activity := range items(t, body, "activities") {
+		for _, activity := range listed(t, body) {
 			gotIDs = append(gotIDs, activity["id"].(float64))
 		}
 		if fmt.Sprint(gotIDs) != fmt.Sprint(wantIDs) {
@@ -438,7 +438,7 @@ func TestActivityStartIsGarmins(t *testing.T) {
 }`,
 	)
 	activity := activityOf(t, runTool(t, tools, "get_activity", `{"id": 601}`))
-	listed := items(t, runTool(t, tools, "list_activities", `{"from": "2026-12-06", "to": "2026-12-06"}`), "activities")
+	listed := listed(t, runTool(t, tools, "list_activities", `{"from": "2026-12-06", "to": "2026-12-06"}`))
 	for _, got := range []any{activity["start"], listed[0]["start"]} {
 		if got != "2026-12-06 08:00:07.0" {
 			t.Errorf("start = %v, want Garmin's startTimeLocal unchanged", got)
