@@ -63,7 +63,7 @@ func TestRefusedHealthTypes(t *testing.T) {
 		t.Helper()
 		refused, err := garminsync.RefusedHealthTypes(ctx, database)
 		if err != nil {
-			t.Fatalf("RefusedKinds: %v", err)
+			t.Fatalf("RefusedHealthTypes: %v", err)
 		}
 		return refused
 	}
@@ -81,7 +81,7 @@ func TestRefusedHealthTypes(t *testing.T) {
 		}
 	}
 	if got := refused(); len(got) != 2 || got[garminsync.TypeHRV] != "2026-02-01" || got[garminsync.TypeSleep] != "2026-03-01" {
-		t.Errorf("RefusedKinds = %v", got)
+		t.Errorf("RefusedHealthTypes = %v", got)
 	}
 	if err := garminsync.ClearRefused(ctx, database, garminsync.TypeHRV); err != nil {
 		t.Fatalf("ClearRefused: %v", err)
@@ -101,7 +101,7 @@ func TestRefuseFromKeepsTheEarlierDay(t *testing.T) {
 	}
 	got, err := garminsync.RefusedHealthTypes(ctx, database)
 	if err != nil || len(got) != 1 || got[garminsync.TypeHRV] != "2026-03-01" {
-		t.Errorf("RefusedKinds = %v, %v; want hrv from 2026-03-01", got, err)
+		t.Errorf("RefusedHealthTypes = %v, %v; want hrv from 2026-03-01", got, err)
 	}
 }
 
@@ -131,7 +131,7 @@ func TestHealthQueriesReturnDatabaseErrors(t *testing.T) {
 				return garminsync.UpsertHealthDay(ctx, database, garminsync.TypeSleep, "2026-12-01", []byte("{}"))
 			},
 			"HealthDayCounts": func() error { _, err := garminsync.HealthDayCounts(ctx, database); return err },
-			"RefusedKinds":    func() error { _, err := garminsync.RefusedHealthTypes(ctx, database); return err },
+			"RefusedHealthTypes":    func() error { _, err := garminsync.RefusedHealthTypes(ctx, database); return err },
 			"SetRefusedFrom":  func() error { return garminsync.SetRefusedFrom(ctx, database, garminsync.TypeHRV, "2026-01-01") },
 			"ClearRefused":    func() error { return garminsync.ClearRefused(ctx, database, garminsync.TypeHRV) },
 			"RefuseFrom":      func() error { return garminsync.RefuseFrom(ctx, database, garminsync.TypeHRV, "2026-01-01") },
