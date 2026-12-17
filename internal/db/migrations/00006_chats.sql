@@ -39,10 +39,3 @@ CREATE TABLE messages (
 ALTER TABLE activities ADD COLUMN type_id INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE activities ADD COLUMN parent_type_id INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE activities ADD COLUMN parent_type_key TEXT NOT NULL DEFAULT '';
-
--- +goose Down
-ALTER TABLE activities DROP COLUMN parent_type_key;
-ALTER TABLE activities DROP COLUMN parent_type_id;
-ALTER TABLE activities DROP COLUMN type_id;
-DROP TABLE messages;
-DROP TABLE chats;

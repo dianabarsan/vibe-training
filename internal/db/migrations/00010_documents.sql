@@ -22,6 +22,3 @@ CREATE TABLE documents (
 );
 
 CREATE INDEX documents_kind_date ON documents (kind, date);
-
--- +goose Down
-DROP TABLE documents;

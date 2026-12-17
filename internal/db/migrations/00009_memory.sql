@@ -43,8 +43,3 @@ CREATE TABLE memory_archive (
     archive_reason         TEXT NOT NULL DEFAULT '',
     replaced_by_message_id BIGINT REFERENCES messages (id)
 );
-
--- +goose Down
-DROP TABLE memory_archive;
-DROP TABLE memories;
-DROP TABLE about_me;

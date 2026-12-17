@@ -41,17 +41,3 @@ SELECT at, 'sync', kind, reason,
 FROM sync_log ORDER BY at, id;
 
 DROP TABLE sync_log;
-
--- +goose Down
-CREATE TABLE sync_log (
-    id              INTEGER PRIMARY KEY,
-    at              TEXT NOT NULL,
-    kind            TEXT NOT NULL,
-    phase           TEXT NOT NULL,
-    item            TEXT NOT NULL,
-    attempt         INTEGER NOT NULL,
-    requests_so_far INTEGER NOT NULL,
-    reason          TEXT NOT NULL
-);
-DROP TABLE syncs;
-DROP TABLE errors;

@@ -6,6 +6,3 @@ CREATE TABLE refused_kinds (
     kind     TEXT PRIMARY KEY,
     from_day TEXT NOT NULL
 );
-
--- +goose Down
-DROP TABLE refused_kinds;

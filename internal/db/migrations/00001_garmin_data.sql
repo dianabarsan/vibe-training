@@ -61,11 +61,3 @@ CREATE TABLE sync_log (
     requests_so_far INTEGER NOT NULL,
     reason          TEXT NOT NULL
 );
-
--- +goose Down
-DROP TABLE sync_log;
-DROP TABLE sync_failures;
-DROP TABLE sync_progress;
-DROP TABLE health_days;
-DROP TABLE splits;
-DROP TABLE activities;

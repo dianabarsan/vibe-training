@@ -3,6 +3,3 @@
 
 -- +goose Up
 ALTER TABLE sync_progress ADD COLUMN last_sync_end TEXT NOT NULL DEFAULT '';
-
--- +goose Down
-ALTER TABLE sync_progress DROP COLUMN last_sync_end;
