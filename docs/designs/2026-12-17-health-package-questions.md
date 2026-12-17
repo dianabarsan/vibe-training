@@ -46,9 +46,11 @@ These come from `docs/designs/2026-12-17-activities-package-questions.md`.
 6. **"type", not "kind"** (owner, 2026-12-17: "everything that says "kind" should be "type"").
 7. **Everything in the health and sync code listed under question 7 changes from "kind" to "type".** This covers columns, names, parameters, the JSON field and the item names.
 8. **"kind" becomes "type" in the whole codebase** (owner, 2026-12-17: "yes, i don't like kind"). This includes memories, history, search, chats, formatters, the migrations' columns (through new migrations) and the web app.
-9. **Go names:** a Go variable or parameter that would be called `type` gets a descriptive name instead, for example `healthType` (owner, 2026-12-17).
+9. **Names:** "type" is kept wherever the language allows it. Where Go forbids `type` (variables, parameters), the name is `<thing>Type`, such as `healthType` (owner, 2026-12-17: "use "<thing>Type"").
 10. **The web app is renamed too**, in the same work (owner, 2026-12-17).
 11. **The rename is done before the health move** (owner, 2026-12-17).
+12. **The refused-type functions go in a `garminsync` file named for `refused_health_types`** (owner, 2026-12-17). Because the functions hold SQL, the file is `refused_health_types_queries.go`, by the go.md naming rule (Claude's reading; see the decision log).
+13. **Saved chats are not migrated** (owner, 2026-12-17: "There are not so many chats. we can skip these and take the fall."). Tool calls saved before the rename keep `kind`. Their action lines lose the kind, and the model sees `kind` in old history.
 
 ## Questions
 
@@ -95,6 +97,8 @@ Owner, 2026-12-17: "kind is also an adjective and is confusing. prefer "type" or
 
 Which word does the owner prefer: "type" or "kind"? The message says both.
 
+Keep "type", if go prevents it, use a more descriptive name "healthType" for example. 
+
 ### 7. How far does the word change go?
 
 If the answer to question 6 is "type", does the change go beyond the table? Things named with "kind" today:
@@ -105,9 +109,13 @@ If the answer to question 6 is "type", does the change go beyond the table? Thin
 - the `unavailable` field of `GET /api/data/sync-status`;
 - the item names in `sync_failures`, such as `sleep:2026-01-01`.
 
+everywhere. no more "kind"
+
 ### 8. File name
 
 What is the name of the `garminsync` file that holds the refused-type functions?
+
+"refused_health_types" 
 
 ### 9. "kind" outside health and sync
 
@@ -119,6 +127,8 @@ What is the name of the `garminsync` file that holds the refused-type functions?
 
 Does "everything" include these, or only health and sync?
 
+everything. we do not use "kind" at all. it's not a clear word. 
+
 ### 10. Go does not allow `type` as a name
 
 In Go, `type` is a reserved word, so a variable or parameter cannot be called `type`. There are 28 places in the Go code with a variable or parameter named `kind` (`func … (kind string)`, `for _, kind := range …`). These need some other name containing "type". What do we call them?
@@ -127,6 +137,8 @@ Related points:
 - **SQL:** a column named `type` works in SQLite (it is not reserved), and `activities` already has `type_key`.
 - **Web app:** memory JSON sends `kind` (`web/src/api/memory.ts`). Renaming it breaks the Memory page unless the web app changes too. The earlier "ignore UI changes for now" ruling was made for the Data page.
 - **Order:** the rename can be done before or after the health move.
+
+use "<thing>Type"
 
 ### 11. Saved chats that use "kind"
 
@@ -138,3 +150,5 @@ After the rename:
 - `actionline.go` already reads a `type` argument (`list_activities`), so a `search_past` call would also show its type in that slot.
 
 What should happen to the saved tool calls?
+
+There are not so many chats. we can skip these and take the fall. 
