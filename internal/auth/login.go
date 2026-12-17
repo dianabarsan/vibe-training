@@ -102,8 +102,8 @@ func (handlers *Login) Logout(writer http.ResponseWriter, _ *http.Request) {
 	writer.WriteHeader(http.StatusNoContent)
 }
 
-// Me is GET /api/me; it is reached only through RequireLogin.
-func (handlers *Login) Me(writer http.ResponseWriter, _ *http.Request) {
+// CheckAuth is GET /api/check-auth; it is reached only through RequireLogin.
+func (handlers *Login) CheckAuth(writer http.ResponseWriter, _ *http.Request) {
 	writeJSON(writer, http.StatusOK, map[string]bool{"loggedIn": true})
 }
 

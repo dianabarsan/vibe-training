@@ -18,8 +18,8 @@ function unexpected(path: string, response: Response): Error {
 }
 
 /** Reports whether the browser holds a valid session. */
-export async function me(): Promise<boolean> {
-  const path = "/api/me";
+export async function checkAuth(): Promise<boolean> {
+  const path = "/api/check-auth";
   const response = await fetch(path, { credentials });
   if (response.ok) return true;
   if (response.status === statusUnauthorized) return false;

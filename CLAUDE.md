@@ -66,7 +66,7 @@ One package per feature (decisions in `docs/designs/2026-12-13-refactor-findings
 
 - `cmd/vibe-training/`: startup (config, server, shutdown); one run mode.
 - `cmd/hash-password/`: reads a password from stdin and prints its bcrypt hash.
-- `internal/auth/`: password, sessions, login rate limit, and the login, logout and `/api/me` routes with the login check.
+- `internal/auth/`: password, sessions, login rate limit, and the login, logout and `/api/check-auth` routes with the login check.
 - `internal/config/`: settings from the environment.
 - `internal/server/`: `server.New(cfg, files, features)`: open routes, the login check around every feature route, the web app; `utils.go` for feature handlers.
 - `internal/llmconnector/`: OpenAI-compatible chat and embeddings client.

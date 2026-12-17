@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { login, logout, me } from "./client";
+import { checkAuth, login, logout } from "./client";
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -20,28 +20,28 @@ function failNetwork() {
   fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
 }
 
-describe("me", () => {
+describe("checkAuth", () => {
   test("is true when the session is valid", async () => {
     respond(200, '{"loggedIn":true}');
-    await expect(me()).resolves.toBe(true);
-    expect(fetchMock).toHaveBeenCalledWith("/api/me", {
+    await expect(checkAuth()).resolves.toBe(true);
+    expect(fetchMock).toHaveBeenCalledWith("/api/check-auth", {
       credentials: "same-origin",
     });
   });
 
   test("is false when not logged in", async () => {
     respond(401, '{"error":"not logged in"}');
-    await expect(me()).resolves.toBe(false);
+    await expect(checkAuth()).resolves.toBe(false);
   });
 
   test("throws on a rate limit or other unexpected status", async () => {
     respond(429);
-    await expect(me()).rejects.toThrow("429");
+    await expect(checkAuth()).rejects.toThrow("429");
   });
 
   test("throws on a network error", async () => {
     failNetwork();
-    await expect(me()).rejects.toThrow("Failed to fetch");
+    await expect(checkAuth()).rejects.toThrow("Failed to fetch");
   });
 });
 

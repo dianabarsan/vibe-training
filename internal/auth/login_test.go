@@ -213,7 +213,7 @@ func TestMe(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodGet, "/api/me", http.NoBody)
+			req := httptest.NewRequest(http.MethodGet, "/api/check-auth", http.NoBody)
 			if test.cookie != nil {
 				req.AddCookie(test.cookie)
 			}
@@ -241,7 +241,7 @@ func TestPasswordChangeEndsSessions(t *testing.T) {
 		t.Fatalf("GenerateFromPassword: %v", err)
 	}
 	cfg.PasswordHash = string(newHash) // same SESSION_SECRET, new password
-	req := httptest.NewRequest(http.MethodGet, "/api/me", http.NoBody)
+	req := httptest.NewRequest(http.MethodGet, "/api/check-auth", http.NoBody)
 	req.AddCookie(login)
 
 	rec := send(loginRoutes(cfg), req)
@@ -286,7 +286,7 @@ func loginRoutes(cfg config.Config) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/login", login.Login)
 	mux.HandleFunc("POST /api/logout", login.Logout)
-	mux.Handle("GET /api/me", login.RequireLogin(http.HandlerFunc(login.Me)))
+	mux.Handle("GET /api/check-auth", login.RequireLogin(http.HandlerFunc(login.CheckAuth)))
 	return mux
 }
 

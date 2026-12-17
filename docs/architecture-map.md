@@ -281,7 +281,7 @@ Everything under `/api/` except login and logout needs the login cookie.
 |---|---|---|
 | `GET /healthz` | is the server up | — |
 | `POST /api/login`, `POST /api/logout` | log in / out (cookie) | — |
-| `GET /api/me` | am I logged in | — |
+| `GET /api/check-auth` | am I logged in | — |
 | `GET /api/data/status` | sync progress for the Data page | `sync_progress`, `syncs`, `errors` |
 | `GET /api/data/activities` | activity list | `activities` |
 | `GET /api/data/activities/{id}/splits` | one activity's splits | `splits` |

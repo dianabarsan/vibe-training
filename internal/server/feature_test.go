@@ -89,8 +89,8 @@ func TestOpenRoutesNeedNoLogin(t *testing.T) {
 	if rec := send(handler, httptest.NewRequest(http.MethodPost, "/api/logout", http.NoBody)); rec.Code != http.StatusNoContent {
 		t.Errorf("logout status = %d, want 204", rec.Code)
 	}
-	if rec := send(handler, httptest.NewRequest(http.MethodGet, "/api/me", http.NoBody)); rec.Code != http.StatusUnauthorized {
-		t.Errorf("/api/me without login status = %d, want 401", rec.Code)
+	if rec := send(handler, httptest.NewRequest(http.MethodGet, "/api/check-auth", http.NoBody)); rec.Code != http.StatusUnauthorized {
+		t.Errorf("/api/check-auth without login status = %d, want 401", rec.Code)
 	}
 }
 

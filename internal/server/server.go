@@ -33,7 +33,7 @@ func EndStreams(features []Feature) {
 }
 
 // New returns the app's HTTP handler. /healthz, login and logout are open;
-// /api/me and every feature route need login; any other /api/ path is 404;
+// /api/check-auth and every feature route need login; any other /api/ path is 404;
 // everything else is the built web app in files.
 func New(cfg config.Config, files fs.FS, features []Feature) http.Handler {
 	mux := http.NewServeMux()
@@ -42,7 +42,7 @@ func New(cfg config.Config, files fs.FS, features []Feature) http.Handler {
 	login := auth.NewLogin(cfg)
 	mux.HandleFunc("POST /api/login", login.Login)
 	mux.HandleFunc("POST /api/logout", login.Logout)
-	mux.Handle("GET /api/me", login.RequireLogin(http.HandlerFunc(login.Me)))
+	mux.Handle("GET /api/check-auth", login.RequireLogin(http.HandlerFunc(login.CheckAuth)))
 
 	for _, feature := range features {
 		for pattern, handler := range feature.Routes() {

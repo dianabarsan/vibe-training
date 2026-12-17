@@ -1,5 +1,5 @@
 import { Suspense, useState } from "react";
-import { me } from "./api/client";
+import { checkAuth } from "./api/client";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { Session } from "./Session";
 
@@ -7,7 +7,7 @@ import { Session } from "./Session";
 export function App() {
   // Kept in state so the check runs once: Session suspends on it, and a
   // promise created during its render would be new on every retry.
-  const [startedLoggedIn] = useState(me);
+  const [startedLoggedIn] = useState(checkAuth);
 
   return (
     <ErrorBoundary>
