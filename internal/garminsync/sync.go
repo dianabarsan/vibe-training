@@ -389,17 +389,17 @@ func (run *syncRun) activityChunk(ctx context.Context, item string, chunk span) 
 	// Only the chunk itself: the extra days at each end belong to the chunks
 	// either side, and Garmin may file an activity near midnight differently.
 	touched, err := activities.ReplaceBetween(ctx, run.database, formatDay(chunk.from), formatDay(chunk.to), list)
+	// A changed or deleted run's splits start again from a clean count. The
+	// runs written before an error or a stop are cleared too, so none keeps
+	// an old give-up count.
+	if clearErr := run.clearSplitFailures(context.WithoutCancel(ctx), touched); clearErr != nil {
+		return errors.Join(err, clearErr)
+	}
 	if err != nil {
 		return err
 	}
 	for _, activity := range list {
 		run.savedActivities[activity.ID] = true
-	}
-	// A changed or deleted run's splits start again from a clean count.
-	for _, id := range touched {
-		if err := ClearFailure(ctx, run.database, SplitsItem(id)); err != nil {
-			return err
-		}
 	}
 	return ClearFailure(ctx, run.database, item)
 }
@@ -449,4 +449,14 @@ func scanSync(rows *sql.Rows) (Sync, error) {
 		return Sync{}, fmt.Errorf("sync end: %w", err)
 	}
 	return run, nil
+}
+
+// clearSplitFailures forgets the failed split fetches of the runs ids.
+func (run *syncRun) clearSplitFailures(ctx context.Context, ids []int64) error {
+	for _, id := range ids {
+		if err := ClearFailure(ctx, run.database, SplitsItem(id)); err != nil {
+			return err
+		}
+	}
+	return nil
 }

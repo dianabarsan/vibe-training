@@ -172,13 +172,14 @@ func FetchActivities(ctx context.Context, garmin garminconnector.Garmin, locatio
 // ReplaceBetween stores list as the activities from fromDay to toDay
 // (inclusive): each is upserted and the others in the range are deleted.
 // touched holds the IDs that changed or were deleted, whose split failures
-// the sync clears.
+// the sync clears. On an error, touched still holds the IDs changed before it,
+// because those writes are kept.
 func ReplaceBetween(ctx context.Context, database *db.DB, fromDay, toDay string, list []Activity) (touched []int64, err error) {
 	keep := make([]int64, 0, len(list))
 	for _, activity := range list {
 		changed, err := Upsert(ctx, database, activity)
 		if err != nil {
-			return nil, err
+			return touched, err
 		}
 		if changed {
 			touched = append(touched, activity.ID)
@@ -187,7 +188,7 @@ func ReplaceBetween(ctx context.Context, database *db.DB, fromDay, toDay string,
 	}
 	deleted, err := deleteNotIn(ctx, database, fromDay, toDay, keep)
 	if err != nil {
-		return nil, err
+		return touched, err
 	}
 	return append(touched, deleted...), nil
 }

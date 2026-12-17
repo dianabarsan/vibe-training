@@ -61,7 +61,7 @@ func testRun() activities.Activity {
 func mustUpsertRun(t *testing.T, database *db.DB, activity activities.Activity) {
 	t.Helper()
 	if _, err := activities.Upsert(t.Context(), database, activity); err != nil {
-		t.Fatalf("UpsertActivity: %v", err)
+		t.Fatalf("activities.Upsert: %v", err)
 	}
 }
 

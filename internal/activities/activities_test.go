@@ -11,6 +11,7 @@ import (
 	garminconnect "github.com/dianabarsan/garmin-training/garmin-connect"
 
 	"github.com/dianabarsan/vibe-training/internal/activities"
+	"github.com/dianabarsan/vibe-training/internal/db"
 )
 
 func TestActivityDayFromLocalStartTime(t *testing.T) {
@@ -84,7 +85,7 @@ func TestIsRun(t *testing.T) {
 	}
 }
 
-func TestUpsertActivityReportsChanges(t *testing.T) {
+func TestUpsertReportsChanges(t *testing.T) {
 	database := openStore(t)
 	activity := run(1, "2026-12-01")
 
@@ -120,7 +121,7 @@ func TestUpsertActivityReportsChanges(t *testing.T) {
 	}
 }
 
-func TestUpsertActivityChangeResetsSplits(t *testing.T) {
+func TestUpsertChangeResetsSplits(t *testing.T) {
 	database := openStore(t)
 	ctx := t.Context()
 	first := run(1, "2026-12-01")
@@ -174,7 +175,7 @@ func TestStartLocalRoundTrip(t *testing.T) {
 	}
 }
 
-func TestLatestActivitiesNewestFirst(t *testing.T) {
+func TestLatestNewestFirst(t *testing.T) {
 	database := openStore(t)
 	for index, day := range []string{"2026-11-30", "2026-12-02", "2026-12-01"} {
 		mustUpsert(t, database, run(int64(index+1), day))
@@ -336,4 +337,20 @@ func TestReplaceBetweenWithNoneEmptiesTheRange(t *testing.T) {
 	if len(deleted) != 2 {
 		t.Errorf("deleted = %v, want both (window bounds are inclusive)", deleted)
 	}
+}
+
+func TestActivitiesReturnDatabaseErrors(t *testing.T) {
+	wantDatabaseErrors(t, func(ctx context.Context, database *db.DB) map[string]func() error {
+		return map[string]func() error{
+			"Upsert": func() error {
+				_, err := activities.Upsert(ctx, database, activities.Activity{ID: 1})
+				return err
+			},
+			"ReplaceBetween": func() error {
+				_, err := activities.ReplaceBetween(ctx, database, "2026-01-01", "2026-12-31", nil)
+				return err
+			},
+			"Latest": func() error { _, err := activities.Latest(ctx, database, 1); return err },
+		}
+	})
 }

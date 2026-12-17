@@ -1,6 +1,7 @@
 package activities_test
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -8,7 +9,7 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/db"
 )
 
-func TestActivityCounts(t *testing.T) {
+func TestCounts(t *testing.T) {
 	database := openStore(t)
 	ctx := t.Context()
 
@@ -70,7 +71,7 @@ func activityIDs(list []activities.Activity) []int64 {
 	return ids
 }
 
-func TestActivitiesBetweenParentKey(t *testing.T) {
+func TestBetweenParentKey(t *testing.T) {
 	database := openStore(t)
 	seedTypedActivities(t, database)
 
@@ -127,7 +128,7 @@ func TestActivityTypesCounts(t *testing.T) {
 	}
 }
 
-func TestActivityByID(t *testing.T) {
+func TestByID(t *testing.T) {
 	database := openStore(t)
 	seedTypedActivities(t, database)
 	got, err := activities.ByID(t.Context(), database, 2)
@@ -140,4 +141,15 @@ func TestActivityByID(t *testing.T) {
 	if _, err := activities.ByID(t.Context(), database, 99); !errors.Is(err, db.ErrNotFound) {
 		t.Errorf("Activity(99) error = %v, want ErrNotFound", err)
 	}
+}
+
+func TestActivityQueriesReturnDatabaseErrors(t *testing.T) {
+	wantDatabaseErrors(t, func(ctx context.Context, database *db.DB) map[string]func() error {
+		return map[string]func() error{
+			"Counts":  func() error { _, err := activities.Counts(ctx, database); return err },
+			"Types":   func() error { _, err := activities.Types(ctx, database); return err },
+			"Between": func() error { _, err := activities.Between(ctx, database, "2026-01-01", "2026-12-31", ""); return err },
+			"ByID":    func() error { _, err := activities.ByID(ctx, database, 1); return err },
+		}
+	})
 }

@@ -317,7 +317,7 @@ func mustUpsert(t *testing.T, database *db.DB, activity activities.Activity) boo
 	t.Helper()
 	changed, err := activities.Upsert(t.Context(), database, activity)
 	if err != nil {
-		t.Fatalf("UpsertActivity(%d): %v", activity.ID, err)
+		t.Fatalf("Upsert(%d): %v", activity.ID, err)
 	}
 	return changed
 }
@@ -411,10 +411,10 @@ type toolResult struct {
 	ErrMessage string
 }
 
-// testTools runs garminsync's tools by name.
+// testTools runs the activities tools by name.
 type testTools map[string]llmtools.Tool
 
-// newTools opens an empty database and returns garminsync's tools over it, in
+// newTools opens an empty database and returns the activities tools over it, in
 // testZone.
 func newTools(t *testing.T) (testTools, *db.DB) {
 	t.Helper()
@@ -489,7 +489,7 @@ func addActivity(t *testing.T, database *db.DB, activity activities.Activity, ra
 	activity.Day = activity.StartLocal.Format(time.DateOnly)
 	activity.Raw = json.RawMessage(raw)
 	if _, err := activities.Upsert(t.Context(), database, activity); err != nil {
-		t.Fatalf("UpsertActivity %d: %v", activity.ID, err)
+		t.Fatalf("Upsert %d: %v", activity.ID, err)
 	}
 }
 
@@ -845,3 +845,17 @@ const bareRunJSON = `{
   "locationName": null,
   "distance": null
 }`
+
+// wantDatabaseErrors runs each call of calls against a broken database and
+// checks it hands back the database's own error instead of hiding it or
+// failing some other way.
+func wantDatabaseErrors(t *testing.T, calls func(ctx context.Context, database *db.DB) map[string]func() error) {
+	t.Helper()
+	database := openStore(t)
+	breakDatabase(t, database)
+	for name, call := range calls(t.Context(), database) {
+		if err := call(); err == nil || !strings.Contains(err.Error(), "no such table") {
+			t.Errorf("%s = %v, want the database's \"no such table\" error", name, err)
+		}
+	}
+}

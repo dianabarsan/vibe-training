@@ -55,8 +55,8 @@ func Splits(ctx context.Context, database *db.DB, activityID int64) ([]Split, er
 }
 
 // RunsNeedingSplits returns up to limit runs, newest first, that have no
-// splits, no no-splits mark and no skipped splits failure. limit must be
-// positive.
+// splits and no no-splits mark. It does not know about failed fetches: the
+// sync skips the runs it gave up on. limit must be positive.
 func RunsNeedingSplits(ctx context.Context, database *db.DB, limit int) ([]int64, error) {
 	if err := db.CheckLimit(limit); err != nil {
 		return nil, fmt.Errorf("runs needing splits: %w", err)

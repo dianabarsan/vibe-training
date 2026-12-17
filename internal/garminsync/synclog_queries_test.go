@@ -1,6 +1,7 @@
 package garminsync_test
 
 import (
+	"context"
 	"slices"
 	"testing"
 
@@ -146,4 +147,17 @@ func TestGivenUpSplits(t *testing.T) {
 	if ids, err := garminsync.GivenUpSplits(t.Context(), database); err != nil || !slices.Equal(ids, []int64{1}) {
 		t.Errorf("GivenUpSplits = %v, %v; want [1]", ids, err)
 	}
+}
+
+func TestSyncLogQueriesReturnDatabaseErrors(t *testing.T) {
+	wantDatabaseErrors(t, func(ctx context.Context, database *db.DB) map[string]func() error {
+		return map[string]func() error{
+			"RecordFailure":  func() error { _, err := garminsync.RecordFailure(ctx, database, "x", "y"); return err },
+			"ClearFailure":   func() error { return garminsync.ClearFailure(ctx, database, "x") },
+			"GivenUpSplits":  func() error { _, err := garminsync.GivenUpSplits(ctx, database); return err },
+			"SkippedItems":   func() error { _, err := garminsync.SkippedItems(ctx, database); return err },
+			"RetryableItems": func() error { _, err := garminsync.RetryableItems(ctx, database, "x:"); return err },
+			"ClearFailures":  func() error { _, err := garminsync.ClearFailures(ctx, database, "x:"); return err },
+		}
+	})
 }

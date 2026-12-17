@@ -93,7 +93,7 @@ func addActivity(t *testing.T, database *db.DB, activity activities.Activity, ra
 	activity.Day = activity.StartLocal.Format(time.DateOnly)
 	activity.Raw = json.RawMessage(raw)
 	if _, err := activities.Upsert(t.Context(), database, activity); err != nil {
-		t.Fatalf("UpsertActivity %d: %v", activity.ID, err)
+		t.Fatalf("activities.Upsert %d: %v", activity.ID, err)
 	}
 }
 

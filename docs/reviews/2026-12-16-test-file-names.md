@@ -46,8 +46,10 @@ cases the rule doesn't settle.
    `ReadBody` and `InternalError` from `helpers.go`. Its matching name,
    `helpers_test.go`, is taken by the shared test helpers. Where do they go?
 3. **Tests that cover many files at once.**
-   - `garminsync/closed_queries_test.go`: one table test calling every query
-     in the five `*_queries.go` files on a closed database.
+   - Done (owner, 2026-12-17: "move closed_queries to its function file"):
+     `garminsync/closed_queries_test.go` and the new
+     `activities/closed_queries_test.go` were split; each `*_test.go` now has
+     a `Test<File>ReturnDatabaseErrors` for the functions in its own file.
    - `memories/closed_test.go`: `TestQueriesFailOnAClosedDatabase` does the
      same over `aboutme_queries.go` and `memories_queries.go`.
    - `db/migration_internal_test.go`: the Go migration

@@ -6,7 +6,7 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/db"
 )
 
-func TestDeleteActivitiesNotInFailuresAreReported(t *testing.T) {
+func TestDeleteNotInFailuresAreReported(t *testing.T) {
 	checkWriteFaults(
 		t,
 		[]writeFault{

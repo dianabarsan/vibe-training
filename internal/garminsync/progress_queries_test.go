@@ -1,9 +1,11 @@
 package garminsync_test
 
 import (
+	"context"
 	"testing"
 	"time"
 
+	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
 )
 
@@ -67,4 +69,13 @@ func wantSameProgress(t *testing.T, got, want garminsync.Progress) {
 	if got != want {
 		t.Errorf("GetProgress = %+v, want %+v", got, want)
 	}
+}
+
+func TestProgressQueriesReturnDatabaseErrors(t *testing.T) {
+	wantDatabaseErrors(t, func(ctx context.Context, database *db.DB) map[string]func() error {
+		return map[string]func() error{
+			"GetProgress": func() error { _, err := garminsync.GetProgress(ctx, database); return err },
+			"SetProgress": func() error { return garminsync.SetProgress(ctx, database, garminsync.Progress{}) },
+		}
+	})
 }

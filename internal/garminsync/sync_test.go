@@ -737,3 +737,31 @@ func TestSyncFillsParentKeyWhenParentArrivesLater(t *testing.T) {
 		}
 	})
 }
+
+func TestChangedRunClearedWhenTheChunkFailsLater(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t)
+		harness.fake.addActivity(fakeActivity{ID: 1, TypeKey: "running", Day: day(-1), DistanceM: 1000})
+		harness.fake.addActivity(fakeActivity{ID: 2, TypeKey: "running", Day: day(-1), DistanceM: 1000})
+		harness.fake.failSeries(1)
+		harness.run(harness.worker)
+		giveUpSplits(t, harness.database, 1)
+
+		// Run 1 changes and run 2 is deleted in Garmin; the delete fails.
+		harness.fake.setHook(nil)
+		harness.fake.addActivity(fakeActivity{ID: 1, TypeKey: "running", Day: day(-1), DistanceM: 2000})
+		harness.fake.removeActivity(2)
+		if _, err := harness.database.SQL().ExecContext(
+			t.Context(),
+			"CREATE TRIGGER fail_delete BEFORE DELETE ON activities BEGIN SELECT RAISE(ABORT, 'injected failure'); END",
+		); err != nil {
+			t.Fatalf("create trigger: %v", err)
+		}
+		harness.syncAgain()
+
+		givenUp, err := garminsync.GivenUpSplits(t.Context(), harness.database)
+		if err != nil || len(givenUp) != 0 {
+			t.Errorf("given-up splits = %v, %v; want run 1 cleared although the chunk failed after it", givenUp, err)
+		}
+	})
+}

@@ -1,9 +1,11 @@
 package garminsync_test
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 
+	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
 )
 
@@ -120,4 +122,19 @@ func TestHealthDays(t *testing.T) {
 	if len(got) != 2 || got[0].Day != "2026-12-01" || string(got[1].Raw) != `{"d":"2026-12-02"}` {
 		t.Errorf("HealthDays = %+v", got)
 	}
+}
+
+func TestHealthQueriesReturnDatabaseErrors(t *testing.T) {
+	wantDatabaseErrors(t, func(ctx context.Context, database *db.DB) map[string]func() error {
+		return map[string]func() error{
+			"UpsertHealthDay": func() error {
+				return garminsync.UpsertHealthDay(ctx, database, garminsync.KindSleep, "2026-12-01", []byte("{}"))
+			},
+			"HealthDayCounts": func() error { _, err := garminsync.HealthDayCounts(ctx, database); return err },
+			"RefusedKinds":    func() error { _, err := garminsync.RefusedKinds(ctx, database); return err },
+			"SetRefusedFrom":  func() error { return garminsync.SetRefusedFrom(ctx, database, garminsync.KindHRV, "2026-01-01") },
+			"ClearRefused":    func() error { return garminsync.ClearRefused(ctx, database, garminsync.KindHRV) },
+			"RefuseFrom":      func() error { return garminsync.RefuseFrom(ctx, database, garminsync.KindHRV, "2026-01-01") },
+		}
+	})
 }

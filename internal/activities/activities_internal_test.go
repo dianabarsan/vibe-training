@@ -1,6 +1,7 @@
 package activities
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/dianabarsan/vibe-training/internal/db"
@@ -30,7 +31,7 @@ func TestCorruptActivityRowsAreReported(t *testing.T) {
 	)
 }
 
-func TestUpsertActivityFailuresAreReported(t *testing.T) {
+func TestUpsertFailuresAreReported(t *testing.T) {
 	checkWriteFaults(
 		t,
 		[]writeFault{
@@ -58,4 +59,24 @@ func TestUpsertActivityFailuresAreReported(t *testing.T) {
 			},
 		},
 	)
+}
+
+func TestReplaceBetweenReturnsTouchedSoFarOnError(t *testing.T) {
+	database := openTestStore(t)
+	mustUpsertRun(t, database, testRun())
+	gone := testRun()
+	gone.ID = 2
+	mustUpsertRun(t, database, gone)
+	changed := testRun()
+	changed.DistanceM++
+	failOn(t, database, "DELETE", "activities")
+
+	touched, err := ReplaceBetween(t.Context(), database, changed.Day, changed.Day, []Activity{changed})
+
+	if err == nil {
+		t.Fatal("ReplaceBetween succeeded, want the injected delete failure")
+	}
+	if !slices.Equal(touched, []int64{1}) {
+		t.Errorf("touched = %v, want [1]: the changed run written before the failure", touched)
+	}
 }

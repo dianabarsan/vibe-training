@@ -1,6 +1,7 @@
 package garminsync_test
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -129,4 +130,15 @@ func TestLastSyncIsTheNewestAndOpenHasNoOutcome(t *testing.T) {
 	if err != nil || last.ID != second || last.Outcome != "" {
 		t.Errorf("LastSync = %+v, %v; want the open sync %d without an outcome", last, err, second)
 	}
+}
+
+func TestSyncsQueriesReturnDatabaseErrors(t *testing.T) {
+	wantDatabaseErrors(t, func(ctx context.Context, database *db.DB) map[string]func() error {
+		return map[string]func() error{
+			"StartSync":  func() error { _, err := garminsync.StartSync(ctx, database, "timer", time.Now()); return err },
+			"FinishSync": func() error { return garminsync.FinishSync(ctx, database, 1, garminsync.SyncEnd{}) },
+			"OpenSyncs":  func() error { _, err := garminsync.OpenSyncs(ctx, database); return err },
+			"Syncs":      func() error { _, err := garminsync.Syncs(ctx, database, 1); return err },
+		}
+	})
 }

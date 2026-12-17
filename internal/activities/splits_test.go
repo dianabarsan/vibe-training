@@ -1,6 +1,7 @@
 package activities_test
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"testing"
@@ -8,6 +9,7 @@ import (
 	garminconnect "github.com/dianabarsan/garmin-training/garmin-connect"
 
 	"github.com/dianabarsan/vibe-training/internal/activities"
+	"github.com/dianabarsan/vibe-training/internal/db"
 )
 
 func TestRunsNeedingSplitsNewestFirst(t *testing.T) {
@@ -88,4 +90,14 @@ func TestFetchSplitsComputesKilometres(t *testing.T) {
 	if err != nil || len(splits) != 2 || splits[0].DistanceM != 1000 {
 		t.Errorf("FetchSplits = %+v, %v; want two 1 km splits", splits, err)
 	}
+}
+
+func TestSplitsReturnDatabaseErrors(t *testing.T) {
+	wantDatabaseErrors(t, func(ctx context.Context, database *db.DB) map[string]func() error {
+		return map[string]func() error{
+			"Splits":            func() error { _, err := activities.Splits(ctx, database, 1); return err },
+			"MarkNoSplits":      func() error { return activities.MarkNoSplits(ctx, database, 1) },
+			"RunsNeedingSplits": func() error { _, err := activities.RunsNeedingSplits(ctx, database, 1); return err },
+		}
+	})
 }

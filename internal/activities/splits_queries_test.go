@@ -1,10 +1,12 @@
 package activities_test
 
 import (
+	"context"
 	"slices"
 	"testing"
 
 	"github.com/dianabarsan/vibe-training/internal/activities"
+	"github.com/dianabarsan/vibe-training/internal/db"
 )
 
 func TestSplitsRoundTripAndReplace(t *testing.T) {
@@ -67,4 +69,13 @@ func TestReplaceSplitsWithNoneMarksNoSplits(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSplitQueriesReturnDatabaseErrors(t *testing.T) {
+	wantDatabaseErrors(t, func(ctx context.Context, database *db.DB) map[string]func() error {
+		return map[string]func() error{
+			"ReplaceSplits": func() error { return activities.ReplaceSplits(ctx, database, 1, nil) },
+			"SplitCounts":   func() error { _, _, err := activities.SplitCounts(ctx, database); return err },
+		}
+	})
 }

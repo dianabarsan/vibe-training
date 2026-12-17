@@ -497,7 +497,7 @@ func (harness *harness) activityDays() []string {
 	harness.t.Helper()
 	acts, err := activities.Latest(harness.t.Context(), harness.database, 1000)
 	if err != nil {
-		harness.t.Fatalf("LatestActivities: %v", err)
+		harness.t.Fatalf("activities.Latest: %v", err)
 	}
 	var days []string
 	for _, activity := range acts {
@@ -512,7 +512,7 @@ func (harness *harness) activities() []activities.Activity {
 	harness.t.Helper()
 	acts, err := activities.Latest(harness.t.Context(), harness.database, 1000)
 	if err != nil {
-		harness.t.Fatalf("LatestActivities: %v", err)
+		harness.t.Fatalf("activities.Latest: %v", err)
 	}
 	return acts
 }
@@ -521,7 +521,7 @@ func (harness *harness) activityIDs() []int64 {
 	harness.t.Helper()
 	acts, err := activities.Latest(harness.t.Context(), harness.database, 1000)
 	if err != nil {
-		harness.t.Fatalf("LatestActivities: %v", err)
+		harness.t.Fatalf("activities.Latest: %v", err)
 	}
 	var ids []int64
 	for _, activity := range acts {
@@ -1212,6 +1212,20 @@ func giveUpSplits(t *testing.T, database *db.DB, id int64) {
 		}
 		if attempts >= garminsync.MaxAttempts {
 			return
+		}
+	}
+}
+
+// wantDatabaseErrors runs each call of calls against a broken database and
+// checks it hands back the database's own error instead of hiding it or
+// failing some other way.
+func wantDatabaseErrors(t *testing.T, calls func(ctx context.Context, database *db.DB) map[string]func() error) {
+	t.Helper()
+	database := openStore(t)
+	breakDatabase(t, database)
+	for name, call := range calls(t.Context(), database) {
+		if err := call(); err == nil || !strings.Contains(err.Error(), "no such table") {
+			t.Errorf("%s = %v, want the database's \"no such table\" error", name, err)
 		}
 	}
 }
