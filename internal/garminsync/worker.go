@@ -13,6 +13,7 @@ import (
 
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/garminconnector"
+	"github.com/dianabarsan/vibe-training/internal/health"
 )
 
 const (
@@ -152,7 +153,7 @@ func (worker *Worker) loadRefused(ctx context.Context) {
 	}
 	worker.mutex.Lock()
 	defer worker.mutex.Unlock()
-	for _, healthType := range healthTypes {
+	for _, healthType := range health.Types {
 		if _, ok := missing[healthType]; ok {
 			worker.unavailable = append(worker.unavailable, healthType)
 		}

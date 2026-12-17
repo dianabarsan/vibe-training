@@ -2,7 +2,6 @@ package garminsync_test
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -13,6 +12,7 @@ import (
 	garminconnect "github.com/dianabarsan/garmin-training/garmin-connect"
 
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
+	"github.com/dianabarsan/vibe-training/internal/health"
 )
 
 func TestForbiddenHealthTypeMarkedUnavailable(t *testing.T) {
@@ -28,10 +28,10 @@ func TestForbiddenHealthTypeMarkedUnavailable(t *testing.T) {
 
 		harness.run(harness.worker)
 
-		if got := harness.worker.Status(t.Context()).Unavailable; !slices.Equal(got, []string{garminsync.TypeHRV}) {
+		if got := harness.worker.Status(t.Context()).Unavailable; !slices.Equal(got, []string{health.TypeHRV}) {
 			t.Errorf("Unavailable = %v, want [hrv]", got)
 		}
-		want := map[string]int{garminsync.TypeDaily: 2, garminsync.TypeSleep: 2, garminsync.TypeVO2Max: 2}
+		want := map[string]int{health.TypeDaily: 2, health.TypeSleep: 2, health.TypeVO2Max: 2}
 		if got := harness.healthCounts(); fmt.Sprint(got) != fmt.Sprint(want) {
 			t.Errorf("health counts = %v, want %v", got, want)
 		}
@@ -55,7 +55,7 @@ func TestVO2MaxDayFromAnyEstimate(t *testing.T) {
 
 		harness.run(worker)
 
-		if got := harness.healthCounts()[garminsync.TypeVO2Max]; got != 1 {
+		if got := harness.healthCounts()[health.TypeVO2Max]; got != 1 {
 			t.Errorf("VO2 max days = %d, want 1 (the cycling estimate; the undated entry dropped)", got)
 		}
 	})
@@ -69,31 +69,4 @@ type vo2Garmin struct {
 
 func (value vo2Garmin) VO2Max(context.Context, time.Time, time.Time) ([]garminconnect.VO2MaxDay, error) {
 	return value.list, nil
-}
-
-func TestFetchDaysSkipsEntriesWithoutDate(t *testing.T) {
-	body := `[{"cycling":{"calendarDate":"2026-12-01","vo2MaxValue":48}},{}]`
-	list, err := viaLibrary(body).VO2Max(t.Context(), base, base)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	days, err := garminsync.FetchDays(t.Context(), vo2Garmin{newFakeGarmin(t), list}, garminsync.TypeVO2Max, base, base)
-	if err != nil {
-		t.Fatalf("FetchDays: %v", err)
-	}
-	if len(days) != 1 || days[0].Day != "2026-12-01" {
-		t.Errorf("days = %+v, want only 2026-12-01", days)
-	}
-}
-
-func TestFetchDaysReturnsGarminError(t *testing.T) {
-	fake := newFakeGarmin(t)
-	fake.setHook(func(context.Context, call) error { return fmt.Errorf("garmin: sleep: %w", garminconnect.ErrForbidden) })
-
-	days, err := garminsync.FetchDays(t.Context(), fake, garminsync.TypeSleep, base, base)
-
-	if !errors.Is(err, garminconnect.ErrForbidden) || days != nil {
-		t.Errorf("FetchDays = %v, %v; want nil and Garmin's ErrForbidden", days, err)
-	}
 }

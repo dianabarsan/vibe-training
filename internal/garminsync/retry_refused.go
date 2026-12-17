@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/dianabarsan/vibe-training/internal/health"
 )
 
 // catchUpRefused fetches the history of health types Garmin refused earlier
@@ -20,7 +22,7 @@ func (run *syncRun) catchUpRefused(ctx context.Context) error {
 	if *run.health.resumeAt != "" {
 		end = *run.health.resumeAt
 	}
-	for index, healthType := range healthTypes {
+	for index, healthType := range health.Types {
 		from, ok := missing[healthType]
 		if !ok || run.refused[healthType] {
 			continue

@@ -29,6 +29,7 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/errorlog"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
+	"github.com/dianabarsan/vibe-training/internal/health"
 	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 	"github.com/dianabarsan/vibe-training/internal/llmtools"
 )
@@ -630,7 +631,7 @@ func (harness *harness) wantFailedWith(row garminsync.Sync, code string) errorlo
 
 func (harness *harness) healthCounts() map[string]int {
 	harness.t.Helper()
-	counts, err := garminsync.HealthDayCounts(harness.t.Context(), harness.database)
+	counts, err := health.Counts(harness.t.Context(), harness.database)
 	if err != nil {
 		harness.t.Fatalf("HealthDayCounts: %v", err)
 	}
@@ -853,7 +854,7 @@ func at(day, clock string) time.Time {
 // addHealth stores one health day of healthType.
 func addHealth(t *testing.T, database *db.DB, healthType, day, raw string) {
 	t.Helper()
-	if err := garminsync.UpsertHealthDay(t.Context(), database, healthType, day, json.RawMessage(raw)); err != nil {
+	if err := health.UpsertDay(t.Context(), database, healthType, day, json.RawMessage(raw)); err != nil {
 		t.Fatalf("UpsertHealthDay %s %s: %v", healthType, day, err)
 	}
 }

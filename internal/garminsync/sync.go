@@ -15,6 +15,7 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/activities"
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/garminconnector"
+	"github.com/dianabarsan/vibe-training/internal/health"
 )
 
 // syncRun is the state of one sync, kept across the passes that follow a
@@ -104,7 +105,7 @@ func newSyncRun(worker *Worker) *syncRun {
 		extendTo: &progress.HealthExtendTo,
 		resumeAt: &progress.HealthResumeAt,
 	}
-	for _, healthType := range healthTypes {
+	for _, healthType := range health.Types {
 		run.health.items = append(
 			run.health.items,
 			chunkItem{

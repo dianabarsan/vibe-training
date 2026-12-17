@@ -80,7 +80,8 @@ One package per feature (decisions in `docs/designs/2026-12-13-refactor-findings
 - `internal/db/`: SQLite database, migrations and shared query helpers.
 - `internal/garminconnector/`: Garmin Connect API client; counts the requests it sends.
 - `internal/activities/`: activities and their splits: the `activities` and `splits` tables, fetching them from Garmin (called by the sync), the activity `/api/data` routes and the `list_activities` and `get_activity` tools.
-- `internal/garminsync/`: the Garmin sync: sync worker, the health, progress and sync tables, the sync and health-count `/api/data` routes and the health tools (moving out step by step, `docs/plans/2026-12-17-activities-package.md`).
+- `internal/health/`: daily health data: the `health_days` table, the health types, fetching them from Garmin (called by the sync).
+- `internal/garminsync/`: the Garmin sync: sync worker, the progress, sync, failure and refused-health-type tables, the sync and health-count `/api/data` routes and the health tools (moving to `health`, `docs/plans/2026-12-17-health-package.md`).
 - `web/`: the React app; `web/embed.go` embeds the built files with `go:embed`.
 
 ## Commands

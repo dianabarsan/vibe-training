@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/dianabarsan/vibe-training/internal/health"
 	"github.com/dianabarsan/vibe-training/internal/server"
 )
 
@@ -64,7 +65,7 @@ func syncStatusBody(status Status, historyFrom string) syncStatusJSON {
 
 // healthCount answers the number of stored days per health type.
 func (feature *Feature) healthCount(writer http.ResponseWriter, request *http.Request) {
-	counts, err := HealthDayCounts(request.Context(), feature.database)
+	counts, err := health.Counts(request.Context(), feature.database)
 	if err != nil {
 		server.InternalError(writer, "read health counts", err)
 		return

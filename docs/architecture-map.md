@@ -44,7 +44,8 @@ the database closes.
 | Package | Tables it owns | Routes | Tools | Background work |
 |---|---|---|---|---|
 | `activities` | `activities`, `splits` | `GET /api/data/activities`, `…/activities/{id}/splits`, `…/activity-count` | `list_activities`, `get_activity` | — (the sync calls it) |
-| `garminsync` | `health_days`, `sync_progress`, `syncs`, `sync_failures`, `refused_health_types` | `/api/data/sync-status`, `…/health-count`, `…/sync`, `…/sync/stop`, `…/fetch-year` | `get_sleep`, `get_daily`, `get_hrv`, `get_vo2max` | Garmin sync worker |
+| `health` | `health_days` | — | — | daily health data |
+| `garminsync` | `sync_progress`, `syncs`, `sync_failures`, `refused_health_types` | `/api/data/sync-status`, `…/health-count`, `…/sync`, `…/sync/stop`, `…/fetch-year` | `get_sleep`, `get_daily`, `get_hrv`, `get_vo2max` | Garmin sync worker |
 | `chats` | `chats`, `messages` | `/api/chats*` | `get_chat` | chat turns, live streams |
 | `memories` | `about_me`, `memories`, `memory_archive` | `/api/memory*` | `remember`, `forget`, `get_about_me_history` | about-me splitter |
 | `history` | `documents` | `GET /api/history/status` | — | embedder |

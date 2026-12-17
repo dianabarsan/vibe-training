@@ -15,6 +15,7 @@ import (
 	"github.com/dianabarsan/garmin-training/garmin-connect/auth"
 
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
+	"github.com/dianabarsan/vibe-training/internal/health"
 )
 
 func TestThrottleIsShownAndLogged(t *testing.T) {
@@ -59,7 +60,7 @@ func TestThrottleWaitsFiveMinutesThenResumes(t *testing.T) {
 		if got := harness.worker.Status(t.Context()).RetryAt; !got.IsZero() {
 			t.Errorf("RetryAt = %v after resuming, want zero", got)
 		}
-		if got := harness.healthCounts()[garminsync.TypeDaily]; got != 1 {
+		if got := harness.healthCounts()[health.TypeDaily]; got != 1 {
 			t.Errorf("daily days = %d, want 1", got)
 		}
 		if count := len(harness.fake.callsTo(mActivities)); count != 13 {
@@ -142,11 +143,11 @@ func TestUnavailableIsACopy(t *testing.T) {
 		harness.run(harness.worker)
 
 		got := harness.worker.Status(t.Context()).Unavailable
-		if !slices.Equal(got, []string{garminsync.TypeDaily, garminsync.TypeSleep}) {
+		if !slices.Equal(got, []string{health.TypeDaily, health.TypeSleep}) {
 			t.Fatalf("Unavailable = %v, want [daily sleep]", got)
 		}
 		got[0] = "changed"
-		if again := harness.worker.Status(t.Context()).Unavailable; again[0] != garminsync.TypeDaily {
+		if again := harness.worker.Status(t.Context()).Unavailable; again[0] != health.TypeDaily {
 			t.Errorf("Status shares its Unavailable slice: %v", again)
 		}
 	})
@@ -249,7 +250,7 @@ func TestRefusedHealthTypesShownAfterRestart(t *testing.T) {
 		harness := newHarness(t)
 		harness.setProgress(syncedProgress(time.Hour))
 		harness.fake.addHealthDays(day(-20))
-		if err := garminsync.SetRefusedFrom(t.Context(), harness.database, garminsync.TypeHRV, day(-30)); err != nil {
+		if err := garminsync.SetRefusedFrom(t.Context(), harness.database, health.TypeHRV, day(-30)); err != nil {
 			t.Fatal(err)
 		}
 		release := make(chan struct{})
@@ -262,7 +263,7 @@ func TestRefusedHealthTypesShownAfterRestart(t *testing.T) {
 		})
 
 		harness.run(harness.worker)
-		if got := harness.worker.Status(t.Context()).Unavailable; !slices.Equal(got, []string{garminsync.TypeHRV}) {
+		if got := harness.worker.Status(t.Context()).Unavailable; !slices.Equal(got, []string{health.TypeHRV}) {
 			t.Errorf("Unavailable during the first sync = %v, want [hrv]", got)
 		}
 		close(release)
@@ -276,7 +277,7 @@ func TestRefusedHealthTypesShownAfterRestart(t *testing.T) {
 		if count := len(harness.fake.callsTo(mHRV)); count != 1 {
 			t.Errorf("HRV requests after the next sync = %d, want still 1", count)
 		}
-		if got := harness.worker.Status(t.Context()).Unavailable; !slices.Equal(got, []string{garminsync.TypeHRV}) {
+		if got := harness.worker.Status(t.Context()).Unavailable; !slices.Equal(got, []string{health.TypeHRV}) {
 			t.Errorf("Unavailable = %v, want [hrv]", got)
 		}
 	})
@@ -323,7 +324,7 @@ func TestFailedStartKeepsItsRequest(t *testing.T) {
 		good := syncedProgress(time.Hour)
 		harness.setProgress(good)
 		// HRV was refused before the restart: the first sync asks again.
-		if err := garminsync.SetRefusedFrom(t.Context(), harness.database, garminsync.TypeHRV, day(-30)); err != nil {
+		if err := garminsync.SetRefusedFrom(t.Context(), harness.database, health.TypeHRV, day(-30)); err != nil {
 			t.Fatal(err)
 		}
 		harness.worker.FetchAnotherYear()
@@ -357,7 +358,7 @@ func TestUnrecordedSyncKeepsItsRequest(t *testing.T) {
 		harness := newHarness(t)
 		harness.setProgress(syncedProgress(time.Hour))
 		// HRV was refused before the restart: the first sync asks again.
-		if err := garminsync.SetRefusedFrom(t.Context(), harness.database, garminsync.TypeHRV, day(-30)); err != nil {
+		if err := garminsync.SetRefusedFrom(t.Context(), harness.database, health.TypeHRV, day(-30)); err != nil {
 			t.Fatal(err)
 		}
 		harness.failSyncStarts(true)
@@ -463,7 +464,7 @@ var storeFailures = []storeFailure{
 		func(harness *harness) {
 			harness.setProgress(syncedProgress(time.Hour))
 			harness.fake.addHealthDays(day(-20))
-			if err := garminsync.SetRefusedFrom(harness.t.Context(), harness.database, garminsync.TypeHRV, day(-30)); err != nil {
+			if err := garminsync.SetRefusedFrom(harness.t.Context(), harness.database, health.TypeHRV, day(-30)); err != nil {
 				harness.t.Fatal(err)
 			}
 		},

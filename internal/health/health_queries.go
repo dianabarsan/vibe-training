@@ -1,4 +1,4 @@
-package garminsync
+package health
 
 import (
 	"context"
@@ -10,18 +10,10 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/db"
 )
 
-// Types of daily health data, one stored day per type.
-const (
-	TypeDaily  = "daily"
-	TypeSleep  = "sleep"
-	TypeHRV    = "hrv"
-	TypeVO2Max = "vo2max"
-)
-
-// UpsertHealthDay stores Garmin's raw JSON for healthType on one
+// UpsertDay stores Garmin's raw JSON for healthType on one
 // day, replacing what was stored for that day.
-func UpsertHealthDay(ctx context.Context, database *db.DB, healthType, day string, raw json.RawMessage) error {
-	if !slices.Contains(healthTypes, healthType) {
+func UpsertDay(ctx context.Context, database *db.DB, healthType, day string, raw json.RawMessage) error {
+	if !slices.Contains(Types, healthType) {
 		return fmt.Errorf("upsert health day: unknown type %q", healthType)
 	}
 	_, err := database.SQL().ExecContext(
@@ -39,8 +31,8 @@ func UpsertHealthDay(ctx context.Context, database *db.DB, healthType, day strin
 	return nil
 }
 
-// HealthDayCounts returns how many days are stored per type.
-func HealthDayCounts(ctx context.Context, database *db.DB) (map[string]int, error) {
+// Counts returns how many days are stored per type.
+func Counts(ctx context.Context, database *db.DB) (map[string]int, error) {
 	counts, err := db.CountBy(ctx, database.SQL(), `SELECT type, COUNT(*) FROM health_days GROUP BY type`)
 	if err != nil {
 		return nil, fmt.Errorf("count health days: %w", err)
@@ -48,15 +40,9 @@ func HealthDayCounts(ctx context.Context, database *db.DB) (map[string]int, erro
 	return counts, nil
 }
 
-// HealthDay is one stored day of one type of health data.
-type HealthDay struct {
-	Day string
-	Raw json.RawMessage
-}
-
-// HealthDays returns the stored days of healthType from fromDay to toDay
+// Days returns the stored days of healthType from fromDay to toDay
 // (inclusive), oldest first.
-func HealthDays(ctx context.Context, database *db.DB, healthType, fromDay, toDay string) ([]HealthDay, error) {
+func Days(ctx context.Context, database *db.DB, healthType, fromDay, toDay string) ([]Day, error) {
 	rows, err := database.SQL().QueryContext(
 		ctx,
 		`
@@ -65,7 +51,7 @@ func HealthDays(ctx context.Context, database *db.DB, healthType, fromDay, toDay
 		fromDay,
 		toDay,
 	)
-	days, err := db.ScanAll(rows, err, func(rows *sql.Rows) (day HealthDay, err error) {
+	days, err := db.ScanAll(rows, err, func(rows *sql.Rows) (day Day, err error) {
 		var raw string
 		err = rows.Scan(&day.Day, &raw)
 		day.Raw = json.RawMessage(raw)

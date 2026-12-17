@@ -138,3 +138,10 @@ Copied from the plan's working ledger, 2026-12-16.
   - `FetchDays` takes the `Garmin` client instead of the sync run and returns the stored-day type `HealthDay`; the private `healthDay` is gone (plan call "one day type").
   - The refused-type database-error cases moved to their own `TestRefusedHealthTypesQueriesReturnDatabaseErrors`, next to the new file.
   - Cost if wrong: small renames.
+- Health plan Task 2:
+  - `TestVO2MaxDayFromAnyEstimate` stays in `garminsync`, because it is a sync test using the harness. `TestFetchDaysSkipsEntriesWithoutDate` covers the same case in `health`.
+  - `TestCorruptHealthRowsAreReported` tests `RefusedHealthTypes`, so its file is renamed `refused_health_types_queries_internal_test.go` and the test stays in `garminsync`.
+  - Added `TestFetchDaysEachType`, so every type is fetched once.
+  - The `health` tests use a small `stubGarmin` that embeds the interface, instead of copying the 300-line fake.
+  - The constants and `Day` live in `health.go`, not the queries file, because they hold no SQL.
+  - Cost if wrong: small moves.

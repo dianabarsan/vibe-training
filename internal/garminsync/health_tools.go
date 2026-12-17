@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/formatters"
+	"github.com/dianabarsan/vibe-training/internal/health"
 	"github.com/dianabarsan/vibe-training/internal/llmtools"
 )
 
@@ -147,7 +148,7 @@ func (tools *dataTools) healthList(
 	if err != nil {
 		return nil, err
 	}
-	stored, err := HealthDays(ctx, tools.database, healthType, days.From, days.To)
+	stored, err := health.Days(ctx, tools.database, healthType, days.From, days.To)
 	if err != nil {
 		return nil, err
 	}

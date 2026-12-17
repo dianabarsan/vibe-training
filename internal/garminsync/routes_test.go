@@ -15,6 +15,7 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/config"
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
+	"github.com/dianabarsan/vibe-training/internal/health"
 	"github.com/dianabarsan/vibe-training/internal/llmtools"
 )
 
@@ -174,7 +175,7 @@ func TestHealthCount(t *testing.T) {
 		t.Errorf("empty store body = %s", got)
 	}
 	for _, day := range []string{"2026-12-02", "2026-12-03"} {
-		if err := garminsync.UpsertHealthDay(t.Context(), fixture.database, garminsync.TypeSleep, day, []byte(`{}`)); err != nil {
+		if err := health.UpsertDay(t.Context(), fixture.database, health.TypeSleep, day, []byte(`{}`)); err != nil {
 			t.Fatalf("UpsertHealthDay: %v", err)
 		}
 	}
