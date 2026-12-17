@@ -27,8 +27,8 @@ func UpsertHealthDay(ctx context.Context, database *db.DB, kind, day string, raw
 	_, err := database.SQL().ExecContext(
 		ctx,
 		`
-		INSERT INTO health_days (kind, day, raw) VALUES (?, ?, ?)
-		ON CONFLICT (kind, day) DO UPDATE SET raw = excluded.raw`,
+		INSERT INTO health_days (type, day, raw) VALUES (?, ?, ?)
+		ON CONFLICT (type, day) DO UPDATE SET raw = excluded.raw`,
 		kind,
 		day,
 		string(raw),
@@ -41,7 +41,7 @@ func UpsertHealthDay(ctx context.Context, database *db.DB, kind, day string, raw
 
 // HealthDayCounts returns how many days are stored per kind.
 func HealthDayCounts(ctx context.Context, database *db.DB) (map[string]int, error) {
-	counts, err := db.CountBy(ctx, database.SQL(), `SELECT kind, COUNT(*) FROM health_days GROUP BY kind`)
+	counts, err := db.CountBy(ctx, database.SQL(), `SELECT type, COUNT(*) FROM health_days GROUP BY type`)
 	if err != nil {
 		return nil, fmt.Errorf("count health days: %w", err)
 	}
@@ -51,7 +51,7 @@ func HealthDayCounts(ctx context.Context, database *db.DB) (map[string]int, erro
 // RefusedKinds returns, per health kind Garmin refused, the first day whose
 // data is still to fetch once Garmin provides it.
 func RefusedKinds(ctx context.Context, database *db.DB) (map[string]string, error) {
-	rows, err := database.SQL().QueryContext(ctx, `SELECT kind, from_day FROM refused_kinds`)
+	rows, err := database.SQL().QueryContext(ctx, `SELECT type, from_day FROM refused_health_types`)
 	pairs, err := db.ScanAll(rows, err, func(rows *sql.Rows) (pair [2]string, err error) {
 		err = rows.Scan(&pair[0], &pair[1])
 		return pair, err
@@ -72,8 +72,8 @@ func SetRefusedFrom(ctx context.Context, database *db.DB, kind, fromDay string) 
 	if _, err := database.SQL().ExecContext(
 		ctx,
 		`
-		INSERT INTO refused_kinds (kind, from_day) VALUES (?, ?)
-		ON CONFLICT (kind) DO UPDATE SET from_day = excluded.from_day`,
+		INSERT INTO refused_health_types (type, from_day) VALUES (?, ?)
+		ON CONFLICT (type) DO UPDATE SET from_day = excluded.from_day`,
 		kind,
 		fromDay,
 	); err != nil {
@@ -88,9 +88,9 @@ func RefuseFrom(ctx context.Context, database *db.DB, kind, fromDay string) erro
 	if _, err := database.SQL().ExecContext(
 		ctx,
 		`
-		INSERT INTO refused_kinds (kind, from_day) VALUES (?, ?)
-		ON CONFLICT (kind) DO UPDATE SET from_day = excluded.from_day
-		WHERE excluded.from_day < refused_kinds.from_day`,
+		INSERT INTO refused_health_types (type, from_day) VALUES (?, ?)
+		ON CONFLICT (type) DO UPDATE SET from_day = excluded.from_day
+		WHERE excluded.from_day < refused_health_types.from_day`,
 		kind,
 		fromDay,
 	); err != nil {
@@ -101,7 +101,7 @@ func RefuseFrom(ctx context.Context, database *db.DB, kind, fromDay string) erro
 
 // ClearRefused forgets kind's missing history, once it is fetched.
 func ClearRefused(ctx context.Context, database *db.DB, kind string) error {
-	if _, err := database.SQL().ExecContext(ctx, `DELETE FROM refused_kinds WHERE kind = ?`, kind); err != nil {
+	if _, err := database.SQL().ExecContext(ctx, `DELETE FROM refused_health_types WHERE type = ?`, kind); err != nil {
 		return fmt.Errorf("clear refused %s: %w", kind, err)
 	}
 	return nil
@@ -119,7 +119,7 @@ func HealthDays(ctx context.Context, database *db.DB, kind, fromDay, toDay strin
 	rows, err := database.SQL().QueryContext(
 		ctx,
 		`
-		SELECT day, raw FROM health_days WHERE kind = ? AND day BETWEEN ? AND ? ORDER BY day`,
+		SELECT day, raw FROM health_days WHERE type = ? AND day BETWEEN ? AND ? ORDER BY day`,
 		kind,
 		fromDay,
 		toDay,

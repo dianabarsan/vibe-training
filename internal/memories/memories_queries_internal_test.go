@@ -53,7 +53,7 @@ func seedChatEntry(t *testing.T, database *db.DB, key, text string) int64 {
 	execSQL(
 		t,
 		database,
-		"INSERT INTO memories (key, kind, source, text, reason, message_id) VALUES ('"+key+"', 'fact', 'chat', '"+text+"', '', 1)",
+		"INSERT INTO memories (key, type, source, text, reason, message_id) VALUES ('"+key+"', 'fact', 'chat', '"+text+"', '', 1)",
 	)
 	return 1
 }
@@ -112,7 +112,7 @@ func TestMemoryWriteFailuresAreReported(t *testing.T) {
 				"DELETE",
 				"memories",
 				func(t *testing.T, database *db.DB) error {
-					execSQL(t, database, "INSERT INTO memories (key, kind, source, text) VALUES ('k', 'fact', 'block', 'x')")
+					execSQL(t, database, "INSERT INTO memories (key, type, source, text) VALUES ('k', 'fact', 'block', 'x')")
 					_, err := AddAboutMe(t.Context(), database, "", archiveAt)
 					return err
 				},
@@ -203,7 +203,7 @@ func TestArchivingOnABrokenDatabaseIsReported(t *testing.T) {
 	execSQL(
 		t,
 		database,
-		`INSERT INTO memories (key, kind, source, text, reason, approx) VALUES ('k', 'fact', 'chat', 't', '', 0)`,
+		`INSERT INTO memories (key, type, source, text, reason, approx) VALUES ('k', 'fact', 'chat', 't', '', 0)`,
 	)
 	execSQL(t, database, "DROP TABLE documents")
 

@@ -10,7 +10,7 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/history"
 )
 
-const archiveRowSQL = "INSERT INTO memory_archive (key, kind, source, text, archived_at, archived_by) VALUES ('k', 'fact', 'chat', 't', '', 'me')"
+const archiveRowSQL = "INSERT INTO memory_archive (key, type, source, text, archived_at, archived_by) VALUES ('k', 'fact', 'chat', 't', '', 'me')"
 
 func openStoreForFailures(t *testing.T) *db.DB {
 	t.Helper()
@@ -88,7 +88,7 @@ func TestPieceWriteFailuresAreReported(t *testing.T) {
 
 func TestCorruptPieceRowIsReported(t *testing.T) {
 	database := openStoreForFailures(t)
-	execSQL(t, database, "INSERT INTO documents (kind, approx, text, link_id) VALUES ('memory_archive', 'maybe', 't', 1)")
+	execSQL(t, database, "INSERT INTO documents (type, approx, text, link_id) VALUES ('memory_archive', 'maybe', 't', 1)")
 
 	if _, err := history.Pending(t.Context(), database, "embed-model", 10); err == nil {
 		t.Error("Pending read a corrupt row")

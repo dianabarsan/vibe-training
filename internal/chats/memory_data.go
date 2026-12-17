@@ -24,7 +24,7 @@ func insertMemory(ctx context.Context, tx *sql.Tx, memory memories.Memory) error
 	_, err := tx.ExecContext(
 		ctx,
 		`
-		INSERT INTO memories (key, kind, source, text, reason, about_me_id, message_id, date, approx)
+		INSERT INTO memories (key, type, source, text, reason, about_me_id, message_id, date, approx)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		memory.Key,
 		memory.Kind,
@@ -67,9 +67,9 @@ func (archive archiveRow) copyChatEntry(ctx context.Context, tx *sql.Tx, where s
 	result, err := tx.ExecContext(
 		ctx,
 		`
-		INSERT INTO memory_archive (key, kind, source, text, reason, about_me_id, message_id, date, approx,
+		INSERT INTO memory_archive (key, type, source, text, reason, about_me_id, message_id, date, approx,
 			archived_at, archived_by, archive_reason, replaced_by_message_id)
-		SELECT key, kind, source, text, reason, about_me_id, message_id, date, approx, ?, ?, ?, ?
+		SELECT key, type, source, text, reason, about_me_id, message_id, date, approx, ?, ?, ?, ?
 		FROM memories WHERE source = ? AND `+where,
 		db.FormatTime(archive.at),
 		archive.by,

@@ -46,7 +46,7 @@ type Embedded struct {
 func Add(ctx context.Context, tx *sql.Tx, piece Piece) error {
 	_, err := tx.ExecContext(
 		ctx,
-		`INSERT INTO documents (kind, date, approx, text, link_id) VALUES (?, ?, ?, ?, ?)`,
+		`INSERT INTO documents (type, date, approx, text, link_id) VALUES (?, ?, ?, ?, ?)`,
 		piece.Kind,
 		nullableText(piece.Date),
 		piece.Approx,
@@ -64,7 +64,7 @@ func Add(ctx context.Context, tx *sql.Tx, piece Piece) error {
 func AddArchivePieces(ctx context.Context, tx *sql.Tx, afterID int64) error {
 	rows, err := tx.QueryContext(
 		ctx,
-		`SELECT id, key, kind, text, archive_reason, date, approx FROM memory_archive WHERE id > ? ORDER BY id`,
+		`SELECT id, key, type, text, archive_reason, date, approx FROM memory_archive WHERE id > ? ORDER BY id`,
 		afterID,
 	)
 	pieces, err := db.ScanAll(rows, err, func(rows *sql.Rows) (Piece, error) {
@@ -108,8 +108,8 @@ func Pending(ctx context.Context, database *db.DB, model string, limit int) ([]P
 	pieces, err := queryPieces(
 		ctx,
 		database,
-		`SELECT d.id, d.kind, d.date, d.approx, d.text, d.link_id, m.chat_id
-		FROM documents d LEFT JOIN messages m ON d.kind <> ? AND m.id = d.link_id
+		`SELECT d.id, d.type, d.date, d.approx, d.text, d.link_id, m.chat_id
+		FROM documents d LEFT JOIN messages m ON d.type <> ? AND m.id = d.link_id
 		WHERE `+pendingWhere+` ORDER BY d.id LIMIT ?`,
 		KindMemoryArchive,
 		model,

@@ -3,11 +3,8 @@ package db
 import (
 	"database/sql"
 	"encoding/json"
-	"io/fs"
 	"path/filepath"
 	"testing"
-
-	"github.com/pressly/goose/v3"
 )
 
 // priorVersion is the schema version before the activity types backfill.
@@ -143,13 +140,9 @@ func openAtVersion(t *testing.T, version int64) *sql.DB {
 		t.Fatalf("sql.Open: %v", err)
 	}
 	t.Cleanup(func() { conn.Close() })
-	fsys, err := fs.Sub(migrations, "migrations")
+	provider, err := newProvider(conn)
 	if err != nil {
-		t.Fatalf("Sub: %v", err)
-	}
-	provider, err := goose.NewProvider(goose.DialectSQLite3, conn, fsys)
-	if err != nil {
-		t.Fatalf("NewProvider: %v", err)
+		t.Fatalf("newProvider: %v", err)
 	}
 	if _, err := provider.UpTo(t.Context(), version); err != nil {
 		t.Fatalf("migrate to %d: %v", version, err)
@@ -251,4 +244,74 @@ func TestMigrationFailsWhenActivitiesCannotBeRead(t *testing.T) {
 	if err := migrate(t.Context(), conn); err == nil {
 		t.Error("migrate succeeded though activities could not be read")
 	}
+}
+
+// kindTables are the tables whose kind column became type in version 11, with
+// the row each test stores before the upgrade.
+var kindTables = []struct{ table, renamed, insert, value string }{
+	{"health_days", "health_days", "INSERT INTO health_days (kind, day, raw) VALUES ('sleep', '2026-12-01', '{}')", "sleep"},
+	{"refused_kinds", "refused_health_types", "INSERT INTO refused_kinds (kind, from_day) VALUES ('hrv', '2026-11-01')", "hrv"},
+	{"memories", "memories", "INSERT INTO memories (key, kind, source, text) VALUES ('k', 'fact', 'chat', 't')", "fact"},
+	{"memory_archive", "memory_archive", "INSERT INTO memory_archive (key, kind, source, text, archived_at, archived_by) VALUES ('k', 'coach_note', 'chat', 't', 'x', 'user')", "coach_note"},
+	{"documents", "documents", "INSERT INTO documents (kind, text, link_id) VALUES ('user_message', 't', 1)", "user_message"},
+}
+
+func TestMigrationRenamesKindToType(t *testing.T) {
+	conn := openAtVersion(t, 10)
+	for _, table := range kindTables {
+		if _, err := conn.ExecContext(t.Context(), table.insert); err != nil {
+			t.Fatalf("%s: %v", table.insert, err)
+		}
+	}
+	if err := migrate(t.Context(), conn); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	for _, table := range kindTables {
+		var value string
+		if err := conn.QueryRowContext(t.Context(), "SELECT type FROM "+table.renamed).Scan(&value); err != nil {
+			t.Errorf("%s: %v", table.renamed, err)
+		} else if value != table.value {
+			t.Errorf("%s.type = %q, want %q", table.renamed, value, table.value)
+		}
+	}
+	if _, err := conn.ExecContext(t.Context(), "SELECT kind FROM documents"); err == nil {
+		t.Error("documents.kind still exists")
+	}
+	if !hasIndex(t, conn, "documents_type_date") || hasIndex(t, conn, "documents_kind_date") {
+		t.Error("want index documents_type_date in place of documents_kind_date")
+	}
+}
+
+func TestKindToTypeGoesDown(t *testing.T) {
+	conn := openAtVersion(t, 10)
+	if err := migrate(t.Context(), conn); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	provider, err := newProvider(conn)
+	if err != nil {
+		t.Fatalf("newProvider: %v", err)
+	}
+	if _, err := provider.DownTo(t.Context(), 10); err != nil {
+		t.Fatalf("DownTo: %v", err)
+	}
+	for _, table := range kindTables {
+		if _, err := conn.ExecContext(t.Context(), table.insert); err != nil {
+			t.Errorf("after going down, %s: %v", table.insert, err)
+		}
+	}
+	if !hasIndex(t, conn, "documents_kind_date") || hasIndex(t, conn, "documents_type_date") {
+		t.Error("want index documents_kind_date back in place of documents_type_date")
+	}
+}
+
+// hasIndex reports whether the database has an index called name.
+func hasIndex(t *testing.T, conn *sql.DB, name string) bool {
+	t.Helper()
+	var count int
+	query := "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = ?"
+	if err := conn.QueryRowContext(t.Context(), query, name).Scan(&count); err != nil {
+		t.Fatalf("look up index %s: %v", name, err)
+	}
+	return count == 1
 }

@@ -24,12 +24,12 @@ type searchFilter struct {
 
 // searchCandidates returns the pieces embedded by model that pass filter.
 func searchCandidates(ctx context.Context, database *db.DB, model string, filter searchFilter) ([]candidate, error) {
-	query := `SELECT d.id, d.kind, d.date, d.approx, d.text, d.link_id, m.chat_id, d.embedding
-		FROM documents d LEFT JOIN messages m ON d.kind <> ? AND m.id = d.link_id
+	query := `SELECT d.id, d.type, d.date, d.approx, d.text, d.link_id, m.chat_id, d.embedding
+		FROM documents d LEFT JOIN messages m ON d.type <> ? AND m.id = d.link_id
 		WHERE d.embedded_at <> '' AND d.embedding_model = ?`
 	args := []any{history.KindMemoryArchive, model}
 	if filter.Kind != "" {
-		query += ` AND d.kind = ?`
+		query += ` AND d.type = ?`
 		args = append(args, filter.Kind)
 	}
 	if filter.From != "" {
