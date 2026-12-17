@@ -1,4 +1,4 @@
-# Activities and health packages: open questions
+# Activities and health packages: decisions
 
 Goal (owner, 2026-12-17): move all activity code out of `internal/garminsync` into a new package `internal/activities`, and all health code into `internal/health`, both imported by `garminsync`. Neither can import `garminsync` (Go forbids import cycles).
 
@@ -20,16 +20,6 @@ Goal (owner, 2026-12-17): move all activity code out of `internal/garminsync` in
 14. **The web app switches to the three calls later** (owner, 2026-12-17), not in this move. `GET /api/data/status` goes away now; the Data page and the chat page's sync line stay broken until the web app is updated, because the server refactoring has more steps and keeping the UI current through each one costs too much.
 15. **`chats` points at `activities`** instead of `garminsync` (owner, 2026-12-17): `ActivityTypes`, and `Activity` / `UpsertActivity` in its tests.
 16. **Test helpers are copied for now** (owner, 2026-12-17): `activities` tests get copies of the garminsync helpers they need.
+17. **Everything about failures to sync stays in the sync** (owner, 2026-12-17), including the refused health kinds (`RefusedKinds`, `SetRefusedFrom`, `RefuseFrom`, `ClearRefused`) and their retry (`retry_refused.go`).
+18. **Fetching health from Garmin stays in the sync for now** (owner, 2026-12-17). The `health` package is designed after the activities move is done.
 7. **Fetching activities from Garmin moves to `activities`** (owner, 2026-12-17): `activityChunk`'s work, `toActivity`, `localStart`.
-
-## Open
-
-Only health is left. Answer each under its heading. Nothing below is decided.
-
-### 12. Refused health kinds
-
-Garmin can refuse a health kind (for example HRV) for some days. Today `health_queries.go` stores this (`RefusedKinds`, `SetRefusedFrom`, `RefuseFrom`, `ClearRefused`), and the sync retries it later (`retry_refused.go`: `catchUpRefused`, `refuse`). Is this health data (move it) or sync bookkeeping (stays in `garminsync`)?
-
-### 13. Fetching health from Garmin
-
-The health phase (`healthChunk`, `fetchHealth`, `vo2MaxDate`, `healthDays` in `health.go`) calls Garmin and stores days. Same as questions 4 and 5: stays in the sync, or moves to `health`? `healthKinds` and the `Kind*` names are used by both the sync and the tools.
