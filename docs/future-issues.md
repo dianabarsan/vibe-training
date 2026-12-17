@@ -106,3 +106,5 @@ would be a guess. Decided in the refactor brainstorm
 or `failed`), the provider's response body in `detail`, the piece count, and
 the first piece's id in `link_id`. Batches are read oldest first, so the
 failed batch is that id and the next pending pieces up to the count.
+
+- **Postgres key name after the kind-to-type rename.** Migration `00011_kind_to_type.sql` renames `refused_kinds` to `refused_health_types`. On Postgres, the primary-key constraint would keep the name `refused_kinds_pkey`; SQLite has no constraint names. It has no effect on behaviour. Look again when moving to Postgres (owner, 2026-12-17: "we don't have postgres yet").
