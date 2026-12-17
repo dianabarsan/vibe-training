@@ -9,6 +9,7 @@ Goal (owner, 2026-12-17): move all activity code out of `internal/garminsync` in
 3. **The sync owns `sync_failures`** (owner, 2026-12-17), the table of failed Garmin requests.
 4. **Fetching splits from Garmin moves to `activities`** (owner, 2026-12-17).
 5. **`activities` registers its own tools** (owner, 2026-12-17). `garminsync` registers only a sync tool, if one exists; today none does, so `garminsync` would register no tools.
+6. **`health` registers its own tools too** (owner, 2026-12-17).
 
 ## Open
 
@@ -45,7 +46,3 @@ The health phase (`healthChunk`, `fetchHealth`, `vo2MaxDate`, `healthDays` in `h
 ### 14. Split failures across the two packages
 
 Decisions 3 and 4 meet here. Fetching splits (now in `activities`) records failed requests in `sync_failures` (owned by the sync). `RunsNeedingSplits` (in `activities`) reads `sync_failures` to skip runs whose splits failed too often. `UpsertActivity` and `DeleteActivitiesNotIn` (in `activities`) delete a run's `"splits:<id>"` rows from `sync_failures`. `activities` cannot import `garminsync`. How should `activities` record, read and clear split failures?
-
-### 15. Health tools
-
-Decision 5 covers the activity tools. Does `health` register its own tools the same way?
