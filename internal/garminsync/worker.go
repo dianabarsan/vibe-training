@@ -19,7 +19,6 @@ const (
 	// throttleWait is how long the worker waits after Garmin throttles it.
 	throttleWait = 5 * time.Minute
 	// splitMeters is the length of a run's computed splits.
-	splitMeters = 1000
 )
 
 // Worker states, as reported by Status.

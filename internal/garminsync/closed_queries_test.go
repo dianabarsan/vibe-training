@@ -13,21 +13,6 @@ import (
 // queryCalls returns one call of each query, by name.
 func queryCalls(ctx context.Context, database *db.DB) map[string]func() error {
 	return map[string]func() error{
-		"UpsertActivity": func() error {
-			_, err := garminsync.UpsertActivity(ctx, database, garminsync.Activity{ID: 1})
-			return err
-		},
-		"DeleteActivitiesNotIn": func() error {
-			_, err := garminsync.DeleteActivitiesNotIn(ctx, database, "2026-01-01", "2026-12-31", nil)
-			return err
-		},
-		"LatestActivities":  func() error { _, err := garminsync.LatestActivities(ctx, database, 1); return err },
-		"ActivityCounts":    func() error { _, err := garminsync.ActivityCounts(ctx, database); return err },
-		"ReplaceSplits":     func() error { return garminsync.ReplaceSplits(ctx, database, 1, nil) },
-		"Splits":            func() error { _, err := garminsync.Splits(ctx, database, 1); return err },
-		"MarkNoSplits":      func() error { return garminsync.MarkNoSplits(ctx, database, 1) },
-		"RunsNeedingSplits": func() error { _, err := garminsync.RunsNeedingSplits(ctx, database, 1); return err },
-		"SplitCounts":       func() error { _, _, err := garminsync.SplitCounts(ctx, database); return err },
 		"UpsertHealthDay": func() error {
 			return garminsync.UpsertHealthDay(ctx, database, garminsync.KindSleep, "2026-12-01", []byte("{}"))
 		},
@@ -36,6 +21,7 @@ func queryCalls(ctx context.Context, database *db.DB) map[string]func() error {
 		"SetProgress":     func() error { return garminsync.SetProgress(ctx, database, garminsync.Progress{}) },
 		"RecordFailure":   func() error { _, err := garminsync.RecordFailure(ctx, database, "x", "y"); return err },
 		"ClearFailure":    func() error { return garminsync.ClearFailure(ctx, database, "x") },
+		"GivenUpSplits":   func() error { _, err := garminsync.GivenUpSplits(ctx, database); return err },
 		"SkippedItems":    func() error { _, err := garminsync.SkippedItems(ctx, database); return err },
 		"StartSync":       func() error { _, err := garminsync.StartSync(ctx, database, "timer", time.Now()); return err },
 		"FinishSync":      func() error { return garminsync.FinishSync(ctx, database, 1, garminsync.SyncEnd{}) },

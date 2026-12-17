@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dianabarsan/vibe-training/internal/activities"
 	"github.com/dianabarsan/vibe-training/internal/db"
 )
 
@@ -45,8 +46,8 @@ func failOn(t *testing.T, database *db.DB, event, table string) {
 	)
 }
 
-func testRun() Activity {
-	return Activity{
+func testRun() activities.Activity {
+	return activities.Activity{
 		ID:         1,
 		StartLocal: time.Date(2026, 12, 1, 7, 0, 0, 0, time.UTC),
 		Day:        "2026-12-01",
@@ -57,9 +58,9 @@ func testRun() Activity {
 	}
 }
 
-func mustUpsertRun(t *testing.T, database *db.DB, activity Activity) {
+func mustUpsertRun(t *testing.T, database *db.DB, activity activities.Activity) {
 	t.Helper()
-	if _, err := UpsertActivity(t.Context(), database, activity); err != nil {
+	if _, err := activities.Upsert(t.Context(), database, activity); err != nil {
 		t.Fatalf("UpsertActivity: %v", err)
 	}
 }

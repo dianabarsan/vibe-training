@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dianabarsan/vibe-training/internal/activities"
 	"github.com/dianabarsan/vibe-training/internal/config"
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
@@ -156,7 +157,7 @@ func TestDataStatusReadsDatabaseAndStartsNoSync(t *testing.T) {
 	if err := garminsync.SetProgress(ctx, fixture.database, extended); err != nil {
 		t.Fatalf("SetProgress: %v", err)
 	}
-	if err := garminsync.ReplaceSplits(ctx, fixture.database, 5, []garminsync.Split{{Index: 1, DistanceM: 1000, DurationS: 300}}); err != nil {
+	if err := activities.ReplaceSplits(ctx, fixture.database, 5, []activities.Split{{Index: 1, DistanceM: 1000, DurationS: 300}}); err != nil {
 		t.Fatalf("ReplaceSplits: %v", err)
 	}
 	if err := garminsync.UpsertHealthDay(ctx, fixture.database, garminsync.KindSleep, "2026-12-03", []byte(`{}`)); err != nil {
@@ -339,11 +340,11 @@ func TestDataActivitiesError(t *testing.T) {
 func TestDataSplits(t *testing.T) {
 	fixture := newRouteFixture(t)
 	mustUpsert(t, fixture.database, run(42, "2026-12-03"))
-	splits := []garminsync.Split{
+	splits := []activities.Split{
 		{Index: 1, DistanceM: 1000, DurationS: 300, AvgHR: 150.5},
 		{Index: 2, DistanceM: 400, DurationS: 120, AvgHR: 155, Partial: true},
 	}
-	if err := garminsync.ReplaceSplits(t.Context(), fixture.database, 42, splits); err != nil {
+	if err := activities.ReplaceSplits(t.Context(), fixture.database, 42, splits); err != nil {
 		t.Fatalf("ReplaceSplits: %v", err)
 	}
 

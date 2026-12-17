@@ -102,3 +102,22 @@ func TestRefuseFromKeepsTheEarlierDay(t *testing.T) {
 		t.Errorf("RefusedKinds = %v, %v; want hrv from 2026-03-01", got, err)
 	}
 }
+
+func TestHealthDays(t *testing.T) {
+	database := openStore(t)
+	for _, day := range []string{"2026-12-03", "2026-12-01", "2026-12-02"} {
+		if err := garminsync.UpsertHealthDay(t.Context(), database, garminsync.KindSleep, day, json.RawMessage(`{"d":"`+day+`"}`)); err != nil {
+			t.Fatalf("UpsertHealthDay: %v", err)
+		}
+	}
+	if err := garminsync.UpsertHealthDay(t.Context(), database, garminsync.KindHRV, "2026-12-02", json.RawMessage(`{}`)); err != nil {
+		t.Fatalf("UpsertHealthDay: %v", err)
+	}
+	got, err := garminsync.HealthDays(t.Context(), database, garminsync.KindSleep, "2026-12-01", "2026-12-02")
+	if err != nil {
+		t.Fatalf("HealthDays: %v", err)
+	}
+	if len(got) != 2 || got[0].Day != "2026-12-01" || string(got[1].Raw) != `{"d":"2026-12-02"}` {
+		t.Errorf("HealthDays = %+v", got)
+	}
+}

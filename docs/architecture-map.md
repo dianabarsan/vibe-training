@@ -43,7 +43,8 @@ the database closes.
 
 | Package | Tables it owns | Routes | Tools | Background work |
 |---|---|---|---|---|
-| `garminsync` | `activities`, `splits`, `health_days`, `sync_progress`, `syncs`, `sync_failures`, `refused_kinds` | `/api/data/*` | `list_activities`, `get_activity`, `get_sleep`, `get_daily`, `get_hrv`, `get_vo2max` | Garmin sync worker |
+| `activities` | `activities`, `splits` | — | — | — (the sync calls it) |
+| `garminsync` | `health_days`, `sync_progress`, `syncs`, `sync_failures`, `refused_kinds` | `/api/data/*` | `list_activities`, `get_activity`, `get_sleep`, `get_daily`, `get_hrv`, `get_vo2max` | Garmin sync worker |
 | `chats` | `chats`, `messages` | `/api/chats*` | `get_chat` | chat turns, live streams |
 | `memories` | `about_me`, `memories`, `memory_archive` | `/api/memory*` | `remember`, `forget`, `get_about_me_history` | about-me splitter |
 | `history` | `documents` | `GET /api/history/status` | — | embedder |

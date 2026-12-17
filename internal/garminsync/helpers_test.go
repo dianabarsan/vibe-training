@@ -24,6 +24,7 @@ import (
 	// Europe/Bucharest without system zone files
 	garminconnect "github.com/dianabarsan/garmin-training/garmin-connect"
 
+	"github.com/dianabarsan/vibe-training/internal/activities"
 	"github.com/dianabarsan/vibe-training/internal/config"
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/errorlog"
@@ -247,7 +248,7 @@ func activityJSON(activity fakeActivity) string {
 	return fmt.Sprintf(
 		`{
   "activityId": %d,
-  "activityName": "Activity %d",
+  "activityName": "activities.Activity %d",
   "activityType": {
     "typeId": %d,
     "typeKey": %q,
@@ -494,7 +495,7 @@ func (harness *harness) setProgress(progress garminsync.Progress) {
 // activityDays returns the stored activities' days, oldest first.
 func (harness *harness) activityDays() []string {
 	harness.t.Helper()
-	acts, err := garminsync.LatestActivities(harness.t.Context(), harness.database, 1000)
+	acts, err := activities.Latest(harness.t.Context(), harness.database, 1000)
 	if err != nil {
 		harness.t.Fatalf("LatestActivities: %v", err)
 	}
@@ -507,9 +508,9 @@ func (harness *harness) activityDays() []string {
 }
 
 // activities returns the stored activities, newest first.
-func (harness *harness) activities() []garminsync.Activity {
+func (harness *harness) activities() []activities.Activity {
 	harness.t.Helper()
-	acts, err := garminsync.LatestActivities(harness.t.Context(), harness.database, 1000)
+	acts, err := activities.Latest(harness.t.Context(), harness.database, 1000)
 	if err != nil {
 		harness.t.Fatalf("LatestActivities: %v", err)
 	}
@@ -518,7 +519,7 @@ func (harness *harness) activities() []garminsync.Activity {
 
 func (harness *harness) activityIDs() []int64 {
 	harness.t.Helper()
-	acts, err := garminsync.LatestActivities(harness.t.Context(), harness.database, 1000)
+	acts, err := activities.Latest(harness.t.Context(), harness.database, 1000)
 	if err != nil {
 		harness.t.Fatalf("LatestActivities: %v", err)
 	}
@@ -530,9 +531,9 @@ func (harness *harness) activityIDs() []int64 {
 	return ids
 }
 
-func (harness *harness) splits(id int64) []garminsync.Split {
+func (harness *harness) splits(id int64) []activities.Split {
 	harness.t.Helper()
-	splits, err := garminsync.Splits(harness.t.Context(), harness.database, id)
+	splits, err := activities.Splits(harness.t.Context(), harness.database, id)
 	if err != nil {
 		harness.t.Fatalf("Splits(%d): %v", id, err)
 	}
@@ -853,11 +854,11 @@ func at(day, clock string) time.Time {
 }
 
 // addActivity stores an activity with the given ids, type, start and raw JSON.
-func addActivity(t *testing.T, database *db.DB, activity garminsync.Activity, raw string) {
+func addActivity(t *testing.T, database *db.DB, activity activities.Activity, raw string) {
 	t.Helper()
 	activity.Day = activity.StartLocal.Format(time.DateOnly)
 	activity.Raw = json.RawMessage(raw)
-	if _, err := garminsync.UpsertActivity(t.Context(), database, activity); err != nil {
+	if _, err := activities.Upsert(t.Context(), database, activity); err != nil {
 		t.Fatalf("UpsertActivity %d: %v", activity.ID, err)
 	}
 }
@@ -978,12 +979,12 @@ func testZone() *time.Location {
 	return time.FixedZone("test", 2*3600)
 }
 
-func run(id int64, day string) garminsync.Activity {
+func run(id int64, day string) activities.Activity {
 	start, err := time.Parse(time.DateOnly, day)
 	if err != nil {
 		panic(err) // a typo in a test literal
 	}
-	return garminsync.Activity{
+	return activities.Activity{
 		ID:         id,
 		StartLocal: start.Add(7 * time.Hour),
 		Day:        day,
@@ -996,11 +997,11 @@ func run(id int64, day string) garminsync.Activity {
 	}
 }
 
-func mustUpsert(t *testing.T, database *db.DB, activity garminsync.Activity) bool {
+func mustUpsert(t *testing.T, database *db.DB, activity activities.Activity) bool {
 	t.Helper()
-	changed, err := garminsync.UpsertActivity(t.Context(), database, activity)
+	changed, err := activities.Upsert(t.Context(), database, activity)
 	if err != nil {
-		t.Fatalf("UpsertActivity(%d): %v", activity.ID, err)
+		t.Fatalf("activities.Upsert(%d): %v", activity.ID, err)
 	}
 	return changed
 }
@@ -1492,36 +1493,6 @@ func breakDatabase(t *testing.T, database *db.DB) {
 			t.Fatalf("drop %s: %v", table, err)
 		}
 	}
-}
-
-// threeRunsAndStrength stores runs 1-3 on 1, 3 and 2 December and a strength
-// session (4) on 4 December.
-func threeRunsAndStrength(t *testing.T) *db.DB {
-	t.Helper()
-	database := openStore(t)
-	mustUpsert(t, database, run(1, "2026-12-01"))
-	mustUpsert(t, database, run(2, "2026-12-03"))
-	mustUpsert(t, database, run(3, "2026-12-02"))
-	strength := run(4, "2026-12-04")
-	strength.TypeKey = "strength_training"
-	mustUpsert(t, database, strength)
-	return database
-}
-
-// runsNeedingSplits returns up to 10 runs needing splits.
-func runsNeedingSplits(t *testing.T, database *db.DB) []int64 {
-	t.Helper()
-	ids, err := garminsync.RunsNeedingSplits(t.Context(), database, 10)
-	if err != nil {
-		t.Fatalf("RunsNeedingSplits: %v", err)
-	}
-	return ids
-}
-
-var testSplits = []garminsync.Split{
-	{Index: 0, DistanceM: 1000, DurationS: 300, AvgHR: 140, ElevGainM: sql.Null[float64]{V: 12.5, Valid: true}},
-	{Index: 1, DistanceM: 1000, DurationS: 295, AvgHR: 150, ElevGainM: sql.Null[float64]{Valid: true}},
-	{Index: 2, DistanceM: 400, DurationS: 130, AvgHR: 155, Partial: true},
 }
 
 // failSeries makes Garmin's Series fail with a server error for the given runs.

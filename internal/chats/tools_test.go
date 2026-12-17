@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dianabarsan/vibe-training/internal/activities"
 	"github.com/dianabarsan/vibe-training/internal/chats"
 	"github.com/dianabarsan/vibe-training/internal/config"
-	"github.com/dianabarsan/vibe-training/internal/garminsync"
 	"github.com/dianabarsan/vibe-training/internal/llmtools"
 )
 
@@ -71,7 +71,7 @@ func TestToolResultCut(t *testing.T) {
 		addActivity(
 			t,
 			database,
-			garminsync.Activity{
+			activities.Activity{
 				ID:         int64(index + 1),
 				StartLocal: at("2026-06-01", "08:00:00").AddDate(0, 0, index),
 				TypeKey:    "running",
@@ -102,11 +102,11 @@ func TestToolResultCut(t *testing.T) {
 	if body["note"] != "result cut; narrow the range" {
 		t.Errorf("note = %v", body["note"])
 	}
-	activities := items(t, body, "activities")
-	if len(activities) == 0 || len(activities) >= stored {
-		t.Fatalf("kept %d of %d activities", len(activities), stored)
+	listed := items(t, body, "activities")
+	if len(listed) == 0 || len(listed) >= stored {
+		t.Fatalf("kept %d of %d activities", len(listed), stored)
 	}
-	if last := activities[len(activities)-1]["id"]; last != float64(stored) {
+	if last := listed[len(listed)-1]["id"]; last != float64(stored) {
 		t.Errorf("last kept id = %v, want the newest (%d)", last, stored)
 	}
 	if room := 20000 - len(result.Content); room > 300 {
@@ -120,7 +120,7 @@ func TestToolActivityTooLong(t *testing.T) {
 	addActivity(
 		t,
 		database,
-		garminsync.Activity{ID: 501, StartLocal: at("2026-12-01", "08:00:00"), TypeKey: "yoga", TypeID: 43},
+		activities.Activity{ID: 501, StartLocal: at("2026-12-01", "08:00:00"), TypeKey: "yoga", TypeID: 43},
 		fmt.Sprintf(
 			`{
   "activityId": 501,

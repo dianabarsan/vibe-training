@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/dianabarsan/vibe-training/internal/activities"
 	"github.com/dianabarsan/vibe-training/internal/db"
-	"github.com/dianabarsan/vibe-training/internal/garminsync"
 )
 
 // runFields is the run rule's shallow field list.
@@ -78,7 +78,7 @@ func storeAll(t *testing.T, database *db.DB) {
 	addActivity(
 		t,
 		database,
-		garminsync.Activity{
+		activities.Activity{
 			ID:           101,
 			StartLocal:   at("2026-12-03", "09:00:00"),
 			TypeKey:      "running",
@@ -91,7 +91,7 @@ func storeAll(t *testing.T, database *db.DB) {
 	addActivity(
 		t,
 		database,
-		garminsync.Activity{
+		activities.Activity{
 			ID:           102,
 			StartLocal:   at("2026-12-03", "18:00:00"),
 			TypeKey:      "trail_running",
@@ -104,7 +104,7 @@ func storeAll(t *testing.T, database *db.DB) {
 	addActivity(
 		t,
 		database,
-		garminsync.Activity{
+		activities.Activity{
 			ID:           201,
 			StartLocal:   at("2026-12-04", "18:00:00"),
 			TypeKey:      "strength_training",
@@ -117,7 +117,7 @@ func storeAll(t *testing.T, database *db.DB) {
 	addActivity(
 		t,
 		database,
-		garminsync.Activity{
+		activities.Activity{
 			ID:           301,
 			StartLocal:   at("2026-12-05", "07:30:00"),
 			TypeKey:      "mobility",
@@ -133,11 +133,11 @@ func TestListActivitiesFields(t *testing.T) {
 	tools, database := newTools(t)
 	storeAll(t, database)
 	body := runTool(t, tools, "list_activities", `{"from": "2026-12-01", "to": "2026-12-31"}`)
-	activities := items(t, body, "activities")
-	if len(activities) != 4 {
-		t.Fatalf("got %d activities, want 4", len(activities))
+	listed := items(t, body, "activities")
+	if len(listed) != 4 {
+		t.Fatalf("got %d listed, want 4", len(listed))
 	}
-	run, strength := activities[0], activities[2]
+	run, strength := listed[0], listed[2]
 	wantKeys(
 		t,
 		run,
@@ -259,11 +259,11 @@ func TestGetActivityRunShallow(t *testing.T) {
 func TestGetActivityRunFull(t *testing.T) {
 	tools, database := newTools(t)
 	storeAll(t, database)
-	splits := []garminsync.Split{
+	splits := []activities.Split{
 		{Index: 1, DistanceM: 1000, DurationS: 330.4, AvgHR: 150, ElevGainM: sql.Null[float64]{V: 4.25, Valid: true}},
 		{Index: 2, DistanceM: 450, DurationS: 140, AvgHR: 160, Partial: true},
 	}
-	if err := garminsync.ReplaceSplits(t.Context(), database, 101, splits); err != nil {
+	if err := activities.ReplaceSplits(t.Context(), database, 101, splits); err != nil {
 		t.Fatalf("ReplaceSplits: %v", err)
 	}
 	activity := activityOf(t, runTool(t, tools, "get_activity", `{"id": 101, "full": true}`))
@@ -431,7 +431,7 @@ func TestActivityStartIsGarmins(t *testing.T) {
 	addActivity(
 		t,
 		database,
-		garminsync.Activity{ID: 601, StartLocal: at("2026-12-06", "08:00:00"), TypeKey: "yoga", TypeID: 43},
+		activities.Activity{ID: 601, StartLocal: at("2026-12-06", "08:00:00"), TypeKey: "yoga", TypeID: 43},
 		`{
   "activityId": 601,
   "startTimeLocal": "2026-12-06 08:00:07.0"

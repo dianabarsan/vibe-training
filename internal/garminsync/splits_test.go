@@ -1,14 +1,11 @@
 package garminsync_test
 
 import (
-	"errors"
-	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
 
-	garminconnect "github.com/dianabarsan/garmin-training/garmin-connect"
-
+	"github.com/dianabarsan/vibe-training/internal/activities"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
 )
 
@@ -54,7 +51,7 @@ func TestTreadmillRunWithoutDistance(t *testing.T) {
 		if recorded := harness.syncErrors(); len(recorded) != 0 {
 			t.Errorf("errors = %+v, want none", recorded)
 		}
-		done, total, err := garminsync.SplitCounts(t.Context(), harness.database)
+		done, total, err := activities.SplitCounts(t.Context(), harness.database)
 		if err != nil || done != 1 || total != 1 {
 			t.Errorf("SplitCounts = %d/%d, %v; want 1/1", done, total, err)
 		}
@@ -110,67 +107,6 @@ func TestRunThatStopsBeingARunLosesSplits(t *testing.T) {
 	})
 }
 
-func TestRunsNeedingSplitsNewestFirst(t *testing.T) {
-	database := threeRunsAndStrength(t)
-	if got, want := runsNeedingSplits(t, database), []int64{2, 3, 1}; !slices.Equal(got, want) {
-		t.Errorf("RunsNeedingSplits = %v, want %v (newest first, no strength)", got, want)
-	}
-	if ids, err := garminsync.RunsNeedingSplits(t.Context(), database, 1); err != nil || !slices.Equal(ids, []int64{2}) {
-		t.Errorf("RunsNeedingSplits(limit 1) = %v, %v; want [2]", ids, err)
-	}
-}
-
-func TestRunsWithSplitsOrNoSplitsNoLongerNeedThem(t *testing.T) {
-	database := threeRunsAndStrength(t)
-	ctx := t.Context()
-	if err := garminsync.ReplaceSplits(ctx, database, 2, testSplits); err != nil {
-		t.Fatalf("ReplaceSplits: %v", err)
-	}
-	if err := garminsync.MarkNoSplits(ctx, database, 3); err != nil {
-		t.Fatalf("MarkNoSplits: %v", err)
-	}
-	if got, want := runsNeedingSplits(t, database), []int64{1}; !slices.Equal(got, want) {
-		t.Errorf("after splits: RunsNeedingSplits = %v, want %v", got, want)
-	}
-	done, total, err := garminsync.SplitCounts(ctx, database)
-	if err != nil {
-		t.Fatalf("SplitCounts: %v", err)
-	}
-	if done != 2 || total != 3 {
-		t.Errorf("SplitCounts = %d/%d, want 2/3", done, total)
-	}
-}
-
-func TestSplitsForUnknownActivity(t *testing.T) {
-	database := openStore(t)
-	ctx := t.Context()
-	if err := garminsync.ReplaceSplits(ctx, database, 99, []garminsync.Split{{Index: 0}}); err == nil {
-		t.Error("ReplaceSplits for unknown activity succeeded, want error")
-	}
-	if err := garminsync.MarkNoSplits(ctx, database, 99); err == nil {
-		t.Error("MarkNoSplits for unknown activity succeeded, want error")
-	}
-}
-
-func TestLimitMustBePositive(t *testing.T) {
-	database := openStore(t)
-	ctx := t.Context()
-	calls := map[string]func(limit int) error{
-		"LatestActivities":  func(count int) error { _, err := garminsync.LatestActivities(ctx, database, count); return err },
-		"RunsNeedingSplits": func(count int) error { _, err := garminsync.RunsNeedingSplits(ctx, database, count); return err },
-	}
-	for name, call := range calls {
-		for _, limit := range []int{0, -1} {
-			if err := call(limit); err == nil {
-				t.Errorf("%s(limit %d) succeeded, want error", name, limit)
-			}
-		}
-		if err := call(1); err != nil {
-			t.Errorf("%s(limit 1): %v", name, err)
-		}
-	}
-}
-
 func TestGivenUpRunsDoNotHideUntriedRuns(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
@@ -195,23 +131,4 @@ func TestGivenUpRunsDoNotHideUntriedRuns(t *testing.T) {
 			t.Errorf("series requests = %+v, want only the untried run", calls)
 		}
 	})
-}
-
-func TestFetchSplitsNoDistance(t *testing.T) {
-	fake := newFakeGarmin(t)
-	fake.addActivity(fakeActivity{ID: 9, TypeKey: "treadmill_running", Day: "2026-12-02"})
-
-	if _, err := garminsync.FetchSplits(t.Context(), fake, 9); !errors.Is(err, garminconnect.ErrNoDistance) {
-		t.Errorf("FetchSplits error = %v, want ErrNoDistance", err)
-	}
-}
-
-func TestFetchSplitsComputesKilometres(t *testing.T) {
-	fake := newFakeGarmin(t)
-	fake.addActivity(fakeActivity{ID: 9, TypeKey: "running", Day: "2026-12-02", DistanceM: 2000})
-
-	splits, err := garminsync.FetchSplits(t.Context(), fake, 9)
-	if err != nil || len(splits) != 2 || splits[0].DistanceM != 1000 {
-		t.Errorf("FetchSplits = %+v, %v; want two 1 km splits", splits, err)
-	}
 }

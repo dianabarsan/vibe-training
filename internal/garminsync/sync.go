@@ -12,6 +12,7 @@ import (
 	garminconnect "github.com/dianabarsan/garmin-training/garmin-connect"
 	"github.com/dianabarsan/garmin-training/garmin-connect/auth"
 
+	"github.com/dianabarsan/vibe-training/internal/activities"
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/garminconnector"
 )
@@ -381,13 +382,13 @@ func (run *syncRun) firstDay(mark string) (time.Time, error) {
 // store, so the splits phase fetches them again.
 func (run *syncRun) activityChunk(ctx context.Context, item string, chunk span) error {
 	from, to := chunk.request()
-	list, err := FetchActivities(ctx, run.garmin, run.location, from, to)
+	list, err := activities.FetchActivities(ctx, run.garmin, run.location, from, to)
 	if err != nil {
 		return run.failed(ctx, phaseActivities, item, err)
 	}
 	// Only the chunk itself: the extra days at each end belong to the chunks
 	// either side, and Garmin may file an activity near midnight differently.
-	touched, err := ReplaceBetween(ctx, run.database, formatDay(chunk.from), formatDay(chunk.to), list)
+	touched, err := activities.ReplaceBetween(ctx, run.database, formatDay(chunk.from), formatDay(chunk.to), list)
 	if err != nil {
 		return err
 	}

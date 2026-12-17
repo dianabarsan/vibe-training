@@ -1,4 +1,7 @@
-package garminsync
+// Package activities owns the stored Garmin activities and their 1 km splits:
+// fetching them from Garmin, storing them, and reading them back. It never
+// touches the sync's bookkeeping; the sync calls it and handles failures.
+package activities
 
 import (
 	"context"
@@ -35,7 +38,7 @@ type Activity struct {
 	// TypeID is Garmin's id for TypeKey; ParentTypeID is its parent type's id.
 	// ParentTypeKey is the key of the stored activity whose TypeID is
 	// ParentTypeID, empty when none is stored (strength_training's parent 29).
-	// The store fills it when writing; a value passed to UpsertActivity is ignored.
+	// The store fills it when writing; a value passed to Upsert is ignored.
 	TypeID        int64
 	ParentTypeID  int64
 	ParentTypeKey string
@@ -79,12 +82,12 @@ func localStart(activity garminconnect.Activity, location *time.Location) time.T
 	return activity.StartTime.In(time.FixedZone("", int(offset/time.Second)))
 }
 
-// UpsertActivity inserts or updates activity. changed is true when activity
+// Upsert inserts or updates activity. changed is true when activity
 // is new or its distance, duration or type differ from the stored row. A
 // changed activity loses its splits and its no-splits mark, so a run shows up
 // again in RunsNeedingSplits and a former run keeps no splits. Its split
 // failures are the sync's to clear.
-func UpsertActivity(ctx context.Context, database *db.DB, activity Activity) (changed bool, err error) {
+func Upsert(ctx context.Context, database *db.DB, activity Activity) (changed bool, err error) {
 	err = database.InTx(ctx, func(tx *sql.Tx) error {
 		changed, err = activityChanged(ctx, tx, activity)
 		if err != nil {
@@ -103,9 +106,9 @@ func UpsertActivity(ctx context.Context, database *db.DB, activity Activity) (ch
 	return changed, nil
 }
 
-// LatestActivities returns up to limit activities, newest first, without Raw.
+// Latest returns up to limit activities, newest first, without Raw.
 // limit must be positive.
-func LatestActivities(ctx context.Context, database *db.DB, limit int) ([]Activity, error) {
+func Latest(ctx context.Context, database *db.DB, limit int) ([]Activity, error) {
 	if err := db.CheckLimit(limit); err != nil {
 		return nil, fmt.Errorf("latest activities: %w", err)
 	}
@@ -173,7 +176,7 @@ func FetchActivities(ctx context.Context, garmin garminconnector.Garmin, locatio
 func ReplaceBetween(ctx context.Context, database *db.DB, fromDay, toDay string, list []Activity) (touched []int64, err error) {
 	keep := make([]int64, 0, len(list))
 	for _, activity := range list {
-		changed, err := UpsertActivity(ctx, database, activity)
+		changed, err := Upsert(ctx, database, activity)
 		if err != nil {
 			return nil, err
 		}
@@ -182,7 +185,7 @@ func ReplaceBetween(ctx context.Context, database *db.DB, fromDay, toDay string,
 		}
 		keep = append(keep, activity.ID)
 	}
-	deleted, err := DeleteActivitiesNotIn(ctx, database, fromDay, toDay, keep)
+	deleted, err := deleteNotIn(ctx, database, fromDay, toDay, keep)
 	if err != nil {
 		return nil, err
 	}

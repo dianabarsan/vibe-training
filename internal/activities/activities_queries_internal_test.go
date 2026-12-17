@@ -1,4 +1,4 @@
-package garminsync
+package activities
 
 import (
 	"testing"
@@ -15,7 +15,7 @@ func TestDeleteActivitiesNotInFailuresAreReported(t *testing.T) {
 				"DELETE",
 				"activities",
 				func(t *testing.T, database *db.DB) error {
-					_, err := DeleteActivitiesNotIn(t.Context(), database, "2026-12-01", "2026-12-01", nil)
+					_, err := deleteNotIn(t.Context(), database, "2026-12-01", "2026-12-01", nil)
 					return err
 				},
 			},

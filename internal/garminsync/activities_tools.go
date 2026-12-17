@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dianabarsan/vibe-training/internal/activities"
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/formatters"
 	"github.com/dianabarsan/vibe-training/internal/llmtools"
@@ -186,12 +187,12 @@ func (tools *dataTools) listActivities(ctx context.Context, _ int64, arguments s
 	if err != nil {
 		return nil, err
 	}
-	activities, err := ActivitiesBetween(ctx, tools.database, days.From, days.To, parsed.Type)
+	found, err := activities.Between(ctx, tools.database, days.From, days.To, parsed.Type)
 	if err != nil {
 		return nil, err
 	}
-	list := llmtools.List{Key: "activities", Items: make([]map[string]any, 0, len(activities))}
-	for _, activity := range activities {
+	list := llmtools.List{Key: "activities", Items: make([]map[string]any, 0, len(found))}
+	for _, activity := range found {
 		rec, err := llmtools.DecodeRecord(activity.Raw)
 		if err != nil {
 			return nil, err
@@ -219,7 +220,7 @@ func (tools *dataTools) getActivity(ctx context.Context, _ int64, arguments stri
 	if parsed.ID == nil {
 		return nil, llmtools.Failed(llmtools.CodeBadArguments, "id is required")
 	}
-	activity, err := ActivityByID(ctx, tools.database, *parsed.ID)
+	activity, err := activities.ByID(ctx, tools.database, *parsed.ID)
 	if errors.Is(err, db.ErrNotFound) {
 		return nil, llmtools.Failed(llmtools.CodeNotFound, "no activity with id %d", *parsed.ID)
 	}
@@ -234,7 +235,7 @@ func (tools *dataTools) getActivity(ctx context.Context, _ int64, arguments stri
 }
 
 // activityResult applies the rule for the activity's type.
-func (tools *dataTools) activityResult(ctx context.Context, activity Activity, full bool) (map[string]any, error) {
+func (tools *dataTools) activityResult(ctx context.Context, activity activities.Activity, full bool) (map[string]any, error) {
 	rec, err := llmtools.DecodeRecord(activity.Raw)
 	if err != nil {
 		return nil, err
@@ -251,13 +252,13 @@ func (tools *dataTools) activityResult(ctx context.Context, activity Activity, f
 
 // isRun reports whether activity takes the run rule: running or one of its
 // child types.
-func isRun(activity Activity) bool {
+func isRun(activity activities.Activity) bool {
 	return activity.TypeKey == runTypeKey || activity.ParentTypeKey == runTypeKey
 }
 
 // activityHeader is the id, start and type every activity result starts
 // with. The start is Garmin's startTimeLocal text, sent unchanged.
-func activityHeader(activity Activity, rec llmtools.Record) map[string]any {
+func activityHeader(activity activities.Activity, rec llmtools.Record) map[string]any {
 	header := map[string]any{"id": activity.ID, "type": activity.TypeKey}
 	if start, ok := rec.At("startTimeLocal").(string); ok && start != "" {
 		header["start"] = start
@@ -267,7 +268,7 @@ func activityHeader(activity Activity, rec llmtools.Record) map[string]any {
 
 // timedHeader is activityHeader plus the end and the fields runs and
 // strength share.
-func timedHeader(activity Activity, rec llmtools.Record) map[string]any {
+func timedHeader(activity activities.Activity, rec llmtools.Record) map[string]any {
 	header := llmtools.PickInto(activityHeader(activity, rec), rec, commonFields)
 	llmtools.PickInto(header, rec, heartFields)
 	llmtools.PickInto(header, rec, effectFields)
@@ -277,7 +278,7 @@ func timedHeader(activity Activity, rec llmtools.Record) map[string]any {
 
 // addEnd sets the end from Garmin's endTimeGMT, shown in the start's UTC
 // offset; a missing or unreadable end is left out.
-func addEnd(result map[string]any, activity Activity, rec llmtools.Record) {
+func addEnd(result map[string]any, activity activities.Activity, rec llmtools.Record) {
 	endText, ok := rec.At("endTimeGMT").(string)
 	if !ok {
 		return
@@ -288,7 +289,7 @@ func addEnd(result map[string]any, activity Activity, rec llmtools.Record) {
 }
 
 // runActivity is the run rule; full adds the per-km splits.
-func (tools *dataTools) runActivity(ctx context.Context, activity Activity, rec llmtools.Record, full bool) (map[string]any, error) {
+func (tools *dataTools) runActivity(ctx context.Context, activity activities.Activity, rec llmtools.Record, full bool) (map[string]any, error) {
 	result := llmtools.PickInto(timedHeader(activity, rec), rec, runFields)
 	if runWalk := runWalkParts(rec); len(runWalk) > 0 {
 		result["run_walk"] = runWalk
@@ -296,7 +297,7 @@ func (tools *dataTools) runActivity(ctx context.Context, activity Activity, rec 
 	if !full {
 		return result, nil
 	}
-	splits, err := Splits(ctx, tools.database, activity.ID)
+	splits, err := activities.Splits(ctx, tools.database, activity.ID)
 	if err != nil {
 		return nil, fmt.Errorf("splits of %d: %w", activity.ID, err)
 	}
@@ -325,7 +326,7 @@ func runWalkParts(rec llmtools.Record) map[string]any {
 
 // splitItems maps stored splits. avg_hr 0 means no heart rate; elevation is
 // missing on splits stored before it was kept.
-func splitItems(splits []Split) []map[string]any {
+func splitItems(splits []activities.Split) []map[string]any {
 	items := make([]map[string]any, 0, len(splits))
 	for _, split := range splits {
 		item := map[string]any{"km": split.Index, "duration": formatters.Clock(split.DurationS)}
@@ -350,7 +351,7 @@ func splitItems(splits []Split) []map[string]any {
 }
 
 // strengthActivity is the strength rule. Full is the same.
-func strengthActivity(activity Activity, rec llmtools.Record) map[string]any {
+func strengthActivity(activity activities.Activity, rec llmtools.Record) map[string]any {
 	result := llmtools.PickInto(timedHeader(activity, rec), rec, strengthFields)
 	if exercises := exerciseItems(rec.At("summarizedExerciseSets")); exercises != nil {
 		result["exercises"] = exercises
@@ -383,7 +384,7 @@ var activityCleaner = llmtools.Cleaner{
 // own fields, cleaned, in snake_case, with units converted where the key
 // names them, with start and end as the other rules give them. Full is the
 // same.
-func defaultActivity(activity Activity, rec llmtools.Record) map[string]any {
+func defaultActivity(activity activities.Activity, rec llmtools.Record) map[string]any {
 	cleaned, _ := activityCleaner.Clean(map[string]any(rec)).(map[string]any) // nothing left: empty
 	result := activityHeader(activity, rec)
 	maps.Copy(result, cleaned)

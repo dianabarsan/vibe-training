@@ -11,10 +11,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dianabarsan/vibe-training/internal/activities"
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/formatters"
 	"github.com/dianabarsan/vibe-training/internal/garminconnector"
-	"github.com/dianabarsan/vibe-training/internal/garminsync"
 	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 	"github.com/dianabarsan/vibe-training/internal/llmtools"
 	"github.com/dianabarsan/vibe-training/internal/memories"
@@ -112,7 +112,7 @@ func (toolbox *Toolbox) Definitions() []llmconnector.Tool {
 // typeList returns the stored activity type keys with their counts
 // ("running (12), strength_training (4)") for the system prompt.
 func typeList(ctx context.Context, database *db.DB) (string, error) {
-	types, err := garminsync.ActivityTypes(ctx, database)
+	types, err := activities.Types(ctx, database)
 	if err != nil {
 		return "", fmt.Errorf("activity types: %w", err)
 	}
@@ -122,7 +122,7 @@ func typeList(ctx context.Context, database *db.DB) (string, error) {
 // typeCountLabels formats the stored type counts for the model. A parent key
 // shows its own count and the total with its children, because the filter
 // matches children too.
-func typeCountLabels(types []garminsync.TypeCount) []string {
+func typeCountLabels(types []activities.TypeCount) []string {
 	totals := make(map[string]int, len(types))
 	hasChildren := make(map[string]bool, len(types))
 	for _, typeCount := range types {

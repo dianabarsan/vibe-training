@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/dianabarsan/vibe-training/internal/activities"
 	"github.com/dianabarsan/vibe-training/internal/server"
 )
 
@@ -105,7 +106,7 @@ func statusBody(status Status, summary dataSummary) statusJSON {
 }
 
 func (feature *Feature) activities(writer http.ResponseWriter, request *http.Request) {
-	acts, err := LatestActivities(request.Context(), feature.database, latestActivitiesLimit)
+	acts, err := activities.Latest(request.Context(), feature.database, latestActivitiesLimit)
 	if err != nil {
 		server.InternalError(writer, "read activities", err)
 		return
@@ -135,7 +136,7 @@ func (feature *Feature) splits(writer http.ResponseWriter, request *http.Request
 		server.WriteError(writer, http.StatusBadRequest, "bad activity id")
 		return
 	}
-	splits, err := Splits(request.Context(), feature.database, id)
+	splits, err := activities.Splits(request.Context(), feature.database, id)
 	if err != nil {
 		server.InternalError(writer, "read splits", err)
 		return
@@ -222,13 +223,13 @@ func nonNilMap(counts map[string]int) map[string]int {
 func (feature *Feature) summary(ctx context.Context) (dataSummary, error) {
 	var summary dataSummary
 	var err error
-	if summary.Counts, err = ActivityCounts(ctx, feature.database); err != nil {
+	if summary.Counts, err = activities.Counts(ctx, feature.database); err != nil {
 		return dataSummary{}, fmt.Errorf("activity counts: %w", err)
 	}
 	if summary.Health, err = HealthDayCounts(ctx, feature.database); err != nil {
 		return dataSummary{}, fmt.Errorf("health counts: %w", err)
 	}
-	if summary.SplitsDone, summary.SplitsTotal, err = SplitCounts(ctx, feature.database); err != nil {
+	if summary.SplitsDone, summary.SplitsTotal, err = activities.SplitCounts(ctx, feature.database); err != nil {
 		return dataSummary{}, fmt.Errorf("split counts: %w", err)
 	}
 	progress, err := GetProgress(ctx, feature.database)

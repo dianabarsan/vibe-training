@@ -1,4 +1,4 @@
-package garminsync
+package activities
 
 import (
 	"context"
@@ -98,10 +98,10 @@ func fillParentTypeKey(ctx context.Context, tx *sql.Tx, typeID int64, key string
 	return err
 }
 
-// DeleteActivitiesNotIn deletes the activities from fromDay to toDay
+// deleteNotIn deletes the activities from fromDay to toDay
 // (inclusive) whose IDs are not in keep, with their splits, and returns the
 // deleted IDs. Their split failures are the sync's to clear.
-func DeleteActivitiesNotIn(ctx context.Context, database *db.DB, fromDay, toDay string, keep []int64) (deleted []int64, err error) {
+func deleteNotIn(ctx context.Context, database *db.DB, fromDay, toDay string, keep []int64) (deleted []int64, err error) {
 	err = database.InTx(ctx, func(tx *sql.Tx) error {
 		ids, err := activityIDsBetween(ctx, tx, fromDay, toDay)
 		if err != nil {
@@ -161,8 +161,8 @@ func latestActivities(ctx context.Context, database *db.DB, limit int) ([]Activi
 const activityColumns = `id, start_local, day, type_key, type_id, parent_type_id, parent_type_key,
 	name, distance_m, duration_s, avg_hr`
 
-// ActivityCounts returns how many activities are stored per type key.
-func ActivityCounts(ctx context.Context, database *db.DB) (map[string]int, error) {
+// Counts returns how many activities are stored per type key.
+func Counts(ctx context.Context, database *db.DB) (map[string]int, error) {
 	counts, err := db.CountBy(ctx, database.SQL(), `SELECT type_key, COUNT(*) FROM activities GROUP BY type_key`)
 	if err != nil {
 		return nil, fmt.Errorf("count activities: %w", err)
@@ -178,9 +178,9 @@ type TypeCount struct {
 	Count     int
 }
 
-// ActivityTypes returns every stored activity type key with its count, most
+// Types returns every stored activity type key with its count, most
 // used first (ties by key).
-func ActivityTypes(ctx context.Context, database *db.DB) ([]TypeCount, error) {
+func Types(ctx context.Context, database *db.DB) ([]TypeCount, error) {
 	rows, err := database.SQL().QueryContext(
 		ctx,
 		`
@@ -197,11 +197,11 @@ func ActivityTypes(ctx context.Context, database *db.DB) ([]TypeCount, error) {
 	return counts, nil
 }
 
-// ActivitiesBetween returns the activities from fromDay to toDay (inclusive),
+// Between returns the activities from fromDay to toDay (inclusive),
 // oldest first, with Raw. An empty typeKey returns every type; otherwise
 // activities whose type key or parent type key is typeKey, so "running" also
 // returns trail and treadmill runs.
-func ActivitiesBetween(ctx context.Context, database *db.DB, fromDay, toDay, typeKey string) ([]Activity, error) {
+func Between(ctx context.Context, database *db.DB, fromDay, toDay, typeKey string) ([]Activity, error) {
 	rows, err := database.SQL().QueryContext(
 		ctx,
 		`
@@ -227,8 +227,8 @@ func ActivitiesBetween(ctx context.Context, database *db.DB, fromDay, toDay, typ
 	return found, nil
 }
 
-// ActivityByID returns one activity with its Raw JSON, or ErrNotFound.
-func ActivityByID(ctx context.Context, database *db.DB, id int64) (Activity, error) {
+// ByID returns one activity with its Raw JSON, or ErrNotFound.
+func ByID(ctx context.Context, database *db.DB, id int64) (Activity, error) {
 	var raw string
 	row := database.SQL().QueryRowContext(ctx, `SELECT `+activityColumns+`, raw FROM activities WHERE id = ?`, id)
 	activity, err := readActivity(row, &raw)

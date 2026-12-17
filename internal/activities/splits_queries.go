@@ -1,4 +1,4 @@
-package garminsync
+package activities
 
 import (
 	"context"
@@ -8,10 +8,6 @@ import (
 
 	"github.com/dianabarsan/vibe-training/internal/db"
 )
-
-// splitsItemPrefix starts the failure item key of a run's splits. The SQL in
-// GivenUpSplits reads the run ID after it.
-const splitsItemPrefix = "splits:"
 
 // errUnknownActivity is returned when a split operation names no stored activity.
 var errUnknownActivity = errors.New("unknown activity")

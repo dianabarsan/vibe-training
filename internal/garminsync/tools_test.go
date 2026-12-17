@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dianabarsan/vibe-training/internal/activities"
 	"github.com/dianabarsan/vibe-training/internal/config"
-	"github.com/dianabarsan/vibe-training/internal/garminsync"
 	"github.com/dianabarsan/vibe-training/internal/llmtools"
 )
 
@@ -16,7 +16,7 @@ func TestToolMissingFieldsOmitted(t *testing.T) {
 	addActivity(
 		t,
 		database,
-		garminsync.Activity{
+		activities.Activity{
 			ID:         401,
 			StartLocal: at("2015-03-01", "10:00:00"),
 			TypeKey:    "running",

@@ -1,4 +1,4 @@
-package garminsync
+package activities
 
 import (
 	"testing"

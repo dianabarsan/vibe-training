@@ -16,6 +16,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/dianabarsan/vibe-training/internal/activities"
 	"github.com/dianabarsan/vibe-training/internal/chats"
 	"github.com/dianabarsan/vibe-training/internal/config"
 	"github.com/dianabarsan/vibe-training/internal/db"
@@ -87,11 +88,11 @@ func newToolsWith(t *testing.T, searcher search.Searcher, cutoff float64) (*chat
 }
 
 // addActivity stores an activity with the given ids, type, start and raw JSON.
-func addActivity(t *testing.T, database *db.DB, activity garminsync.Activity, raw string) {
+func addActivity(t *testing.T, database *db.DB, activity activities.Activity, raw string) {
 	t.Helper()
 	activity.Day = activity.StartLocal.Format(time.DateOnly)
 	activity.Raw = json.RawMessage(raw)
-	if _, err := garminsync.UpsertActivity(t.Context(), database, activity); err != nil {
+	if _, err := activities.Upsert(t.Context(), database, activity); err != nil {
 		t.Fatalf("UpsertActivity %d: %v", activity.ID, err)
 	}
 }
@@ -167,7 +168,7 @@ func wantValues(t *testing.T, item map[string]any, want map[string]any) {
 // session (201) and a mobility session (301), for the prompt's type list.
 func storeTypes(t *testing.T, database *db.DB) {
 	t.Helper()
-	for _, activity := range []garminsync.Activity{
+	for _, activity := range []activities.Activity{
 		{ID: 101, StartLocal: at("2026-12-03", "09:00:00"), TypeKey: "running", TypeID: 1, ParentTypeID: 17},
 		{ID: 102, StartLocal: at("2026-12-03", "18:00:00"), TypeKey: "trail_running", TypeID: 6, ParentTypeID: 1},
 		{ID: 201, StartLocal: at("2026-12-04", "18:00:00"), TypeKey: "strength_training", TypeID: 13, ParentTypeID: 29},

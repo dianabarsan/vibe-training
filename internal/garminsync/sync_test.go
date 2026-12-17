@@ -11,6 +11,7 @@ import (
 
 	garminconnect "github.com/dianabarsan/garmin-training/garmin-connect"
 
+	"github.com/dianabarsan/vibe-training/internal/activities"
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
 )
@@ -144,7 +145,7 @@ func TestDeletedInGarminRemovedWithinWindow(t *testing.T) {
 		if splits := harness.splits(1); len(splits) != 0 {
 			t.Errorf("deleted run keeps splits %+v", splits)
 		}
-		done, total, err := garminsync.SplitCounts(t.Context(), harness.database)
+		done, total, err := activities.SplitCounts(t.Context(), harness.database)
 		if err != nil || done != 1 || total != 1 {
 			t.Errorf("SplitCounts = %d/%d, %v; want 1/1", done, total, err)
 		}
@@ -647,9 +648,9 @@ func mustUpsertRun(t *testing.T, database *db.DB, id int64, day string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := garminsync.UpsertActivity(
+	if _, err := activities.Upsert(
 		t.Context(), database,
-		garminsync.Activity{
+		activities.Activity{
 			ID:         id,
 			StartLocal: start,
 			Day:        day,
@@ -697,5 +698,42 @@ func TestDeletedRunLosesSplitFailures(t *testing.T) {
 			t.Errorf("retryable splits items = %v, %v; want none for a deleted run", items, err)
 		}
 		harness.wantSkipped(0)
+	})
+}
+
+func TestSyncFillsParentType(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t)
+		harness.fake.addActivity(fakeActivity{ID: 1, TypeKey: "running", TypeID: 1, ParentID: 17, Day: day(-3)})
+		harness.fake.addActivity(fakeActivity{ID: 2, TypeKey: "trail_running", TypeID: 6, ParentID: 1, Day: day(-2)})
+		harness.fake.addActivity(fakeActivity{ID: 3, TypeKey: "indoor_rowing", TypeID: 15, ParentID: 29, Day: day(-1)})
+		harness.run(harness.worker)
+
+		got := map[int64]activities.Activity{}
+		for _, activity := range harness.activities() {
+			got[activity.ID] = activity
+		}
+		if trail := got[2]; trail.TypeID != 6 || trail.ParentTypeID != 1 || trail.ParentTypeKey != "running" {
+			t.Errorf("trail run = %+v, want type 6, parent 1 key running", trail)
+		}
+		if rowing := got[3]; rowing.ParentTypeID != 29 || rowing.ParentTypeKey != "" {
+			t.Errorf("rowing = %+v, want parent id 29 and no parent key", rowing)
+		}
+	})
+}
+
+func TestSyncFillsParentKeyWhenParentArrivesLater(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t)
+		harness.fake.addActivity(fakeActivity{ID: 2, TypeKey: "trail_running", TypeID: 6, ParentID: 1, Day: day(-2)})
+		harness.run(harness.worker)
+		harness.fake.addActivity(fakeActivity{ID: 1, TypeKey: "running", TypeID: 1, ParentID: 17, Day: day(-1)})
+		harness.syncAgain()
+
+		for _, activity := range harness.activities() {
+			if activity.ID == 2 && activity.ParentTypeKey != "running" {
+				t.Errorf("trail run parent key = %q, want running", activity.ParentTypeKey)
+			}
+		}
 	})
 }
