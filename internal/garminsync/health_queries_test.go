@@ -130,11 +130,11 @@ func TestHealthQueriesReturnDatabaseErrors(t *testing.T) {
 			"UpsertHealthDay": func() error {
 				return garminsync.UpsertHealthDay(ctx, database, garminsync.TypeSleep, "2026-12-01", []byte("{}"))
 			},
-			"HealthDayCounts": func() error { _, err := garminsync.HealthDayCounts(ctx, database); return err },
-			"RefusedHealthTypes":    func() error { _, err := garminsync.RefusedHealthTypes(ctx, database); return err },
-			"SetRefusedFrom":  func() error { return garminsync.SetRefusedFrom(ctx, database, garminsync.TypeHRV, "2026-01-01") },
-			"ClearRefused":    func() error { return garminsync.ClearRefused(ctx, database, garminsync.TypeHRV) },
-			"RefuseFrom":      func() error { return garminsync.RefuseFrom(ctx, database, garminsync.TypeHRV, "2026-01-01") },
+			"HealthDayCounts":    func() error { _, err := garminsync.HealthDayCounts(ctx, database); return err },
+			"RefusedHealthTypes": func() error { _, err := garminsync.RefusedHealthTypes(ctx, database); return err },
+			"SetRefusedFrom":     func() error { return garminsync.SetRefusedFrom(ctx, database, garminsync.TypeHRV, "2026-01-01") },
+			"ClearRefused":       func() error { return garminsync.ClearRefused(ctx, database, garminsync.TypeHRV) },
+			"RefuseFrom":         func() error { return garminsync.RefuseFrom(ctx, database, garminsync.TypeHRV, "2026-01-01") },
 		}
 	})
 }
