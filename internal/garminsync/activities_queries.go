@@ -17,10 +17,11 @@ const localLayout = "2006-01-02T15:04:05Z07:00"
 // runningFilter is the SQL form of IsRun, for a column named type_key.
 const runningFilter = "type_key LIKE '%" + runningMarker + "%'"
 
-// UpsertActivity inserts or updates a. changed is true when a is new or its
-// distance, duration or type differ from the stored row. A changed activity
-// loses its splits, its no-splits mark and any splits failure, so a run shows
-// up again in RunsNeedingSplits and a former run keeps no splits.
+// UpsertActivity inserts or updates activity. changed is true when activity
+// is new or its distance, duration or type differ from the stored row. A
+// changed activity loses its splits, its no-splits mark and any splits
+// failure, so a run shows up again in RunsNeedingSplits and a former run
+// keeps no splits.
 func UpsertActivity(ctx context.Context, database *db.DB, activity Activity) (changed bool, err error) {
 	err = database.InTx(ctx, func(tx *sql.Tx) error {
 		changed, err = activityChanged(ctx, tx, activity)

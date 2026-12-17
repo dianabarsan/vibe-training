@@ -103,7 +103,7 @@ type Worker struct {
 	stopSync context.CancelFunc
 }
 
-// New returns a worker that syncs garmin into db, with "today" and the sync
+// New returns a worker that syncs garmin into database, with "today" and the sync
 // window in location. A nil garmin means no Garmin key is configured: the
 // worker does nothing.
 func New(database *db.DB, garmin garminconnector.Garmin, location *time.Location, log *slog.Logger, now func() time.Time) *Worker {
