@@ -11,6 +11,7 @@ Goal (owner, 2026-12-17): move all activity code out of `internal/garminsync` in
 4. **Fetching splits from Garmin moves to `activities`** (owner, 2026-12-17).
 5. **`activities` registers its own tools** (owner, 2026-12-17). `garminsync` registers only a sync tool, if one exists; today none does, so `garminsync` would register no tools.
 6. **`health` registers its own tools too** (owner, 2026-12-17).
+8. **Tool helpers** (owner, 2026-12-17): the tool spec lives in `llmtools` (`ToolSpec`, `FromSpecs`, done in `8a0a176`). Each package that registers tools keeps its own small struct (database, location, …) for its tool methods, because Go allows methods only on a package's own types.
 7. **Fetching activities from Garmin moves to `activities`** (owner, 2026-12-17): `activityChunk`'s work, `toActivity`, `localStart`.
 
 ## Open
@@ -19,7 +20,7 @@ Answer each under its heading. Nothing below is decided.
 
 ### 6. The activity tools
 
-`list_activities` and `get_activity` are built on `dataTools`, a struct shared with the health tools, and use the `record`, `cleaner` and field helpers in `record_tools.go`, which the health tools also use. With health in its own package too, both tool sets leave `garminsync`. Where do the shared helpers (`record`, `cleaner`, fields, `dataTools`) go?
+`list_activities` and `get_activity` are built on `dataTools`, a struct shared with the health tools, and use the `record`, `cleaner` and field helpers in `record_tools.go`, which the health tools also use. With health in its own package too, both tool sets leave `garminsync`. `ToolSpec` and the tools struct are decided (decision 8). Where do the shared record helpers (`record`, `field`, `pickInto`, `numeric`, `cleaner` in `record_tools.go`) go?
 
 ### 8. The Data page routes
 
