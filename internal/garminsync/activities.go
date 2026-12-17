@@ -11,6 +11,7 @@ import (
 	garminconnect "github.com/dianabarsan/garmin-training/garmin-connect"
 
 	"github.com/dianabarsan/vibe-training/internal/db"
+	"github.com/dianabarsan/vibe-training/internal/garminconnector"
 )
 
 // runningMarker is the substring every Garmin running type key contains
@@ -148,4 +149,42 @@ func readActivity(row interface{ Scan(...any) error }, extra ...any) (Activity, 
 		return Activity{}, fmt.Errorf("activity %d start: %w", activity.ID, err)
 	}
 	return activity, nil
+}
+
+// FetchActivities lists the activities Garmin has from from to to, converted.
+// Garmin's error comes back as it is, so the sync can tell a throttle or a
+// rejected key from other failures.
+func FetchActivities(ctx context.Context, garmin garminconnector.Garmin, location *time.Location, from, to time.Time) ([]Activity, error) {
+	list, err := garmin.Activities(ctx, from, to)
+	if err != nil {
+		return nil, err
+	}
+	activities := make([]Activity, 0, len(list))
+	for _, activity := range list {
+		activities = append(activities, toActivity(activity, location))
+	}
+	return activities, nil
+}
+
+// ReplaceBetween stores list as the activities from fromDay to toDay
+// (inclusive): each is upserted and the others in the range are deleted.
+// touched holds the IDs that changed or were deleted, whose split failures
+// the sync clears.
+func ReplaceBetween(ctx context.Context, database *db.DB, fromDay, toDay string, list []Activity) (touched []int64, err error) {
+	keep := make([]int64, 0, len(list))
+	for _, activity := range list {
+		changed, err := UpsertActivity(ctx, database, activity)
+		if err != nil {
+			return nil, err
+		}
+		if changed {
+			touched = append(touched, activity.ID)
+		}
+		keep = append(keep, activity.ID)
+	}
+	deleted, err := DeleteActivitiesNotIn(ctx, database, fromDay, toDay, keep)
+	if err != nil {
+		return nil, err
+	}
+	return append(touched, deleted...), nil
 }

@@ -1,10 +1,13 @@
 package garminsync_test
 
 import (
+	"errors"
 	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
+
+	garminconnect "github.com/dianabarsan/garmin-training/garmin-connect"
 
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
 )
@@ -192,4 +195,23 @@ func TestGivenUpRunsDoNotHideUntriedRuns(t *testing.T) {
 			t.Errorf("series requests = %+v, want only the untried run", calls)
 		}
 	})
+}
+
+func TestFetchSplitsNoDistance(t *testing.T) {
+	fake := newFakeGarmin(t)
+	fake.addActivity(fakeActivity{ID: 9, TypeKey: "treadmill_running", Day: "2026-12-02"})
+
+	if _, err := garminsync.FetchSplits(t.Context(), fake, 9); !errors.Is(err, garminconnect.ErrNoDistance) {
+		t.Errorf("FetchSplits error = %v, want ErrNoDistance", err)
+	}
+}
+
+func TestFetchSplitsComputesKilometres(t *testing.T) {
+	fake := newFakeGarmin(t)
+	fake.addActivity(fakeActivity{ID: 9, TypeKey: "running", Day: "2026-12-02", DistanceM: 2000})
+
+	splits, err := garminsync.FetchSplits(t.Context(), fake, 9)
+	if err != nil || len(splits) != 2 || splits[0].DistanceM != 1000 {
+		t.Errorf("FetchSplits = %+v, %v; want two 1 km splits", splits, err)
+	}
 }

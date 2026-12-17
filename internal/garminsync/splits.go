@@ -11,6 +11,7 @@ import (
 	garminconnect "github.com/dianabarsan/garmin-training/garmin-connect"
 
 	"github.com/dianabarsan/vibe-training/internal/db"
+	"github.com/dianabarsan/vibe-training/internal/garminconnector"
 )
 
 // splits fetches the splits of each run that needs them, newest first. A run
@@ -44,11 +45,7 @@ func (run *syncRun) splits(ctx context.Context) error {
 // runSplits fetches and stores one run's splits.
 func (run *syncRun) runSplits(ctx context.Context, id int64) error {
 	item := SplitsItem(id)
-	series, err := run.garmin.Series(ctx, id)
-	var splits []garminconnect.Split
-	if err == nil {
-		splits, err = series.Splits(splitMeters)
-	}
+	splits, err := FetchSplits(ctx, run.garmin, id)
 	switch {
 	case errors.Is(err, garminconnect.ErrNoDistance):
 		// A treadmill run without a footpod: it has no splits, which is not a failure.
@@ -58,7 +55,7 @@ func (run *syncRun) runSplits(ctx context.Context, id int64) error {
 	case err != nil:
 		return run.failed(ctx, phaseSplits, item, err)
 	default:
-		if err := ReplaceSplits(ctx, run.database, id, toSplits(splits)); err != nil {
+		if err := ReplaceSplits(ctx, run.database, id, splits); err != nil {
 			return err
 		}
 		run.savedSplits++
@@ -124,4 +121,19 @@ func RunsNeedingSplits(ctx context.Context, database *db.DB, limit int) ([]int64
 		return nil, fmt.Errorf("runs needing splits: %w", err)
 	}
 	return ids, nil
+}
+
+// FetchSplits asks Garmin for run id's samples and computes its 1 km splits.
+// A run without distance gives garminconnect.ErrNoDistance; Garmin's own
+// errors come back as they are.
+func FetchSplits(ctx context.Context, garmin garminconnector.Garmin, id int64) ([]Split, error) {
+	series, err := garmin.Series(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	computed, err := series.Splits(splitMeters)
+	if err != nil {
+		return nil, err
+	}
+	return toSplits(computed), nil
 }

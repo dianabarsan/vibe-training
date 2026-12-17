@@ -2,7 +2,10 @@ package garminsync_test
 
 import (
 	"context"
+	"errors"
 	"log/slog"
+	"maps"
+	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -304,5 +307,49 @@ func TestUpsertKeepsFilledParentKey(t *testing.T) {
 	got, err = garminsync.ActivityByID(t.Context(), database, 1)
 	if err != nil || got.ParentTypeKey != "running" {
 		t.Errorf("Activity = %q, %v; want parent key running", got.ParentTypeKey, err)
+	}
+}
+
+func TestFetchActivitiesConverts(t *testing.T) {
+	fake := newFakeGarmin(t)
+	fake.addActivity(fakeActivity{ID: 7, TypeKey: "running", Day: "2026-12-02", DistanceM: 5000})
+	from := time.Date(2026, 12, 1, 0, 0, 0, 0, testZone())
+
+	list, err := garminsync.FetchActivities(t.Context(), fake, testZone(), from, from.AddDate(0, 0, 3))
+	if err != nil {
+		t.Fatalf("FetchActivities: %v", err)
+	}
+	if len(list) != 1 || list[0].ID != 7 || list[0].Day != "2026-12-02" || list[0].DistanceM != 5000 {
+		t.Errorf("FetchActivities = %+v, want activity 7 on 2026-12-02", list)
+	}
+}
+
+func TestFetchActivitiesReturnsGarminError(t *testing.T) {
+	fake := newFakeGarmin(t)
+	fake.setHook(func(context.Context, call) error { return garminconnect.ErrRateLimited })
+	from := time.Date(2026, 12, 1, 0, 0, 0, 0, testZone())
+
+	if _, err := garminsync.FetchActivities(t.Context(), fake, testZone(), from, from.AddDate(0, 0, 3)); !errors.Is(err, garminconnect.ErrRateLimited) {
+		t.Errorf("FetchActivities error = %v, want ErrRateLimited", err)
+	}
+}
+
+func TestReplaceBetweenReportsTouched(t *testing.T) {
+	database := openStore(t)
+	mustUpsert(t, database, run(1, "2026-12-01"))
+	mustUpsert(t, database, run(2, "2026-12-02"))
+	changed := run(1, "2026-12-01")
+	changed.DistanceM += 500
+
+	touched, err := garminsync.ReplaceBetween(t.Context(), database, "2026-12-01", "2026-12-03", []garminsync.Activity{changed, run(3, "2026-12-03")})
+	if err != nil {
+		t.Fatalf("ReplaceBetween: %v", err)
+	}
+	slices.Sort(touched)
+	if !slices.Equal(touched, []int64{1, 2, 3}) {
+		t.Errorf("touched = %v, want [1 2 3] (changed, deleted, new)", touched)
+	}
+	if ids := storedIDs(t, database); !maps.Equal(ids, map[int64]bool{1: true, 3: true}) {
+		t.Errorf("stored = %v, want 1 and 3", ids)
 	}
 }

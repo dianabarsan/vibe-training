@@ -381,32 +381,21 @@ func (run *syncRun) firstDay(mark string) (time.Time, error) {
 // store, so the splits phase fetches them again.
 func (run *syncRun) activityChunk(ctx context.Context, item string, chunk span) error {
 	from, to := chunk.request()
-	list, err := run.garmin.Activities(ctx, from, to)
+	list, err := FetchActivities(ctx, run.garmin, run.location, from, to)
 	if err != nil {
 		return run.failed(ctx, phaseActivities, item, err)
 	}
-	keep := make([]int64, 0, len(list))
-	for _, activity := range list {
-		changed, err := UpsertActivity(ctx, run.database, toActivity(activity, run.location))
-		if err != nil {
-			return err
-		}
-		if changed {
-			// A changed run's splits are fetched again from a clean count.
-			if err := ClearFailure(ctx, run.database, SplitsItem(activity.ID)); err != nil {
-				return err
-			}
-		}
-		run.savedActivities[activity.ID] = true
-		keep = append(keep, activity.ID)
-	}
 	// Only the chunk itself: the extra days at each end belong to the chunks
 	// either side, and Garmin may file an activity near midnight differently.
-	deleted, err := DeleteActivitiesNotIn(ctx, run.database, formatDay(chunk.from), formatDay(chunk.to), keep)
+	touched, err := ReplaceBetween(ctx, run.database, formatDay(chunk.from), formatDay(chunk.to), list)
 	if err != nil {
 		return err
 	}
-	for _, id := range deleted {
+	for _, activity := range list {
+		run.savedActivities[activity.ID] = true
+	}
+	// A changed or deleted run's splits start again from a clean count.
+	for _, id := range touched {
 		if err := ClearFailure(ctx, run.database, SplitsItem(id)); err != nil {
 			return err
 		}
