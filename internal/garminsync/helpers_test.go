@@ -1493,3 +1493,33 @@ func breakDatabase(t *testing.T, database *db.DB) {
 		}
 	}
 }
+
+// threeRunsAndStrength stores runs 1-3 on 1, 3 and 2 December and a strength
+// session (4) on 4 December.
+func threeRunsAndStrength(t *testing.T) *db.DB {
+	t.Helper()
+	database := openStore(t)
+	mustUpsert(t, database, run(1, "2026-12-01"))
+	mustUpsert(t, database, run(2, "2026-12-03"))
+	mustUpsert(t, database, run(3, "2026-12-02"))
+	strength := run(4, "2026-12-04")
+	strength.TypeKey = "strength_training"
+	mustUpsert(t, database, strength)
+	return database
+}
+
+// runsNeedingSplits returns up to 10 runs needing splits.
+func runsNeedingSplits(t *testing.T, database *db.DB) []int64 {
+	t.Helper()
+	ids, err := garminsync.RunsNeedingSplits(t.Context(), database, 10)
+	if err != nil {
+		t.Fatalf("RunsNeedingSplits: %v", err)
+	}
+	return ids
+}
+
+var testSplits = []garminsync.Split{
+	{Index: 0, DistanceM: 1000, DurationS: 300, AvgHR: 140, ElevGainM: sql.Null[float64]{V: 12.5, Valid: true}},
+	{Index: 1, DistanceM: 1000, DurationS: 295, AvgHR: 150, ElevGainM: sql.Null[float64]{Valid: true}},
+	{Index: 2, DistanceM: 400, DurationS: 130, AvgHR: 155, Partial: true},
+}

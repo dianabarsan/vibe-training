@@ -4,9 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"slices"
+	"strconv"
 
 	garminconnect "github.com/dianabarsan/garmin-training/garmin-connect"
+
+	"github.com/dianabarsan/vibe-training/internal/db"
 )
 
 // splits fetches the splits of each run that needs them, newest first. A run
@@ -71,4 +75,45 @@ func toSplits(computed []garminconnect.Split) []Split {
 		)
 	}
 	return out
+}
+
+// SplitsItem is the failure item key for fetching a run's splits, as passed
+// to RecordFailure and ClearFailure.
+func SplitsItem(activityID int64) string {
+	return splitsItemPrefix + strconv.FormatInt(activityID, 10)
+}
+
+// MarkNoSplits records that a run has no splits to fetch (no distance), so
+// RunsNeedingSplits stops listing it.
+func MarkNoSplits(ctx context.Context, database *db.DB, activityID int64) error {
+	err := database.InTx(ctx, func(tx *sql.Tx) error {
+		return setNoSplits(ctx, tx, activityID, true)
+	})
+	if err != nil {
+		return fmt.Errorf("mark activity %d as without splits: %w", activityID, err)
+	}
+	return nil
+}
+
+// Splits returns the activity's splits in order.
+func Splits(ctx context.Context, database *db.DB, activityID int64) ([]Split, error) {
+	splits, err := splits(ctx, database, activityID)
+	if err != nil {
+		return nil, fmt.Errorf("splits of activity %d: %w", activityID, err)
+	}
+	return splits, nil
+}
+
+// RunsNeedingSplits returns up to limit runs, newest first, that have no
+// splits, no no-splits mark and no skipped splits failure. limit must be
+// positive.
+func RunsNeedingSplits(ctx context.Context, database *db.DB, limit int) ([]int64, error) {
+	if err := db.CheckLimit(limit); err != nil {
+		return nil, fmt.Errorf("runs needing splits: %w", err)
+	}
+	ids, err := runsNeedingSplits(ctx, database, limit)
+	if err != nil {
+		return nil, fmt.Errorf("runs needing splits: %w", err)
+	}
+	return ids, nil
 }

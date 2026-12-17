@@ -1,6 +1,7 @@
 package garminsync_test
 
 import (
+	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -104,4 +105,86 @@ func TestRunThatStopsBeingARunLosesSplits(t *testing.T) {
 			t.Errorf("series requests = %d, want 0", count)
 		}
 	})
+}
+
+func TestRunsNeedingSplitsNewestFirst(t *testing.T) {
+	database := threeRunsAndStrength(t)
+	if got, want := runsNeedingSplits(t, database), []int64{2, 3, 1}; !slices.Equal(got, want) {
+		t.Errorf("RunsNeedingSplits = %v, want %v (newest first, no strength)", got, want)
+	}
+	if ids, err := garminsync.RunsNeedingSplits(t.Context(), database, 1); err != nil || !slices.Equal(ids, []int64{2}) {
+		t.Errorf("RunsNeedingSplits(limit 1) = %v, %v; want [2]", ids, err)
+	}
+}
+
+func TestRunsWithSplitsOrNoSplitsNoLongerNeedThem(t *testing.T) {
+	database := threeRunsAndStrength(t)
+	ctx := t.Context()
+	if err := garminsync.ReplaceSplits(ctx, database, 2, testSplits); err != nil {
+		t.Fatalf("ReplaceSplits: %v", err)
+	}
+	if err := garminsync.MarkNoSplits(ctx, database, 3); err != nil {
+		t.Fatalf("MarkNoSplits: %v", err)
+	}
+	if got, want := runsNeedingSplits(t, database), []int64{1}; !slices.Equal(got, want) {
+		t.Errorf("after splits: RunsNeedingSplits = %v, want %v", got, want)
+	}
+	done, total, err := garminsync.SplitCounts(ctx, database)
+	if err != nil {
+		t.Fatalf("SplitCounts: %v", err)
+	}
+	if done != 2 || total != 3 {
+		t.Errorf("SplitCounts = %d/%d, want 2/3", done, total)
+	}
+}
+
+func TestSplitsForUnknownActivity(t *testing.T) {
+	database := openStore(t)
+	ctx := t.Context()
+	if err := garminsync.ReplaceSplits(ctx, database, 99, []garminsync.Split{{Index: 0}}); err == nil {
+		t.Error("ReplaceSplits for unknown activity succeeded, want error")
+	}
+	if err := garminsync.MarkNoSplits(ctx, database, 99); err == nil {
+		t.Error("MarkNoSplits for unknown activity succeeded, want error")
+	}
+}
+
+func TestRunsNeedingSplitsSkipsFailedRuns(t *testing.T) {
+	database := openStore(t)
+	ctx := t.Context()
+	mustUpsert(t, database, run(1, "2026-12-01"))
+	item := garminsync.SplitsItem(1)
+	for range garminsync.MaxAttempts - 1 {
+		if _, err := garminsync.RecordFailure(ctx, database, item, "server error"); err != nil {
+			t.Fatalf("RecordFailure: %v", err)
+		}
+	}
+	if ids, err := garminsync.RunsNeedingSplits(ctx, database, 10); err != nil || len(ids) != 1 {
+		t.Fatalf("before skip: RunsNeedingSplits = %v, %v; want [1]", ids, err)
+	}
+	if _, err := garminsync.RecordFailure(ctx, database, item, "server error"); err != nil {
+		t.Fatalf("RecordFailure: %v", err)
+	}
+	if ids, err := garminsync.RunsNeedingSplits(ctx, database, 10); err != nil || len(ids) != 0 {
+		t.Errorf("after skip: RunsNeedingSplits = %v, %v; want none", ids, err)
+	}
+}
+
+func TestLimitMustBePositive(t *testing.T) {
+	database := openStore(t)
+	ctx := t.Context()
+	calls := map[string]func(limit int) error{
+		"LatestActivities":  func(count int) error { _, err := garminsync.LatestActivities(ctx, database, count); return err },
+		"RunsNeedingSplits": func(count int) error { _, err := garminsync.RunsNeedingSplits(ctx, database, count); return err },
+	}
+	for name, call := range calls {
+		for _, limit := range []int{0, -1} {
+			if err := call(limit); err == nil {
+				t.Errorf("%s(limit %d) succeeded, want error", name, limit)
+			}
+		}
+		if err := call(1); err != nil {
+			t.Errorf("%s(limit 1): %v", name, err)
+		}
+	}
 }
