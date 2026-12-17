@@ -3,10 +3,8 @@ package garminsync
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/db"
@@ -16,40 +14,8 @@ import (
 // start time.
 const localLayout = "2006-01-02T15:04:05Z07:00"
 
-// runningMarker is the substring every Garmin running type key contains
-// (running, trail_running, treadmill_running, track_running).
-const runningMarker = "running"
-
 // runningFilter is the SQL form of IsRun, for a column named type_key.
 const runningFilter = "type_key LIKE '%" + runningMarker + "%'"
-
-// IsRun reports whether a Garmin activity type key is a kind of run.
-func IsRun(typeKey string) bool {
-	return strings.Contains(typeKey, runningMarker)
-}
-
-// Activity is one Garmin activity with the fields the app reads directly.
-// Raw keeps Garmin's original JSON so later stages can derive more.
-type Activity struct {
-	ID int64
-	// StartLocal is the local wall-clock start; its offset is kept.
-	StartLocal time.Time
-	// Day is the local calendar day, YYYY-MM-DD.
-	Day     string
-	TypeKey string
-	// TypeID is Garmin's id for TypeKey; ParentTypeID is its parent type's id.
-	// ParentTypeKey is the key of the stored activity whose TypeID is
-	// ParentTypeID, empty when none is stored (strength_training's parent 29).
-	// The store fills it when writing; a value passed to UpsertActivity is ignored.
-	TypeID        int64
-	ParentTypeID  int64
-	ParentTypeKey string
-	Name          string
-	DistanceM     float64
-	DurationS     float64
-	AvgHR         float64
-	Raw           json.RawMessage
-}
 
 // UpsertActivity inserts or updates a. changed is true when a is new or its
 // distance, duration or type differ from the stored row. A changed activity

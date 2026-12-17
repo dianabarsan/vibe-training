@@ -111,3 +111,23 @@ func TestSyncFillsParentKeyWhenParentArrivesLater(t *testing.T) {
 		}
 	})
 }
+
+func TestIsRun(t *testing.T) {
+	tests := []struct {
+		typeKey string
+		want    bool
+	}{
+		{"running", true},
+		{"trail_running", true},
+		{"treadmill_running", true},
+		{"track_running", true},
+		{"strength_training", false},
+		{"cycling", false},
+		{"", false},
+	}
+	for _, test := range tests {
+		if got := garminsync.IsRun(test.typeKey); got != test.want {
+			t.Errorf("IsRun(%q) = %v, want %v", test.typeKey, got, test.want)
+		}
+	}
+}
