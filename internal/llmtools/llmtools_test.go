@@ -2,7 +2,9 @@ package llmtools
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -84,5 +86,46 @@ func TestFailedCarriesCodeAndMessage(t *testing.T) {
 	}
 	if failure.Code != CodeBadRange || failure.Error() != "from 2026-12-14 is after to" {
 		t.Errorf("failure = %+v", failure)
+	}
+}
+
+func TestFromSpecsKeepsOrderTextAndRun(t *testing.T) {
+	tools := FromSpecs(
+		ToolSpec{
+			Name:        "first",
+			Description: "The first tool.",
+			Parameters:  `{"type":"object"}`,
+			Run: func(context.Context, int64, string) (any, error) {
+				return "ran first", nil
+			},
+		},
+		ToolSpec{
+			Name:        "second",
+			Description: "The second tool.",
+			Parameters:  `{"type":"object","properties":{}}`,
+			Run: func(_ context.Context, chatID int64, arguments string) (any, error) {
+				return fmt.Sprintf("chat %d got %s", chatID, arguments), nil
+			},
+		},
+	)
+
+	if len(tools) != 2 {
+		t.Fatalf("got %d tools, want 2", len(tools))
+	}
+	want := []llmconnector.Tool{
+		{Name: "first", Description: "The first tool.", Parameters: json.RawMessage(`{"type":"object"}`)},
+		{Name: "second", Description: "The second tool.", Parameters: json.RawMessage(`{"type":"object","properties":{}}`)},
+	}
+	for index, tool := range tools {
+		if tool.Spec.Name != want[index].Name || tool.Spec.Description != want[index].Description ||
+			string(tool.Spec.Parameters) != string(want[index].Parameters) {
+			t.Errorf("tool %d spec = %+v, want %+v", index, tool.Spec, want[index])
+		}
+	}
+	if got, err := tools[0].Run(t.Context(), 1, "{}"); err != nil || got != "ran first" {
+		t.Errorf("first Run = %v, %v; want ran first", got, err)
+	}
+	if got, err := tools[1].Run(t.Context(), 7, `{"x":1}`); err != nil || got != `chat 7 got {"x":1}` {
+		t.Errorf("second Run = %v, %v", got, err)
 	}
 }

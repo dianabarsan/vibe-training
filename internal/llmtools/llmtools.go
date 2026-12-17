@@ -6,6 +6,7 @@ package llmtools
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -30,6 +31,29 @@ type Env struct {
 type Tool struct {
 	Spec llmconnector.Tool
 	Run  func(ctx context.Context, chatID int64, arguments string) (any, error)
+}
+
+// ToolSpec is one tool written the short way: its name, description and JSON
+// parameter schema as text, and the function that runs it.
+type ToolSpec struct {
+	Name, Description, Parameters string
+	Run                           func(ctx context.Context, chatID int64, arguments string) (any, error)
+}
+
+// FromSpecs turns specs into tools, in the same order.
+func FromSpecs(specs ...ToolSpec) []Tool {
+	tools := make([]Tool, 0, len(specs))
+	for _, spec := range specs {
+		tools = append(tools, Tool{
+			Spec: llmconnector.Tool{
+				Name:        spec.Name,
+				Description: spec.Description,
+				Parameters:  json.RawMessage(spec.Parameters),
+			},
+			Run: spec.Run,
+		})
+	}
+	return tools
 }
 
 // Builder makes a feature's tools from what it needs at startup. model and

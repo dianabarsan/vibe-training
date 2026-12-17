@@ -2,7 +2,6 @@ package memories
 
 import (
 	"context"
-	"encoding/json"
 	"strings"
 	"time"
 
@@ -32,39 +31,15 @@ type memoryTools struct {
 	now      func() time.Time
 }
 
-// toolSpec is one tool as the model sees it, with its handler.
-type toolSpec struct {
-	name, description, parameters string
-	run                           func(tools *memoryTools, ctx context.Context, chatID int64, arguments string) (any, error)
-}
-
 // buildTools is the memory feature's tool builder.
 func buildTools(env llmtools.Env, _ llmconnector.Model, _ garminconnector.Garmin) []llmtools.Tool {
 	tools := &memoryTools{database: env.DB, location: env.Config.Location, now: env.Now}
-	list := make([]llmtools.Tool, 0, len(memorySpecs))
-	for _, spec := range memorySpecs {
-		run := spec.run
-		list = append(list, llmtools.Tool{
-			Spec: llmconnector.Tool{
-				Name:        spec.name,
-				Description: spec.description,
-				Parameters:  json.RawMessage(spec.parameters),
-			},
-			Run: func(ctx context.Context, chatID int64, arguments string) (any, error) {
-				return run(tools, ctx, chatID, arguments)
-			},
-		})
-	}
-	return list
-}
-
-// memorySpecs are the memory tools.
-var memorySpecs = [3]toolSpec{
-	{
-		name: "remember",
-		description: "Saves an entry to memory; an existing entry with the same key is replaced. " +
-			"Returns the saved key and the replaced text, if any.",
-		parameters: `{
+	return llmtools.FromSpecs(
+		llmtools.ToolSpec{
+			Name: "remember",
+			Description: "Saves an entry to memory; an existing entry with the same key is replaced. " +
+				"Returns the saved key and the replaced text, if any.",
+			Parameters: `{
   "type": "object",
   "properties": {
     "kind": {
@@ -102,13 +77,13 @@ var memorySpecs = [3]toolSpec{
     "text"
   ]
 }`,
-		run: (*memoryTools).remember,
-	},
-	{
-		name: "forget",
-		description: "Removes a chat entry from memory. Entries from my about-me block can't be removed. " +
-			"Returns the removed text.",
-		parameters: `{
+			Run: tools.remember,
+		},
+		llmtools.ToolSpec{
+			Name: "forget",
+			Description: "Removes a chat entry from memory. Entries from my about-me block can't be removed. " +
+				"Returns the removed text.",
+			Parameters: `{
   "type": "object",
   "properties": {
     "key": {
@@ -125,18 +100,19 @@ var memorySpecs = [3]toolSpec{
     "reason"
   ]
 }`,
-		run: (*memoryTools).forget,
-	},
-	{
-		name: "get_about_me_history",
-		description: "Returns every version of my about-me block, oldest first, each with the local date it was saved " +
-			"(YYYY-MM-DD HH:MM:SS). The last one is current.",
-		parameters: `{
+			Run: tools.forget,
+		},
+		llmtools.ToolSpec{
+			Name: "get_about_me_history",
+			Description: "Returns every version of my about-me block, oldest first, each with the local date it was saved " +
+				"(YYYY-MM-DD HH:MM:SS). The last one is current.",
+			Parameters: `{
   "type": "object",
   "properties": {}
 }`,
-		run: (*memoryTools).getAboutMeHistory,
-	},
+			Run: tools.getAboutMeHistory,
+		},
+	)
 }
 
 // rememberArguments are remember's arguments.
