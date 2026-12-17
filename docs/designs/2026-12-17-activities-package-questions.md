@@ -17,6 +17,9 @@ Goal (owner, 2026-12-17): move all activity code out of `internal/garminsync` in
 11. **How the sync filters** (owner, 2026-12-17, "go with it, change later"): at the start of the splits phase the sync reads its given-up `"splits:"` items and adds those run ids to the set it already skips (`run.tried`), so the "tried + 1" limit counts them too.
 12. **Activity routes move to `activities`** (owner, 2026-12-17): `GET /api/data/activities` and `GET /api/data/activities/{id}/splits`. `GET /api/data/status` is still open.
 13. **`GET /api/data/status` splits into three calls** (owner, 2026-12-17): one for the sync's state, one for activities, one for health, each served by its own package. The UI is still to be decided; what the web app does today is not a constraint. Paths (owner, 2026-12-17): sync `GET /api/data/sync-status`, health `GET /api/data/health-count`, activities `GET /api/data/activity-count`; `GET /api/data/activities` stays the latest-activities list. `activity-count` also carries the split counts (done and total runs split). Reply shapes are still open.
+14. **The web app switches to the three calls later** (owner, 2026-12-17), not in this move.
+15. **`chats` points at `activities`** instead of `garminsync` (owner, 2026-12-17): `ActivityTypes`, and `Activity` / `UpsertActivity` in its tests.
+16. **Test helpers are copied for now** (owner, 2026-12-17): `activities` tests get copies of the garminsync helpers they need.
 7. **Fetching activities from Garmin moves to `activities`** (owner, 2026-12-17): `activityChunk`'s work, `toActivity`, `localStart`.
 
 ## Open
@@ -26,14 +29,6 @@ Answer each under its heading. Nothing below is decided.
 ### 8. The Data page routes
 
 `/api/data` routes in `garminsync` show activity counts, the latest activities, one activity's splits and split progress. Do these routes stay in `garminsync` (calling `activities`), or move?
-
-### 9. Other packages
-
-`chats` calls `garminsync.ActivityTypes` (for the `list_activities` description) and its tests use `garminsync.Activity` and `UpsertActivity`. These would point at `activities` instead. Any objection?
-
-### 11. Tests
-
-The garminsync test helpers (`helpers_test.go`, about 1,500 lines with the fake Garmin) serve both sync tests and activity tests. Activity tests moving to `activities` need some of them (opening a store, `mustUpsert`, `run(...)`). Duplicate what they need, or something else?
 
 ### 12. Refused health kinds
 
