@@ -23,112 +23,112 @@ const (
 )
 
 // listFields are list_activities' fields besides id, start, type and pace.
-var listFields = []field{
-	{"name", "activityName", asTextValue},
-	{"distance_km", "distance", asKm},
-	{"duration", "duration", asClock},
-	{"avg_hr", "averageHR", asNumber},
-	{"training_load", "activityTrainingLoad", asNumber},
-	{"aerobic_te", "aerobicTrainingEffect", asNumber},
-	{"place", "locationName", asTextValue},
+var listFields = []llmtools.Field{ //nolint:dupl // field table, not logic
+	{Name: "name", Path: "activityName", Convert: llmtools.AsTextValue},
+	{Name: "distance_km", Path: "distance", Convert: llmtools.AsKm},
+	{Name: "duration", Path: "duration", Convert: llmtools.AsClock},
+	{Name: "avg_hr", Path: "averageHR", Convert: llmtools.AsNumber},
+	{Name: "training_load", Path: "activityTrainingLoad", Convert: llmtools.AsNumber},
+	{Name: "aerobic_te", Path: "aerobicTrainingEffect", Convert: llmtools.AsNumber},
+	{Name: "place", Path: "locationName", Convert: llmtools.AsTextValue},
 }
 
 // effectFields are the training effect fields runs and strength share.
-var effectFields = []field{
-	{"aerobic_te", "aerobicTrainingEffect", asNumber},
-	{"anaerobic_te", "anaerobicTrainingEffect", asNumber},
-	{"te_label", "trainingEffectLabel", asTextValue},
-	{"training_load", "activityTrainingLoad", asNumber},
-	{"aerobic_te_message", "aerobicTrainingEffectMessage", asTextValue},
-	{"anaerobic_te_message", "anaerobicTrainingEffectMessage", asTextValue},
+var effectFields = []llmtools.Field{
+	{Name: "aerobic_te", Path: "aerobicTrainingEffect", Convert: llmtools.AsNumber},
+	{Name: "anaerobic_te", Path: "anaerobicTrainingEffect", Convert: llmtools.AsNumber},
+	{Name: "te_label", Path: "trainingEffectLabel", Convert: llmtools.AsTextValue},
+	{Name: "training_load", Path: "activityTrainingLoad", Convert: llmtools.AsNumber},
+	{Name: "aerobic_te_message", Path: "aerobicTrainingEffectMessage", Convert: llmtools.AsTextValue},
+	{Name: "anaerobic_te_message", Path: "anaerobicTrainingEffectMessage", Convert: llmtools.AsTextValue},
 }
 
 // heartFields are the heart rate fields runs and strength share.
-var heartFields = []field{
-	{"avg_hr", "averageHR", asNumber},
-	{"max_hr", "maxHR", asNumber},
-	{"hr_zone_1", "hrTimeInZone_1", asClock},
-	{"hr_zone_2", "hrTimeInZone_2", asClock},
-	{"hr_zone_3", "hrTimeInZone_3", asClock},
-	{"hr_zone_4", "hrTimeInZone_4", asClock},
-	{"hr_zone_5", "hrTimeInZone_5", asClock},
+var heartFields = []llmtools.Field{ //nolint:dupl // field table, not logic
+	{Name: "avg_hr", Path: "averageHR", Convert: llmtools.AsNumber},
+	{Name: "max_hr", Path: "maxHR", Convert: llmtools.AsNumber},
+	{Name: "hr_zone_1", Path: "hrTimeInZone_1", Convert: llmtools.AsClock},
+	{Name: "hr_zone_2", Path: "hrTimeInZone_2", Convert: llmtools.AsClock},
+	{Name: "hr_zone_3", Path: "hrTimeInZone_3", Convert: llmtools.AsClock},
+	{Name: "hr_zone_4", Path: "hrTimeInZone_4", Convert: llmtools.AsClock},
+	{Name: "hr_zone_5", Path: "hrTimeInZone_5", Convert: llmtools.AsClock},
 }
 
 // commonFields start every run and strength result.
-var commonFields = []field{
-	{"name", "activityName", asTextValue},
-	{"duration", "duration", asClock},
-	{"calories", "calories", asNumber},
-	{"body_battery_change", "differenceBodyBattery", asNumber},
+var commonFields = []llmtools.Field{
+	{Name: "name", Path: "activityName", Convert: llmtools.AsTextValue},
+	{Name: "duration", Path: "duration", Convert: llmtools.AsClock},
+	{Name: "calories", Path: "calories", Convert: llmtools.AsNumber},
+	{Name: "body_battery_change", Path: "differenceBodyBattery", Convert: llmtools.AsNumber},
 }
 
 // runFields are the run rule's fields besides id, start, end, type and run_walk.
-var runFields = []field{
-	{"place", "locationName", asTextValue},
-	{"distance_km", "distance", asKm},
-	{"moving_time", "movingDuration", asClock},
-	{"elapsed_time", "elapsedDuration", asClock},
-	{"pace_min_km", "averageSpeed", asPace},
-	{"gap_min_km", "avgGradeAdjustedSpeed", asPace},
-	{"max_speed_min_km", "maxSpeed", asPace},
-	{"cadence_avg", "averageRunningCadenceInStepsPerMinute", asNumber},
-	{"cadence_max", "maxRunningCadenceInStepsPerMinute", asNumber},
-	{"stride_m", "avgStrideLength", asMetresCm},
-	{"ground_contact_ms", "avgGroundContactTime", asNumber},
-	{"vertical_oscillation_cm", "avgVerticalOscillation", asNumber},
-	{"vertical_ratio", "avgVerticalRatio", asNumber},
-	{"power_avg", "avgPower", asNumber},
-	{"power_max", "maxPower", asNumber},
-	{"power_norm", "normPower", asNumber},
-	{"power_zone_1", "powerTimeInZone_1", asClock},
-	{"power_zone_2", "powerTimeInZone_2", asClock},
-	{"power_zone_3", "powerTimeInZone_3", asClock},
-	{"power_zone_4", "powerTimeInZone_4", asClock},
-	{"power_zone_5", "powerTimeInZone_5", asClock},
-	{"fastest_1k", "fastestSplit_1000", asClock},
-	{"fastest_mile", "fastestSplit_1609", asClock},
-	{"fastest_5k", "fastestSplit_5000", asClock},
-	{"elev_gain_m", "elevationGain", asNumber},
-	{"elev_loss_m", "elevationLoss", asNumber},
-	{"elev_min_m", "minElevation", asNumber},
-	{"elev_max_m", "maxElevation", asNumber},
-	{"resp_avg", "avgRespirationRate", asNumber},
-	{"resp_min", "minRespirationRate", asNumber},
-	{"resp_max", "maxRespirationRate", asNumber},
-	{"intensity_min_moderate", "moderateIntensityMinutes", asNumber},
-	{"intensity_min_vigorous", "vigorousIntensityMinutes", asNumber},
-	{"temp_min_c", "minTemperature", asNumber},
-	{"temp_max_c", "maxTemperature", asNumber},
-	{"lap_count", "lapCount", asNumber},
+var runFields = []llmtools.Field{
+	{Name: "place", Path: "locationName", Convert: llmtools.AsTextValue},
+	{Name: "distance_km", Path: "distance", Convert: llmtools.AsKm},
+	{Name: "moving_time", Path: "movingDuration", Convert: llmtools.AsClock},
+	{Name: "elapsed_time", Path: "elapsedDuration", Convert: llmtools.AsClock},
+	{Name: "pace_min_km", Path: "averageSpeed", Convert: llmtools.AsPace},
+	{Name: "gap_min_km", Path: "avgGradeAdjustedSpeed", Convert: llmtools.AsPace},
+	{Name: "max_speed_min_km", Path: "maxSpeed", Convert: llmtools.AsPace},
+	{Name: "cadence_avg", Path: "averageRunningCadenceInStepsPerMinute", Convert: llmtools.AsNumber},
+	{Name: "cadence_max", Path: "maxRunningCadenceInStepsPerMinute", Convert: llmtools.AsNumber},
+	{Name: "stride_m", Path: "avgStrideLength", Convert: llmtools.AsMetresCm},
+	{Name: "ground_contact_ms", Path: "avgGroundContactTime", Convert: llmtools.AsNumber},
+	{Name: "vertical_oscillation_cm", Path: "avgVerticalOscillation", Convert: llmtools.AsNumber},
+	{Name: "vertical_ratio", Path: "avgVerticalRatio", Convert: llmtools.AsNumber},
+	{Name: "power_avg", Path: "avgPower", Convert: llmtools.AsNumber},
+	{Name: "power_max", Path: "maxPower", Convert: llmtools.AsNumber},
+	{Name: "power_norm", Path: "normPower", Convert: llmtools.AsNumber},
+	{Name: "power_zone_1", Path: "powerTimeInZone_1", Convert: llmtools.AsClock},
+	{Name: "power_zone_2", Path: "powerTimeInZone_2", Convert: llmtools.AsClock},
+	{Name: "power_zone_3", Path: "powerTimeInZone_3", Convert: llmtools.AsClock},
+	{Name: "power_zone_4", Path: "powerTimeInZone_4", Convert: llmtools.AsClock},
+	{Name: "power_zone_5", Path: "powerTimeInZone_5", Convert: llmtools.AsClock},
+	{Name: "fastest_1k", Path: "fastestSplit_1000", Convert: llmtools.AsClock},
+	{Name: "fastest_mile", Path: "fastestSplit_1609", Convert: llmtools.AsClock},
+	{Name: "fastest_5k", Path: "fastestSplit_5000", Convert: llmtools.AsClock},
+	{Name: "elev_gain_m", Path: "elevationGain", Convert: llmtools.AsNumber},
+	{Name: "elev_loss_m", Path: "elevationLoss", Convert: llmtools.AsNumber},
+	{Name: "elev_min_m", Path: "minElevation", Convert: llmtools.AsNumber},
+	{Name: "elev_max_m", Path: "maxElevation", Convert: llmtools.AsNumber},
+	{Name: "resp_avg", Path: "avgRespirationRate", Convert: llmtools.AsNumber},
+	{Name: "resp_min", Path: "minRespirationRate", Convert: llmtools.AsNumber},
+	{Name: "resp_max", Path: "maxRespirationRate", Convert: llmtools.AsNumber},
+	{Name: "intensity_min_moderate", Path: "moderateIntensityMinutes", Convert: llmtools.AsNumber},
+	{Name: "intensity_min_vigorous", Path: "vigorousIntensityMinutes", Convert: llmtools.AsNumber},
+	{Name: "temp_min_c", Path: "minTemperature", Convert: llmtools.AsNumber},
+	{Name: "temp_max_c", Path: "maxTemperature", Convert: llmtools.AsNumber},
+	{Name: "lap_count", Path: "lapCount", Convert: llmtools.AsNumber},
 }
 
 // strengthFields are the strength rule's fields besides the shared ones and exercises.
-var strengthFields = []field{
-	{"total_sets", "totalSets", asNumber},
-	{"total_reps", "totalReps", asNumber},
+var strengthFields = []llmtools.Field{
+	{Name: "total_sets", Path: "totalSets", Convert: llmtools.AsNumber},
+	{Name: "total_reps", Path: "totalReps", Convert: llmtools.AsNumber},
 }
 
 // exerciseFields map one summarizedExerciseSets entry: weights in grams,
 // durations in milliseconds.
-var exerciseFields = []field{
-	{"category", "category", asTextValue},
-	{"sub_category", "subCategory", asTextValue},
-	{"sets", "sets", asNumber},
-	{"reps", "reps", asNumber},
-	{"max_weight_kg", "maxWeight", asKgGrams},
-	{"volume_kg", "volume", asKgGrams},
-	{"duration", "duration", asClockMs},
+var exerciseFields = []llmtools.Field{ //nolint:dupl // field table, not logic
+	{Name: "category", Path: "category", Convert: llmtools.AsTextValue},
+	{Name: "sub_category", Path: "subCategory", Convert: llmtools.AsTextValue},
+	{Name: "sets", Path: "sets", Convert: llmtools.AsNumber},
+	{Name: "reps", Path: "reps", Convert: llmtools.AsNumber},
+	{Name: "max_weight_kg", Path: "maxWeight", Convert: llmtools.AsKgGrams},
+	{Name: "volume_kg", Path: "volume", Convert: llmtools.AsKgGrams},
+	{Name: "duration", Path: "duration", Convert: llmtools.AsClockMs},
 }
 
 // runWalkKinds maps Garmin's run/walk split summary types to our names.
 var runWalkKinds = map[string]string{"RWD_RUN": "run", "RWD_WALK": "walk", "RWD_STAND": "stand"}
 
 // runWalkFields map one run/walk split summary.
-var runWalkFields = []field{
-	{"count", "noOfSplits", asNumber},
-	{"distance_km", "distance", asKm},
-	{"duration", "duration", asClock},
-	{"pace_min_km", "averageSpeed", asPace},
+var runWalkFields = []llmtools.Field{
+	{Name: "count", Path: "noOfSplits", Convert: llmtools.AsNumber},
+	{Name: "distance_km", Path: "distance", Convert: llmtools.AsKm},
+	{Name: "duration", Path: "duration", Convert: llmtools.AsClock},
+	{Name: "pace_min_km", Path: "averageSpeed", Convert: llmtools.AsPace},
 }
 
 // bookkeeping are the Garmin activity keys the default rule drops: they say
@@ -192,13 +192,13 @@ func (tools *dataTools) listActivities(ctx context.Context, _ int64, arguments s
 	}
 	list := llmtools.List{Key: "activities", Items: make([]map[string]any, 0, len(activities))}
 	for _, activity := range activities {
-		rec, err := decodeRecord(activity.Raw)
+		rec, err := llmtools.DecodeRecord(activity.Raw)
 		if err != nil {
 			return nil, err
 		}
-		item := pickInto(activityHeader(activity, rec), rec, listFields)
+		item := llmtools.PickInto(activityHeader(activity, rec), rec, listFields)
 		if isRun(activity) {
-			pickInto(item, rec, []field{{"pace_min_km", "averageSpeed", asPace}})
+			llmtools.PickInto(item, rec, []llmtools.Field{{Name: "pace_min_km", Path: "averageSpeed", Convert: llmtools.AsPace}})
 		}
 		list.Items = append(list.Items, item)
 	}
@@ -235,7 +235,7 @@ func (tools *dataTools) getActivity(ctx context.Context, _ int64, arguments stri
 
 // activityResult applies the rule for the activity's type.
 func (tools *dataTools) activityResult(ctx context.Context, activity Activity, full bool) (map[string]any, error) {
-	rec, err := decodeRecord(activity.Raw)
+	rec, err := llmtools.DecodeRecord(activity.Raw)
 	if err != nil {
 		return nil, err
 	}
@@ -257,9 +257,9 @@ func isRun(activity Activity) bool {
 
 // activityHeader is the id, start and type every activity result starts
 // with. The start is Garmin's startTimeLocal text, sent unchanged.
-func activityHeader(activity Activity, rec record) map[string]any {
+func activityHeader(activity Activity, rec llmtools.Record) map[string]any {
 	header := map[string]any{"id": activity.ID, "type": activity.TypeKey}
-	if start, ok := rec.at("startTimeLocal").(string); ok && start != "" {
+	if start, ok := rec.At("startTimeLocal").(string); ok && start != "" {
 		header["start"] = start
 	}
 	return header
@@ -267,18 +267,18 @@ func activityHeader(activity Activity, rec record) map[string]any {
 
 // timedHeader is activityHeader plus the end and the fields runs and
 // strength share.
-func timedHeader(activity Activity, rec record) map[string]any {
-	header := pickInto(activityHeader(activity, rec), rec, commonFields)
-	pickInto(header, rec, heartFields)
-	pickInto(header, rec, effectFields)
+func timedHeader(activity Activity, rec llmtools.Record) map[string]any {
+	header := llmtools.PickInto(activityHeader(activity, rec), rec, commonFields)
+	llmtools.PickInto(header, rec, heartFields)
+	llmtools.PickInto(header, rec, effectFields)
 	addEnd(header, activity, rec)
 	return header
 }
 
 // addEnd sets the end from Garmin's endTimeGMT, shown in the start's UTC
 // offset; a missing or unreadable end is left out.
-func addEnd(result map[string]any, activity Activity, rec record) {
-	endText, ok := rec.at("endTimeGMT").(string)
+func addEnd(result map[string]any, activity Activity, rec llmtools.Record) {
+	endText, ok := rec.At("endTimeGMT").(string)
 	if !ok {
 		return
 	}
@@ -288,8 +288,8 @@ func addEnd(result map[string]any, activity Activity, rec record) {
 }
 
 // runActivity is the run rule; full adds the per-km splits.
-func (tools *dataTools) runActivity(ctx context.Context, activity Activity, rec record, full bool) (map[string]any, error) {
-	result := pickInto(timedHeader(activity, rec), rec, runFields)
+func (tools *dataTools) runActivity(ctx context.Context, activity Activity, rec llmtools.Record, full bool) (map[string]any, error) {
+	result := llmtools.PickInto(timedHeader(activity, rec), rec, runFields)
 	if runWalk := runWalkParts(rec); len(runWalk) > 0 {
 		result["run_walk"] = runWalk
 	}
@@ -307,8 +307,8 @@ func (tools *dataTools) runActivity(ctx context.Context, activity Activity, rec 
 }
 
 // runWalkParts maps the run/walk split summaries by our kind name.
-func runWalkParts(rec record) map[string]any {
-	summaries, _ := rec.at("splitSummaries").([]any) // not a list: no parts
+func runWalkParts(rec llmtools.Record) map[string]any {
+	summaries, _ := rec.At("splitSummaries").([]any) // not a list: no parts
 	parts := map[string]any{}
 	for _, summary := range summaries {
 		object, ok := summary.(map[string]any)
@@ -317,7 +317,7 @@ func runWalkParts(rec record) map[string]any {
 		}
 		kind, ok := runWalkKinds[fmt.Sprint(object["splitType"])]
 		if ok {
-			parts[kind] = pickInto(map[string]any{}, object, runWalkFields)
+			parts[kind] = llmtools.PickInto(map[string]any{}, object, runWalkFields)
 		}
 	}
 	return parts
@@ -350,9 +350,9 @@ func splitItems(splits []Split) []map[string]any {
 }
 
 // strengthActivity is the strength rule. Full is the same.
-func strengthActivity(activity Activity, rec record) map[string]any {
-	result := pickInto(timedHeader(activity, rec), rec, strengthFields)
-	if exercises := exerciseItems(rec.at("summarizedExerciseSets")); exercises != nil {
+func strengthActivity(activity Activity, rec llmtools.Record) map[string]any {
+	result := llmtools.PickInto(timedHeader(activity, rec), rec, strengthFields)
+	if exercises := exerciseItems(rec.At("summarizedExerciseSets")); exercises != nil {
 		result["exercises"] = exercises
 	}
 	return result
@@ -364,7 +364,7 @@ func exerciseItems(value any) any {
 	items := make([]any, 0, len(sets))
 	for _, set := range sets {
 		if object, ok := set.(map[string]any); ok {
-			items = append(items, pickInto(map[string]any{}, object, exerciseFields))
+			items = append(items, llmtools.PickInto(map[string]any{}, object, exerciseFields))
 		}
 	}
 	if len(items) == 0 {
@@ -374,17 +374,17 @@ func exerciseItems(value any) any {
 }
 
 // activityCleaner is the default rule's walk.
-var activityCleaner = cleaner{
-	drop:   func(key string) bool { return bookkeeping[key] || isPrivate(key) },
-	rename: renameActivityKey,
+var activityCleaner = llmtools.Cleaner{
+	Drop:   func(key string) bool { return bookkeeping[key] || llmtools.IsPrivate(key) },
+	Rename: renameActivityKey,
 }
 
 // defaultActivity is the rule for every type but runs and strength: Garmin's
 // own fields, cleaned, in snake_case, with units converted where the key
 // names them, with start and end as the other rules give them. Full is the
 // same.
-func defaultActivity(activity Activity, rec record) map[string]any {
-	cleaned, _ := activityCleaner.clean(map[string]any(rec)).(map[string]any) // nothing left: empty
+func defaultActivity(activity Activity, rec llmtools.Record) map[string]any {
+	cleaned, _ := activityCleaner.Clean(map[string]any(rec)).(map[string]any) // nothing left: empty
 	result := activityHeader(activity, rec)
 	maps.Copy(result, cleaned)
 	addEnd(result, activity, rec)
@@ -403,20 +403,20 @@ func renameActivityKey(key string, value any) (string, any, bool) {
 	case key == "avgElevation" && value == noElevation:
 		return key, nil, true
 	case key == "distance":
-		return "distance_km", asKm(value), true
+		return "distance_km", llmtools.AsKm(value), true
 	case key == "poolLength":
-		return "pool_length_m", asMetresCm(value), true
+		return "pool_length_m", llmtools.AsMetresCm(value), true
 	case key == "activityType":
 		return "type", activityTypeKey(value), true
 	case strings.HasSuffix(key, "InMeters"):
-		return snakeCase(strings.TrimSuffix(key, "InMeters")) + "_m", value, false
+		return llmtools.SnakeCase(strings.TrimSuffix(key, "InMeters")) + "_m", value, false
 	case strings.HasSuffix(key, "Speed") && key != "maxVerticalSpeed":
-		return snakeCase(key) + "_min_km", asPace(value), true
+		return llmtools.SnakeCase(key) + "_min_km", llmtools.AsPace(value), true
 	case key == "duration" || strings.HasSuffix(key, "Duration") ||
 		strings.HasPrefix(key, "hrTimeInZone_") || strings.HasPrefix(key, "fastestSplit_"):
-		return snakeCase(key), asClock(value), true
+		return llmtools.SnakeCase(key), llmtools.AsClock(value), true
 	default:
-		return snakeCase(key), value, false
+		return llmtools.SnakeCase(key), value, false
 	}
 }
 

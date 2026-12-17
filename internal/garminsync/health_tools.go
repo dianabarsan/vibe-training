@@ -19,84 +19,84 @@ const (
 )
 
 // dailyFields are get_daily's fields besides date and stress_share.
-var dailyFields = []field{
-	{"steps", "movement.steps.value", asNumber},
-	{"floors_up", "movement.floorsAscended.value", asNumber},
-	{"floors_down", "movement.floorsDescended.value", asNumber},
-	{"calories_total", "calories.burnedTotal", asNumber},
-	{"calories_active", "calories.burnedActive", asNumber},
-	{"calories_resting", "calories.burnedResting", asNumber},
-	{"hr_resting", "heartRate.restingValue", asNumber},
-	{"hr_min", "heartRate.minValue", asNumber},
-	{"hr_max", "heartRate.maxValue", asNumber},
-	{"intensity_min_moderate", "intensityMinutes.moderate", asNumber},
-	{"intensity_min_vigorous", "intensityMinutes.vigorous", asNumber},
-	{"resp_avg", "respiration.avgValue", asNumber},
-	{"resp_min", "respiration.minValue", asNumber},
-	{"resp_max", "respiration.maxValue", asNumber},
-	{"stress_avg", "stress.avgLevel", asNumber},
-	{"stress_max", "stress.maxLevel", asNumber},
-	{"stress_label", "stress.qualifier", asTextValue},
-	{"body_battery_min", "bodyBattery.minValue", asNumber},
-	{"body_battery_max", "bodyBattery.maxValue", asNumber},
-	{"body_battery_charged", "bodyBattery.chargedValue", asNumber},
-	{"body_battery_drained", "bodyBattery.drainedValue", asNumber},
-	{"body_battery_latest", "bodyBattery.latestValue", asNumber},
-	{"body_battery_feedback", "bodyBattery.endOfDayDynamicFeedbackEvent.feedbackLongType", asTextValue},
+var dailyFields = []llmtools.Field{
+	{Name: "steps", Path: "movement.steps.value", Convert: llmtools.AsNumber},
+	{Name: "floors_up", Path: "movement.floorsAscended.value", Convert: llmtools.AsNumber},
+	{Name: "floors_down", Path: "movement.floorsDescended.value", Convert: llmtools.AsNumber},
+	{Name: "calories_total", Path: "calories.burnedTotal", Convert: llmtools.AsNumber},
+	{Name: "calories_active", Path: "calories.burnedActive", Convert: llmtools.AsNumber},
+	{Name: "calories_resting", Path: "calories.burnedResting", Convert: llmtools.AsNumber},
+	{Name: "hr_resting", Path: "heartRate.restingValue", Convert: llmtools.AsNumber},
+	{Name: "hr_min", Path: "heartRate.minValue", Convert: llmtools.AsNumber},
+	{Name: "hr_max", Path: "heartRate.maxValue", Convert: llmtools.AsNumber},
+	{Name: "intensity_min_moderate", Path: "intensityMinutes.moderate", Convert: llmtools.AsNumber},
+	{Name: "intensity_min_vigorous", Path: "intensityMinutes.vigorous", Convert: llmtools.AsNumber},
+	{Name: "resp_avg", Path: "respiration.avgValue", Convert: llmtools.AsNumber},
+	{Name: "resp_min", Path: "respiration.minValue", Convert: llmtools.AsNumber},
+	{Name: "resp_max", Path: "respiration.maxValue", Convert: llmtools.AsNumber},
+	{Name: "stress_avg", Path: "stress.avgLevel", Convert: llmtools.AsNumber},
+	{Name: "stress_max", Path: "stress.maxLevel", Convert: llmtools.AsNumber},
+	{Name: "stress_label", Path: "stress.qualifier", Convert: llmtools.AsTextValue},
+	{Name: "body_battery_min", Path: "bodyBattery.minValue", Convert: llmtools.AsNumber},
+	{Name: "body_battery_max", Path: "bodyBattery.maxValue", Convert: llmtools.AsNumber},
+	{Name: "body_battery_charged", Path: "bodyBattery.chargedValue", Convert: llmtools.AsNumber},
+	{Name: "body_battery_drained", Path: "bodyBattery.drainedValue", Convert: llmtools.AsNumber},
+	{Name: "body_battery_latest", Path: "bodyBattery.latestValue", Convert: llmtools.AsNumber},
+	{Name: "body_battery_feedback", Path: "bodyBattery.endOfDayDynamicFeedbackEvent.feedbackLongType", Convert: llmtools.AsTextValue},
 }
 
 // stressShareFields are get_daily's stress_share parts: Garmin's fractions as
 // whole percentages.
-var stressShareFields = []field{
-	{"rest", "stress.restProportion", asPercent},
-	{"low", "stress.lowStressProportion", asPercent},
-	{"medium", "stress.mediumStressProportion", asPercent},
-	{"high", "stress.highStressProportion", asPercent},
-	{"activity", "stress.activityProportion", asPercent},
+var stressShareFields = []llmtools.Field{
+	{Name: "rest", Path: "stress.restProportion", Convert: llmtools.AsPercent},
+	{Name: "low", Path: "stress.lowStressProportion", Convert: llmtools.AsPercent},
+	{Name: "medium", Path: "stress.mediumStressProportion", Convert: llmtools.AsPercent},
+	{Name: "high", Path: "stress.highStressProportion", Convert: llmtools.AsPercent},
+	{Name: "activity", Path: "stress.activityProportion", Convert: llmtools.AsPercent},
 }
 
 // hrvFields are get_hrv's fields besides date.
-var hrvFields = []field{
-	{"last_night_avg", "lastNightAvg", asNumber},
-	{"weekly_avg", "weeklyAvg", asNumber},
-	{"last_night_5min_high", "lastNight5MinHigh", asNumber},
-	{"baseline_low_upper", "baseline.lowUpper", asNumber},
-	{"baseline_balanced_low", "baseline.balancedLow", asNumber},
-	{"baseline_balanced_upper", "baseline.balancedUpper", asNumber},
-	{"status", "status", asTextValue},
-	{"feedback", "feedbackPhrase", asTextValue},
+var hrvFields = []llmtools.Field{
+	{Name: "last_night_avg", Path: "lastNightAvg", Convert: llmtools.AsNumber},
+	{Name: "weekly_avg", Path: "weeklyAvg", Convert: llmtools.AsNumber},
+	{Name: "last_night_5min_high", Path: "lastNight5MinHigh", Convert: llmtools.AsNumber},
+	{Name: "baseline_low_upper", Path: "baseline.lowUpper", Convert: llmtools.AsNumber},
+	{Name: "baseline_balanced_low", Path: "baseline.balancedLow", Convert: llmtools.AsNumber},
+	{Name: "baseline_balanced_upper", Path: "baseline.balancedUpper", Convert: llmtools.AsNumber},
+	{Name: "status", Path: "status", Convert: llmtools.AsTextValue},
+	{Name: "feedback", Path: "feedbackPhrase", Convert: llmtools.AsTextValue},
 }
 
 // vo2maxFields are get_vo2max's fields besides date.
-var vo2maxFields = []field{
-	{"vo2max", "generic.vo2MaxPreciseValue", asNumber},
-	{"sport", "generic.sport", asTextValue},
-	{"sub_sport", "generic.subSport", asTextValue},
-	{"cycling_vo2max", "cycling.vo2MaxPreciseValue", asNumber},
+var vo2maxFields = []llmtools.Field{
+	{Name: "vo2max", Path: "generic.vo2MaxPreciseValue", Convert: llmtools.AsNumber},
+	{Name: "sport", Path: "generic.sport", Convert: llmtools.AsTextValue},
+	{Name: "sub_sport", Path: "generic.subSport", Convert: llmtools.AsTextValue},
+	{Name: "cycling_vo2max", Path: "cycling.vo2MaxPreciseValue", Convert: llmtools.AsNumber},
 }
 
 // sleepFields are get_sleep's fields besides date, start and end.
-var sleepFields = []field{
-	{"sleep", "sleepTimeSeconds", asClock},
-	{"nap", "napTimeSeconds", asClock},
-	{"score", "sleepScores.overall.value", asNumber},
-	{"score_label", "sleepScores.overall.qualifierKey", asTextValue},
-	{"avg_hr", "avgHeartRate", asNumber},
-	{"spo2_avg", "averageSpO2Value", asNumber},
-	{"spo2_low", "lowestSpO2Value", asNumber},
-	{"resp_avg", "averageRespirationValue", asNumber},
-	{"resp_low", "lowestRespirationValue", asNumber},
-	{"resp_high", "highestRespirationValue", asNumber},
-	{"avg_stress", "avgSleepStress", asNumber},
-	{"feedback", "sleepScoreFeedback", asTextValue},
-	{"insight", "sleepScoreInsight", asTextValue},
-	{"personal_insight", "sleepScorePersonalizedInsight", asTextValue},
+var sleepFields = []llmtools.Field{
+	{Name: "sleep", Path: "sleepTimeSeconds", Convert: llmtools.AsClock},
+	{Name: "nap", Path: "napTimeSeconds", Convert: llmtools.AsClock},
+	{Name: "score", Path: "sleepScores.overall.value", Convert: llmtools.AsNumber},
+	{Name: "score_label", Path: "sleepScores.overall.qualifierKey", Convert: llmtools.AsTextValue},
+	{Name: "avg_hr", Path: "avgHeartRate", Convert: llmtools.AsNumber},
+	{Name: "spo2_avg", Path: "averageSpO2Value", Convert: llmtools.AsNumber},
+	{Name: "spo2_low", Path: "lowestSpO2Value", Convert: llmtools.AsNumber},
+	{Name: "resp_avg", Path: "averageRespirationValue", Convert: llmtools.AsNumber},
+	{Name: "resp_low", Path: "lowestRespirationValue", Convert: llmtools.AsNumber},
+	{Name: "resp_high", Path: "highestRespirationValue", Convert: llmtools.AsNumber},
+	{Name: "avg_stress", Path: "avgSleepStress", Convert: llmtools.AsNumber},
+	{Name: "feedback", Path: "sleepScoreFeedback", Convert: llmtools.AsTextValue},
+	{Name: "insight", Path: "sleepScoreInsight", Convert: llmtools.AsTextValue},
+	{Name: "personal_insight", Path: "sleepScorePersonalizedInsight", Convert: llmtools.AsTextValue},
 }
 
 // isHealthBookkeeping reports a health key that only identifies records,
 // people or devices: id, uuid and any *Id, *ID, *PK or *Pk key.
 func isHealthBookkeeping(key string) bool {
-	if key == "id" || key == "uuid" || isPrivate(key) {
+	if key == "id" || key == "uuid" || llmtools.IsPrivate(key) {
 		return true
 	}
 	for _, suffix := range []string{"Id", "ID", "PK", "Pk"} {
@@ -111,11 +111,11 @@ func isHealthBookkeeping(key string) bool {
 // bookkeeping. Sleep keeps its stage timeline (`sleepLevels`) and drops the
 // per-minute series lists.
 var (
-	healthFull = cleaner{drop: isHealthBookkeeping}
-	sleepFull  = cleaner{
-		drop:      isHealthBookkeeping,
-		dropLists: true,
-		keepLists: map[string]bool{"sleepLevels": true},
+	healthFull = llmtools.Cleaner{Drop: isHealthBookkeeping}
+	sleepFull  = llmtools.Cleaner{
+		Drop:      isHealthBookkeeping,
+		DropLists: true,
+		KeepLists: map[string]bool{"sleepLevels": true},
 	}
 )
 
@@ -127,7 +127,7 @@ type rangeArguments struct {
 }
 
 // shallowItem maps one stored day for the model.
-type shallowItem func(item map[string]any, rec record)
+type shallowItem func(item map[string]any, rec llmtools.Record)
 
 // healthList reads kind over the arguments' range. Each item carries the day
 // as date; full items are the cleaned stored record when full is set.
@@ -136,7 +136,7 @@ func (tools *dataTools) healthList(
 	arguments string,
 	kind string,
 	key string,
-	full *cleaner,
+	full *llmtools.Cleaner,
 	shallow shallowItem,
 ) (any, error) {
 	var parsed rangeArguments
@@ -153,13 +153,13 @@ func (tools *dataTools) healthList(
 	}
 	list := llmtools.List{Key: key, Items: make([]map[string]any, 0, len(stored))}
 	for _, day := range stored {
-		rec, err := decodeRecord(day.Raw)
+		rec, err := llmtools.DecodeRecord(day.Raw)
 		if err != nil {
 			return nil, err
 		}
 		item := map[string]any{}
 		if parsed.Full && full != nil {
-			cleaned, _ := full.clean(map[string]any(rec)).(map[string]any) // nothing left: date only
+			cleaned, _ := full.Clean(map[string]any(rec)).(map[string]any) // nothing left: date only
 			maps.Copy(item, cleaned)
 		} else {
 			shallow(item, rec)
@@ -171,18 +171,21 @@ func (tools *dataTools) healthList(
 }
 
 func (tools *dataTools) getSleep(ctx context.Context, _ int64, arguments string) (any, error) {
-	asLocal := numeric(func(ms float64) any { return formatters.LocalTime(time.UnixMilli(int64(ms)).In(tools.location)) })
-	times := []field{{"start", "sleepStartTimestampGMT", asLocal}, {"end", "sleepEndTimestampGMT", asLocal}}
-	return tools.healthList(ctx, arguments, kindSleep, "nights", &sleepFull, func(item map[string]any, rec record) {
-		pickInto(item, rec, times)
-		pickInto(item, rec, sleepFields)
+	asLocal := llmtools.Numeric(func(ms float64) any { return formatters.LocalTime(time.UnixMilli(int64(ms)).In(tools.location)) })
+	times := []llmtools.Field{
+		{Name: "start", Path: "sleepStartTimestampGMT", Convert: asLocal},
+		{Name: "end", Path: "sleepEndTimestampGMT", Convert: asLocal},
+	}
+	return tools.healthList(ctx, arguments, kindSleep, "nights", &sleepFull, func(item map[string]any, rec llmtools.Record) {
+		llmtools.PickInto(item, rec, times)
+		llmtools.PickInto(item, rec, sleepFields)
 	})
 }
 
 func (tools *dataTools) getDaily(ctx context.Context, _ int64, arguments string) (any, error) {
-	return tools.healthList(ctx, arguments, kindDaily, "days", &healthFull, func(item map[string]any, rec record) {
-		pickInto(item, rec, dailyFields)
-		if share := pickInto(map[string]any{}, rec, stressShareFields); len(share) > 0 {
+	return tools.healthList(ctx, arguments, kindDaily, "days", &healthFull, func(item map[string]any, rec llmtools.Record) {
+		llmtools.PickInto(item, rec, dailyFields)
+		if share := llmtools.PickInto(map[string]any{}, rec, stressShareFields); len(share) > 0 {
 			item["stress_share"] = share
 		}
 	})
@@ -191,13 +194,13 @@ func (tools *dataTools) getDaily(ctx context.Context, _ int64, arguments string)
 // getHRV and getVO2Max keep nothing beyond their picked fields, so full is
 // the same as shallow.
 func (tools *dataTools) getHRV(ctx context.Context, _ int64, arguments string) (any, error) {
-	return tools.healthList(ctx, arguments, kindHRV, "days", nil, func(item map[string]any, rec record) {
-		pickInto(item, rec, hrvFields)
+	return tools.healthList(ctx, arguments, kindHRV, "days", nil, func(item map[string]any, rec llmtools.Record) {
+		llmtools.PickInto(item, rec, hrvFields)
 	})
 }
 
 func (tools *dataTools) getVO2Max(ctx context.Context, _ int64, arguments string) (any, error) {
-	return tools.healthList(ctx, arguments, kindVO2Max, "days", nil, func(item map[string]any, rec record) {
-		pickInto(item, rec, vo2maxFields)
+	return tools.healthList(ctx, arguments, kindVO2Max, "days", nil, func(item map[string]any, rec llmtools.Record) {
+		llmtools.PickInto(item, rec, vo2maxFields)
 	})
 }
