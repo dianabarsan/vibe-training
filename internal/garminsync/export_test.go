@@ -60,9 +60,6 @@ func (worker *Worker) PendingTrigger() string {
 // SyncStatusBody is syncStatusBody.
 var SyncStatusBody = syncStatusBody
 
-// BuildTools is buildTools.
-var BuildTools = buildTools
-
 // PretendSyncing marks a sync as running, as runSync does, and returns
 // whether its stop was called.
 func (worker *Worker) PretendSyncing(t *testing.T) (stopped func() bool) {

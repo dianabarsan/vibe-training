@@ -44,8 +44,8 @@ the database closes.
 | Package | Tables it owns | Routes | Tools | Background work |
 |---|---|---|---|---|
 | `activities` | `activities`, `splits` | `GET /api/data/activities`, `…/activities/{id}/splits`, `…/activity-count` | `list_activities`, `get_activity` | — (the sync calls it) |
-| `health` | `health_days` | — | — | daily health data |
-| `garminsync` | `sync_progress`, `syncs`, `sync_failures`, `refused_health_types` | `/api/data/sync-status`, `…/health-count`, `…/sync`, `…/sync/stop`, `…/fetch-year` | `get_sleep`, `get_daily`, `get_hrv`, `get_vo2max` | Garmin sync worker |
+| `health` | `health_days` | `GET /api/data/health-count` | `get_sleep`, `get_daily`, `get_hrv`, `get_vo2max` | daily health data |
+| `garminsync` | `sync_progress`, `syncs`, `sync_failures`, `refused_health_types` | `/api/data/sync-status`, `…/sync`, `…/sync/stop`, `…/fetch-year` | — | Garmin sync worker |
 | `chats` | `chats`, `messages` | `/api/chats*` | `get_chat` | chat turns, live streams |
 | `memories` | `about_me`, `memories`, `memory_archive` | `/api/memory*` | `remember`, `forget`, `get_about_me_history` | about-me splitter |
 | `history` | `documents` | `GET /api/history/status` | — | embedder |
@@ -286,7 +286,7 @@ Everything under `/api/` except login and logout needs the login cookie.
 | `GET /api/check-auth` | am I logged in | — |
 | `GET /api/data/sync-status` | sync state, retry time, skipped items, unavailable health types, history start | `sync_progress`, `syncs`, `sync_failures`, `errors` |
 | `GET /api/data/activity-count` | stored activities per type, runs with splits | `activities`, `splits` |
-| `GET /api/data/health-count` | stored days per health type (served by `garminsync` until `health` exists) | `health_days` |
+| `GET /api/data/health-count` | stored days per health type | `health_days` |
 | `GET /api/data/activities` | activity list | `activities` |
 | `GET /api/data/activities/{id}/splits` | one activity's splits | `splits` |
 | `POST /api/data/sync`, `POST /api/data/sync/stop` | start / stop a sync | Garmin → data tables |

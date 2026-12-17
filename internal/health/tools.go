@@ -1,4 +1,4 @@
-package garminsync
+package health
 
 import (
 	"time"
@@ -20,7 +20,7 @@ type dataTools struct {
 	location *time.Location
 }
 
-// buildTools is garminsync's tool builder: the health tools over
+// buildTools is the health tool builder: the health tools over
 // env's database, in the order the model sees them.
 func buildTools(env llmtools.Env, _ llmconnector.Model, _ garminconnector.Garmin) []llmtools.Tool {
 	tools := &dataTools{database: env.DB, location: env.Config.Location}

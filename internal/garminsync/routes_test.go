@@ -15,7 +15,6 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/config"
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
-	"github.com/dianabarsan/vibe-training/internal/health"
 	"github.com/dianabarsan/vibe-training/internal/llmtools"
 )
 
@@ -67,7 +66,6 @@ func closeNow(t *testing.T, database *db.DB) {
 func TestDataRoutes(t *testing.T) {
 	got := slices.Sorted(maps.Keys(newRouteFixture(t).feature.Routes()))
 	want := []string{
-		"GET /api/data/health-count",
 		"GET /api/data/sync-status",
 		"POST /api/data/fetch-year",
 		"POST /api/data/sync",
@@ -164,33 +162,6 @@ func TestSyncStatusError(t *testing.T) {
 
 	rec := fixture.call(t, "GET /api/data/sync-status", "")
 
-	if rec.Code != http.StatusInternalServerError || strings.Contains(rec.Body.String(), "closed") {
-		t.Errorf("got %d %s, want 500 without the database's words", rec.Code, rec.Body)
-	}
-}
-
-func TestHealthCount(t *testing.T) {
-	fixture := newRouteFixture(t)
-	if got := strings.TrimSpace(fixture.call(t, "GET /api/data/health-count", "").Body.String()); got != `{"health":{}}` {
-		t.Errorf("empty store body = %s", got)
-	}
-	for _, day := range []string{"2026-12-02", "2026-12-03"} {
-		if err := health.UpsertDay(t.Context(), fixture.database, health.TypeSleep, day, []byte(`{}`)); err != nil {
-			t.Fatalf("UpsertHealthDay: %v", err)
-		}
-	}
-
-	rec := fixture.call(t, "GET /api/data/health-count", "")
-
-	if got := strings.TrimSpace(rec.Body.String()); rec.Code != http.StatusOK || got != `{"health":{"sleep":2}}` {
-		t.Errorf("got %d %s", rec.Code, got)
-	}
-}
-
-func TestHealthCountError(t *testing.T) {
-	fixture := newRouteFixture(t)
-	closeNow(t, fixture.database)
-	rec := fixture.call(t, "GET /api/data/health-count", "")
 	if rec.Code != http.StatusInternalServerError || strings.Contains(rec.Body.String(), "closed") {
 		t.Errorf("got %d %s, want 500 without the database's words", rec.Code, rec.Body)
 	}

@@ -1,4 +1,4 @@
-package garminsync_test
+package health_test
 
 import (
 	"slices"
@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/config"
-	"github.com/dianabarsan/vibe-training/internal/garminsync"
+	"github.com/dianabarsan/vibe-training/internal/health"
 	"github.com/dianabarsan/vibe-training/internal/llmtools"
 )
 
@@ -70,7 +70,7 @@ func TestToolBadArguments(t *testing.T) {
 	}
 }
 
-func TestInitRegistersGarminTools(t *testing.T) {
+func TestInitRegistersHealthTools(t *testing.T) {
 	env := llmtools.Env{DB: openStore(t), Config: config.Config{Location: time.UTC}, Now: time.Now}
 	// The test binary also links activities, whose tools register too.
 	var names []string
@@ -83,9 +83,9 @@ func TestInitRegistersGarminTools(t *testing.T) {
 	if !slices.Equal(names, want) {
 		t.Errorf("registered tools = %v, want %v", names, want)
 	}
-	own := garminsync.BuildTools(env, nil, nil)
+	own := health.BuildTools(env, nil, nil)
 	if len(own) != len(want) {
-		t.Errorf("garminsync builds %d tools, want only the %d health tools", len(own), len(want))
+		t.Errorf("health builds %d tools, want the %d health tools", len(own), len(want))
 	}
 }
 

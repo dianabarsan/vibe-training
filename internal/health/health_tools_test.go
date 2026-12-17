@@ -1,4 +1,4 @@
-package garminsync_test
+package health_test
 
 import (
 	"strings"

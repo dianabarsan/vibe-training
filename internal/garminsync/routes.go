@@ -6,22 +6,20 @@ import (
 	"slices"
 	"time"
 
-	"github.com/dianabarsan/vibe-training/internal/health"
 	"github.com/dianabarsan/vibe-training/internal/server"
 )
 
 // maxSyncBodyBytes limits the sync request body; it holds one short word.
 const maxSyncBodyBytes = 1 << 10
 
-// Routes returns the sync's routes: its status, the health day counts (until
-// health has its own package), sync, stop sync and fetch another year.
+// Routes returns the sync's routes: its status, sync, stop sync and fetch
+// another year.
 func (feature *Feature) Routes() map[string]http.HandlerFunc {
 	return map[string]http.HandlerFunc{
-		"GET /api/data/sync-status":  feature.syncStatus,
-		"GET /api/data/health-count": feature.healthCount,
-		"POST /api/data/sync":        feature.sync,
-		"POST /api/data/sync/stop":   feature.stopSync,
-		"POST /api/data/fetch-year":  feature.fetchYear,
+		"GET /api/data/sync-status": feature.syncStatus,
+		"POST /api/data/sync":       feature.sync,
+		"POST /api/data/sync/stop":  feature.stopSync,
+		"POST /api/data/fetch-year": feature.fetchYear,
 	}
 }
 
@@ -32,10 +30,6 @@ type syncStatusJSON struct {
 	SkippedItems int        `json:"skippedItems"`
 	Unavailable  []string   `json:"unavailable"`
 	HistoryFrom  string     `json:"historyFrom"`
-}
-
-type healthCountJSON struct {
-	Health map[string]int `json:"health"`
 }
 
 // syncStatus only reads: the web app asks for a sync through POST
@@ -61,16 +55,6 @@ func syncStatusBody(status Status, historyFrom string) syncStatusJSON {
 		Unavailable:  nonNil(status.Unavailable),
 		HistoryFrom:  historyFrom,
 	}
-}
-
-// healthCount answers the number of stored days per health type.
-func (feature *Feature) healthCount(writer http.ResponseWriter, request *http.Request) {
-	counts, err := health.Counts(request.Context(), feature.database)
-	if err != nil {
-		server.InternalError(writer, "read health counts", err)
-		return
-	}
-	server.WriteJSON(writer, http.StatusOK, healthCountJSON{Health: nonNilMap(counts)})
 }
 
 // syncBody is the body of POST /api/data/sync.
@@ -125,12 +109,4 @@ func nonNil(list []string) []string {
 		return []string{}
 	}
 	return list
-}
-
-// nonNilMap makes a nil map encode as {} instead of null.
-func nonNilMap(counts map[string]int) map[string]int {
-	if counts == nil {
-		return map[string]int{}
-	}
-	return counts
 }

@@ -1,4 +1,4 @@
-package garminsync
+package health
 
 import (
 	"context"
@@ -7,18 +7,10 @@ import (
 	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/formatters"
-	"github.com/dianabarsan/vibe-training/internal/health"
 	"github.com/dianabarsan/vibe-training/internal/llmtools"
 )
 
 // Health types as the store keeps them.
-const (
-	typeSleep  = "sleep"
-	typeDaily  = "daily"
-	typeHRV    = "hrv"
-	typeVO2Max = "vo2max"
-)
-
 // dailyFields are get_daily's fields besides date and stress_share.
 var dailyFields = []llmtools.Field{
 	{Name: "steps", Path: "movement.steps.value", Convert: llmtools.AsNumber},
@@ -148,7 +140,7 @@ func (tools *dataTools) healthList(
 	if err != nil {
 		return nil, err
 	}
-	stored, err := health.Days(ctx, tools.database, healthType, days.From, days.To)
+	stored, err := Days(ctx, tools.database, healthType, days.From, days.To)
 	if err != nil {
 		return nil, err
 	}
@@ -177,14 +169,14 @@ func (tools *dataTools) getSleep(ctx context.Context, _ int64, arguments string)
 		{Name: "start", Path: "sleepStartTimestampGMT", Convert: asLocal},
 		{Name: "end", Path: "sleepEndTimestampGMT", Convert: asLocal},
 	}
-	return tools.healthList(ctx, arguments, typeSleep, "nights", &sleepFull, func(item map[string]any, rec llmtools.Record) {
+	return tools.healthList(ctx, arguments, TypeSleep, "nights", &sleepFull, func(item map[string]any, rec llmtools.Record) {
 		llmtools.PickInto(item, rec, times)
 		llmtools.PickInto(item, rec, sleepFields)
 	})
 }
 
 func (tools *dataTools) getDaily(ctx context.Context, _ int64, arguments string) (any, error) {
-	return tools.healthList(ctx, arguments, typeDaily, "days", &healthFull, func(item map[string]any, rec llmtools.Record) {
+	return tools.healthList(ctx, arguments, TypeDaily, "days", &healthFull, func(item map[string]any, rec llmtools.Record) {
 		llmtools.PickInto(item, rec, dailyFields)
 		if share := llmtools.PickInto(map[string]any{}, rec, stressShareFields); len(share) > 0 {
 			item["stress_share"] = share
@@ -195,13 +187,13 @@ func (tools *dataTools) getDaily(ctx context.Context, _ int64, arguments string)
 // getHRV and getVO2Max keep nothing beyond their picked fields, so full is
 // the same as shallow.
 func (tools *dataTools) getHRV(ctx context.Context, _ int64, arguments string) (any, error) {
-	return tools.healthList(ctx, arguments, typeHRV, "days", nil, func(item map[string]any, rec llmtools.Record) {
+	return tools.healthList(ctx, arguments, TypeHRV, "days", nil, func(item map[string]any, rec llmtools.Record) {
 		llmtools.PickInto(item, rec, hrvFields)
 	})
 }
 
 func (tools *dataTools) getVO2Max(ctx context.Context, _ int64, arguments string) (any, error) {
-	return tools.healthList(ctx, arguments, typeVO2Max, "days", nil, func(item map[string]any, rec llmtools.Record) {
+	return tools.healthList(ctx, arguments, TypeVO2Max, "days", nil, func(item map[string]any, rec llmtools.Record) {
 		llmtools.PickInto(item, rec, vo2maxFields)
 	})
 }

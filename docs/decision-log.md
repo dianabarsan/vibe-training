@@ -145,3 +145,11 @@ Copied from the plan's working ledger, 2026-12-16.
   - The `health` tests use a small `stubGarmin` that embeds the interface, instead of copying the 300-line fake.
   - The constants and `Day` live in `health.go`, not the queries file, because they hold no SQL.
   - Cost if wrong: small moves.
+- Health plan Tasks 3 and 4 in one commit:
+  - The model's tool order comes from Go's package init order, which follows the import graph and then the import path. After Task 3 alone, `health` (which did not yet import `server`) initialised before `activities`, so `get_sleep` came before `list_activities` and `chats.TestDefinitions` failed. Task 4 adds the `server` import, which restores the old order.
+  - So both tasks go in one commit, keeping every commit green.
+  - Cost if wrong: none, but the order stays tied to the import graph (see the final report).
+- Health Task 3: the 15 tool test helpers were copied into `health/helpers_test.go` by name and dropped from `garminsync`, where nothing used them any more.
+- Health Task 4:
+  - `nonNilMap` was removed; `healthCount` turns a nil map into `{}` itself, because it was the only caller.
+  - The `health` route fixture calls the handler directly, because the route has no path values.
