@@ -43,6 +43,8 @@ These come from `docs/designs/2026-12-17-activities-package-questions.md`.
 3. **The sync reads the kind list from `health`.**
 4. **Test helpers are copied** for the `health` tests, as for activities.
 5. **The table `refused_kinds` is renamed `refused_health_types`** (owner, 2026-12-17), through a new migration.
+6. **"type", not "kind"** (owner, 2026-12-17: "everything that says "kind" should be "type"").
+7. **Everything in the health and sync code listed under question 7 changes from "kind" to "type".** This covers columns, names, parameters, the JSON field and the item names.
 
 ## Questions
 
@@ -56,6 +58,8 @@ For activities we did the following:
 Does health follow the same split? If yes:
 - `FetchDays(kind)`, the day storing, `HealthDays`, `HealthDayCounts`, the `Kind*` names, the kind list, the four tools and `GET /api/data/health-count` move to `health`;
 - `healthChunk`, the `ErrForbidden` check and all refused-kind code stay in `garminsync`.
+
+A: health follows the split. 
 
 ### 2. Where do the refused-kind functions go?
 
@@ -100,3 +104,13 @@ If the answer to question 6 is "type", does the change go beyond the table? Thin
 ### 8. File name
 
 What is the name of the `garminsync` file that holds the refused-type functions?
+
+### 9. "kind" outside health and sync
+
+"kind" is also used outside health and sync (files that mention it, by folder):
+- `internal/memories` (12): `Memory.Kind`, `KindFact`, `KindCoachNote`, the `kind` column of `memories`;
+- `internal/history` (5) and `internal/search` (5): the kind of each `documents` row, such as `KindMemoryArchive`;
+- `internal/chats` (10), `internal/formatters` (2), `internal/activities` (2), `internal/garminconnector` (1), `internal/db` (1) and five migrations;
+- the web app: `web/src/api` (3), `features/chat` (3), `features/memory` (2), `features/data` (1).
+
+Does "everything" include these, or only health and sync?
