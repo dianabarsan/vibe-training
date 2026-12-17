@@ -31,6 +31,18 @@ These come from `docs/designs/2026-12-17-activities-package-questions.md`.
 
 **Users outside garminsync:** none.
 
+## Decided (owner, 2026-12-17)
+
+1. **Health follows the same split as activities.** These move to `health`:
+   - `FetchDays(kind)` and the day storing;
+   - `HealthDays`, `HealthDayCounts`, the `Kind*` names and the kind list;
+   - the four tools and `GET /api/data/health-count`.
+
+   `healthChunk`, the `ErrForbidden` check and all refused-kind code stay in `garminsync`.
+2. **The refused-kind functions move to a `garminsync` file**, because refusing is about the sync. The file's name is still open (question 5).
+3. **The sync reads the kind list from `health`.**
+4. **Test helpers are copied** for the `health` tests, as for activities.
+
 ## Questions
 
 ### 1. Same split as activities?
@@ -48,10 +60,22 @@ Does health follow the same split? If yes:
 
 Decision 17 keeps them in the sync. They sit in `health_queries.go` today, next to `health_days`. Which `garminsync` file should hold them? (`retry_refused_queries.go`, following the subject-first rule?)
 
+A: yes, correct. refused is related to sync, so those move to sync. also refuse_kinds covers only health? it's not a suggestive name. 
+
 ### 3. The kind list
 
 `healthKinds` sets which kinds the sync fetches, and in what order. If `health` owns the kinds, the sync reads the list from `health`. Is that right, or does the sync keep its own list?
 
+sync reads from health. 
+
 ### 4. Test helpers
 
 Copy what the `health` tests need, as for activities?
+
+yes
+
+### 5. The refused-kinds table and file names
+
+`refused_kinds` holds only health kinds (daily, sleep, hrv, vo2max). Migration `00003_refused_kinds.sql` says: "Health kinds Garmin refused (HTTP 403), with the first day whose data is still to fetch once Garmin provides the kind again". Activities are never refused; a 403 on activities is recorded as an ordinary failure.
+
+The owner finds the name `refused_kinds` unclear. What should the table be called, and what should the `garminsync` file holding its functions be called? Renaming the table needs a new migration (`ALTER TABLE … RENAME TO …`).
