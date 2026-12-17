@@ -7,6 +7,8 @@ import (
 	"time"
 
 	garminconnect "github.com/dianabarsan/garmin-training/garmin-connect"
+
+	"github.com/dianabarsan/vibe-training/internal/garminconnector"
 )
 
 // healthChunk stores healthType for chunk, unless Garmin refuses to provide it.
@@ -17,7 +19,7 @@ func (run *syncRun) healthChunk(ctx context.Context, healthType, item string, ch
 		return RefuseFrom(ctx, run.database, healthType, formatDay(chunk.from))
 	}
 	from, to := chunk.request()
-	days, err := run.fetchHealth(ctx, healthType, from, to)
+	days, err := FetchDays(ctx, run.garmin, healthType, from, to)
 	if errors.Is(err, garminconnect.ErrForbidden) && ctx.Err() == nil {
 		run.log.Warn("garmin sync: Garmin refuses this data type; skipping it", "type", healthType, "err", err)
 		return run.refuse(ctx, healthType, chunk.from)
@@ -26,10 +28,10 @@ func (run *syncRun) healthChunk(ctx context.Context, healthType, item string, ch
 		return run.failed(ctx, phaseHealth, item, err)
 	}
 	for _, day := range days {
-		if err := UpsertHealthDay(ctx, run.database, healthType, day.day, day.raw); err != nil {
+		if err := UpsertHealthDay(ctx, run.database, healthType, day.Day, day.Raw); err != nil {
 			return err
 		}
-		run.savedDays[day.day] = true
+		run.savedDays[day.Day] = true
 	}
 	run.worker.markAvailable(healthType)
 	return ClearFailure(ctx, run.database, item)
@@ -38,26 +40,22 @@ func (run *syncRun) healthChunk(ctx context.Context, healthType, item string, ch
 // healthTypes are the health data types fetched, in order.
 var healthTypes = []string{TypeDaily, TypeSleep, TypeHRV, TypeVO2Max}
 
-// healthDay is one day of one health type, as Garmin sent it.
-type healthDay struct {
-	day string
-	raw json.RawMessage
-}
-
-// fetchHealth fetches healthType for [from, to], skipping entries without a date.
-func (run *syncRun) fetchHealth(ctx context.Context, healthType string, from, to time.Time) ([]healthDay, error) {
+// FetchDays fetches healthType for [from, to] from Garmin, skipping entries
+// without a date. Garmin's error comes back unchanged, so the sync can tell a
+// refusal, a throttle or a rejected key from other failures.
+func FetchDays(ctx context.Context, garmin garminconnector.Garmin, healthType string, from, to time.Time) ([]HealthDay, error) {
 	switch healthType {
 	case TypeDaily:
-		list, err := run.garmin.Dailies(ctx, from, to)
+		list, err := garmin.Dailies(ctx, from, to)
 		return healthDays(list, err, func(daily garminconnect.DailySummary) string { return daily.CalendarDate })
 	case TypeSleep:
-		list, err := run.garmin.Sleep(ctx, from, to)
+		list, err := garmin.Sleep(ctx, from, to)
 		return healthDays(list, err, func(sleep garminconnect.Sleep) string { return sleep.CalendarDate })
 	case TypeHRV:
-		list, err := run.garmin.HRV(ctx, from, to)
+		list, err := garmin.HRV(ctx, from, to)
 		return healthDays(list, err, func(hrv garminconnect.HRVSummary) string { return hrv.CalendarDate })
 	default: // TypeVO2Max
-		list, err := run.garmin.VO2Max(ctx, from, to)
+		list, err := garmin.VO2Max(ctx, from, to)
 		return healthDays(list, err, vo2MaxDate)
 	}
 }
@@ -74,14 +72,14 @@ func vo2MaxDate(entry garminconnect.VO2MaxDay) string {
 }
 
 // healthDays pairs each entry of list with its day.
-func healthDays[Entry interface{ Raw() json.RawMessage }](list []Entry, err error, dayOf func(Entry) string) ([]healthDay, error) {
+func healthDays[Entry interface{ Raw() json.RawMessage }](list []Entry, err error, dayOf func(Entry) string) ([]HealthDay, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := make([]healthDay, 0, len(list))
+	out := make([]HealthDay, 0, len(list))
 	for _, entry := range list {
 		if day := dayOf(entry); day != "" {
-			out = append(out, healthDay{day, entry.Raw()})
+			out = append(out, HealthDay{Day: day, Raw: entry.Raw()})
 		}
 	}
 	return out, nil

@@ -134,3 +134,7 @@ Copied from the plan's working ledger, 2026-12-16.
   - Cost if wrong: small output or name changes.
 - Undo tests removed (owner: "for now, remove the tests that undo migrations"; "we won't undo migrations"): `TestMigrationGoesDown` and `TestKindToTypeGoesDown` are gone. Go migration 00007 now passes `nil` as its undo (owner: "remove the function"); goose treats that as nothing to undo. The SQL migrations keep their `-- +goose Down` sections, untested. Cost if wrong: an undo that breaks goes unnoticed, and we never undo.
 - Undo sections removed from all 10 SQL migrations (owner, 2026-12-17: "remove all undo sections in migrations"). goose does not keep checksums, so databases already migrated are unaffected. What goose does if asked to undo a migration with no undo section was not checked; we never undo. Not added as a go.md rule, since the owner did not ask for one. Cost if wrong: re-adding undo sections by hand.
+- Health plan Task 1:
+  - `FetchDays` takes the `Garmin` client instead of the sync run and returns the stored-day type `HealthDay`; the private `healthDay` is gone (plan call "one day type").
+  - The refused-type database-error cases moved to their own `TestRefusedHealthTypesQueriesReturnDatabaseErrors`, next to the new file.
+  - Cost if wrong: small renames.
