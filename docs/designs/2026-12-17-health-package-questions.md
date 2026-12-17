@@ -33,7 +33,7 @@ These come from `docs/designs/2026-12-17-activities-package-questions.md`.
 
 ## Decided (owner, 2026-12-17)
 
-1. **Health follows the same split as activities.** These move to `health`:
+1. **Health follows the same split as activities** *(not confirmed: the owner's "yes, correct" was written under question 2; asked on 2026-12-17 whether it also answers question 1, no answer yet).* These move to `health`:
    - `FetchDays(kind)` and the day storing;
    - `HealthDays`, `HealthDayCounts`, the `Kind*` names and the kind list;
    - the four tools and `GET /api/data/health-count`.
@@ -42,6 +42,7 @@ These come from `docs/designs/2026-12-17-activities-package-questions.md`.
 2. **The refused-kind functions move to a `garminsync` file**, because refusing is about the sync. The file's name is still open (question 5).
 3. **The sync reads the kind list from `health`.**
 4. **Test helpers are copied** for the `health` tests, as for activities.
+5. **The table `refused_kinds` is renamed `refused_health_types`** (owner, 2026-12-17), through a new migration.
 
 ## Questions
 
@@ -79,3 +80,23 @@ yes
 `refused_kinds` holds only health kinds (daily, sleep, hrv, vo2max). Migration `00003_refused_kinds.sql` says: "Health kinds Garmin refused (HTTP 403), with the first day whose data is still to fetch once Garmin provides the kind again". Activities are never refused; a 403 on activities is recorded as an ordinary failure.
 
 The owner finds the name `refused_kinds` unclear. What should the table be called, and what should the `garminsync` file holding its functions be called? Renaming the table needs a new migration (`ALTER TABLE … RENAME TO …`).
+
+Owner, 2026-12-17: "kind is also an adjective and is confusing. prefer "type" or "kind"". The owner named the table with "type".
+
+### 6. "type" or "kind"?
+
+Which word does the owner prefer: "type" or "kind"? The message says both.
+
+### 7. How far does the word change go?
+
+If the answer to question 6 is "type", does the change go beyond the table? Things named with "kind" today:
+- the `kind` column in `health_days` and `refused_kinds`;
+- `KindDaily`, `KindSleep`, `KindHRV` and `KindVO2Max`, and `healthKinds`;
+- `RefusedKinds` and the `kind` parameters and variables;
+- the `markAvailable(kind)` and `markUnavailable(kind)` calls;
+- the `unavailable` field of `GET /api/data/sync-status`;
+- the item names in `sync_failures`, such as `sleep:2026-01-01`.
+
+### 8. File name
+
+What is the name of the `garminsync` file that holds the refused-type functions?
