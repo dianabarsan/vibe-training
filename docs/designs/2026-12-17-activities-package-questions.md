@@ -24,11 +24,7 @@ Goal (owner, 2026-12-17): move all activity code out of `internal/garminsync` in
 
 ## Open
 
-Answer each under its heading. Nothing below is decided.
-
-### 8. The Data page routes
-
-`/api/data` routes in `garminsync` show activity counts, the latest activities, one activity's splits and split progress. Do these routes stay in `garminsync` (calling `activities`), or move?
+Only health is left. Answer each under its heading. Nothing below is decided.
 
 ### 12. Refused health kinds
 
