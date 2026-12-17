@@ -161,7 +161,7 @@ Copied from the plan's working ledger, 2026-12-16.
     - `GetSkippedItemCount`, because it returns a number, not items;
     - `GetPendingPieces`, `GetEmbeddingCounts`;
     - `GetChat` for `ChatByID`;
-    - private: `hasActivityChanged`, `getIDsBetween`, `selectLatest`, `selectSplits` and `selectRunsNeedingSplits` (so they don't clash with the exported `Get…`), and `archiveChatEntry`.
+    - private: `hasActivityChanged`, `getIDsBetween`, `getLatest`, `getSplits`, `getRunsNeedingSplits` (owner: "be consistent about naming"; first named `select…`), and `archiveChatEntry`.
   - Tests named after a function were renamed to match (`TestGetDays`…). Tests named after a file or a route kept their names.
   - Left alone: constructors (`New…`) and `db.InTx`.
   - Cost if wrong: renames.

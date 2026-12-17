@@ -146,7 +146,7 @@ func getIDsBetween(ctx context.Context, tx *sql.Tx, fromDay, toDay string) ([]in
 	return ids, rows.Err()
 }
 
-func selectLatest(ctx context.Context, database *db.DB, limit int) ([]Activity, error) {
+func getLatest(ctx context.Context, database *db.DB, limit int) ([]Activity, error) {
 	rows, err := database.SQL().QueryContext(
 		ctx,
 		`

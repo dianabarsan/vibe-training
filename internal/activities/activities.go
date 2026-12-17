@@ -112,7 +112,7 @@ func GetLatest(ctx context.Context, database *db.DB, limit int) ([]Activity, err
 	if err := db.CheckLimit(limit); err != nil {
 		return nil, fmt.Errorf("latest activities: %w", err)
 	}
-	acts, err := selectLatest(ctx, database, limit)
+	acts, err := getLatest(ctx, database, limit)
 	if err != nil {
 		return nil, fmt.Errorf("latest activities: %w", err)
 	}

@@ -47,7 +47,7 @@ func MarkNoSplits(ctx context.Context, database *db.DB, activityID int64) error 
 
 // GetSplits returns the activity's splits in order.
 func GetSplits(ctx context.Context, database *db.DB, activityID int64) ([]Split, error) {
-	splits, err := selectSplits(ctx, database, activityID)
+	splits, err := getSplits(ctx, database, activityID)
 	if err != nil {
 		return nil, fmt.Errorf("splits of activity %d: %w", activityID, err)
 	}
@@ -61,7 +61,7 @@ func GetRunsNeedingSplits(ctx context.Context, database *db.DB, limit int) ([]in
 	if err := db.CheckLimit(limit); err != nil {
 		return nil, fmt.Errorf("runs needing splits: %w", err)
 	}
-	ids, err := selectRunsNeedingSplits(ctx, database, limit)
+	ids, err := getRunsNeedingSplits(ctx, database, limit)
 	if err != nil {
 		return nil, fmt.Errorf("runs needing splits: %w", err)
 	}

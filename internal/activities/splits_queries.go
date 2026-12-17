@@ -73,7 +73,7 @@ func setNoSplits(ctx context.Context, tx *sql.Tx, activityID int64, noSplits boo
 	return err
 }
 
-func selectSplits(ctx context.Context, database *db.DB, activityID int64) ([]Split, error) {
+func getSplits(ctx context.Context, database *db.DB, activityID int64) ([]Split, error) {
 	rows, err := database.SQL().QueryContext(
 		ctx,
 		`
@@ -96,7 +96,7 @@ func selectSplits(ctx context.Context, database *db.DB, activityID int64) ([]Spl
 	return splits, rows.Err()
 }
 
-func selectRunsNeedingSplits(ctx context.Context, database *db.DB, limit int) ([]int64, error) {
+func getRunsNeedingSplits(ctx context.Context, database *db.DB, limit int) ([]int64, error) {
 	rows, err := database.SQL().QueryContext(
 		ctx,
 		`
