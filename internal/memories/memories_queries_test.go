@@ -133,7 +133,7 @@ func TestMemoriesSortedBySourceThenKey(t *testing.T) {
 	}
 }
 
-func TestEditOrDeleteBlockEntryNotFound(t *testing.T) {
+func TestEditBlockEntryNotFound(t *testing.T) {
 	database := openStore(t)
 	version := mustAddAboutMe(t, database, "one")
 	mustWriteSplit(t, database, version.ID, memories.Memory{Key: "runs", Text: "x"})
@@ -142,14 +142,8 @@ func TestEditOrDeleteBlockEntryNotFound(t *testing.T) {
 	if err := memories.EditMemory(t.Context(), database, block.ID, memories.MemoryEdit{Text: "y"}, memoryAt); !errors.Is(err, db.ErrNotFound) {
 		t.Errorf("edit block: err = %v, want ErrNotFound", err)
 	}
-	if err := memories.DeleteMemory(t.Context(), database, block.ID, memoryAt); !errors.Is(err, db.ErrNotFound) {
-		t.Errorf("delete block: err = %v, want ErrNotFound", err)
-	}
 	if err := memories.EditMemory(t.Context(), database, 999, memories.MemoryEdit{Text: "y"}, memoryAt); !errors.Is(err, db.ErrNotFound) {
 		t.Errorf("edit unknown: err = %v, want ErrNotFound", err)
-	}
-	if err := memories.DeleteMemory(t.Context(), database, 999, memoryAt); !errors.Is(err, db.ErrNotFound) {
-		t.Errorf("delete unknown: err = %v, want ErrNotFound", err)
 	}
 	if got := blockEntries(t, database); len(got) != 1 || got[0].Text != "x" {
 		t.Errorf("block entries = %+v, want unchanged", got)

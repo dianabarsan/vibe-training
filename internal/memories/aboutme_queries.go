@@ -99,19 +99,6 @@ func AboutMeVersions(ctx context.Context, database *db.DB) ([]AboutMe, error) {
 	return versions, nil
 }
 
-func scanAboutMe(rows *sql.Rows) (AboutMe, error) {
-	var version AboutMe
-	var created string
-	err := rows.Scan(&version.ID, &version.Text, &created, &version.SplitStatus, &version.SplitError)
-	if err != nil {
-		return AboutMe{}, err
-	}
-	if version.CreatedAt, err = db.ParseTime(created); err != nil {
-		return AboutMe{}, fmt.Errorf("about-me %d created_at: %w", version.ID, err)
-	}
-	return version, nil
-}
-
 // WriteSplit replaces every block entry with entries (kind fact, source
 // block, from version versionID) and marks the version done. It does nothing
 // and returns false unless versionID is the newest version: a split of an

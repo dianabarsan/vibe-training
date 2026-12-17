@@ -66,26 +66,6 @@ func Memories(ctx context.Context, database *db.DB) ([]Memory, error) {
 	return entries, nil
 }
 
-func scanMemory(rows *sql.Rows) (Memory, error) {
-	var memory Memory
-	var aboutMeID, messageID sql.NullInt64
-	var date sql.NullString
-	err := rows.Scan(
-		&memory.ID,
-		&memory.Key,
-		&memory.Kind,
-		&memory.Source,
-		&memory.Text,
-		&memory.Reason,
-		&aboutMeID,
-		&messageID,
-		&date,
-		&memory.Approx,
-	)
-	memory.AboutMeID, memory.MessageID, memory.Date = aboutMeID.Int64, messageID.Int64, date.String
-	return memory, err
-}
-
 func insertMemory(ctx context.Context, tx *sql.Tx, memory Memory) error {
 	_, err := tx.ExecContext(
 		ctx,
@@ -103,13 +83,6 @@ func insertMemory(ctx context.Context, tx *sql.Tx, memory Memory) error {
 		memory.Approx,
 	)
 	return err
-}
-
-func nullableText(value string) any {
-	if value == "" {
-		return nil
-	}
-	return value
 }
 
 // EditMemory archives the chat entry id as it was, then updates its text,
@@ -134,22 +107,6 @@ func EditMemory(ctx context.Context, database *db.DB, id int64, edit MemoryEdit,
 	})
 	if err != nil {
 		return fmt.Errorf("edit memory %d: %w", id, err)
-	}
-	return nil
-}
-
-// DeleteMemory archives and deletes the chat entry id. A block entry or
-// unknown id is ErrNotFound.
-func DeleteMemory(ctx context.Context, database *db.DB, id int64, at time.Time) error {
-	err := database.InTx(ctx, func(tx *sql.Tx) error {
-		archive := archiveRow{by: archivedByMe, at: at}
-		if err := archive.copyChatEntry(ctx, tx, `id = ?`, id); err != nil {
-			return err
-		}
-		return archive.deleteChatEntry(ctx, tx, `id = ?`, id)
-	})
-	if err != nil {
-		return fmt.Errorf("delete memory %d: %w", id, err)
 	}
 	return nil
 }
@@ -202,9 +159,4 @@ func (archive archiveRow) copyChatEntry(ctx context.Context, tx *sql.Tx, where s
 func (archive archiveRow) deleteChatEntry(ctx context.Context, tx *sql.Tx, where string, arg any) error {
 	_, err := tx.ExecContext(ctx, `DELETE FROM memories WHERE source = ? AND `+where, SourceChat, arg)
 	return err
-}
-
-// nullableID stores 0 as NULL, for ids that point at another table.
-func nullableID(id int64) sql.NullInt64 {
-	return sql.NullInt64{Int64: id, Valid: id != 0}
 }

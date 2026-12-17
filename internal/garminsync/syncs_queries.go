@@ -130,37 +130,6 @@ func Syncs(ctx context.Context, database *db.DB, limit int) ([]Sync, error) {
 	return found, nil
 }
 
-func scanSync(rows *sql.Rows) (Sync, error) {
-	var run Sync
-	var startedAt string
-	var endedAt sql.NullString
-	var errorID sql.NullInt64
-	if err := rows.Scan(
-		&run.ID,
-		&startedAt,
-		&endedAt,
-		&run.Trigger,
-		&run.FromDay,
-		&run.ToDay,
-		&run.Activities,
-		&run.HealthDays,
-		&run.Splits,
-		&run.Outcome,
-		&errorID,
-	); err != nil {
-		return Sync{}, err
-	}
-	run.ErrorID = errorID.Int64
-	var err error
-	if run.StartedAt, err = db.ParseTime(startedAt); err != nil {
-		return Sync{}, fmt.Errorf("sync start: %w", err)
-	}
-	if run.EndedAt, err = db.ParseTime(endedAt.String); err != nil {
-		return Sync{}, fmt.Errorf("sync end: %w", err)
-	}
-	return run, nil
-}
-
 // LastSync returns the newest sync row, or the zero Sync when there is none.
 // Only its ID and Outcome are read; Outcome is empty while the sync runs.
 func LastSync(ctx context.Context, database *db.DB) (Sync, error) {
