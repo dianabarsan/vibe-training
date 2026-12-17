@@ -153,3 +153,4 @@ Copied from the plan's working ledger, 2026-12-16.
 - Health Task 4:
   - `nonNilMap` was removed; `healthCount` turns a nil map into `{}` itself, because it was the only caller.
   - The `health` route fixture calls the handler directly, because the route has no path values.
+- `setWindow` moved from `garminsync/record.go` to `window.go` (owner: "move setWindow to a better location"). I picked `window.go` because it already holds the day-window code. Cost if wrong: one move.

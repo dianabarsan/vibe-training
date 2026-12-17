@@ -65,3 +65,19 @@ func earlierMark(first, second string) string {
 	}
 	return min(first, second)
 }
+
+// setWindow sets the days the run fetches: from the earlier phase's first day
+// to today. A corrupt mark leaves the window unset; the pass reports it.
+func (run *syncRun) setWindow() {
+	from := run.today
+	for _, phase := range []*phase{run.activities, run.health} {
+		first, err := run.firstDay(*phase.mark)
+		if err != nil {
+			return
+		}
+		if first.Before(from) {
+			from = first
+		}
+	}
+	run.fromDay, run.toDay = formatDay(from), formatDay(run.today)
+}

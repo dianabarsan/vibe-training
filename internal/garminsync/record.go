@@ -85,22 +85,6 @@ func (worker *Worker) recordError(ctx context.Context, syncError errorlog.Error)
 	return id
 }
 
-// setWindow sets the days the run fetches: from the earlier phase's first day
-// to today. A corrupt mark leaves the window unset; the pass reports it.
-func (run *syncRun) setWindow() {
-	from := run.today
-	for _, phase := range []*phase{run.activities, run.health} {
-		first, err := run.firstDay(*phase.mark)
-		if err != nil {
-			return
-		}
-		if first.Before(from) {
-			from = first
-		}
-	}
-	run.fromDay, run.toDay = formatDay(from), formatDay(run.today)
-}
-
 // end returns the run's syncs row end with outcome and errorID.
 func (run *syncRun) end(outcome string, errorID int64) SyncEnd {
 	return SyncEnd{
