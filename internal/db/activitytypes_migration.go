@@ -17,8 +17,7 @@ func activityTypesMigration() *goose.Migration {
 	return goose.NewGoMigration(
 		activityTypesVersion,
 		&goose.GoFunc{RunTx: fillActivityTypes},
-		// 00006 drops the columns, so there is nothing to undo here.
-		&goose.GoFunc{RunTx: func(context.Context, *sql.Tx) error { return nil }},
+		nil, // no undo: migrations are not undone (owner, 2026-12-17)
 	)
 }
 

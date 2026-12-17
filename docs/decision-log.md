@@ -132,3 +132,4 @@ Copied from the plan's working ledger, 2026-12-16.
   - The web memory type is now `MemoryType`, with `memoryTypes` and `isMemoryType`.
   - New tests `TestSearchPastRejectsKindArgument` and `TestRememberRejectsKindArgument` pin that an old `kind` argument gets `bad_arguments`.
   - Cost if wrong: small output or name changes.
+- Undo tests removed (owner: "for now, remove the tests that undo migrations"; "we won't undo migrations"): `TestMigrationGoesDown` and `TestKindToTypeGoesDown` are gone. Go migration 00007 now passes `nil` as its undo (owner: "remove the function"); goose treats that as nothing to undo. The SQL migrations keep their `-- +goose Down` sections, untested. Cost if wrong: an undo that breaks goes unnoticed, and we never undo.

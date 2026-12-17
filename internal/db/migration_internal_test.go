@@ -112,26 +112,6 @@ func TestMigrationRejectsBadRawJSON(t *testing.T) {
 	}
 }
 
-func TestMigrationGoesDown(t *testing.T) {
-	conn := openAtVersion(t, priorVersion)
-	if err := migrate(t.Context(), conn); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
-	provider, err := newProvider(conn)
-	if err != nil {
-		t.Fatalf("newProvider: %v", err)
-	}
-	if _, err := provider.DownTo(t.Context(), priorVersion); err != nil {
-		t.Fatalf("DownTo: %v", err)
-	}
-	if _, err := conn.ExecContext(t.Context(), "SELECT type_id FROM activities"); err == nil {
-		t.Error("type_id still exists after going down")
-	}
-	if _, err := conn.ExecContext(t.Context(), "SELECT id FROM messages"); err == nil {
-		t.Error("messages still exists after going down")
-	}
-}
-
 // openAtVersion opens a bare database migrated only up to version.
 func openAtVersion(t *testing.T, version int64) *sql.DB {
 	t.Helper()
@@ -280,28 +260,6 @@ func TestMigrationRenamesKindToType(t *testing.T) {
 	}
 	if !hasIndex(t, conn, "documents_type_date") || hasIndex(t, conn, "documents_kind_date") {
 		t.Error("want index documents_type_date in place of documents_kind_date")
-	}
-}
-
-func TestKindToTypeGoesDown(t *testing.T) {
-	conn := openAtVersion(t, 10)
-	if err := migrate(t.Context(), conn); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
-	provider, err := newProvider(conn)
-	if err != nil {
-		t.Fatalf("newProvider: %v", err)
-	}
-	if _, err := provider.DownTo(t.Context(), 10); err != nil {
-		t.Fatalf("DownTo: %v", err)
-	}
-	for _, table := range kindTables {
-		if _, err := conn.ExecContext(t.Context(), table.insert); err != nil {
-			t.Errorf("after going down, %s: %v", table.insert, err)
-		}
-	}
-	if !hasIndex(t, conn, "documents_kind_date") || hasIndex(t, conn, "documents_type_date") {
-		t.Error("want index documents_kind_date back in place of documents_type_date")
 	}
 }
 
