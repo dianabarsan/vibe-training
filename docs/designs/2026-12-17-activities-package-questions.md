@@ -13,7 +13,7 @@ Goal (owner, 2026-12-17): move all activity code out of `internal/garminsync` in
 6. **`health` registers its own tools too** (owner, 2026-12-17).
 8. **Tool helpers** (owner, 2026-12-17): the tool spec lives in `llmtools` (`ToolSpec`, `FromSpecs`, done in `8a0a176`). Each package that registers tools keeps its own small struct (database, location, …) for its tool methods, because Go allows methods only on a package's own types.
 9. **Record helpers live in `llmtools`** (owner, 2026-12-17): `Record`, `Field`, `PickInto`, the `As*` conversions, `Cleaner`, `IsPrivate`, `SnakeCase`, for any tool to use.
-10. **Split failures across the packages** (owner, 2026-12-17). The sync calls `activities` to fetch a run's splits; on error the sync records the failure in `sync_failures`. `RunsNeedingSplits` in `activities` may still LEFT JOIN `sync_failures` for now, to skip runs whose splits failed too often. Clearing a changed or deleted run's split failures becomes two writes: `activities` reports the changed and deleted ids, then the sync clears their failures. Accepted risk: if the app stops between the two writes, a changed run keeps its old failure count, and one that had reached the limit never gets its new splits fetched.
+10. **Split failures across the packages** (owner, 2026-12-17). The sync calls `activities` to fetch a run's splits; on error the sync records the failure in `sync_failures`. `RunsNeedingSplits` in `activities` does not read `sync_failures`; the sync filters the runs it returns, skipping those whose splits failed too often (owner, 2026-12-17, replacing an earlier "LEFT JOIN for now"). Clearing a changed or deleted run's split failures becomes two writes: `activities` reports the changed and deleted ids, then the sync clears their failures. Accepted risk: if the app stops between the two writes, a changed run keeps its old failure count, and one that had reached the limit never gets its new splits fetched.
 7. **Fetching activities from Garmin moves to `activities`** (owner, 2026-12-17): `activityChunk`'s work, `toActivity`, `localStart`.
 
 ## Open
@@ -39,3 +39,7 @@ Garmin can refuse a health kind (for example HRV) for some days. Today `health_q
 ### 13. Fetching health from Garmin
 
 The health phase (`healthChunk`, `fetchHealth`, `vo2MaxDate`, `healthDays` in `health.go`) calls Garmin and stores days. Same as questions 4 and 5: stays in the sync, or moves to `health`? `healthKinds` and the `Kind*` names are used by both the sync and the tools.
+
+### 15. How the sync filters (Claude's sketch, not decided)
+
+The splits loop asks `RunsNeedingSplits` for "runs tried this sync + 1" so it always sees one untried run. If given-up runs are filtered after the query, they fill that limit and the loop can stop early while untried runs remain. Sketch: at the start of the splits phase the sync reads its given-up `"splits:"` items and adds those run ids to the set it already skips (`run.tried`); the limit then counts them too.
