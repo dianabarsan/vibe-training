@@ -387,16 +387,29 @@ func (run *syncRun) activityChunk(ctx context.Context, item string, chunk span) 
 	}
 	keep := make([]int64, 0, len(list))
 	for _, activity := range list {
-		if _, err := UpsertActivity(ctx, run.database, toActivity(activity, run.location)); err != nil {
+		changed, err := UpsertActivity(ctx, run.database, toActivity(activity, run.location))
+		if err != nil {
 			return err
+		}
+		if changed {
+			// A changed run's splits are fetched again from a clean count.
+			if err := ClearFailure(ctx, run.database, SplitsItem(activity.ID)); err != nil {
+				return err
+			}
 		}
 		run.savedActivities[activity.ID] = true
 		keep = append(keep, activity.ID)
 	}
 	// Only the chunk itself: the extra days at each end belong to the chunks
 	// either side, and Garmin may file an activity near midnight differently.
-	if _, err := DeleteActivitiesNotIn(ctx, run.database, formatDay(chunk.from), formatDay(chunk.to), keep); err != nil {
+	deleted, err := DeleteActivitiesNotIn(ctx, run.database, formatDay(chunk.from), formatDay(chunk.to), keep)
+	if err != nil {
 		return err
+	}
+	for _, id := range deleted {
+		if err := ClearFailure(ctx, run.database, SplitsItem(id)); err != nil {
+			return err
+		}
 	}
 	return ClearFailure(ctx, run.database, item)
 }

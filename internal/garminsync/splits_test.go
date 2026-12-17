@@ -149,27 +149,6 @@ func TestSplitsForUnknownActivity(t *testing.T) {
 	}
 }
 
-func TestRunsNeedingSplitsSkipsFailedRuns(t *testing.T) {
-	database := openStore(t)
-	ctx := t.Context()
-	mustUpsert(t, database, run(1, "2026-12-01"))
-	item := garminsync.SplitsItem(1)
-	for range garminsync.MaxAttempts - 1 {
-		if _, err := garminsync.RecordFailure(ctx, database, item, "server error"); err != nil {
-			t.Fatalf("RecordFailure: %v", err)
-		}
-	}
-	if ids, err := garminsync.RunsNeedingSplits(ctx, database, 10); err != nil || len(ids) != 1 {
-		t.Fatalf("before skip: RunsNeedingSplits = %v, %v; want [1]", ids, err)
-	}
-	if _, err := garminsync.RecordFailure(ctx, database, item, "server error"); err != nil {
-		t.Fatalf("RecordFailure: %v", err)
-	}
-	if ids, err := garminsync.RunsNeedingSplits(ctx, database, 10); err != nil || len(ids) != 0 {
-		t.Errorf("after skip: RunsNeedingSplits = %v, %v; want none", ids, err)
-	}
-}
-
 func TestLimitMustBePositive(t *testing.T) {
 	database := openStore(t)
 	ctx := t.Context()
@@ -187,4 +166,30 @@ func TestLimitMustBePositive(t *testing.T) {
 			t.Errorf("%s(limit 1): %v", name, err)
 		}
 	}
+}
+
+func TestGivenUpRunsDoNotHideUntriedRuns(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t)
+		for _, id := range []int64{2, 3, 4} {
+			harness.fake.addActivity(fakeActivity{ID: id, TypeKey: "running", Day: day(-1), DistanceM: 1000})
+		}
+		harness.fake.failSeries(2, 3, 4)
+		harness.run(harness.worker)
+		for _, id := range []int64{2, 3, 4} {
+			giveUpSplits(t, harness.database, id)
+		}
+
+		// Run 1 sorts after the given-up runs (same day, lower id).
+		harness.fake.addActivity(fakeActivity{ID: 1, TypeKey: "running", Day: day(-1), DistanceM: 1000})
+		harness.fake.resetCalls()
+		harness.syncAgain()
+
+		if count := len(harness.splits(1)); count != 1 {
+			t.Errorf("untried run has %d splits, want 1", count)
+		}
+		if calls := harness.fake.callsTo(mSeries); len(calls) != 1 || calls[0].ID != 1 {
+			t.Errorf("series requests = %+v, want only the untried run", calls)
+		}
+	})
 }

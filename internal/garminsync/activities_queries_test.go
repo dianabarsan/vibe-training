@@ -3,6 +3,7 @@ package garminsync_test
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/dianabarsan/vibe-training/internal/db"
@@ -56,17 +57,9 @@ func TestDeleteActivitiesNotIn(t *testing.T) {
 	if err := garminsync.ReplaceSplits(ctx, database, 3, []garminsync.Split{{Index: 0, DistanceM: 1000}}); err != nil {
 		t.Fatalf("ReplaceSplits: %v", err)
 	}
-	for range garminsync.MaxAttempts {
-		if _, err := garminsync.RecordFailure(ctx, database, garminsync.SplitsItem(3), "HTTP 500"); err != nil {
-			t.Fatalf("RecordFailure: %v", err)
-		}
-	}
 	deleted, err := garminsync.DeleteActivitiesNotIn(ctx, database, "2026-12-01", "2026-12-03", []int64{1, 2})
-	if err != nil || deleted != 1 {
-		t.Errorf("DeleteActivitiesNotIn = %d, %v; want 1 deleted", deleted, err)
-	}
-	if count, err := garminsync.SkippedItems(ctx, database); err != nil || count != 0 {
-		t.Errorf("SkippedItems after delete = %d, %v; want 0 (failure cleared with the activity)", count, err)
+	if err != nil || !slices.Equal(deleted, []int64{3}) {
+		t.Errorf("DeleteActivitiesNotIn = %v, %v; want [3] deleted", deleted, err)
 	}
 	if splits, err := garminsync.Splits(ctx, database, 3); err != nil || len(splits) != 0 {
 		t.Errorf("splits of deleted activity = %v, %v; want none", splits, err)
@@ -85,8 +78,8 @@ func TestDeleteActivitiesNotInEmptyKeep(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DeleteActivitiesNotIn: %v", err)
 	}
-	if deleted != 2 {
-		t.Errorf("deleted = %d, want 2 (window bounds are inclusive)", deleted)
+	if len(deleted) != 2 {
+		t.Errorf("deleted = %v, want both (window bounds are inclusive)", deleted)
 	}
 }
 

@@ -130,3 +130,20 @@ func TestClearFailures(t *testing.T) {
 		t.Errorf("second ClearFailures = %q, %v; want none", earliest, err)
 	}
 }
+
+func TestGivenUpSplits(t *testing.T) {
+	database := openStore(t)
+	giveUpSplits(t, database, 1)
+	if _, err := garminsync.RecordFailure(t.Context(), database, garminsync.SplitsItem(2), "HTTP 500"); err != nil {
+		t.Fatalf("RecordFailure: %v", err)
+	}
+	for range garminsync.MaxAttempts {
+		if _, err := garminsync.RecordFailure(t.Context(), database, "activities:2026-12-01", "HTTP 500"); err != nil {
+			t.Fatalf("RecordFailure: %v", err)
+		}
+	}
+
+	if ids, err := garminsync.GivenUpSplits(t.Context(), database); err != nil || !slices.Equal(ids, []int64{1}) {
+		t.Errorf("GivenUpSplits = %v, %v; want [1]", ids, err)
+	}
+}

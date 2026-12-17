@@ -40,13 +40,7 @@ func resetSplits(ctx context.Context, tx *sql.Tx, id int64) error {
 	if _, err := tx.ExecContext(ctx, `UPDATE activities SET no_splits = FALSE WHERE id = ?`, id); err != nil {
 		return err
 	}
-	return clearSplitsFailure(ctx, tx, id)
-}
-
-// clearSplitsFailure forgets the failed attempts at the activity's splits.
-func clearSplitsFailure(ctx context.Context, tx *sql.Tx, id int64) error {
-	_, err := tx.ExecContext(ctx, `DELETE FROM sync_failures WHERE item = ?`, SplitsItem(id))
-	return err
+	return nil
 }
 
 func writeActivity(ctx context.Context, tx *sql.Tx, activity Activity) error {
@@ -105,9 +99,9 @@ func fillParentTypeKey(ctx context.Context, tx *sql.Tx, typeID int64, key string
 }
 
 // DeleteActivitiesNotIn deletes the activities from fromDay to toDay
-// (inclusive) whose IDs are not in keep, with their splits and any splits
-// failure.
-func DeleteActivitiesNotIn(ctx context.Context, database *db.DB, fromDay, toDay string, keep []int64) (deleted int, err error) {
+// (inclusive) whose IDs are not in keep, with their splits, and returns the
+// deleted IDs. Their split failures are the sync's to clear.
+func DeleteActivitiesNotIn(ctx context.Context, database *db.DB, fromDay, toDay string, keep []int64) (deleted []int64, err error) {
 	err = database.InTx(ctx, func(tx *sql.Tx) error {
 		ids, err := activityIDsBetween(ctx, tx, fromDay, toDay)
 		if err != nil {
@@ -125,15 +119,12 @@ func DeleteActivitiesNotIn(ctx context.Context, database *db.DB, fromDay, toDay 
 			if _, err := tx.ExecContext(ctx, `DELETE FROM activities WHERE id = ?`, id); err != nil {
 				return err
 			}
-			if err := clearSplitsFailure(ctx, tx, id); err != nil {
-				return err
-			}
-			deleted++
+			deleted = append(deleted, id)
 		}
 		return nil
 	})
 	if err != nil {
-		return 0, fmt.Errorf("delete activities %s to %s: %w", fromDay, toDay, err)
+		return nil, fmt.Errorf("delete activities %s to %s: %w", fromDay, toDay, err)
 	}
 	return deleted, nil
 }

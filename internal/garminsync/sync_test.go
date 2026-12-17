@@ -661,3 +661,41 @@ func mustUpsertRun(t *testing.T, database *db.DB, id int64, day string) {
 		t.Fatal(err)
 	}
 }
+
+func TestChangedRunGetsSplitsRetried(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t)
+		harness.fake.addActivity(fakeActivity{ID: 1, TypeKey: "running", Day: day(-1), DistanceM: 1000})
+		harness.fake.failSeries(1)
+		harness.run(harness.worker)
+		giveUpSplits(t, harness.database, 1)
+
+		harness.fake.setHook(nil)
+		harness.fake.addActivity(fakeActivity{ID: 1, TypeKey: "running", Day: day(-1), DistanceM: 2000})
+		harness.syncAgain()
+
+		if count := len(harness.splits(1)); count != 2 {
+			t.Errorf("changed run has %d splits, want 2: a changed run gets its splits fetched again", count)
+		}
+		harness.wantSkipped(0)
+	})
+}
+
+func TestDeletedRunLosesSplitFailures(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t)
+		harness.fake.addActivity(fakeActivity{ID: 1, TypeKey: "running", Day: day(-1), DistanceM: 1000})
+		harness.fake.failSeries(1)
+		harness.run(harness.worker)
+
+		harness.fake.setHook(nil)
+		harness.fake.removeActivity(1)
+		harness.syncAgain()
+
+		items, err := garminsync.RetryableItems(t.Context(), harness.database, garminsync.SplitsItem(1))
+		if err != nil || len(items) != 0 {
+			t.Errorf("retryable splits items = %v, %v; want none for a deleted run", items, err)
+		}
+		harness.wantSkipped(0)
+	})
+}

@@ -1523,3 +1523,28 @@ var testSplits = []garminsync.Split{
 	{Index: 1, DistanceM: 1000, DurationS: 295, AvgHR: 150, ElevGainM: sql.Null[float64]{Valid: true}},
 	{Index: 2, DistanceM: 400, DurationS: 130, AvgHR: 155, Partial: true},
 }
+
+// failSeries makes Garmin's Series fail with a server error for the given runs.
+func (fake *fakeGarmin) failSeries(ids ...int64) {
+	fake.setHook(func(_ context.Context, made call) error {
+		if made.Method == mSeries && slices.Contains(ids, made.ID) {
+			return errors.New("HTTP 500")
+		}
+		return nil
+	})
+}
+
+// giveUpSplits records failures for run id's splits until the sync gives up
+// on them.
+func giveUpSplits(t *testing.T, database *db.DB, id int64) {
+	t.Helper()
+	for {
+		attempts, err := garminsync.RecordFailure(t.Context(), database, garminsync.SplitsItem(id), "HTTP 500")
+		if err != nil {
+			t.Fatalf("RecordFailure: %v", err)
+		}
+		if attempts >= garminsync.MaxAttempts {
+			return
+		}
+	}
+}

@@ -95,3 +95,23 @@ func ClearFailures(ctx context.Context, database *db.DB, prefix string) (earlies
 	}
 	return earliest, nil
 }
+
+// GivenUpSplits returns the runs whose splits failed MaxAttempts times, so
+// the splits phase can skip them.
+func GivenUpSplits(ctx context.Context, database *db.DB) ([]int64, error) {
+	rows, err := database.SQL().QueryContext(
+		ctx,
+		`SELECT CAST(SUBSTR(item, ?) AS INTEGER) FROM sync_failures WHERE item LIKE ? AND attempts >= ? ORDER BY 1`,
+		len(splitsItemPrefix)+1,
+		splitsItemPrefix+"%",
+		MaxAttempts,
+	)
+	ids, err := db.ScanAll(rows, err, func(rows *sql.Rows) (id int64, err error) {
+		err = rows.Scan(&id)
+		return id, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("given-up splits: %w", err)
+	}
+	return ids, nil
+}

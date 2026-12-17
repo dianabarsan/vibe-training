@@ -10,7 +10,7 @@ import (
 )
 
 // splitsItemPrefix starts the failure item key of a run's splits. The SQL in
-// RunsNeedingSplits builds the same key, so the two must match.
+// GivenUpSplits reads the run ID after it.
 const splitsItemPrefix = "splits:"
 
 // errUnknownActivity is returned when a split operation names no stored activity.
@@ -108,13 +108,8 @@ func runsNeedingSplits(ctx context.Context, database *db.DB, limit int) ([]int64
 		WHERE `+runningFilter+`
 			AND NOT a.no_splits
 			AND NOT EXISTS (SELECT 1 FROM splits sp WHERE sp.activity_id = a.id)
-			AND NOT EXISTS (
-				SELECT 1 FROM sync_failures f
-				WHERE f.item = ? || a.id AND f.attempts >= ?)
 		ORDER BY a.day DESC, a.start_local DESC, a.id DESC
 		LIMIT ?`,
-		splitsItemPrefix,
-		MaxAttempts,
 		limit,
 	)
 	if err != nil {

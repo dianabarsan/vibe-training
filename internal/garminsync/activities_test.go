@@ -3,7 +3,6 @@ package garminsync_test
 import (
 	"context"
 	"log/slog"
-	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -305,30 +304,5 @@ func TestUpsertKeepsFilledParentKey(t *testing.T) {
 	got, err = garminsync.ActivityByID(t.Context(), database, 1)
 	if err != nil || got.ParentTypeKey != "running" {
 		t.Errorf("Activity = %q, %v; want parent key running", got.ParentTypeKey, err)
-	}
-}
-
-func TestChangedRunGetsSplitsRetried(t *testing.T) {
-	database := openStore(t)
-	ctx := t.Context()
-	activity := run(1, "2026-12-01")
-	mustUpsert(t, database, activity)
-	for range garminsync.MaxAttempts {
-		if _, err := garminsync.RecordFailure(ctx, database, garminsync.SplitsItem(activity.ID), "HTTP 500"); err != nil {
-			t.Fatalf("RecordFailure: %v", err)
-		}
-	}
-
-	activity.DistanceM += 100
-	mustUpsert(t, database, activity)
-
-	if ids, err := garminsync.RunsNeedingSplits(ctx, database, 10); err != nil || !slices.Equal(ids, []int64{1}) {
-		t.Errorf("changed run: RunsNeedingSplits = %v, %v; want [1]", ids, err)
-	}
-	if count, err := garminsync.SkippedItems(ctx, database); err != nil || count != 0 {
-		t.Errorf("changed run: SkippedItems = %d, %v; want 0", count, err)
-	}
-	if got, err := garminsync.RecordFailure(ctx, database, garminsync.SplitsItem(activity.ID), "HTTP 500"); err != nil || got != 1 {
-		t.Errorf("changed run: attempts = %d, %v; want a fresh count of 1", got, err)
 	}
 }

@@ -16,6 +16,14 @@ import (
 // splits fetches the splits of each run that needs them, newest first. A run
 // whose splits fail is left for the next sync.
 func (run *syncRun) splits(ctx context.Context) error {
+	// Runs given up on count as tried, so they don't fill the limit below.
+	givenUp, err := GivenUpSplits(ctx, run.database)
+	if err != nil {
+		return err
+	}
+	for _, id := range givenUp {
+		run.tried[id] = true
+	}
 	for {
 		// Every run tried in this sync may still be listed, so ask for one more.
 		ids, err := RunsNeedingSplits(ctx, run.database, len(run.tried)+1)

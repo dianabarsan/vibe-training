@@ -56,17 +56,6 @@ func TestUpsertActivityFailuresAreReported(t *testing.T) {
 					return err
 				},
 			},
-			{
-				"changed activity whose splits failure can't be cleared",
-				"DELETE",
-				"sync_failures",
-				func(t *testing.T, database *db.DB) error {
-					activity := testRun()
-					activity.DistanceM++
-					_, err := UpsertActivity(t.Context(), database, activity)
-					return err
-				},
-			},
 		},
 	)
 }
