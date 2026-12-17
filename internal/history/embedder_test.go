@@ -54,35 +54,35 @@ func failing(err error) answer {
 // fakeModel answers from its script and records every call. Past the
 // script's end it answers with vectorsOf(10, time.Second).
 type fakeModel struct {
-	mu     sync.Mutex
+	mutex  sync.Mutex
 	script []answer
 	texts  [][]string
 	models []string
 }
 
 func (model *fakeModel) Embed(ctx context.Context, name string, texts []string) (llmconnector.Embeddings, error) {
-	model.mu.Lock()
+	model.mutex.Lock()
 	model.texts = append(model.texts, texts)
 	model.models = append(model.models, name)
 	next := vectorsOf(10, time.Second)
 	if len(model.script) > 0 {
 		next, model.script = model.script[0], model.script[1:]
 	}
-	model.mu.Unlock()
+	model.mutex.Unlock()
 	return next(ctx, texts)
 }
 
 // calls returns the texts of every call so far.
 func (model *fakeModel) calls() [][]string {
-	model.mu.Lock()
-	defer model.mu.Unlock()
+	model.mutex.Lock()
+	defer model.mutex.Unlock()
 	return slices.Clone(model.texts)
 }
 
 // modelNames returns the model name of every call so far.
 func (model *fakeModel) modelNames() []string {
-	model.mu.Lock()
-	defer model.mu.Unlock()
+	model.mutex.Lock()
+	defer model.mutex.Unlock()
 	return slices.Clone(model.models)
 }
 

@@ -28,19 +28,19 @@ import (
 
 // lockedBuffer is a log sink that goroutines can write to at once.
 type lockedBuffer struct {
-	mu  sync.Mutex
-	buf bytes.Buffer
+	mutex sync.Mutex
+	buf   bytes.Buffer
 }
 
 func (sink *lockedBuffer) Write(data []byte) (int, error) {
-	sink.mu.Lock()
-	defer sink.mu.Unlock()
+	sink.mutex.Lock()
+	defer sink.mutex.Unlock()
 	return sink.buf.Write(data)
 }
 
 func (sink *lockedBuffer) String() string {
-	sink.mu.Lock()
-	defer sink.mu.Unlock()
+	sink.mutex.Lock()
+	defer sink.mutex.Unlock()
 	return sink.buf.String()
 }
 

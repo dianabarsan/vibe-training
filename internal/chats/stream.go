@@ -30,9 +30,9 @@ type Event struct {
 }
 
 // chatState is the in-memory state of one chat: its turn and its listeners.
-// mu also orders saves, so rows are published in seq order.
+// mutex also orders saves, so rows are published in seq order.
 type chatState struct {
-	mu sync.Mutex
+	mutex sync.Mutex
 	// turn is the chat's latest turn number.
 	turn int
 	// running is true while a turn goroutine owns the chat.
@@ -47,7 +47,7 @@ func newChatState(turn int) *chatState {
 }
 
 // publishLocked sends event to every listener. A listener whose buffer is
-// full is dropped and its stream closed. state.mu must be held.
+// full is dropped and its stream closed. state.mutex must be held.
 func (state *chatState) publishLocked(event Event) {
 	for listener := range state.listeners {
 		select {
@@ -59,14 +59,14 @@ func (state *chatState) publishLocked(event Event) {
 }
 
 // setRunningLocked records a change of running and tells the listeners.
-// state.mu must be held.
+// state.mutex must be held.
 func (state *chatState) setRunningLocked(running bool) {
 	state.running = running
 	state.publishLocked(Event{Kind: EventTurn, Running: running})
 }
 
 // listenLocked registers a listener whose stream starts with backlog and
-// the current turn state. state.mu must be held.
+// the current turn state. state.mutex must be held.
 func (state *chatState) listenLocked(backlog []Message) chan Event {
 	listener := make(chan Event, len(backlog)+1+listenerBuffer)
 	for index := range backlog {
@@ -79,8 +79,8 @@ func (state *chatState) listenLocked(backlog []Message) chan Event {
 
 // remove drops listener and closes its stream, if it is still registered.
 func (state *chatState) remove(listener chan Event) {
-	state.mu.Lock()
-	defer state.mu.Unlock()
+	state.mutex.Lock()
+	defer state.mutex.Unlock()
 	state.removeLocked(listener)
 }
 
@@ -93,8 +93,8 @@ func (state *chatState) removeLocked(listener chan Event) {
 
 // closeAll closes every listener's stream.
 func (state *chatState) closeAll() {
-	state.mu.Lock()
-	defer state.mu.Unlock()
+	state.mutex.Lock()
+	defer state.mutex.Unlock()
 	for listener := range state.listeners {
 		state.removeLocked(listener)
 	}

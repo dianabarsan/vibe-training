@@ -228,8 +228,8 @@ func TestStreamFlushesEachFrame(t *testing.T) {
 		open.cancel()
 		<-open.done
 
-		open.writer.mu.Lock()
-		defer open.writer.mu.Unlock()
+		open.writer.mutex.Lock()
+		defer open.writer.mutex.Unlock()
 		if open.writer.flushes < 3 {
 			t.Errorf("flushes = %d, want one for the headers and one per frame", open.writer.flushes)
 		}
@@ -266,8 +266,8 @@ func TestStreamSetsDeadlinePerFrame(t *testing.T) {
 		open.cancel()
 		<-open.done
 
-		open.writer.mu.Lock()
-		defer open.writer.mu.Unlock()
+		open.writer.mutex.Lock()
+		defer open.writer.mutex.Unlock()
 		// One for the headers, one for the row, one for the heartbeat.
 		if len(open.writer.deadlines) != 3 {
 			t.Fatalf("deadlines = %v, want 3", open.writer.deadlines)

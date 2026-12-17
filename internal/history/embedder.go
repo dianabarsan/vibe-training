@@ -57,7 +57,7 @@ type Embedder struct {
 	cancel context.CancelFunc
 	group  sync.WaitGroup
 
-	mu        sync.Mutex
+	mutex     sync.Mutex
 	running   bool
 	lastError string
 }
@@ -105,8 +105,8 @@ func (embedder *Embedder) Status(ctx context.Context) (Status, error) {
 	if err != nil {
 		return Status{}, err
 	}
-	embedder.mu.Lock()
-	defer embedder.mu.Unlock()
+	embedder.mutex.Lock()
+	defer embedder.mutex.Unlock()
 	return Status{
 		Model:    embedder.model,
 		Embedded: embedded,
@@ -149,15 +149,15 @@ func (embedder *Embedder) round(ctx context.Context) {
 	defer embedder.setRunning(false)
 	if err := embedder.embedPending(ctx); err != nil && ctx.Err() == nil {
 		slog.Error("embedding failed", "model", embedder.model, "error", err)
-		embedder.mu.Lock()
+		embedder.mutex.Lock()
 		embedder.lastError = err.Error()
-		embedder.mu.Unlock()
+		embedder.mutex.Unlock()
 	}
 }
 
 func (embedder *Embedder) setRunning(running bool) {
-	embedder.mu.Lock()
-	defer embedder.mu.Unlock()
+	embedder.mutex.Lock()
+	defer embedder.mutex.Unlock()
 	embedder.running = running
 }
 
@@ -220,9 +220,9 @@ func (embedder *Embedder) embedBatch(ctx context.Context, pieces []Piece) error 
 	if err := SaveEmbeddings(ctx, embedder.database, embedded); err != nil {
 		return err
 	}
-	embedder.mu.Lock()
+	embedder.mutex.Lock()
 	embedder.lastError = ""
-	embedder.mu.Unlock()
+	embedder.mutex.Unlock()
 	return nil
 }
 

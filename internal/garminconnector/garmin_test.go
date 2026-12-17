@@ -52,17 +52,17 @@ func fakeToken() string {
 // garminAPI is a stand-in for the Garmin Personal API that records the paths
 // it was asked for.
 type garminAPI struct {
-	mu    sync.Mutex
+	mutex sync.Mutex
 	paths []string
 	// forbidActivities makes the activity list answer 403.
 	forbidActivities bool
 }
 
 func (api *garminAPI) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
-	api.mu.Lock()
+	api.mutex.Lock()
 	api.paths = append(api.paths, request.URL.Path)
 	forbid := api.forbidActivities
-	api.mu.Unlock()
+	api.mutex.Unlock()
 	path := request.URL.Path
 	switch {
 	case strings.HasPrefix(path, "/personalapitoken-service/"):
@@ -152,9 +152,9 @@ func fetchEachKind(t *testing.T, garmin garminconnector.Garmin) {
 func TestNewGarminTalksToGarmin(t *testing.T) {
 	api, garmin := newTestGarmin(t)
 	fetchEachKind(t, garmin)
-	api.mu.Lock()
+	api.mutex.Lock()
 	sent := len(api.paths)
-	api.mu.Unlock()
+	api.mutex.Unlock()
 	// The token exchange uses its own client; every API request is counted.
 	if got := garmin.RequestCount(); got != sent-1 {
 		t.Errorf("RequestCount = %d, want %d (all requests but the token exchange)", got, sent-1)
@@ -163,9 +163,9 @@ func TestNewGarminTalksToGarmin(t *testing.T) {
 
 func TestNewGarminReportsForbidden(t *testing.T) {
 	api, garmin := newTestGarmin(t)
-	api.mu.Lock()
+	api.mutex.Lock()
 	api.forbidActivities = true
-	api.mu.Unlock()
+	api.mutex.Unlock()
 	if _, err := garmin.Activities(t.Context(), testFrom, testTo); !errors.Is(err, garminconnect.ErrForbidden) {
 		t.Errorf("Activities error = %v, want ErrForbidden", err)
 	}

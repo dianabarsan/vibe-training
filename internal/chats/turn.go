@@ -27,20 +27,20 @@ const (
 // from a mid-turn message sends none.
 func (service *Service) runTurns(chatID int64, state *chatState) {
 	for {
-		state.mu.Lock()
+		state.mutex.Lock()
 		turn := state.turn
 		state.pending = false
-		state.mu.Unlock()
+		state.mutex.Unlock()
 		if err := service.runTurn(chatID, turn, state); err != nil {
 			service.logUnlessStopped("chat turn", chatID, err)
 		}
-		state.mu.Lock()
+		state.mutex.Lock()
 		if !state.pending || service.ctx.Err() != nil {
 			state.setRunningLocked(false)
-			state.mu.Unlock()
+			state.mutex.Unlock()
 			return
 		}
-		state.mu.Unlock()
+		state.mutex.Unlock()
 	}
 }
 
@@ -58,9 +58,9 @@ func (service *Service) runTurn(chatID int64, turn int, state *chatState) error 
 		if err := service.runTools(ctx, assistant, calls, state); err != nil {
 			return err
 		}
-		state.mu.Lock()
+		state.mutex.Lock()
 		pending := state.pending
-		state.mu.Unlock()
+		state.mutex.Unlock()
 		if pending || round > roundCap {
 			return nil
 		}

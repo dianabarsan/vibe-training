@@ -224,7 +224,7 @@ func wantDefinition(t *testing.T, spec llmconnector.Tool, description, parameter
 
 // fakeChat is a scripted ChatService. Zero value: not connected, no chats.
 type fakeChat struct {
-	mu sync.Mutex
+	mutex sync.Mutex
 
 	connected bool
 	chats     []chats.Chat
@@ -249,8 +249,8 @@ type fakeChat struct {
 func (fake *fakeChat) Connected() bool { return fake.connected }
 
 func (fake *fakeChat) Start(_ context.Context, text string) (chats.Chat, error) {
-	fake.mu.Lock()
-	defer fake.mu.Unlock()
+	fake.mutex.Lock()
+	defer fake.mutex.Unlock()
 	fake.gotText = text
 	if fake.startErr != nil {
 		return chats.Chat{}, fake.startErr
@@ -259,8 +259,8 @@ func (fake *fakeChat) Start(_ context.Context, text string) (chats.Chat, error) 
 }
 
 func (fake *fakeChat) Send(_ context.Context, chatID int64, text string) error {
-	fake.mu.Lock()
-	defer fake.mu.Unlock()
+	fake.mutex.Lock()
+	defer fake.mutex.Unlock()
 	fake.gotChatID, fake.gotText = chatID, text
 	return fake.sendErr
 }
@@ -268,16 +268,16 @@ func (fake *fakeChat) Send(_ context.Context, chatID int64, text string) error {
 func (fake *fakeChat) Running(int64) bool { return fake.running }
 
 func (fake *fakeChat) Subscribe(_ context.Context, chatID int64, afterSeq int) (<-chan chats.Event, func(), error) {
-	fake.mu.Lock()
-	defer fake.mu.Unlock()
+	fake.mutex.Lock()
+	defer fake.mutex.Unlock()
 	if fake.subscribeErr != nil {
 		return nil, nil, fake.subscribeErr
 	}
 	fake.gotChatID, fake.gotAfter = chatID, afterSeq
 	fake.subscribed++
 	return fake.events, func() {
-		fake.mu.Lock()
-		defer fake.mu.Unlock()
+		fake.mutex.Lock()
+		defer fake.mutex.Unlock()
 		fake.unsubscribed++
 	}, nil
 }
@@ -360,7 +360,7 @@ func decodeBody(t *testing.T, rec *httptest.ResponseRecorder, value any) {
 
 // sseWriter is a ResponseWriter a test can read while the handler still runs.
 type sseWriter struct {
-	mu      sync.Mutex
+	mutex   sync.Mutex
 	header  http.Header
 	status  int
 	body    bytes.Buffer
@@ -374,14 +374,14 @@ func newSSEWriter() *sseWriter { return &sseWriter{header: http.Header{}} }
 func (writer *sseWriter) Header() http.Header { return writer.header }
 
 func (writer *sseWriter) WriteHeader(status int) {
-	writer.mu.Lock()
-	defer writer.mu.Unlock()
+	writer.mutex.Lock()
+	defer writer.mutex.Unlock()
 	writer.status = status
 }
 
 func (writer *sseWriter) Write(data []byte) (int, error) {
-	writer.mu.Lock()
-	defer writer.mu.Unlock()
+	writer.mutex.Lock()
+	defer writer.mutex.Unlock()
 	if writer.status == 0 {
 		writer.status = http.StatusOK
 	}
@@ -389,22 +389,22 @@ func (writer *sseWriter) Write(data []byte) (int, error) {
 }
 
 func (writer *sseWriter) SetWriteDeadline(deadline time.Time) error {
-	writer.mu.Lock()
-	defer writer.mu.Unlock()
+	writer.mutex.Lock()
+	defer writer.mutex.Unlock()
 	writer.deadlines = append(writer.deadlines, deadline)
 	return nil
 }
 
 func (writer *sseWriter) Flush() {
-	writer.mu.Lock()
-	defer writer.mu.Unlock()
+	writer.mutex.Lock()
+	defer writer.mutex.Unlock()
 	writer.flushes++
 }
 
 // text returns what was written so far.
 func (writer *sseWriter) text() string {
-	writer.mu.Lock()
-	defer writer.mu.Unlock()
+	writer.mutex.Lock()
+	defer writer.mutex.Unlock()
 	return writer.body.String()
 }
 
@@ -461,21 +461,21 @@ type step struct {
 // fakeModel answers from its script and records every call. Past the
 // script's end it answers "ok".
 type fakeModel struct {
-	mu       sync.Mutex
+	mutex    sync.Mutex
 	script   []step
 	messages [][]llmconnector.Message
 	tools    [][]llmconnector.Tool
 }
 
 func (model *fakeModel) Chat(ctx context.Context, messages []llmconnector.Message, tools []llmconnector.Tool) (llmconnector.Reply, error) {
-	model.mu.Lock()
+	model.mutex.Lock()
 	model.messages = append(model.messages, messages)
 	model.tools = append(model.tools, tools)
 	next := step{reply: llmconnector.Reply{Content: "ok"}}
 	if len(model.script) > 0 {
 		next, model.script = model.script[0], model.script[1:]
 	}
-	model.mu.Unlock()
+	model.mutex.Unlock()
 	if next.before != nil {
 		next.before(ctx)
 	}
@@ -484,31 +484,31 @@ func (model *fakeModel) Chat(ctx context.Context, messages []llmconnector.Messag
 
 // calls returns the messages of every call so far.
 func (model *fakeModel) calls() [][]llmconnector.Message {
-	model.mu.Lock()
-	defer model.mu.Unlock()
+	model.mutex.Lock()
+	defer model.mutex.Unlock()
 	return append([][]llmconnector.Message(nil), model.messages...)
 }
 
 // toolsOf returns the tools sent with call index.
 func (model *fakeModel) toolsOf(index int) []llmconnector.Tool {
-	model.mu.Lock()
-	defer model.mu.Unlock()
+	model.mutex.Lock()
+	defer model.mutex.Unlock()
 	return model.tools[index]
 }
 
 // fakeSync reports a settable status. A hook set with once runs on the next
 // Status call only.
 type fakeSync struct {
-	mu     sync.Mutex
+	mutex  sync.Mutex
 	status garminsync.Status
 	hook   func()
 }
 
 func (fake *fakeSync) Status(context.Context) garminsync.Status {
-	fake.mu.Lock()
+	fake.mutex.Lock()
 	status, hook := fake.status, fake.hook
 	fake.hook = nil
-	fake.mu.Unlock()
+	fake.mutex.Unlock()
 	if hook != nil {
 		hook()
 	}
@@ -516,14 +516,14 @@ func (fake *fakeSync) Status(context.Context) garminsync.Status {
 }
 
 func (fake *fakeSync) set(status garminsync.Status) {
-	fake.mu.Lock()
-	defer fake.mu.Unlock()
+	fake.mutex.Lock()
+	defer fake.mutex.Unlock()
 	fake.status = status
 }
 
 func (fake *fakeSync) once(hook func()) {
-	fake.mu.Lock()
-	defer fake.mu.Unlock()
+	fake.mutex.Lock()
+	defer fake.mutex.Unlock()
 	fake.hook = hook
 }
 
@@ -531,7 +531,7 @@ func (fake *fakeSync) once(hook func()) {
 type fakeWaker struct {
 	t        *testing.T
 	database *db.DB
-	mu       sync.Mutex
+	mutex    sync.Mutex
 	pending  []int
 }
 
@@ -540,15 +540,15 @@ func (waker *fakeWaker) Wake() {
 	if err != nil {
 		waker.t.Errorf("Pending: %v", err)
 	}
-	waker.mu.Lock()
-	defer waker.mu.Unlock()
+	waker.mutex.Lock()
+	defer waker.mutex.Unlock()
 	waker.pending = append(waker.pending, len(pieces))
 }
 
 // wakes returns the pending count seen at each Wake so far.
 func (waker *fakeWaker) wakes() []int {
-	waker.mu.Lock()
-	defer waker.mu.Unlock()
+	waker.mutex.Lock()
+	defer waker.mutex.Unlock()
 	return slices.Clone(waker.pending)
 }
 
@@ -587,11 +587,11 @@ func newHarness(t *testing.T, script ...step) *harness {
 
 // steppingClock returns a clock that starts at testNow and moves 250 ms per call.
 func steppingClock() func() time.Time {
-	var mu sync.Mutex
+	var mutex sync.Mutex
 	moment := testNow
 	return func() time.Time {
-		mu.Lock()
-		defer mu.Unlock()
+		mutex.Lock()
+		defer mutex.Unlock()
 		current := moment
 		moment = moment.Add(250 * time.Millisecond)
 		return current

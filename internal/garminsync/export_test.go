@@ -70,8 +70,8 @@ var BuildTools = buildTools
 // whether its stop was called.
 func (worker *Worker) PretendSyncing(t *testing.T) (stopped func() bool) {
 	ctx, cancel := context.WithCancel(t.Context())
-	worker.mu.Lock()
+	worker.mutex.Lock()
 	worker.stopSync = cancel
-	worker.mu.Unlock()
+	worker.mutex.Unlock()
 	return func() bool { return ctx.Err() != nil }
 }

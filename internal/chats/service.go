@@ -70,7 +70,7 @@ type Service struct {
 	cancel context.CancelFunc
 	turns  sync.WaitGroup
 
-	mu     sync.Mutex
+	mutex  sync.Mutex
 	closed bool
 	chats  map[int64]*chatState
 }
@@ -133,8 +133,8 @@ func (service *Service) Start(ctx context.Context, text string) (Chat, error) {
 	}
 	service.wake()
 	state := service.addState(created.ID, newChatState(1))
-	state.mu.Lock()
-	defer state.mu.Unlock()
+	state.mutex.Lock()
+	defer state.mutex.Unlock()
 	service.launchLocked(created.ID, state)
 	return created, nil
 }
@@ -151,8 +151,8 @@ func (service *Service) Send(ctx context.Context, chatID int64, text string) err
 		return err
 	}
 	status := service.sync.Status(ctx)
-	state.mu.Lock()
-	defer state.mu.Unlock()
+	state.mutex.Lock()
+	defer state.mutex.Unlock()
 	message := service.userMessage(chatID, state.turn+1, text, status)
 	if _, err := service.saveLocked(
 		ctx,
@@ -174,14 +174,14 @@ func (service *Service) Send(ctx context.Context, chatID int64, text string) err
 
 // Running reports whether chatID has a turn running.
 func (service *Service) Running(chatID int64) bool {
-	service.mu.Lock()
+	service.mutex.Lock()
 	state := service.chats[chatID]
-	service.mu.Unlock()
+	service.mutex.Unlock()
 	if state == nil {
 		return false
 	}
-	state.mu.Lock()
-	defer state.mu.Unlock()
+	state.mutex.Lock()
+	defer state.mutex.Unlock()
 	return state.running
 }
 
@@ -199,8 +199,8 @@ func (service *Service) Subscribe(ctx context.Context, chatID int64, afterSeq in
 		service.logUnlessStopped("open chat stream", chatID, err)
 		return nil, nil, fmt.Errorf("open chat %d stream: %w", chatID, err)
 	}
-	state.mu.Lock()
-	defer state.mu.Unlock()
+	state.mutex.Lock()
+	defer state.mutex.Unlock()
 	if service.isClosed() {
 		return closedStream(), func() {}, nil
 	}
@@ -217,17 +217,17 @@ func (service *Service) Subscribe(ctx context.Context, chatID int64, afterSeq in
 // stream; rows saved so far stay and no errors row is written. Later messages
 // are saved but start no turn.
 func (service *Service) Shutdown() {
-	service.mu.Lock()
+	service.mutex.Lock()
 	service.closed = true
-	service.mu.Unlock()
+	service.mutex.Unlock()
 	service.cancel()
 	service.turns.Wait()
-	service.mu.Lock()
+	service.mutex.Lock()
 	states := make([]*chatState, 0, len(service.chats))
 	for _, state := range service.chats {
 		states = append(states, state)
 	}
-	service.mu.Unlock()
+	service.mutex.Unlock()
 	for _, state := range states {
 		state.closeAll()
 	}
@@ -263,9 +263,9 @@ func applyStatus(message *Message, status garminsync.Status) {
 
 // state returns chatID's state, loading its latest turn on first use.
 func (service *Service) state(ctx context.Context, chatID int64) (*chatState, error) {
-	service.mu.Lock()
+	service.mutex.Lock()
 	state := service.chats[chatID]
-	service.mu.Unlock()
+	service.mutex.Unlock()
 	if state != nil {
 		return state, nil
 	}
@@ -286,8 +286,8 @@ func (service *Service) state(ctx context.Context, chatID int64) (*chatState, er
 // addState stores state for chatID unless one is already there, and returns
 // the stored one.
 func (service *Service) addState(chatID int64, state *chatState) *chatState {
-	service.mu.Lock()
-	defer service.mu.Unlock()
+	service.mutex.Lock()
+	defer service.mutex.Unlock()
 	if existing := service.chats[chatID]; existing != nil {
 		return existing
 	}
@@ -296,16 +296,16 @@ func (service *Service) addState(chatID int64, state *chatState) *chatState {
 }
 
 func (service *Service) isClosed() bool {
-	service.mu.Lock()
-	defer service.mu.Unlock()
+	service.mutex.Lock()
+	defer service.mutex.Unlock()
 	return service.closed
 }
 
 // launchLocked starts a turn goroutine for chatID unless the service is shut
-// down. state.mu must be held.
+// down. state.mutex must be held.
 func (service *Service) launchLocked(chatID int64, state *chatState) {
-	service.mu.Lock()
-	defer service.mu.Unlock()
+	service.mutex.Lock()
+	defer service.mutex.Unlock()
 	if service.closed {
 		return
 	}
@@ -315,7 +315,7 @@ func (service *Service) launchLocked(chatID int64, state *chatState) {
 
 // saveLocked saves message and publishes the saved row. failure, when not nil,
 // is linked to it; change, when not nil, is applied in the same transaction.
-// state.mu must be held.
+// state.mutex must be held.
 func (service *Service) saveLocked(
 	ctx context.Context,
 	state *chatState,
@@ -348,7 +348,7 @@ func (service *Service) wake() {
 	}
 }
 
-// save is saveLocked taking state.mu itself.
+// save is saveLocked taking state.mutex itself.
 func (service *Service) save(
 	ctx context.Context,
 	state *chatState,
@@ -356,8 +356,8 @@ func (service *Service) save(
 	failure *errorlog.Error,
 	change *memories.Change,
 ) (Message, error) {
-	state.mu.Lock()
-	defer state.mu.Unlock()
+	state.mutex.Lock()
+	defer state.mutex.Unlock()
 	return service.saveLocked(ctx, state, message, failure, change)
 }
 

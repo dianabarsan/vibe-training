@@ -56,7 +56,7 @@ type fakeGarmin struct {
 	// requests counts the calls made since the last ResetRequestCount.
 	requests atomic.Int64
 
-	mu         sync.Mutex
+	mutex      sync.Mutex
 	activities map[int64]fakeActivity
 	healthDays []string
 	calls      []call
@@ -82,33 +82,33 @@ func (fake *fakeGarmin) RequestCount() int { return int(fake.requests.Load()) }
 func (fake *fakeGarmin) ResetRequestCount() { fake.requests.Store(0) }
 
 func (fake *fakeGarmin) addActivity(activity fakeActivity) {
-	fake.mu.Lock()
-	defer fake.mu.Unlock()
+	fake.mutex.Lock()
+	defer fake.mutex.Unlock()
 	fake.activities[activity.ID] = activity
 }
 
 func (fake *fakeGarmin) removeActivity(id int64) {
-	fake.mu.Lock()
-	defer fake.mu.Unlock()
+	fake.mutex.Lock()
+	defer fake.mutex.Unlock()
 	delete(fake.activities, id)
 }
 
 func (fake *fakeGarmin) addHealthDays(days ...string) {
-	fake.mu.Lock()
-	defer fake.mu.Unlock()
+	fake.mutex.Lock()
+	defer fake.mutex.Unlock()
 	fake.healthDays = append(fake.healthDays, days...)
 }
 
 func (fake *fakeGarmin) setHook(hook func(ctx context.Context, made call) error) {
-	fake.mu.Lock()
-	defer fake.mu.Unlock()
+	fake.mutex.Lock()
+	defer fake.mutex.Unlock()
 	fake.hook = hook
 }
 
 // callsTo returns the calls made to method so far.
 func (fake *fakeGarmin) callsTo(method string) []call {
-	fake.mu.Lock()
-	defer fake.mu.Unlock()
+	fake.mutex.Lock()
+	defer fake.mutex.Unlock()
 	var out []call
 	for _, call := range fake.calls {
 		if call.Method == method {
@@ -119,23 +119,23 @@ func (fake *fakeGarmin) callsTo(method string) []call {
 }
 
 func (fake *fakeGarmin) totalCalls() int {
-	fake.mu.Lock()
-	defer fake.mu.Unlock()
+	fake.mutex.Lock()
+	defer fake.mutex.Unlock()
 	return len(fake.calls)
 }
 
 func (fake *fakeGarmin) resetCalls() {
-	fake.mu.Lock()
-	defer fake.mu.Unlock()
+	fake.mutex.Lock()
+	defer fake.mutex.Unlock()
 	fake.calls = nil
 }
 
 // begin records call, counts it as a request and runs the hook.
 func (fake *fakeGarmin) begin(ctx context.Context, call call) error {
-	fake.mu.Lock()
+	fake.mutex.Lock()
 	fake.calls = append(fake.calls, call)
 	hook := fake.hook
-	fake.mu.Unlock()
+	fake.mutex.Unlock()
 	fake.requests.Add(1)
 	if hook != nil {
 		return hook(ctx, call)
@@ -152,14 +152,14 @@ func (fake *fakeGarmin) Activities(ctx context.Context, from, to time.Time) ([]g
 	if err := fake.begin(ctx, call); err != nil {
 		return nil, err
 	}
-	fake.mu.Lock()
+	fake.mutex.Lock()
 	var entries []string
 	for _, activity := range fake.activities {
 		if activity.Day >= call.From && activity.Day <= call.To {
 			entries = append(entries, activityJSON(activity))
 		}
 	}
-	fake.mu.Unlock()
+	fake.mutex.Unlock()
 	return decodeActivities(fake.t, entries...), nil
 }
 
@@ -167,9 +167,9 @@ func (fake *fakeGarmin) Series(ctx context.Context, id int64) (garminconnect.Act
 	if err := fake.begin(ctx, call{Method: mSeries, ID: id}); err != nil {
 		return garminconnect.ActivitySeries{}, err
 	}
-	fake.mu.Lock()
+	fake.mutex.Lock()
 	body := seriesJSON(fake.activities[id].DistanceM)
-	fake.mu.Unlock()
+	fake.mutex.Unlock()
 	var series garminconnect.ActivitySeries
 	if err := json.Unmarshal([]byte(body), &series); err != nil {
 		fake.t.Errorf("decode series: %v", err)
@@ -192,14 +192,14 @@ func healthRange[Entry any](
 	if err := fake.begin(ctx, call); err != nil {
 		return nil, err
 	}
-	fake.mu.Lock()
+	fake.mutex.Lock()
 	var entries []string
 	for _, healthDay := range fake.healthDays {
 		if healthDay >= call.From && healthDay <= call.To {
 			entries = append(entries, entry(healthDay))
 		}
 	}
-	fake.mu.Unlock()
+	fake.mutex.Unlock()
 	body := fmt.Sprintf(envelope, "["+strings.Join(entries, ",")+"]")
 	// One day, so the library sends a single request whatever its range limit.
 	out, err := fetch(viaLibrary(body), ctx, base, base)
@@ -389,19 +389,19 @@ func monthsAgo(months int) string { return base.AddDate(0, -months, 0).Format(ti
 
 // lockedBuffer is a log destination safe to read while the worker writes.
 type lockedBuffer struct {
-	mu     sync.Mutex
+	mutex  sync.Mutex
 	buffer bytes.Buffer
 }
 
 func (buffer *lockedBuffer) Write(data []byte) (int, error) {
-	buffer.mu.Lock()
-	defer buffer.mu.Unlock()
+	buffer.mutex.Lock()
+	defer buffer.mutex.Unlock()
 	return buffer.buffer.Write(data)
 }
 
 func (buffer *lockedBuffer) String() string {
-	buffer.mu.Lock()
-	defer buffer.mu.Unlock()
+	buffer.mutex.Lock()
+	defer buffer.mutex.Unlock()
 	return buffer.buffer.String()
 }
 
