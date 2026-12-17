@@ -15,6 +15,7 @@ import (
 	// Embeds the zone database so TZ works in the distroless image.
 	_ "time/tzdata"
 
+	"github.com/dianabarsan/vibe-training/internal/activities"
 	"github.com/dianabarsan/vibe-training/internal/chats"
 	"github.com/dianabarsan/vibe-training/internal/config"
 	"github.com/dianabarsan/vibe-training/internal/db"
@@ -93,6 +94,7 @@ func startFeatures(cfg config.Config, database *db.DB) ([]server.Feature, func()
 	// pieces get embedded.
 	waker := history.NewWaker()
 
+	activityFeature := activities.Start(env, model, garmin)
 	garminSync := garminsync.Start(env, model, garmin)
 	historyFeature := history.Start(env, model, garmin, waker)
 	memoryFeature := memories.Start(env, model, garmin, waker)
@@ -100,6 +102,7 @@ func startFeatures(cfg config.Config, database *db.DB) ([]server.Feature, func()
 	chatFeature := chats.Start(env, model, garmin, waker, garminSync, tools)
 
 	features := []server.Feature{
+		activityFeature,
 		garminSync,
 		chatFeature,
 		memoryFeature,

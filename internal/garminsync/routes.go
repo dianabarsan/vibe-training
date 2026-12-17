@@ -1,160 +1,75 @@
 package garminsync
 
 import (
-	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"slices"
-	"strconv"
 	"time"
 
-	"github.com/dianabarsan/vibe-training/internal/activities"
 	"github.com/dianabarsan/vibe-training/internal/server"
 )
-
-// latestActivitiesLimit is how many activities the Data page lists.
-const latestActivitiesLimit = 20
 
 // maxSyncBodyBytes limits the sync request body; it holds one short word.
 const maxSyncBodyBytes = 1 << 10
 
-// dataSummary is what is stored so far, for the Data page.
-type dataSummary struct {
-	// Counts is the number of activities per type key.
-	Counts map[string]int
-	// Health is the number of stored days per health kind.
-	Health map[string]int
-	// SplitsDone and SplitsTotal count the runs whose splits are fetched.
-	SplitsDone, SplitsTotal int
-	// HistoryFrom is the day the backfill starts from; empty before the
-	// first sync starts.
-	HistoryFrom string
-}
-
-// Routes returns the Data page routes: sync status, activities, splits,
-// sync, stop sync and fetch another year.
+// Routes returns the sync's routes: its status, the health day counts (until
+// health has its own package), sync, stop sync and fetch another year.
 func (feature *Feature) Routes() map[string]http.HandlerFunc {
 	return map[string]http.HandlerFunc{
-		"GET /api/data/status":                 feature.status,
-		"GET /api/data/activities":             feature.activities,
-		"GET /api/data/activities/{id}/splits": feature.splits,
-		"POST /api/data/sync":                  feature.sync,
-		"POST /api/data/sync/stop":             feature.stopSync,
-		"POST /api/data/fetch-year":            feature.fetchYear,
+		"GET /api/data/sync-status":  feature.syncStatus,
+		"GET /api/data/health-count": feature.healthCount,
+		"POST /api/data/sync":        feature.sync,
+		"POST /api/data/sync/stop":   feature.stopSync,
+		"POST /api/data/fetch-year":  feature.fetchYear,
 	}
 }
 
-type statusJSON struct {
-	State        string         `json:"state"`
-	RetryAt      *time.Time     `json:"retryAt"`
-	LastSyncAt   *time.Time     `json:"lastSyncAt"`
-	SkippedItems int            `json:"skippedItems"`
-	Unavailable  []string       `json:"unavailable"`
-	Counts       map[string]int `json:"counts"`
-	Health       map[string]int `json:"health"`
-	Splits       splitsJSON     `json:"splits"`
-	HistoryFrom  string         `json:"historyFrom"`
+type syncStatusJSON struct {
+	State        string     `json:"state"`
+	RetryAt      *time.Time `json:"retryAt"`
+	LastSyncAt   *time.Time `json:"lastSyncAt"`
+	SkippedItems int        `json:"skippedItems"`
+	Unavailable  []string   `json:"unavailable"`
+	HistoryFrom  string     `json:"historyFrom"`
 }
 
-type splitsJSON struct {
-	Done  int `json:"done"`
-	Total int `json:"total"`
+type healthCountJSON struct {
+	Health map[string]int `json:"health"`
 }
 
-type activityJSON struct {
-	ID        int64   `json:"id"`
-	Day       string  `json:"day"`
-	Type      string  `json:"type"`
-	Name      string  `json:"name"`
-	DistanceM float64 `json:"distanceM"`
-	DurationS float64 `json:"durationS"`
-}
-
-type splitJSON struct {
-	Index     int     `json:"index"`
-	DistanceM float64 `json:"distanceM"`
-	DurationS float64 `json:"durationS"`
-	AvgHR     float64 `json:"avgHR"`
-	Partial   bool    `json:"partial"`
-}
-
-// status only reads: the web app asks for a sync through POST /api/data/sync.
-func (feature *Feature) status(writer http.ResponseWriter, request *http.Request) {
-	summary, err := feature.summary(request.Context())
+// syncStatus only reads: the web app asks for a sync through POST
+// /api/data/sync.
+func (feature *Feature) syncStatus(writer http.ResponseWriter, request *http.Request) {
+	progress, err := GetProgress(request.Context(), feature.database)
 	if err != nil {
-		server.InternalError(writer, "read data summary", err)
+		server.InternalError(writer, "read sync progress", err)
 		return
 	}
-	server.WriteJSON(writer, http.StatusOK, statusBody(feature.worker.Status(request.Context()), summary))
+	server.WriteJSON(writer, http.StatusOK, syncStatusBody(feature.worker.Status(request.Context()), progress.BackfillFrom))
 }
 
-// statusBody is the JSON of GET /api/data/status: empty lists and maps, not
-// null, and null for times not set.
-func statusBody(status Status, summary dataSummary) statusJSON {
-	return statusJSON{
+// syncStatusBody is the JSON of GET /api/data/sync-status: an empty list, not
+// null, and null for times not set. historyFrom is the day the backfill
+// starts from; empty before the first sync starts.
+func syncStatusBody(status Status, historyFrom string) syncStatusJSON {
+	return syncStatusJSON{
 		State:        status.State,
 		RetryAt:      timePtr(status.RetryAt),
 		LastSyncAt:   timePtr(status.LastSyncAt),
 		SkippedItems: status.SkippedItems,
 		Unavailable:  nonNil(status.Unavailable),
-		Counts:       nonNilMap(summary.Counts),
-		Health:       nonNilMap(summary.Health),
-		Splits:       splitsJSON{Done: summary.SplitsDone, Total: summary.SplitsTotal},
-		HistoryFrom:  summary.HistoryFrom,
+		HistoryFrom:  historyFrom,
 	}
 }
 
-func (feature *Feature) activities(writer http.ResponseWriter, request *http.Request) {
-	acts, err := activities.Latest(request.Context(), feature.database, latestActivitiesLimit)
+// healthCount answers the number of stored days per health kind.
+func (feature *Feature) healthCount(writer http.ResponseWriter, request *http.Request) {
+	counts, err := HealthDayCounts(request.Context(), feature.database)
 	if err != nil {
-		server.InternalError(writer, "read activities", err)
+		server.InternalError(writer, "read health counts", err)
 		return
 	}
-	out := make([]activityJSON, 0, len(acts))
-	for _, activity := range acts {
-		out = append(
-			out,
-			activityJSON{
-				ID:        activity.ID,
-				Day:       activity.Day,
-				Type:      activity.TypeKey,
-				Name:      activity.Name,
-				DistanceM: activity.DistanceM,
-				DurationS: activity.DurationS,
-			},
-		)
-	}
-	server.WriteJSON(writer, http.StatusOK, out)
-}
-
-// splits answers an unknown activity with an empty list, like a run that has
-// no splits, so the page needs no special case.
-func (feature *Feature) splits(writer http.ResponseWriter, request *http.Request) {
-	id, err := strconv.ParseInt(request.PathValue("id"), 10, 64)
-	if err != nil {
-		server.WriteError(writer, http.StatusBadRequest, "bad activity id")
-		return
-	}
-	splits, err := activities.Splits(request.Context(), feature.database, id)
-	if err != nil {
-		server.InternalError(writer, "read splits", err)
-		return
-	}
-	out := make([]splitJSON, 0, len(splits))
-	for _, split := range splits {
-		out = append(
-			out,
-			splitJSON{
-				Index:     split.Index,
-				DistanceM: split.DistanceM,
-				DurationS: split.DurationS,
-				AvgHR:     split.AvgHR,
-				Partial:   split.Partial,
-			},
-		)
-	}
-	server.WriteJSON(writer, http.StatusOK, out)
+	server.WriteJSON(writer, http.StatusOK, healthCountJSON{Health: nonNilMap(counts)})
 }
 
 // syncBody is the body of POST /api/data/sync.
@@ -217,25 +132,4 @@ func nonNilMap(counts map[string]int) map[string]int {
 		return map[string]int{}
 	}
 	return counts
-}
-
-// summary counts what is stored so far.
-func (feature *Feature) summary(ctx context.Context) (dataSummary, error) {
-	var summary dataSummary
-	var err error
-	if summary.Counts, err = activities.Counts(ctx, feature.database); err != nil {
-		return dataSummary{}, fmt.Errorf("activity counts: %w", err)
-	}
-	if summary.Health, err = HealthDayCounts(ctx, feature.database); err != nil {
-		return dataSummary{}, fmt.Errorf("health counts: %w", err)
-	}
-	if summary.SplitsDone, summary.SplitsTotal, err = activities.SplitCounts(ctx, feature.database); err != nil {
-		return dataSummary{}, fmt.Errorf("split counts: %w", err)
-	}
-	progress, err := GetProgress(ctx, feature.database)
-	if err != nil {
-		return dataSummary{}, fmt.Errorf("sync progress: %w", err)
-	}
-	summary.HistoryFrom = progress.BackfillFrom
-	return summary, nil
 }

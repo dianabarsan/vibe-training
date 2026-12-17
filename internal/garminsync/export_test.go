@@ -57,11 +57,8 @@ func (worker *Worker) PendingTrigger() string {
 	}
 }
 
-// StatusBody is statusBody.
-var StatusBody = statusBody
-
-// DataSummary is dataSummary.
-type DataSummary = dataSummary
+// SyncStatusBody is syncStatusBody.
+var SyncStatusBody = syncStatusBody
 
 // BuildTools is buildTools.
 var BuildTools = buildTools
