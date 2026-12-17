@@ -17,8 +17,8 @@ cases the rule doesn't settle.
 | `chats/routes_live_test.go` | `TestStreamTwoClients` | `stream.go` | `stream_test.go` |
 | | `TestLiveChatsReads` | `routes.go` | `routes_test.go` |
 | | `TestEndStreams` | `EndStreams` in `feature.go` | `feature_test.go` (new) |
-| `chats/tools_chat_test.go` | `get_chat` and search-turn tests | `tools.go` | `tools_test.go` |
-| `chats/tools_memory_test.go` | remember/forget through chat | `data_memory.go` | `data_memory_test.go` (new) |
+| `chats/chat_tools_test.go` | `get_chat` and search-turn tests | `tools.go` | `tools_test.go` |
+| `chats/memory_tools_test.go` | remember/forget through chat | `memory_data.go` | `memory_data_test.go` (new) |
 | ~~`db/helpers_exported_test.go`~~ | `CheckLimit`, `CountBy`, `InTx` | `db.go` | done: moved to `db_test.go` |
 | `db/pieces_internal_test.go` | `ParseTime`, `FormatTime`, `ScanAll` | `db.go` | `db_internal_test.go` (new) |
 | `history/pieces_failures_test.go` | 4 failure tests | `pieces.go` | `pieces_test.go` |
@@ -46,10 +46,10 @@ cases the rule doesn't settle.
    `ReadBody` and `InternalError` from `helpers.go`. Its matching name,
    `helpers_test.go`, is taken by the shared test helpers. Where do they go?
 3. **Tests that cover many files at once.**
-   - `garminsync/queries_closed_test.go`: one table test calling every query
-     in the five `queries_*.go` files on a closed database.
+   - `garminsync/closed_queries_test.go`: one table test calling every query
+     in the five `*_queries.go` files on a closed database.
    - `memories/closed_test.go`: `TestQueriesFailOnAClosedDatabase` does the
-     same over `queries_aboutme.go` and `queries_memories.go`.
+     same over `aboutme_queries.go` and `memories_queries.go`.
    - `db/migration_internal_test.go`: the Go migration
      (`activitytypes_migration.go`) and the SQL migrations (e.g. sync log into
      errors), which are not Go files.

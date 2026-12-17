@@ -8,7 +8,7 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/db"
 )
 
-// The fault tests (queries_*_internal_test.go) reach into the database to
+// The fault tests (*_queries_internal_test.go) reach into the database to
 // break it in ways the public API can't, so the error paths are known to
 // report failures instead of hiding them.
 
