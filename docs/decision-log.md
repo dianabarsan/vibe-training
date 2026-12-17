@@ -165,3 +165,4 @@ Copied from the plan's working ledger, 2026-12-16.
   - Tests named after a function were renamed to match (`TestGetDays`…). Tests named after a file or a route kept their names.
   - Left alone: constructors (`New…`) and `db.InTx`.
   - Cost if wrong: renames.
+- Delete naming (owner: "use the word Delete when deleting something from the database"): `ClearFailure`, `ClearFailures` and `ClearRefused` became `DeleteFailure`, `DeleteFailures` and `DeleteRefused`. Their tests and the sync helper `deleteSplitFailures` followed. Functions that delete and also write (`resetSplits`, `setNoSplits`) kept their names, because they do more than delete. Cost if wrong: renames.

@@ -57,11 +57,11 @@ func TestFailuresSkipAfterThree(t *testing.T) {
 	}
 }
 
-func TestClearFailureForgetsAttempts(t *testing.T) {
+func TestDeleteFailureForgetsAttempts(t *testing.T) {
 	database := skippedSplits1(t)
 	ctx := t.Context()
-	if err := garminsync.ClearFailure(ctx, database, "splits:1"); err != nil {
-		t.Fatalf("ClearFailure: %v", err)
+	if err := garminsync.DeleteFailure(ctx, database, "splits:1"); err != nil {
+		t.Fatalf("DeleteFailure: %v", err)
 	}
 	if got := skippedItems(t, database); got != 0 {
 		t.Errorf("after clear: SkippedItems = %d, want 0", got)
@@ -69,8 +69,8 @@ func TestClearFailureForgetsAttempts(t *testing.T) {
 	if got, err := garminsync.RecordFailure(ctx, database, "splits:1", "HTTP 500"); err != nil || got != 1 {
 		t.Errorf("after clear: attempts = %d, %v; want 1", got, err)
 	}
-	if err := garminsync.ClearFailure(ctx, database, "never-failed"); err != nil {
-		t.Errorf("ClearFailure of unknown item: %v", err)
+	if err := garminsync.DeleteFailure(ctx, database, "never-failed"); err != nil {
+		t.Errorf("DeleteFailure of unknown item: %v", err)
 	}
 }
 
@@ -109,7 +109,7 @@ func TestGetRetryableItems(t *testing.T) {
 	}
 }
 
-func TestClearFailures(t *testing.T) {
+func TestDeleteFailures(t *testing.T) {
 	database := openStore(t)
 	ctx := t.Context()
 	for _, item := range []string{"hrv:2026-05-01", "hrv:2026-02-01", "sleep:2026-01-01"} {
@@ -120,15 +120,15 @@ func TestClearFailures(t *testing.T) {
 		}
 	}
 
-	earliest, err := garminsync.ClearFailures(ctx, database, "hrv:")
+	earliest, err := garminsync.DeleteFailures(ctx, database, "hrv:")
 	if err != nil || earliest != "hrv:2026-02-01" {
-		t.Errorf("ClearFailures = %q, %v; want hrv:2026-02-01", earliest, err)
+		t.Errorf("DeleteFailures = %q, %v; want hrv:2026-02-01", earliest, err)
 	}
 	if count, err := garminsync.GetSkippedItemCount(ctx, database); err != nil || count != 1 {
 		t.Errorf("GetSkippedItemCount = %d, %v; want 1 (the sleep item)", count, err)
 	}
-	if earliest, err := garminsync.ClearFailures(ctx, database, "hrv:"); err != nil || earliest != "" {
-		t.Errorf("second ClearFailures = %q, %v; want none", earliest, err)
+	if earliest, err := garminsync.DeleteFailures(ctx, database, "hrv:"); err != nil || earliest != "" {
+		t.Errorf("second DeleteFailures = %q, %v; want none", earliest, err)
 	}
 }
 
@@ -153,11 +153,11 @@ func TestSyncLogQueriesReturnDatabaseErrors(t *testing.T) {
 	wantDatabaseErrors(t, func(ctx context.Context, database *db.DB) map[string]func() error {
 		return map[string]func() error{
 			"RecordFailure":       func() error { _, err := garminsync.RecordFailure(ctx, database, "x", "y"); return err },
-			"ClearFailure":        func() error { return garminsync.ClearFailure(ctx, database, "x") },
+			"DeleteFailure":       func() error { return garminsync.DeleteFailure(ctx, database, "x") },
 			"GetGivenUpSplits":    func() error { _, err := garminsync.GetGivenUpSplits(ctx, database); return err },
 			"GetSkippedItemCount": func() error { _, err := garminsync.GetSkippedItemCount(ctx, database); return err },
 			"GetRetryableItems":   func() error { _, err := garminsync.GetRetryableItems(ctx, database, "x:"); return err },
-			"ClearFailures":       func() error { _, err := garminsync.ClearFailures(ctx, database, "x:"); return err },
+			"DeleteFailures":      func() error { _, err := garminsync.DeleteFailures(ctx, database, "x:"); return err },
 		}
 	})
 }

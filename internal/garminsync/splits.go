@@ -57,7 +57,7 @@ func (run *syncRun) runSplits(ctx context.Context, id int64) error {
 		}
 		run.savedSplits++
 	}
-	return ClearFailure(ctx, run.database, item)
+	return DeleteFailure(ctx, run.database, item)
 }
 
 // splitsItemPrefix starts the failure item key of a run's splits. The SQL in
@@ -65,7 +65,7 @@ func (run *syncRun) runSplits(ctx context.Context, id int64) error {
 const splitsItemPrefix = "splits:"
 
 // SplitsItem is the failure item key for fetching a run's splits, as passed
-// to RecordFailure and ClearFailure.
+// to RecordFailure and DeleteFailure.
 func SplitsItem(activityID int64) string {
 	return splitsItemPrefix + strconv.FormatInt(activityID, 10)
 }

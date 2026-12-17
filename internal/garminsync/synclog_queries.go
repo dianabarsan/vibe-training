@@ -31,8 +31,8 @@ func RecordFailure(ctx context.Context, database *db.DB, item, reason string) (a
 	return attempts, nil
 }
 
-// ClearFailure forgets item's failures, after it succeeds.
-func ClearFailure(ctx context.Context, database *db.DB, item string) error {
+// DeleteFailure forgets item's failures, after it succeeds.
+func DeleteFailure(ctx context.Context, database *db.DB, item string) error {
 	if _, err := database.SQL().ExecContext(ctx, `DELETE FROM sync_failures WHERE item = ?`, item); err != nil {
 		return fmt.Errorf("clear failure of %s: %w", item, err)
 	}
@@ -73,10 +73,10 @@ func GetRetryableItems(ctx context.Context, database *db.DB, prefix string) ([]s
 	return items, nil
 }
 
-// ClearFailures forgets every failed item starting with prefix, skipped or
+// DeleteFailures forgets every failed item starting with prefix, skipped or
 // not, and returns the earliest of them ("" if none). prefix must not
 // contain the LIKE wildcards % and _.
-func ClearFailures(ctx context.Context, database *db.DB, prefix string) (earliest string, err error) {
+func DeleteFailures(ctx context.Context, database *db.DB, prefix string) (earliest string, err error) {
 	err = database.InTx(ctx, func(tx *sql.Tx) error {
 		var item sql.NullString
 		if err := tx.QueryRowContext(

@@ -17,7 +17,7 @@ func TestSyncLogWriteFailuresAreReported(t *testing.T) {
 				"DELETE",
 				"sync_failures",
 				func(t *testing.T, database *db.DB) error {
-					_, err := ClearFailures(t.Context(), database, "splits:")
+					_, err := DeleteFailures(t.Context(), database, "splits:")
 					return err
 				},
 			},

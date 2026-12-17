@@ -36,11 +36,11 @@ func TestGetRefusedHealthTypes(t *testing.T) {
 	if got := refused(); len(got) != 2 || got[health.TypeHRV] != "2026-02-01" || got[health.TypeSleep] != "2026-03-01" {
 		t.Errorf("GetRefusedHealthTypes = %v", got)
 	}
-	if err := garminsync.ClearRefused(ctx, database, health.TypeHRV); err != nil {
-		t.Fatalf("ClearRefused: %v", err)
+	if err := garminsync.DeleteRefused(ctx, database, health.TypeHRV); err != nil {
+		t.Fatalf("DeleteRefused: %v", err)
 	}
 	if got := refused(); len(got) != 1 || got[health.TypeSleep] != "2026-03-01" {
-		t.Errorf("after ClearRefused: %v", got)
+		t.Errorf("after DeleteRefused: %v", got)
 	}
 }
 
@@ -63,7 +63,7 @@ func TestRefusedHealthTypesQueriesReturnDatabaseErrors(t *testing.T) {
 		return map[string]func() error{
 			"GetRefusedHealthTypes": func() error { _, err := garminsync.GetRefusedHealthTypes(ctx, database); return err },
 			"SetRefusedFrom":        func() error { return garminsync.SetRefusedFrom(ctx, database, health.TypeHRV, "2026-01-01") },
-			"ClearRefused":          func() error { return garminsync.ClearRefused(ctx, database, health.TypeHRV) },
+			"DeleteRefused":         func() error { return garminsync.DeleteRefused(ctx, database, health.TypeHRV) },
 			"RefuseFrom":            func() error { return garminsync.RefuseFrom(ctx, database, health.TypeHRV, "2026-01-01") },
 		}
 	})

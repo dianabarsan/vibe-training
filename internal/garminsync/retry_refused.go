@@ -38,7 +38,7 @@ func (run *syncRun) catchUpRefused(ctx context.Context) error {
 // at a failure or a new refusal.
 func (run *syncRun) catchUp(ctx context.Context, healthTypeItem chunkItem, healthType, from, end string) error {
 	if end == "" { // the health phase hasn't started; it fetches everything
-		return ClearRefused(ctx, run.database, healthType)
+		return DeleteRefused(ctx, run.database, healthType)
 	}
 	last, err := parseDay(end)
 	if err != nil {
@@ -55,7 +55,7 @@ func (run *syncRun) catchUp(ctx context.Context, healthTypeItem chunkItem, healt
 		}
 		day = next
 	}
-	return ClearRefused(ctx, run.database, healthType)
+	return DeleteRefused(ctx, run.database, healthType)
 }
 
 // catchUpChunk fetches healthType's chunk starting on day and saves the day after
@@ -83,7 +83,7 @@ func (run *syncRun) refuse(ctx context.Context, healthType string, from time.Tim
 	run.refused[healthType] = true
 	run.worker.markUnavailable(healthType)
 	first := formatDay(from)
-	failed, err := ClearFailures(ctx, run.database, healthType+":")
+	failed, err := DeleteFailures(ctx, run.database, healthType+":")
 	if err != nil {
 		return err
 	}

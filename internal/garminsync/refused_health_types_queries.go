@@ -59,8 +59,8 @@ func RefuseFrom(ctx context.Context, database *db.DB, healthType, fromDay string
 	return nil
 }
 
-// ClearRefused forgets healthType's missing history, once it is fetched.
-func ClearRefused(ctx context.Context, database *db.DB, healthType string) error {
+// DeleteRefused forgets healthType's missing history, once it is fetched.
+func DeleteRefused(ctx context.Context, database *db.DB, healthType string) error {
 	if _, err := database.SQL().ExecContext(ctx, `DELETE FROM refused_health_types WHERE type = ?`, healthType); err != nil {
 		return fmt.Errorf("clear refused %s: %w", healthType, err)
 	}

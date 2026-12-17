@@ -393,8 +393,8 @@ func (run *syncRun) activityChunk(ctx context.Context, item string, chunk span) 
 	// A changed or deleted run's splits start again from a clean count. The
 	// runs written before an error or a stop are cleared too, so none keeps
 	// an old give-up count.
-	if clearErr := run.clearSplitFailures(context.WithoutCancel(ctx), touched); clearErr != nil {
-		return errors.Join(err, clearErr)
+	if deleteErr := run.deleteSplitFailures(context.WithoutCancel(ctx), touched); deleteErr != nil {
+		return errors.Join(err, deleteErr)
 	}
 	if err != nil {
 		return err
@@ -402,7 +402,7 @@ func (run *syncRun) activityChunk(ctx context.Context, item string, chunk span) 
 	for _, activity := range list {
 		run.savedActivities[activity.ID] = true
 	}
-	return ClearFailure(ctx, run.database, item)
+	return DeleteFailure(ctx, run.database, item)
 }
 
 // failed handles a failed Garmin request for item. A throttle, a rejected
@@ -452,10 +452,10 @@ func scanSync(rows *sql.Rows) (Sync, error) {
 	return run, nil
 }
 
-// clearSplitFailures forgets the failed split fetches of the runs ids.
-func (run *syncRun) clearSplitFailures(ctx context.Context, ids []int64) error {
+// deleteSplitFailures forgets the failed split fetches of the runs ids.
+func (run *syncRun) deleteSplitFailures(ctx context.Context, ids []int64) error {
 	for _, id := range ids {
-		if err := ClearFailure(ctx, run.database, SplitsItem(id)); err != nil {
+		if err := DeleteFailure(ctx, run.database, SplitsItem(id)); err != nil {
 			return err
 		}
 	}

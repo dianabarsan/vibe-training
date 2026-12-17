@@ -32,5 +32,5 @@ func (run *syncRun) healthChunk(ctx context.Context, healthType, item string, ch
 		run.savedDays[day.Day] = true
 	}
 	run.worker.markAvailable(healthType)
-	return ClearFailure(ctx, run.database, item)
+	return DeleteFailure(ctx, run.database, item)
 }
