@@ -23,7 +23,6 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/chats"
 	"github.com/dianabarsan/vibe-training/internal/config"
 	"github.com/dianabarsan/vibe-training/internal/db"
-	"github.com/dianabarsan/vibe-training/internal/garminsync"
 )
 
 // lockedBuffer is a log sink that goroutines can write to at once.
@@ -195,12 +194,18 @@ func TestShutdownOrder(t *testing.T) {
 		t.Fatalf("reopen: %v", err)
 	}
 	defer func() { _ = database.Close() }()
-	rows, err := chats.Messages(t.Context(), database, 1, 0)
+	rows, err := chats.GetMessages(t.Context(), database, 1, 0)
 	if err != nil || len(rows) != 1 || rows[0].Role != "user" || rows[0].Content != "hi" {
 		t.Errorf("rows = %+v, %v; want only the user's row", rows, err)
 	}
-	syncs, err := garminsync.Syncs(t.Context(), database, 1)
-	if err != nil || len(syncs) != 1 || syncs[0].EndedAt.IsZero() || syncs[0].Outcome != "failed" || syncs[0].ErrorID == 0 {
-		t.Errorf("syncs = %+v, %v; want one closed as failed with the interrupted error", syncs, err)
+	var count int
+	var ended bool
+	var outcome string
+	var errorID int64
+	query := `SELECT COUNT(*), MAX(ended_at IS NOT NULL), MAX(outcome), MAX(error_id) FROM syncs`
+	err = database.SQL().QueryRowContext(t.Context(), query).Scan(&count, &ended, &outcome, &errorID)
+	if err != nil || count != 1 || !ended || outcome != "failed" || errorID == 0 {
+		t.Errorf("syncs: count %d, ended %v, outcome %q, error %d, %v; want one closed as failed with the interrupted error",
+			count, ended, outcome, errorID, err)
 	}
 }

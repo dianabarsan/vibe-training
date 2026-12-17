@@ -111,25 +111,6 @@ func GetOpenSyncs(ctx context.Context, database *db.DB) ([]int64, error) {
 	return ids, nil
 }
 
-// GetSyncs returns up to limit syncs, newest first. limit must be positive.
-func GetSyncs(ctx context.Context, database *db.DB, limit int) ([]Sync, error) {
-	if err := db.CheckLimit(limit); err != nil {
-		return nil, fmt.Errorf("syncs: %w", err)
-	}
-	rows, err := database.SQL().QueryContext(
-		ctx,
-		`
-		SELECT id, started_at, ended_at, trigger, from_day, to_day, activities, health_days, splits, outcome, error_id
-		FROM syncs ORDER BY started_at DESC, id DESC LIMIT ?`,
-		limit,
-	)
-	found, err := db.ScanAll(rows, err, scanSync)
-	if err != nil {
-		return nil, fmt.Errorf("syncs: %w", err)
-	}
-	return found, nil
-}
-
 // GetLastSync returns the newest sync row, or the zero Sync when there is none.
 // Only its ID and Outcome are read; Outcome is empty while the sync runs.
 func GetLastSync(ctx context.Context, database *db.DB) (Sync, error) {

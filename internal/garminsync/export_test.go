@@ -2,6 +2,8 @@ package garminsync
 
 import (
 	"context"
+	"database/sql"
+	"fmt"
 	"testing"
 
 	"github.com/dianabarsan/vibe-training/internal/db"
@@ -68,4 +70,55 @@ func (worker *Worker) PretendSyncing(t *testing.T) (stopped func() bool) {
 	worker.stopSync = cancel
 	worker.mutex.Unlock()
 	return func() bool { return ctx.Err() != nil }
+}
+
+// GetSyncs returns up to limit syncs, newest first, so tests can check the
+// rows a sync wrote. The app never lists syncs. limit must be positive.
+func GetSyncs(ctx context.Context, database *db.DB, limit int) ([]Sync, error) {
+	if err := db.CheckLimit(limit); err != nil {
+		return nil, fmt.Errorf("syncs: %w", err)
+	}
+	rows, err := database.SQL().QueryContext(
+		ctx,
+		`
+		SELECT id, started_at, ended_at, trigger, from_day, to_day, activities, health_days, splits, outcome, error_id
+		FROM syncs ORDER BY started_at DESC, id DESC LIMIT ?`,
+		limit,
+	)
+	found, err := db.ScanAll(rows, err, scanSync)
+	if err != nil {
+		return nil, fmt.Errorf("syncs: %w", err)
+	}
+	return found, nil
+}
+
+func scanSync(rows *sql.Rows) (Sync, error) {
+	var run Sync
+	var startedAt string
+	var endedAt sql.NullString
+	var errorID sql.NullInt64
+	if err := rows.Scan(
+		&run.ID,
+		&startedAt,
+		&endedAt,
+		&run.Trigger,
+		&run.FromDay,
+		&run.ToDay,
+		&run.Activities,
+		&run.HealthDays,
+		&run.Splits,
+		&run.Outcome,
+		&errorID,
+	); err != nil {
+		return Sync{}, err
+	}
+	run.ErrorID = errorID.Int64
+	var err error
+	if run.StartedAt, err = db.ParseTime(startedAt); err != nil {
+		return Sync{}, fmt.Errorf("sync start: %w", err)
+	}
+	if run.EndedAt, err = db.ParseTime(endedAt.String); err != nil {
+		return Sync{}, fmt.Errorf("sync end: %w", err)
+	}
+	return run, nil
 }

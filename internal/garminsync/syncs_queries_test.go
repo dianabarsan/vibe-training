@@ -90,23 +90,6 @@ func TestOpenSyncReadsWithoutEnd(t *testing.T) {
 	}
 }
 
-func TestGetSyncsNewestFirst(t *testing.T) {
-	database := openStore(t)
-	base := time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC)
-	first := startSync(t, database, "timer", base)
-	second := startSync(t, database, "manual", base.Add(time.Hour))
-	got := listSyncs(t, database, 10)
-	if len(got) != 2 || got[0].ID != second || got[1].ID != first {
-		t.Fatalf("GetSyncs = %+v, want ids [%d %d]", got, second, first)
-	}
-	if got := listSyncs(t, database, 1); len(got) != 1 || got[0].ID != second {
-		t.Errorf("GetSyncs(1) = %+v, want only the newest", got)
-	}
-	if _, err := garminsync.GetSyncs(t.Context(), database, 0); err == nil {
-		t.Error("GetSyncs with limit 0 succeeded, want error")
-	}
-}
-
 func TestFinishUnknownSyncFails(t *testing.T) {
 	database := openStore(t)
 	if err := garminsync.FinishSync(t.Context(), database, 99, garminsync.SyncEnd{EndedAt: time.Now()}); err == nil {
@@ -138,7 +121,6 @@ func TestSyncsQueriesReturnDatabaseErrors(t *testing.T) {
 			"StartSync":    func() error { _, err := garminsync.StartSync(ctx, database, "timer", time.Now()); return err },
 			"FinishSync":   func() error { return garminsync.FinishSync(ctx, database, 1, garminsync.SyncEnd{}) },
 			"GetOpenSyncs": func() error { _, err := garminsync.GetOpenSyncs(ctx, database); return err },
-			"GetSyncs":     func() error { _, err := garminsync.GetSyncs(ctx, database, 1); return err },
 		}
 	})
 }

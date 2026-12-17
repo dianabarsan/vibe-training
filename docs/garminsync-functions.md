@@ -68,7 +68,6 @@ flowchart LR
     subgraph sync_go["sync.go"]
         f36["newSyncRun"]
         f37["phase.done"]
-        f38["scanSync"]
         f39["syncRun.activityChunk"]
         f40["syncRun.chunkAfterMark"]
         f41["syncRun.chunkPhase"]
@@ -101,7 +100,6 @@ flowchart LR
         f64["FinishSync"]
         f65["GetLastSync"]
         f66["GetOpenSyncs"]
-        f67["GetSyncs"]
         f68["StartSync"]
     end
     subgraph window_go["window.go"]
@@ -197,7 +195,6 @@ flowchart LR
     f54 --> f35
     f99 --> f36
     f56 --> f37
-    f67 --> f38
     f36 --> f39
     f53 --> f40
     f54 --> f41
@@ -390,7 +387,6 @@ flowchart LR
 |---|---|---|
 | `newSyncRun` | Returns the state of a new sync for worker. | `Worker.sync` |
 | `phase.done` | Reports whether day, YYYY-MM-DD, is in the days phase has fetched: up to its mark, or between the added year and the mark it resumes at. | `syncRun.retryFailedChunk` |
-| `scanSync` | Reads one `syncs` row into a `Sync`. | `GetSyncs` |
 | `syncRun.activityChunk` | Stores the activities of chunk and deletes the stored ones in chunk that Garmin no longer has. | `newSyncRun` |
 | `syncRun.chunkAfterMark` | Returns the chunk that follows phase's mark, or false when the mark has reached today. | `syncRun.nextPhaseChunk` |
 | `syncRun.chunkPhase` | First retries the phase's failed chunks that lie in days already done, then fetches chunks from the day after its mark to today, saving the mark after each. | `syncRun.pass` |
@@ -429,7 +425,6 @@ flowchart LR
 | `FinishSync` | Closes sync id with end and sets its duration from its start, unless end.DurationUnknown. | `Worker.closeSync` |
 | `GetLastSync` | Returns the newest sync row, or the zero Sync when there is none. | `Worker.Status` |
 | `GetOpenSyncs` | Returns the ids of syncs that never ended, oldest first. | `Worker.closeCrashedSyncs` |
-| `GetSyncs` | Returns up to limit syncs, newest first. | **nothing outside tests** |
 | `StartSync` | Opens a sync row started at at and returns its id. | `Worker.recordStart` |
 
 ### `window.go`
