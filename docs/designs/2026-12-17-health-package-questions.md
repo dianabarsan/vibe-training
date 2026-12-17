@@ -45,6 +45,7 @@ These come from `docs/designs/2026-12-17-activities-package-questions.md`.
 5. **The table `refused_kinds` is renamed `refused_health_types`** (owner, 2026-12-17), through a new migration.
 6. **"type", not "kind"** (owner, 2026-12-17: "everything that says "kind" should be "type"").
 7. **Everything in the health and sync code listed under question 7 changes from "kind" to "type".** This covers columns, names, parameters, the JSON field and the item names.
+8. **"kind" becomes "type" in the whole codebase** (owner, 2026-12-17: "yes, i don't like kind"). This includes memories, history, search, chats, formatters, the migrations' columns (through new migrations) and the web app.
 
 ## Questions
 
@@ -114,3 +115,12 @@ What is the name of the `garminsync` file that holds the refused-type functions?
 - the web app: `web/src/api` (3), `features/chat` (3), `features/memory` (2), `features/data` (1).
 
 Does "everything" include these, or only health and sync?
+
+### 10. Go does not allow `type` as a name
+
+In Go, `type` is a reserved word, so a variable or parameter cannot be called `type`. There are 28 places in the Go code with a variable or parameter named `kind` (`func … (kind string)`, `for _, kind := range …`). These need some other name containing "type". What do we call them?
+
+Related points:
+- **SQL:** a column named `type` works in SQLite (it is not reserved), and `activities` already has `type_key`.
+- **Web app:** memory JSON sends `kind` (`web/src/api/memory.ts`). Renaming it breaks the Memory page unless the web app changes too. The earlier "ignore UI changes for now" ruling was made for the Data page.
+- **Order:** the rename can be done before or after the health move.
