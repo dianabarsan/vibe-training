@@ -34,4 +34,4 @@ No critical or important findings.
 1. `RefusedKinds` in `health_queries_test.go`: fixed (`625d688`). Whether the migration tests and the two "old argument refused" tests keep "kind" is still open.
 2. No row check on the way down: "we won't undo migrations."
 3. "type of run" stays.
-4. The Postgres key name is not changed: "we don't have postgres yet." Recorded in `docs/future-issues.md`.
+4. The Postgres key name is not changed and not tracked: "we have not bootstrapped postgres yet", so it has no consequences.
