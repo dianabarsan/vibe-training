@@ -110,3 +110,9 @@ Copied from the plan's working ledger, 2026-12-16.
   - Cost if wrong: none known.
 - `memories/closed_test.go` split (owner, 2026-12-17): the query test became `TestMemoriesQueriesReturnDatabaseErrors`, `TestMemoriesReturnDatabaseErrors` and `TestAboutMeQueriesReturnDatabaseErrors`, using a `wantDatabaseErrors` helper; `TestToolsReportAClosedDatabase` → `tools_test.go`, `TestPutMemoryBadBody` → `routes_test.go`, `TestStartWithModelSplitsSavedText` → new `feature_test.go` (it tests `Start`), `splitOnlyModel` → `helpers_test.go` — cost: none known.
 - Health design, decision 12: the owner named the refused-type file "refused_health_types". I read it as the subject and add `_queries` (`refused_health_types_queries.go`) because go.md puts functions with SQL in `<subject>_queries.go`. Cost if wrong: one file rename.
+- "kind" to "type" plan (`docs/plans/2026-12-17-kind-to-type.md`):
+  - Old migration files `00001`–`00010` are not edited; one new migration `00011_kind_to_type.sql` renames. Cost if wrong: an edited history instead, which breaks existing databases' checksums. Low.
+  - Values (`sleep`, `fact`, `user_message`…) and sync item names stay. They hold no "kind".
+  - Order: SQL, then Go names, then wire names together with the web app, so the app works after every commit.
+  - Names are mine: `TypeDaily`…, `RefusedHealthTypes`, `healthTypeItem`, `MemoryType`, and locals `healthType`, `memoryType`, `documentType`, `stepType`. Cost if wrong: a rename.
+  - Old `kind` tool arguments get `bad_arguments` (strict decoding) instead of being accepted. This follows decision 13 ("take the fall").
