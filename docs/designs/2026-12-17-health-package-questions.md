@@ -1,0 +1,57 @@
+# Health package: questions
+
+Goal (owner, 2026-12-17): move the health code out of `internal/garminsync` into `internal/health`, which `garminsync` imports. `health` cannot import `garminsync`.
+
+## Already decided
+
+These come from `docs/designs/2026-12-17-activities-package-questions.md`.
+
+- The package is `internal/health` (decision 2).
+- Each package does one thing (decision 0). `garminsync` only syncs.
+- `health` registers its own tools (decision 6). Each package with tools keeps its own small tools struct (decision 8).
+- Everything about failures to sync stays in the sync (decision 17). This covers the refused health kinds (the `refused_kinds` table, `RefusedKinds`, `SetRefusedFrom`, `RefuseFrom`, `ClearRefused`) and their retry (`retry_refused.go`).
+- `garminsync` serves `GET /api/data/health-count` until health is designed (decision 19).
+
+## What the health code is today
+
+**`health.go` (the sync's health phase):**
+- `healthChunk` skips a refused kind and fetches the chunk. On `ErrForbidden` it refuses the kind; on another Garmin error it calls `failed`. It upserts each day, then clears the chunk's failure.
+- `fetchHealth` picks the Garmin call for each kind: `Dailies`, `Sleep`, `HRV`, `VO2Max`.
+- `healthDays` and `vo2MaxDate` find the day of each Garmin entry.
+- `healthKinds` is the list of kinds, in order. The sync loops over it in `sync.go:107` and `worker.go:155`.
+
+**`health_queries.go`:**
+- The `health_days` table: `UpsertHealthDay`, `HealthDayCounts`, `HealthDays`.
+- The `Kind*` names.
+- The four refused-kind functions on `refused_kinds` (the sync's, by decision 17).
+
+**`health_tools.go`:** `get_sleep`, `get_daily`, `get_hrv` and `get_vo2max`, with their field tables, `rangeParameters` (in `tools.go`) and `rangeArguments`.
+
+**Routes:** `GET /api/data/health-count` (in garminsync for now).
+
+**Users outside garminsync:** none.
+
+## Questions
+
+### 1. Same split as activities?
+
+For activities we did the following:
+- Fetching from Garmin and storing moved into the package. Its fetch returns Garmin's error unchanged, so the sync still handles throttling, rejected keys and retries.
+- The sync kept its phases and its failure bookkeeping.
+- The tools and the count route moved into the package.
+
+Does health follow the same split? If yes:
+- `FetchDays(kind)`, the day storing, `HealthDays`, `HealthDayCounts`, the `Kind*` names, the kind list, the four tools and `GET /api/data/health-count` move to `health`;
+- `healthChunk`, the `ErrForbidden` check and all refused-kind code stay in `garminsync`.
+
+### 2. Where do the refused-kind functions go?
+
+Decision 17 keeps them in the sync. They sit in `health_queries.go` today, next to `health_days`. Which `garminsync` file should hold them? (`retry_refused_queries.go`, following the subject-first rule?)
+
+### 3. The kind list
+
+`healthKinds` sets which kinds the sync fetches, and in what order. If `health` owns the kinds, the sync reads the list from `health`. Is that right, or does the sync keep its own list?
+
+### 4. Test helpers
+
+Copy what the `health` tests need, as for activities?
