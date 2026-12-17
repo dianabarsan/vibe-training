@@ -1,11 +1,11 @@
 # Activities and health packages: open questions
 
-Goal (owner, 2026-12-17): move all activity code out of `internal/garminsync` into a new package `internal/activities`, and all health code into its own package, both imported by `garminsync`. Neither can import `garminsync` (Go forbids import cycles).
+Goal (owner, 2026-12-17): move all activity code out of `internal/garminsync` into a new package `internal/activities`, and all health code into `internal/health`, both imported by `garminsync`. Neither can import `garminsync` (Go forbids import cycles).
 
 ## Decided
 
 1. **Splits belong to activities** (owner, 2026-12-17). The `splits` table, its queries, `Split`, `RunsNeedingSplits`, `MarkNoSplits`, `SplitCounts` and the split-reset on a changed or deleted activity all go to `activities`.
-2. **Health gets its own package too** (owner, 2026-12-17). Its name is still open (question 10).
+2. **Health gets its own package too** (owner, 2026-12-17), called `health` (`internal/health`).
 
 ## Open
 
@@ -41,10 +41,6 @@ Today `garminsync` registers all its tools in one `init` (`tools.go`). If `activ
 
 `chats` calls `garminsync.ActivityTypes` (for the `list_activities` description) and its tests use `garminsync.Activity` and `UpsertActivity`. These would point at `activities` instead. Any objection?
 
-### 10. Health package name
-
-What is the health package called?
-
 ### 11. Tests
 
 The garminsync test helpers (`helpers_test.go`, about 1,500 lines with the fake Garmin) serve both sync tests and activity tests. Activity tests moving to `activities` need some of them (opening a store, `mustUpsert`, `run(...)`). Duplicate what they need, or something else?
@@ -55,4 +51,4 @@ Garmin can refuse a health kind (for example HRV) for some days. Today `health_q
 
 ### 13. Fetching health from Garmin
 
-The health phase (`healthChunk`, `fetchHealth`, `vo2MaxDate`, `healthDays` in `health.go`) calls Garmin and stores days. Same as questions 4 and 5: stays in the sync, or moves to the health package? `healthKinds` and the `Kind*` names are used by both the sync and the tools.
+The health phase (`healthChunk`, `fetchHealth`, `vo2MaxDate`, `healthDays` in `health.go`) calls Garmin and stores days. Same as questions 4 and 5: stays in the sync, or moves to `health`? `healthKinds` and the `Kind*` names are used by both the sync and the tools.
