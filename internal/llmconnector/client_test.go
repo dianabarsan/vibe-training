@@ -233,18 +233,18 @@ func TestChatProviderError(t *testing.T) {
 		},
 		{"non-JSON body", `upstream exploded`, "", "Bad Request"},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
 			client := newServer(t, func(writer http.ResponseWriter, request *http.Request) {
 				writer.WriteHeader(http.StatusBadRequest)
-				io.WriteString(writer, tt.body)
+				io.WriteString(writer, test.body)
 			})
 			_, err := client.Chat(t.Context(), nil, nil)
 			providerErr, ok := errors.AsType[*llmconnector.ProviderError](err)
 			if !ok {
 				t.Fatalf("err = %v, want *ProviderError", err)
 			}
-			if providerErr.Status != 400 || providerErr.Code != tt.wantCode || providerErr.Message != tt.wantMsg || providerErr.Body != tt.body {
+			if providerErr.Status != 400 || providerErr.Code != test.wantCode || providerErr.Message != test.wantMsg || providerErr.Body != test.body {
 				t.Errorf("ProviderError = %+v", providerErr)
 			}
 		})
@@ -405,14 +405,14 @@ func TestChatErrorInside200Shapes(t *testing.T) {
 			"boom",
 		},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
 			client := newServer(t, func(writer http.ResponseWriter, request *http.Request) {
-				io.WriteString(writer, tt.body)
+				io.WriteString(writer, test.body)
 			})
 			_, err := client.Chat(t.Context(), nil, nil)
 			providerErr, ok := errors.AsType[*llmconnector.ProviderError](err)
-			if !ok || providerErr.Status != 200 || providerErr.Message != tt.wantMsg || providerErr.Body != tt.body {
+			if !ok || providerErr.Status != 200 || providerErr.Message != test.wantMsg || providerErr.Body != test.body {
 				t.Errorf("err = %v (%+v)", err, providerErr)
 			}
 		})
