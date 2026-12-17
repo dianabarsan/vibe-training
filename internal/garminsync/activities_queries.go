@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/db"
 )
@@ -16,30 +15,6 @@ const localLayout = "2006-01-02T15:04:05Z07:00"
 
 // runningFilter is the SQL form of IsRun, for a column named type_key.
 const runningFilter = "type_key LIKE '%" + runningMarker + "%'"
-
-// UpsertActivity inserts or updates activity. changed is true when activity
-// is new or its distance, duration or type differ from the stored row. A
-// changed activity loses its splits, its no-splits mark and any splits
-// failure, so a run shows up again in RunsNeedingSplits and a former run
-// keeps no splits.
-func UpsertActivity(ctx context.Context, database *db.DB, activity Activity) (changed bool, err error) {
-	err = database.InTx(ctx, func(tx *sql.Tx) error {
-		changed, err = activityChanged(ctx, tx, activity)
-		if err != nil {
-			return err
-		}
-		if changed {
-			if err := resetSplits(ctx, tx, activity.ID); err != nil {
-				return err
-			}
-		}
-		return writeActivity(ctx, tx, activity)
-	})
-	if err != nil {
-		return false, fmt.Errorf("upsert activity %d: %w", activity.ID, err)
-	}
-	return changed, nil
-}
 
 func activityChanged(ctx context.Context, tx *sql.Tx, activity Activity) (bool, error) {
 	var dist, dur float64
@@ -180,19 +155,6 @@ func activityIDsBetween(ctx context.Context, tx *sql.Tx, fromDay, toDay string) 
 	return ids, rows.Err()
 }
 
-// LatestActivities returns up to limit activities, newest first, without Raw.
-// limit must be positive.
-func LatestActivities(ctx context.Context, database *db.DB, limit int) ([]Activity, error) {
-	if err := db.CheckLimit(limit); err != nil {
-		return nil, fmt.Errorf("latest activities: %w", err)
-	}
-	acts, err := latestActivities(ctx, database, limit)
-	if err != nil {
-		return nil, fmt.Errorf("latest activities: %w", err)
-	}
-	return acts, nil
-}
-
 func latestActivities(ctx context.Context, database *db.DB, limit int) ([]Activity, error) {
 	rows, err := database.SQL().QueryContext(
 		ctx,
@@ -207,41 +169,6 @@ func latestActivities(ctx context.Context, database *db.DB, limit int) ([]Activi
 // activityColumns lists, in scanActivity's order, every column but raw.
 const activityColumns = `id, start_local, day, type_key, type_id, parent_type_id, parent_type_key,
 	name, distance_m, duration_s, avg_hr`
-
-func scanActivity(rows *sql.Rows) (Activity, error) {
-	return readActivity(rows)
-}
-
-// readActivity scans activityColumns, then extra destinations for any columns
-// selected after them.
-func readActivity(row interface{ Scan(...any) error }, extra ...any) (Activity, error) {
-	var activity Activity
-	var start string
-	dest := append(
-		[]any{
-			&activity.ID,
-			&start,
-			&activity.Day,
-			&activity.TypeKey,
-			&activity.TypeID,
-			&activity.ParentTypeID,
-			&activity.ParentTypeKey,
-			&activity.Name,
-			&activity.DistanceM,
-			&activity.DurationS,
-			&activity.AvgHR,
-		},
-		extra...,
-	)
-	if err := row.Scan(dest...); err != nil {
-		return Activity{}, err
-	}
-	var err error
-	if activity.StartLocal, err = time.Parse(localLayout, start); err != nil {
-		return Activity{}, fmt.Errorf("activity %d start: %w", activity.ID, err)
-	}
-	return activity, nil
-}
 
 // ActivityCounts returns how many activities are stored per type key.
 func ActivityCounts(ctx context.Context, database *db.DB) (map[string]int, error) {
