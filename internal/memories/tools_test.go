@@ -284,9 +284,9 @@ func TestForgetBlockKey(t *testing.T) {
 	if _, err := memories.AddAboutMe(t.Context(), database, "Goal: half", testNow); err != nil {
 		t.Fatalf("AddAboutMe: %v", err)
 	}
-	newest, err := memories.NewestAboutMe(t.Context(), database)
+	newest, err := memories.GetNewestAboutMe(t.Context(), database)
 	if err != nil {
-		t.Fatalf("NewestAboutMe: %v", err)
+		t.Fatalf("GetNewestAboutMe: %v", err)
 	}
 	entries := []memories.Memory{{Key: "goal", Type: memories.TypeFact, Text: "Half marathon"}}
 	if _, err := memories.WriteSplit(

@@ -83,18 +83,18 @@ func newSplitter(database *db.DB, model memories.Model) *memories.Splitter {
 
 func newest(t *testing.T, database *db.DB) memories.AboutMe {
 	t.Helper()
-	version, err := memories.NewestAboutMe(t.Context(), database)
+	version, err := memories.GetNewestAboutMe(t.Context(), database)
 	if err != nil {
-		t.Fatalf("NewestAboutMe: %v", err)
+		t.Fatalf("GetNewestAboutMe: %v", err)
 	}
 	return version
 }
 
 func storedEntries(t *testing.T, database *db.DB) []memories.Memory {
 	t.Helper()
-	list, err := memories.Memories(t.Context(), database)
+	list, err := memories.GetMemories(t.Context(), database)
 	if err != nil {
-		t.Fatalf("Memories: %v", err)
+		t.Fatalf("GetMemories: %v", err)
 	}
 	return list
 }
@@ -279,7 +279,7 @@ func TestSaveWhileSplitRunsOnlyNewestWrites(t *testing.T) {
 		if len(got) != 1 || got[0].Key != "second" {
 			t.Errorf("memories = %+v", got)
 		}
-		versions, err := memories.AboutMeVersions(t.Context(), database)
+		versions, err := memories.GetAboutMeVersions(t.Context(), database)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -569,9 +569,9 @@ func TestSaveUnchangedTextDoesNothing(t *testing.T) {
 		}
 		synctest.Wait()
 		splitter.Shutdown()
-		versions, err := memories.AboutMeVersions(t.Context(), database)
+		versions, err := memories.GetAboutMeVersions(t.Context(), database)
 		if err != nil {
-			t.Fatalf("AboutMeVersions: %v", err)
+			t.Fatalf("GetAboutMeVersions: %v", err)
 		}
 		if len(versions) != 1 {
 			t.Errorf("versions = %d, want 1", len(versions))
@@ -598,9 +598,9 @@ func TestSaveChangedTextAddsVersionAndSplits(t *testing.T) {
 			synctest.Wait()
 		}
 		splitter.Shutdown()
-		versions, err := memories.AboutMeVersions(t.Context(), database)
+		versions, err := memories.GetAboutMeVersions(t.Context(), database)
 		if err != nil {
-			t.Fatalf("AboutMeVersions: %v", err)
+			t.Fatalf("GetAboutMeVersions: %v", err)
 		}
 		if len(versions) != 2 || model.calls() != 2 {
 			t.Errorf("versions = %d, calls = %d, want 2 and 2", len(versions), model.calls())

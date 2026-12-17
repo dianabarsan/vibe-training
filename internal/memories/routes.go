@@ -85,13 +85,13 @@ func dateOrNil(date string) *string {
 
 func (feature *Feature) get(writer http.ResponseWriter, request *http.Request) {
 	ctx := request.Context()
-	newest, err := NewestAboutMe(ctx, feature.database)
+	newest, err := GetNewestAboutMe(ctx, feature.database)
 	hasBlock := err == nil
 	if err != nil && !errors.Is(err, db.ErrNotFound) {
 		server.InternalError(writer, "read about me", err)
 		return
 	}
-	entries, err := Memories(ctx, feature.database)
+	entries, err := GetMemories(ctx, feature.database)
 	if err != nil {
 		server.InternalError(writer, "read memories", err)
 		return
@@ -143,7 +143,7 @@ func (feature *Feature) toMemoryJSON(block *AboutMe, entries []Memory) memoryJSO
 }
 
 func (feature *Feature) versions(writer http.ResponseWriter, request *http.Request) {
-	found, err := AboutMeVersions(request.Context(), feature.database)
+	found, err := GetAboutMeVersions(request.Context(), feature.database)
 	if err != nil {
 		server.InternalError(writer, "read about me versions", err)
 		return
@@ -198,7 +198,7 @@ func (feature *Feature) put(writer http.ResponseWriter, request *http.Request) {
 		return
 	}
 	ctx := request.Context()
-	entries, err := Memories(ctx, feature.database)
+	entries, err := GetMemories(ctx, feature.database)
 	if err != nil {
 		server.InternalError(writer, "read memories", err)
 		return

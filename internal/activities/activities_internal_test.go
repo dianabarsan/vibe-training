@@ -15,7 +15,7 @@ func TestCorruptActivityRowsAreReported(t *testing.T) {
 				"bad start time",
 				"UPDATE activities SET start_local = 'yesterday'",
 				func(t *testing.T, database *db.DB) error {
-					_, err := Latest(t.Context(), database, 1)
+					_, err := GetLatest(t.Context(), database, 1)
 					return err
 				},
 			},
@@ -23,7 +23,7 @@ func TestCorruptActivityRowsAreReported(t *testing.T) {
 				"non-numeric distance",
 				"UPDATE activities SET distance_m = 'far'",
 				func(t *testing.T, database *db.DB) error {
-					_, err := Latest(t.Context(), database, 1)
+					_, err := GetLatest(t.Context(), database, 1)
 					return err
 				},
 			},

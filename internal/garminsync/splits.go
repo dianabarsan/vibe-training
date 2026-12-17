@@ -15,7 +15,7 @@ import (
 // whose splits fail is left for the next sync.
 func (run *syncRun) splits(ctx context.Context) error {
 	// Runs given up on count as tried, so they don't fill the limit below.
-	givenUp, err := GivenUpSplits(ctx, run.database)
+	givenUp, err := GetGivenUpSplits(ctx, run.database)
 	if err != nil {
 		return err
 	}
@@ -24,7 +24,7 @@ func (run *syncRun) splits(ctx context.Context) error {
 	}
 	for {
 		// Every run tried in this sync may still be listed, so ask for one more.
-		ids, err := activities.RunsNeedingSplits(ctx, run.database, len(run.tried)+1)
+		ids, err := activities.GetRunsNeedingSplits(ctx, run.database, len(run.tried)+1)
 		if err != nil {
 			return err
 		}
@@ -61,7 +61,7 @@ func (run *syncRun) runSplits(ctx context.Context, id int64) error {
 }
 
 // splitsItemPrefix starts the failure item key of a run's splits. The SQL in
-// GivenUpSplits reads the run ID after it.
+// GetGivenUpSplits reads the run ID after it.
 const splitsItemPrefix = "splits:"
 
 // SplitsItem is the failure item key for fetching a run's splits, as passed

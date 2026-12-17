@@ -98,8 +98,8 @@ func FinishSync(ctx context.Context, database *db.DB, id int64, end SyncEnd) err
 	return nil
 }
 
-// OpenSyncs returns the ids of syncs that never ended, oldest first.
-func OpenSyncs(ctx context.Context, database *db.DB) ([]int64, error) {
+// GetOpenSyncs returns the ids of syncs that never ended, oldest first.
+func GetOpenSyncs(ctx context.Context, database *db.DB) ([]int64, error) {
 	rows, err := database.SQL().QueryContext(ctx, `SELECT id FROM syncs WHERE ended_at IS NULL ORDER BY id`)
 	ids, err := db.ScanAll(rows, err, func(rows *sql.Rows) (id int64, err error) {
 		err = rows.Scan(&id)
@@ -111,8 +111,8 @@ func OpenSyncs(ctx context.Context, database *db.DB) ([]int64, error) {
 	return ids, nil
 }
 
-// Syncs returns up to limit syncs, newest first. limit must be positive.
-func Syncs(ctx context.Context, database *db.DB, limit int) ([]Sync, error) {
+// GetSyncs returns up to limit syncs, newest first. limit must be positive.
+func GetSyncs(ctx context.Context, database *db.DB, limit int) ([]Sync, error) {
 	if err := db.CheckLimit(limit); err != nil {
 		return nil, fmt.Errorf("syncs: %w", err)
 	}
@@ -130,9 +130,9 @@ func Syncs(ctx context.Context, database *db.DB, limit int) ([]Sync, error) {
 	return found, nil
 }
 
-// LastSync returns the newest sync row, or the zero Sync when there is none.
+// GetLastSync returns the newest sync row, or the zero Sync when there is none.
 // Only its ID and Outcome are read; Outcome is empty while the sync runs.
-func LastSync(ctx context.Context, database *db.DB) (Sync, error) {
+func GetLastSync(ctx context.Context, database *db.DB) (Sync, error) {
 	var last Sync
 	var outcome sql.NullString
 	err := database.SQL().QueryRowContext(

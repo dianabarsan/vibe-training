@@ -29,9 +29,9 @@ type fakeWaker struct {
 }
 
 func (waker *fakeWaker) Wake() {
-	pieces, err := history.Pending(waker.t.Context(), waker.database, "embed-model", 100)
+	pieces, err := history.GetPendingPieces(waker.t.Context(), waker.database, "embed-model", 100)
 	if err != nil {
-		waker.t.Errorf("Pending: %v", err)
+		waker.t.Errorf("GetPendingPieces: %v", err)
 	}
 	count := 0
 	for _, piece := range pieces {
@@ -111,9 +111,9 @@ func (fixture routeFixture) addVersion(t *testing.T, text string, at time.Time) 
 
 func (fixture routeFixture) entries(t *testing.T) []memories.Memory {
 	t.Helper()
-	entries, err := memories.Memories(t.Context(), fixture.database)
+	entries, err := memories.GetMemories(t.Context(), fixture.database)
 	if err != nil {
-		t.Fatalf("Memories: %v", err)
+		t.Fatalf("GetMemories: %v", err)
 	}
 	return entries
 }
@@ -265,7 +265,7 @@ func TestPutAboutMeTooLarge(t *testing.T) {
 	if rec.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("status = %d, want 413", rec.Code)
 	}
-	if versions, err := memories.AboutMeVersions(t.Context(), fixture.database); err != nil || len(versions) != 0 {
+	if versions, err := memories.GetAboutMeVersions(t.Context(), fixture.database); err != nil || len(versions) != 0 {
 		t.Errorf("versions = %v, %v; want none", versions, err)
 	}
 }

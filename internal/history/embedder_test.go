@@ -126,9 +126,9 @@ func addPieces(t *testing.T, database *db.DB, texts ...string) []history.Piece {
 
 func pending(t *testing.T, database *db.DB, model string) []history.Piece {
 	t.Helper()
-	pieces, err := history.Pending(t.Context(), database, model, 1000)
+	pieces, err := history.GetPendingPieces(t.Context(), database, model, 1000)
 	if err != nil {
-		t.Fatalf("Pending: %v", err)
+		t.Fatalf("GetPendingPieces: %v", err)
 	}
 	return pieces
 }
@@ -512,13 +512,13 @@ func TestStoreFailures(t *testing.T) {
 	}
 }
 
-// TestPendingReadFailure checks a failed Pending read ends the round
+// TestGetPendingPiecesReadFailure checks a failed GetPendingPieces read ends the round
 // before any call and is kept for Status.Error.
-func TestPendingReadFailure(t *testing.T) {
+func TestGetPendingPiecesReadFailure(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		database, path := openStore(t)
 		addPieces(t, database, "one")
-		// Pending joins messages; DocumentCounts does not.
+		// GetPendingPieces joins messages; DocumentCounts does not.
 		conn, err := sql.Open("sqlite", path)
 		if err != nil {
 			t.Fatalf("sql.Open: %v", err)

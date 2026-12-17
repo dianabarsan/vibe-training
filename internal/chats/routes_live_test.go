@@ -120,14 +120,14 @@ func TestLiveChatsReads(t *testing.T) {
 		t.Fatalf("CreateChat: %v", err)
 	}
 
-	if conversations, err := live.Chats(t.Context()); err != nil || len(conversations) != 1 {
-		t.Errorf("Chats = %v, %v", conversations, err)
+	if conversations, err := live.GetChats(t.Context()); err != nil || len(conversations) != 1 {
+		t.Errorf("GetChats = %v, %v", conversations, err)
 	}
-	if got, err := live.Chat(t.Context(), first.ID); err != nil || got.Title != "T" {
+	if got, err := live.GetChat(t.Context(), first.ID); err != nil || got.Title != "T" {
 		t.Errorf("Chat = %v, %v", got, err)
 	}
-	if rows, err := live.Messages(t.Context(), first.ID, 0); err != nil || len(rows) != 1 {
-		t.Errorf("Messages = %v, %v", rows, err)
+	if rows, err := live.GetMessages(t.Context(), first.ID, 0); err != nil || len(rows) != 1 {
+		t.Errorf("GetMessages = %v, %v", rows, err)
 	}
 	if _, err := live.Start(t.Context(), "hi"); !errors.Is(err, chats.ErrNotConnected) {
 		t.Errorf("Start without a model = %v, want ErrNotConnected", err)

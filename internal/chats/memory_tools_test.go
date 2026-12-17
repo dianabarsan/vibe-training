@@ -94,9 +94,9 @@ func TestRememberRowLinksEntry(t *testing.T) {
 
 		started := harness.start(t, "my easy pace is 6:00")
 
-		entries, err := memories.Memories(t.Context(), harness.database)
+		entries, err := memories.GetMemories(t.Context(), harness.database)
 		if err != nil || len(entries) != 1 {
-			t.Fatalf("Memories = %v, %v; want one", entries, err)
+			t.Fatalf("GetMemories = %v, %v; want one", entries, err)
 		}
 		var toolRow chats.Message
 		for _, row := range harness.rows(t, started.ID) {
@@ -123,9 +123,9 @@ func TestFailedRememberSavesNothing(t *testing.T) {
 
 		started := harness.start(t, "remember this")
 
-		entries, err := memories.Memories(t.Context(), harness.database)
+		entries, err := memories.GetMemories(t.Context(), harness.database)
 		if err != nil || len(entries) != 0 {
-			t.Errorf("Memories = %v, %v; want none", entries, err)
+			t.Errorf("GetMemories = %v, %v; want none", entries, err)
 		}
 		if got := harness.errorsOf(t, "tool"); len(got) != 1 || got[0].Code != "bad_arguments" {
 			t.Errorf("tool errors = %+v, want one bad_arguments", got)
@@ -149,9 +149,9 @@ func TestForgetArchivesWithToolRow(t *testing.T) {
 
 		harness.start(t, "forget my bench")
 
-		entries, err := memories.Memories(t.Context(), harness.database)
+		entries, err := memories.GetMemories(t.Context(), harness.database)
 		if err != nil || len(entries) != 0 {
-			t.Errorf("Memories = %v, %v; want none left", entries, err)
+			t.Errorf("GetMemories = %v, %v; want none left", entries, err)
 		}
 	})
 }
@@ -186,9 +186,9 @@ func TestTwoRemembersOnOneKeyInOneRound(t *testing.T) {
 			t.Errorf("first result = %v, want no replaced", results[0])
 		}
 		wantValues(t, results[1], map[string]any{"saved": "shoes", "replaced": "Prefers 4 mm drop"})
-		entries, err := memories.Memories(t.Context(), harness.database)
+		entries, err := memories.GetMemories(t.Context(), harness.database)
 		if err != nil || len(entries) != 1 || entries[0].Text != "Prefers 8 mm drop" {
-			t.Errorf("Memories = %v, %v; want only the second text", entries, err)
+			t.Errorf("GetMemories = %v, %v; want only the second text", entries, err)
 		}
 	})
 }
@@ -241,8 +241,8 @@ func TestRememberSavesRowAndChangeTogether(t *testing.T) {
 				t.Errorf("remember row saved without its entry: %+v", row)
 			}
 		}
-		if entries, err := memories.Memories(t.Context(), harness.database); err != nil || len(entries) != 0 {
-			t.Errorf("Memories = %v, %v; want none", entries, err)
+		if entries, err := memories.GetMemories(t.Context(), harness.database); err != nil || len(entries) != 0 {
+			t.Errorf("GetMemories = %v, %v; want none", entries, err)
 		}
 	})
 }

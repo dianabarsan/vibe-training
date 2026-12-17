@@ -83,9 +83,9 @@ func TestRememberArchivesReplaced(t *testing.T) {
 	if row.replacedBy.Int64 != second.ID || row.messageID.Int64 != first.ID || row.at != db.FormatTime(archiveAt) {
 		t.Errorf("archive links = %+v, want replaced by %d, from message %d", row, second.ID, first.ID)
 	}
-	all, err := memories.Memories(t.Context(), database)
+	all, err := memories.GetMemories(t.Context(), database)
 	if err != nil {
-		t.Fatalf("Memories: %v", err)
+		t.Fatalf("GetMemories: %v", err)
 	}
 	if len(all) != 1 || all[0].Text != "5:50/km" || all[0].MessageID != second.ID {
 		t.Errorf("memories = %+v, want the second entry from message %d", all, second.ID)
@@ -110,7 +110,7 @@ func TestForgetArchivesAndDeletes(t *testing.T) {
 		rows[0].replacedBy.Int64 != forget.ID {
 		t.Errorf("archive = %+v", rows)
 	}
-	if all, err := memories.Memories(t.Context(), database); err != nil || len(all) != 0 {
+	if all, err := memories.GetMemories(t.Context(), database); err != nil || len(all) != 0 {
 		t.Errorf("memories = %+v, %v, want none", all, err)
 	}
 }

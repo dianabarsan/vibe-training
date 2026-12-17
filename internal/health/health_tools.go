@@ -140,7 +140,7 @@ func (tools *dataTools) healthList(
 	if err != nil {
 		return nil, err
 	}
-	stored, err := Days(ctx, tools.database, healthType, days.From, days.To)
+	stored, err := GetDays(ctx, tools.database, healthType, days.From, days.To)
 	if err != nil {
 		return nil, err
 	}

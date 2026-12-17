@@ -8,7 +8,7 @@ const (
 )
 
 // TypeList is the system prompt's list of stored activity types.
-var TypeList = typeList
+var TypeList = getTypeList
 
 // NewFeatureWith is newFeature, for route tests over a scripted service.
 var NewFeatureWith = newFeature

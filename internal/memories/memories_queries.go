@@ -53,8 +53,8 @@ type MemoryEdit struct {
 
 const memoryColumns = `id, key, type, source, text, reason, about_me_id, message_id, date, approx`
 
-// Memories returns every entry, sorted by source, then key.
-func Memories(ctx context.Context, database *db.DB) ([]Memory, error) {
+// GetMemories returns every entry, sorted by source, then key.
+func GetMemories(ctx context.Context, database *db.DB) ([]Memory, error) {
 	rows, err := database.SQL().QueryContext(
 		ctx,
 		`SELECT `+memoryColumns+` FROM memories ORDER BY source, key`,

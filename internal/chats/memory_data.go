@@ -96,9 +96,9 @@ func (archive archiveRow) deleteChatEntry(ctx context.Context, tx *sql.Tx, where
 	return err
 }
 
-// chatEntry archives and deletes the chat entry matching where; nothing
+// archiveChatEntry archives and deletes the chat entry matching where; nothing
 // matching is fine.
-func (archive archiveRow) chatEntry(ctx context.Context, tx *sql.Tx, where string, arg any) error {
+func (archive archiveRow) archiveChatEntry(ctx context.Context, tx *sql.Tx, where string, arg any) error {
 	if err := archive.copyChatEntry(ctx, tx, where, arg); err != nil {
 		if errors.Is(err, db.ErrNotFound) {
 			return nil

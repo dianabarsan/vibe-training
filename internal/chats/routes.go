@@ -81,7 +81,7 @@ func toRowJSON(row Message) rowJSON {
 }
 
 func (feature *Feature) list(writer http.ResponseWriter, request *http.Request) {
-	conversations, err := feature.service.Chats(request.Context())
+	conversations, err := feature.service.GetChats(request.Context())
 	if err != nil {
 		server.InternalError(writer, "list chats", err)
 		return
@@ -132,12 +132,12 @@ func (feature *Feature) get(writer http.ResponseWriter, request *http.Request) {
 		return
 	}
 	ctx := request.Context()
-	found, err := feature.service.Chat(ctx, chatID)
+	found, err := feature.service.GetChat(ctx, chatID)
 	if err != nil {
 		chatFailure(writer, "read chat", err)
 		return
 	}
-	stored, err := feature.service.Messages(ctx, chatID, 0)
+	stored, err := feature.service.GetMessages(ctx, chatID, 0)
 	if err != nil {
 		server.InternalError(writer, "read chat rows", err)
 		return

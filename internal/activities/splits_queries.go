@@ -73,7 +73,7 @@ func setNoSplits(ctx context.Context, tx *sql.Tx, activityID int64, noSplits boo
 	return err
 }
 
-func splits(ctx context.Context, database *db.DB, activityID int64) ([]Split, error) {
+func selectSplits(ctx context.Context, database *db.DB, activityID int64) ([]Split, error) {
 	rows, err := database.SQL().QueryContext(
 		ctx,
 		`
@@ -96,7 +96,7 @@ func splits(ctx context.Context, database *db.DB, activityID int64) ([]Split, er
 	return splits, rows.Err()
 }
 
-func runsNeedingSplits(ctx context.Context, database *db.DB, limit int) ([]int64, error) {
+func selectRunsNeedingSplits(ctx context.Context, database *db.DB, limit int) ([]int64, error) {
 	rows, err := database.SQL().QueryContext(
 		ctx,
 		`
@@ -123,9 +123,9 @@ func runsNeedingSplits(ctx context.Context, database *db.DB, limit int) ([]int64
 	return ids, rows.Err()
 }
 
-// SplitCounts returns how many runs have their splits settled (stored or
+// GetSplitCounts returns how many runs have their splits settled (stored or
 // marked as having none) out of all stored runs.
-func SplitCounts(ctx context.Context, database *db.DB) (done, total int, err error) {
+func GetSplitCounts(ctx context.Context, database *db.DB) (done, total int, err error) {
 	err = database.SQL().QueryRowContext(
 		ctx,
 		`

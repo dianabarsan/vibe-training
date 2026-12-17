@@ -129,7 +129,7 @@ func (splitter *Splitter) Shutdown() {
 // Save stores text (trimmed) as the newest about-me version and wakes the loop.
 func (splitter *Splitter) Save(ctx context.Context, text string) error {
 	text = strings.TrimSpace(text)
-	newest, err := NewestAboutMe(ctx, splitter.database)
+	newest, err := GetNewestAboutMe(ctx, splitter.database)
 	switch {
 	case err == nil:
 		if newest.Text == text {
@@ -180,7 +180,7 @@ func (splitter *Splitter) splitPending(ctx context.Context) {
 		return
 	}
 	for ctx.Err() == nil {
-		version, err := NewestAboutMe(ctx, splitter.database)
+		version, err := GetNewestAboutMe(ctx, splitter.database)
 		if errors.Is(err, db.ErrNotFound) {
 			return
 		}
@@ -243,7 +243,7 @@ func (splitter *Splitter) fail(ctx context.Context, versionID int64, failure err
 }
 
 func (splitter *Splitter) prompt(ctx context.Context, block string) (string, error) {
-	entries, err := Memories(ctx, splitter.database)
+	entries, err := GetMemories(ctx, splitter.database)
 	if err != nil {
 		return "", err
 	}

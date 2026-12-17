@@ -16,7 +16,7 @@ const localLayout = "2006-01-02T15:04:05Z07:00"
 // runningFilter is the SQL form of IsRun, for a column named type_key.
 const runningFilter = "type_key LIKE '%" + runningMarker + "%'"
 
-func activityChanged(ctx context.Context, tx *sql.Tx, activity Activity) (bool, error) {
+func hasActivityChanged(ctx context.Context, tx *sql.Tx, activity Activity) (bool, error) {
 	var dist, dur float64
 	var typeKey string
 	err := tx.QueryRowContext(
@@ -103,7 +103,7 @@ func fillParentTypeKey(ctx context.Context, tx *sql.Tx, typeID int64, key string
 // deleted IDs. Their split failures are the sync's to clear.
 func deleteNotIn(ctx context.Context, database *db.DB, fromDay, toDay string, keep []int64) (deleted []int64, err error) {
 	err = database.InTx(ctx, func(tx *sql.Tx) error {
-		ids, err := activityIDsBetween(ctx, tx, fromDay, toDay)
+		ids, err := getIDsBetween(ctx, tx, fromDay, toDay)
 		if err != nil {
 			return err
 		}
@@ -129,7 +129,7 @@ func deleteNotIn(ctx context.Context, database *db.DB, fromDay, toDay string, ke
 	return deleted, nil
 }
 
-func activityIDsBetween(ctx context.Context, tx *sql.Tx, fromDay, toDay string) ([]int64, error) {
+func getIDsBetween(ctx context.Context, tx *sql.Tx, fromDay, toDay string) ([]int64, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT id FROM activities WHERE day BETWEEN ? AND ?`, fromDay, toDay)
 	if err != nil {
 		return nil, err
@@ -146,7 +146,7 @@ func activityIDsBetween(ctx context.Context, tx *sql.Tx, fromDay, toDay string) 
 	return ids, rows.Err()
 }
 
-func latestActivities(ctx context.Context, database *db.DB, limit int) ([]Activity, error) {
+func selectLatest(ctx context.Context, database *db.DB, limit int) ([]Activity, error) {
 	rows, err := database.SQL().QueryContext(
 		ctx,
 		`
@@ -161,8 +161,8 @@ func latestActivities(ctx context.Context, database *db.DB, limit int) ([]Activi
 const activityColumns = `id, start_local, day, type_key, type_id, parent_type_id, parent_type_key,
 	name, distance_m, duration_s, avg_hr`
 
-// Counts returns how many activities are stored per type key.
-func Counts(ctx context.Context, database *db.DB) (map[string]int, error) {
+// GetCountsByType returns how many activities are stored per type key.
+func GetCountsByType(ctx context.Context, database *db.DB) (map[string]int, error) {
 	counts, err := db.CountBy(ctx, database.SQL(), `SELECT type_key, COUNT(*) FROM activities GROUP BY type_key`)
 	if err != nil {
 		return nil, fmt.Errorf("count activities: %w", err)
@@ -178,9 +178,9 @@ type TypeCount struct {
 	Count     int
 }
 
-// Types returns every stored activity type key with its count, most
+// GetTypes returns every stored activity type key with its count, most
 // used first (ties by key).
-func Types(ctx context.Context, database *db.DB) ([]TypeCount, error) {
+func GetTypes(ctx context.Context, database *db.DB) ([]TypeCount, error) {
 	rows, err := database.SQL().QueryContext(
 		ctx,
 		`
@@ -197,11 +197,11 @@ func Types(ctx context.Context, database *db.DB) ([]TypeCount, error) {
 	return counts, nil
 }
 
-// Between returns the activities from fromDay to toDay (inclusive),
+// GetBetween returns the activities from fromDay to toDay (inclusive),
 // oldest first, with Raw. An empty typeKey returns every type; otherwise
 // activities whose type key or parent type key is typeKey, so "running" also
 // returns trail and treadmill runs.
-func Between(ctx context.Context, database *db.DB, fromDay, toDay, typeKey string) ([]Activity, error) {
+func GetBetween(ctx context.Context, database *db.DB, fromDay, toDay, typeKey string) ([]Activity, error) {
 	rows, err := database.SQL().QueryContext(
 		ctx,
 		`
@@ -227,8 +227,8 @@ func Between(ctx context.Context, database *db.DB, fromDay, toDay, typeKey strin
 	return found, nil
 }
 
-// ByID returns one activity with its Raw JSON, or ErrNotFound.
-func ByID(ctx context.Context, database *db.DB, id int64) (Activity, error) {
+// GetByID returns one activity with its Raw JSON, or ErrNotFound.
+func GetByID(ctx context.Context, database *db.DB, id int64) (Activity, error) {
 	var raw string
 	row := database.SQL().QueryRowContext(ctx, `SELECT `+activityColumns+`, raw FROM activities WHERE id = ?`, id)
 	activity, err := readActivity(row, &raw)

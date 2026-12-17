@@ -51,12 +51,12 @@ func TestTreadmillRunWithoutDistance(t *testing.T) {
 		if recorded := harness.syncErrors(); len(recorded) != 0 {
 			t.Errorf("errors = %+v, want none", recorded)
 		}
-		done, total, err := activities.SplitCounts(t.Context(), harness.database)
+		done, total, err := activities.GetSplitCounts(t.Context(), harness.database)
 		if err != nil || done != 1 || total != 1 {
-			t.Errorf("SplitCounts = %d/%d, %v; want 1/1", done, total, err)
+			t.Errorf("GetSplitCounts = %d/%d, %v; want 1/1", done, total, err)
 		}
 		if count := harness.worker.Status(t.Context()).SkippedItems; count != 0 {
-			t.Errorf("SkippedItems = %d, want 0", count)
+			t.Errorf("GetSkippedItemCount = %d, want 0", count)
 		}
 	})
 }

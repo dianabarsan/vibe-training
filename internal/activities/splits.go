@@ -34,7 +34,7 @@ func toSplits(computed []garminconnect.Split) []Split {
 }
 
 // MarkNoSplits records that a run has no splits to fetch (no distance), so
-// RunsNeedingSplits stops listing it.
+// GetRunsNeedingSplits stops listing it.
 func MarkNoSplits(ctx context.Context, database *db.DB, activityID int64) error {
 	err := database.InTx(ctx, func(tx *sql.Tx) error {
 		return setNoSplits(ctx, tx, activityID, true)
@@ -45,23 +45,23 @@ func MarkNoSplits(ctx context.Context, database *db.DB, activityID int64) error 
 	return nil
 }
 
-// Splits returns the activity's splits in order.
-func Splits(ctx context.Context, database *db.DB, activityID int64) ([]Split, error) {
-	splits, err := splits(ctx, database, activityID)
+// GetSplits returns the activity's splits in order.
+func GetSplits(ctx context.Context, database *db.DB, activityID int64) ([]Split, error) {
+	splits, err := selectSplits(ctx, database, activityID)
 	if err != nil {
 		return nil, fmt.Errorf("splits of activity %d: %w", activityID, err)
 	}
 	return splits, nil
 }
 
-// RunsNeedingSplits returns up to limit runs, newest first, that have no
+// GetRunsNeedingSplits returns up to limit runs, newest first, that have no
 // splits and no no-splits mark. It does not know about failed fetches: the
 // sync skips the runs it gave up on. limit must be positive.
-func RunsNeedingSplits(ctx context.Context, database *db.DB, limit int) ([]int64, error) {
+func GetRunsNeedingSplits(ctx context.Context, database *db.DB, limit int) ([]int64, error) {
 	if err := db.CheckLimit(limit); err != nil {
 		return nil, fmt.Errorf("runs needing splits: %w", err)
 	}
-	ids, err := runsNeedingSplits(ctx, database, limit)
+	ids, err := selectRunsNeedingSplits(ctx, database, limit)
 	if err != nil {
 		return nil, fmt.Errorf("runs needing splits: %w", err)
 	}

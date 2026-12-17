@@ -13,7 +13,7 @@ func TestUpsertDayAndCounts(t *testing.T) {
 	database := openStore(t)
 	ctx := t.Context()
 
-	counts, err := health.Counts(ctx, database)
+	counts, err := health.GetCountsByType(ctx, database)
 	if err != nil || len(counts) != 0 {
 		t.Fatalf("empty store: Counts = %v, %v; want empty", counts, err)
 	}
@@ -34,13 +34,13 @@ func TestUpsertDayAndCounts(t *testing.T) {
 		}
 	}
 
-	counts, err = health.Counts(ctx, database)
+	counts, err = health.GetCountsByType(ctx, database)
 	if err != nil {
-		t.Fatalf("Counts: %v", err)
+		t.Fatalf("GetCountsByType: %v", err)
 	}
 	want := map[string]int{"sleep": 2, "hrv": 1, "daily": 1, "vo2max": 1}
 	if len(counts) != len(want) {
-		t.Errorf("Counts = %v, want %v", counts, want)
+		t.Errorf("GetCountsByType = %v, want %v", counts, want)
 	}
 	for key, count := range want {
 		if counts[key] != count {
@@ -56,7 +56,7 @@ func TestUpsertDayRejectsUnknownType(t *testing.T) {
 	}
 }
 
-func TestDays(t *testing.T) {
+func TestGetDays(t *testing.T) {
 	database := openStore(t)
 	for _, day := range []string{"2026-12-03", "2026-12-01", "2026-12-02"} {
 		if err := health.UpsertDay(t.Context(), database, health.TypeSleep, day, json.RawMessage(`{"d":"`+day+`"}`)); err != nil {
@@ -66,12 +66,12 @@ func TestDays(t *testing.T) {
 	if err := health.UpsertDay(t.Context(), database, health.TypeHRV, "2026-12-02", json.RawMessage(`{}`)); err != nil {
 		t.Fatalf("UpsertDay: %v", err)
 	}
-	got, err := health.Days(t.Context(), database, health.TypeSleep, "2026-12-01", "2026-12-02")
+	got, err := health.GetDays(t.Context(), database, health.TypeSleep, "2026-12-01", "2026-12-02")
 	if err != nil {
-		t.Fatalf("Days: %v", err)
+		t.Fatalf("GetDays: %v", err)
 	}
 	if len(got) != 2 || got[0].Day != "2026-12-01" || string(got[1].Raw) != `{"d":"2026-12-02"}` {
-		t.Errorf("Days = %+v", got)
+		t.Errorf("GetDays = %+v", got)
 	}
 }
 
@@ -81,7 +81,7 @@ func TestHealthQueriesReturnDatabaseErrors(t *testing.T) {
 			"UpsertDay": func() error {
 				return health.UpsertDay(ctx, database, health.TypeSleep, "2026-12-01", []byte("{}"))
 			},
-			"Counts": func() error { _, err := health.Counts(ctx, database); return err },
+			"GetCountsByType": func() error { _, err := health.GetCountsByType(ctx, database); return err },
 		}
 	})
 }

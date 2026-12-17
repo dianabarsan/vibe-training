@@ -9,9 +9,9 @@ import (
 func TestDeleteMemoryArchives(t *testing.T) {
 	database := openTestStore(t)
 	seedChatEntry(t, database, "goal", "10k")
-	entries, err := Memories(t.Context(), database)
+	entries, err := GetMemories(t.Context(), database)
 	if err != nil {
-		t.Fatalf("Memories: %v", err)
+		t.Fatalf("GetMemories: %v", err)
 	}
 
 	if err := DeleteMemory(t.Context(), database, entries[0].ID, archiveAt); err != nil {
@@ -22,7 +22,7 @@ func TestDeleteMemoryArchives(t *testing.T) {
 	if len(rows) != 1 || rows[0].text != "10k" || rows[0].by != "me" || rows[0].reason != "" || rows[0].replacedBy.Valid {
 		t.Errorf("archive = %+v", rows)
 	}
-	if all, err := Memories(t.Context(), database); err != nil || len(all) != 0 {
+	if all, err := GetMemories(t.Context(), database); err != nil || len(all) != 0 {
 		t.Errorf("memories = %+v, %v, want none", all, err)
 	}
 }

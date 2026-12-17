@@ -36,7 +36,7 @@ func TestAddMessageWithMemoryAppendsLikeAddMessage(t *testing.T) {
 	if message.ID == 0 || message.Seq != first.Seq+1 || message.CreatedAt.Location() != time.UTC {
 		t.Errorf("message = %+v", message)
 	}
-	got, err := chats.ChatByID(t.Context(), database, conversation.ID)
+	got, err := chats.GetChat(t.Context(), database, conversation.ID)
 	if err != nil {
 		t.Fatalf("Chat: %v", err)
 	}
@@ -64,9 +64,9 @@ func TestRememberWritesChatEntry(t *testing.T) {
 		"",
 	)
 
-	all, err := memories.Memories(t.Context(), database)
+	all, err := memories.GetMemories(t.Context(), database)
 	if err != nil {
-		t.Fatalf("Memories: %v", err)
+		t.Fatalf("GetMemories: %v", err)
 	}
 	want := memories.Memory{
 		ID:        all[0].ID,
@@ -98,16 +98,16 @@ func TestForgetUnknownKeyChangesNothing(t *testing.T) {
 		t.Fatalf("AddMessageWithMemory: %v", err)
 	}
 
-	all, err := memories.Memories(t.Context(), database)
+	all, err := memories.GetMemories(t.Context(), database)
 	if err != nil {
-		t.Fatalf("Memories: %v", err)
+		t.Fatalf("GetMemories: %v", err)
 	}
 	if len(all) != 1 || all[0].Key != "goal" {
 		t.Errorf("memories = %+v, want goal only", all)
 	}
 }
 
-func TestMemoriesSortedBySourceThenKey(t *testing.T) {
+func TestGetMemoriesSortedBySourceThenKey(t *testing.T) {
 	database := openStore(t)
 	conversation, _ := mustCreateChat(t, database)
 	remember(t, database, conversation.ID, memories.Memory{Key: "b", Type: memories.TypeFact, Text: "x"}, "")
@@ -115,9 +115,9 @@ func TestMemoriesSortedBySourceThenKey(t *testing.T) {
 	version := mustAddAboutMe(t, database, "one")
 	mustWriteSplit(t, database, version.ID, memories.Memory{Key: "z", Text: "x"}, memories.Memory{Key: "y", Text: "x"})
 
-	all, err := memories.Memories(t.Context(), database)
+	all, err := memories.GetMemories(t.Context(), database)
 	if err != nil {
-		t.Fatalf("Memories: %v", err)
+		t.Fatalf("GetMemories: %v", err)
 	}
 	var order []string
 	for _, memory := range all {
@@ -154,8 +154,8 @@ func TestEditBlockEntryNotFound(t *testing.T) {
 func TestMemoriesQueriesReturnDatabaseErrors(t *testing.T) {
 	wantDatabaseErrors(t, func(ctx context.Context, database *db.DB) map[string]func() error {
 		return map[string]func() error{
-			"Memories":   func() error { _, err := memories.Memories(ctx, database); return err },
-			"EditMemory": func() error { return memories.EditMemory(ctx, database, 1, memories.MemoryEdit{}, time.Now()) },
+			"GetMemories": func() error { _, err := memories.GetMemories(ctx, database); return err },
+			"EditMemory":  func() error { return memories.EditMemory(ctx, database, 1, memories.MemoryEdit{}, time.Now()) },
 		}
 	})
 }

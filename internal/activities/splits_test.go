@@ -12,13 +12,13 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/db"
 )
 
-func TestRunsNeedingSplitsNewestFirst(t *testing.T) {
+func TestGetRunsNeedingSplitsNewestFirst(t *testing.T) {
 	database := threeRunsAndStrength(t)
 	if got, want := runsNeedingSplits(t, database), []int64{2, 3, 1}; !slices.Equal(got, want) {
-		t.Errorf("RunsNeedingSplits = %v, want %v (newest first, no strength)", got, want)
+		t.Errorf("GetRunsNeedingSplits = %v, want %v (newest first, no strength)", got, want)
 	}
-	if ids, err := activities.RunsNeedingSplits(t.Context(), database, 1); err != nil || !slices.Equal(ids, []int64{2}) {
-		t.Errorf("RunsNeedingSplits(limit 1) = %v, %v; want [2]", ids, err)
+	if ids, err := activities.GetRunsNeedingSplits(t.Context(), database, 1); err != nil || !slices.Equal(ids, []int64{2}) {
+		t.Errorf("GetRunsNeedingSplits(limit 1) = %v, %v; want [2]", ids, err)
 	}
 }
 
@@ -34,12 +34,12 @@ func TestRunsWithSplitsOrNoSplitsNoLongerNeedThem(t *testing.T) {
 	if got, want := runsNeedingSplits(t, database), []int64{1}; !slices.Equal(got, want) {
 		t.Errorf("after splits: RunsNeedingSplits = %v, want %v", got, want)
 	}
-	done, total, err := activities.SplitCounts(ctx, database)
+	done, total, err := activities.GetSplitCounts(ctx, database)
 	if err != nil {
-		t.Fatalf("SplitCounts: %v", err)
+		t.Fatalf("GetSplitCounts: %v", err)
 	}
 	if done != 2 || total != 3 {
-		t.Errorf("SplitCounts = %d/%d, want 2/3", done, total)
+		t.Errorf("GetSplitCounts = %d/%d, want 2/3", done, total)
 	}
 }
 
@@ -58,8 +58,8 @@ func TestLimitMustBePositive(t *testing.T) {
 	database := openStore(t)
 	ctx := t.Context()
 	calls := map[string]func(limit int) error{
-		"Latest":            func(count int) error { _, err := activities.Latest(ctx, database, count); return err },
-		"RunsNeedingSplits": func(count int) error { _, err := activities.RunsNeedingSplits(ctx, database, count); return err },
+		"GetLatest":            func(count int) error { _, err := activities.GetLatest(ctx, database, count); return err },
+		"GetRunsNeedingSplits": func(count int) error { _, err := activities.GetRunsNeedingSplits(ctx, database, count); return err },
 	}
 	for name, call := range calls {
 		for _, limit := range []int{0, -1} {
@@ -95,9 +95,9 @@ func TestFetchSplitsComputesKilometres(t *testing.T) {
 func TestSplitsReturnDatabaseErrors(t *testing.T) {
 	wantDatabaseErrors(t, func(ctx context.Context, database *db.DB) map[string]func() error {
 		return map[string]func() error{
-			"Splits":            func() error { _, err := activities.Splits(ctx, database, 1); return err },
-			"MarkNoSplits":      func() error { return activities.MarkNoSplits(ctx, database, 1) },
-			"RunsNeedingSplits": func() error { _, err := activities.RunsNeedingSplits(ctx, database, 1); return err },
+			"GetSplits":            func() error { _, err := activities.GetSplits(ctx, database, 1); return err },
+			"MarkNoSplits":         func() error { return activities.MarkNoSplits(ctx, database, 1) },
+			"GetRunsNeedingSplits": func() error { _, err := activities.GetRunsNeedingSplits(ctx, database, 1); return err },
 		}
 	})
 }

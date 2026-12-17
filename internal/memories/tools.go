@@ -188,7 +188,7 @@ func (tools *memoryTools) forget(ctx context.Context, _ int64, arguments string)
 	if strings.TrimSpace(parsed.Reason) == "" {
 		return nil, llmtools.Failed(llmtools.CodeBadArguments, "reason is required")
 	}
-	entries, err := Memories(ctx, tools.database)
+	entries, err := GetMemories(ctx, tools.database)
 	if err != nil {
 		return nil, err
 	}
@@ -213,7 +213,7 @@ func (tools *memoryTools) forget(ctx context.Context, _ int64, arguments string)
 
 // chatEntry returns the chat entry with key, or nil.
 func (tools *memoryTools) chatEntry(ctx context.Context, key string) (*Memory, error) {
-	entries, err := Memories(ctx, tools.database)
+	entries, err := GetMemories(ctx, tools.database)
 	if err != nil {
 		return nil, err
 	}
@@ -231,7 +231,7 @@ func (tools *memoryTools) getAboutMeHistory(ctx context.Context, _ int64, argume
 	if err := llmtools.DecodeArguments(arguments, &parsed); err != nil {
 		return nil, err
 	}
-	versions, err := AboutMeVersions(ctx, tools.database)
+	versions, err := GetAboutMeVersions(ctx, tools.database)
 	if err != nil {
 		return nil, err
 	}

@@ -31,8 +31,8 @@ func UpsertDay(ctx context.Context, database *db.DB, healthType, day string, raw
 	return nil
 }
 
-// Counts returns how many days are stored per type.
-func Counts(ctx context.Context, database *db.DB) (map[string]int, error) {
+// GetCountsByType returns how many days are stored per type.
+func GetCountsByType(ctx context.Context, database *db.DB) (map[string]int, error) {
 	counts, err := db.CountBy(ctx, database.SQL(), `SELECT type, COUNT(*) FROM health_days GROUP BY type`)
 	if err != nil {
 		return nil, fmt.Errorf("count health days: %w", err)
@@ -40,9 +40,9 @@ func Counts(ctx context.Context, database *db.DB) (map[string]int, error) {
 	return counts, nil
 }
 
-// Days returns the stored days of healthType from fromDay to toDay
+// GetDays returns the stored days of healthType from fromDay to toDay
 // (inclusive), oldest first.
-func Days(ctx context.Context, database *db.DB, healthType, fromDay, toDay string) ([]Day, error) {
+func GetDays(ctx context.Context, database *db.DB, healthType, fromDay, toDay string) ([]Day, error) {
 	rows, err := database.SQL().QueryContext(
 		ctx,
 		`

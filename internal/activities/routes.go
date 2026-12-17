@@ -50,12 +50,12 @@ type splitJSON struct {
 // activityCount answers the stored activities per type key and how many runs
 // have their splits: empty maps, not null.
 func (feature *Feature) activityCount(writer http.ResponseWriter, request *http.Request) {
-	counts, err := Counts(request.Context(), feature.database)
+	counts, err := GetCountsByType(request.Context(), feature.database)
 	if err != nil {
 		server.InternalError(writer, "read activity counts", err)
 		return
 	}
-	done, total, err := SplitCounts(request.Context(), feature.database)
+	done, total, err := GetSplitCounts(request.Context(), feature.database)
 	if err != nil {
 		server.InternalError(writer, "read split counts", err)
 		return
@@ -67,7 +67,7 @@ func (feature *Feature) activityCount(writer http.ResponseWriter, request *http.
 }
 
 func (feature *Feature) activities(writer http.ResponseWriter, request *http.Request) {
-	acts, err := Latest(request.Context(), feature.database, latestActivitiesLimit)
+	acts, err := GetLatest(request.Context(), feature.database, latestActivitiesLimit)
 	if err != nil {
 		server.InternalError(writer, "read activities", err)
 		return
@@ -97,7 +97,7 @@ func (feature *Feature) splits(writer http.ResponseWriter, request *http.Request
 		server.WriteError(writer, http.StatusBadRequest, "bad activity id")
 		return
 	}
-	splits, err := Splits(request.Context(), feature.database, id)
+	splits, err := GetSplits(request.Context(), feature.database, id)
 	if err != nil {
 		server.InternalError(writer, "read splits", err)
 		return

@@ -47,8 +47,8 @@ func TestFinishSyncWithUnknownDurationLeavesItNull(t *testing.T) {
 	if got := durationOf(t, database, id); got.Valid {
 		t.Errorf("duration_ms = %+v, want NULL", got)
 	}
-	rows, err := Syncs(t.Context(), database, 1)
+	rows, err := GetSyncs(t.Context(), database, 1)
 	if err != nil || len(rows) != 1 || !rows[0].EndedAt.Equal(ended) {
-		t.Errorf("Syncs = %+v, %v; want one ended at %v", rows, err, ended)
+		t.Errorf("GetSyncs = %+v, %v; want one ended at %v", rows, err, ended)
 	}
 }

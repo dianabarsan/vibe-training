@@ -45,9 +45,9 @@ func TestOpenCreatesFolderAndMigrates(t *testing.T) {
 		t.Fatalf("database file missing: %v", err)
 	}
 	openAndClose(t, path, func(database *db.DB) {
-		conversations, err := chats.Chats(t.Context(), database)
+		conversations, err := chats.GetChats(t.Context(), database)
 		if err != nil {
-			t.Fatalf("Chats: %v", err)
+			t.Fatalf("GetChats: %v", err)
 		}
 		if len(conversations) != 1 || conversations[0].Title != "kept" {
 			t.Errorf("data lost on reopen: chats = %v", conversations)
@@ -159,9 +159,9 @@ func TestInTxRollsBackOnError(t *testing.T) {
 	if !errors.Is(err, failure) {
 		t.Errorf("InTx = %v, want the work's error", err)
 	}
-	conversations, err := chats.Chats(t.Context(), database)
+	conversations, err := chats.GetChats(t.Context(), database)
 	if err != nil {
-		t.Fatalf("Chats: %v", err)
+		t.Fatalf("GetChats: %v", err)
 	}
 	if len(conversations) != 0 {
 		t.Errorf("rolled-back insert kept: %v", conversations)

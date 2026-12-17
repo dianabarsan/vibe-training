@@ -316,7 +316,7 @@ func (run *syncRun) fetchItem(ctx context.Context, healthTypeItem chunkItem, ite
 // failure.
 func (run *syncRun) retryDone(ctx context.Context, phase *phase) error {
 	for _, healthTypeItem := range phase.items {
-		items, err := RetryableItems(ctx, run.database, healthTypeItem.prefix)
+		items, err := GetRetryableItems(ctx, run.database, healthTypeItem.prefix)
 		if err != nil {
 			return err
 		}

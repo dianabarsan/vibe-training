@@ -39,8 +39,8 @@ func ClearFailure(ctx context.Context, database *db.DB, item string) error {
 	return nil
 }
 
-// SkippedItems returns how many items reached MaxAttempts.
-func SkippedItems(ctx context.Context, database *db.DB) (int, error) {
+// GetSkippedItemCount returns how many items reached MaxAttempts.
+func GetSkippedItemCount(ctx context.Context, database *db.DB) (int, error) {
 	var count int
 	if err := database.SQL().QueryRowContext(
 		ctx,
@@ -52,11 +52,11 @@ func SkippedItems(ctx context.Context, database *db.DB) (int, error) {
 	return count, nil
 }
 
-// RetryableItems returns the failed items starting with prefix that have
+// GetRetryableItems returns the failed items starting with prefix that have
 // fewer than MaxAttempts attempts, in order. Item keys end in a YYYY-MM-DD
 // day, so the order is by day. prefix must not contain the LIKE wildcards %
 // and _.
-func RetryableItems(ctx context.Context, database *db.DB, prefix string) ([]string, error) {
+func GetRetryableItems(ctx context.Context, database *db.DB, prefix string) ([]string, error) {
 	rows, err := database.SQL().QueryContext(
 		ctx,
 		`SELECT item FROM sync_failures WHERE item LIKE ? AND attempts < ? ORDER BY item`,
@@ -96,9 +96,9 @@ func ClearFailures(ctx context.Context, database *db.DB, prefix string) (earlies
 	return earliest, nil
 }
 
-// GivenUpSplits returns the runs whose splits failed MaxAttempts times, so
+// GetGivenUpSplits returns the runs whose splits failed MaxAttempts times, so
 // the splits phase can skip them.
-func GivenUpSplits(ctx context.Context, database *db.DB) ([]int64, error) {
+func GetGivenUpSplits(ctx context.Context, database *db.DB) ([]int64, error) {
 	rows, err := database.SQL().QueryContext(
 		ctx,
 		`SELECT CAST(SUBSTR(item, ?) AS INTEGER) FROM sync_failures WHERE item LIKE ? AND attempts >= ? ORDER BY 1`,

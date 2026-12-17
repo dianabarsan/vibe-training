@@ -106,9 +106,9 @@ const searchModel = "embed-v1"
 
 func pendingSearchPieces(t *testing.T, database *db.DB) []history.Piece {
 	t.Helper()
-	pieces, err := history.Pending(t.Context(), database, searchModel, 100)
+	pieces, err := history.GetPendingPieces(t.Context(), database, searchModel, 100)
 	if err != nil {
-		t.Fatalf("Pending: %v", err)
+		t.Fatalf("GetPendingPieces: %v", err)
 	}
 	return pieces
 }

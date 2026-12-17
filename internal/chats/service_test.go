@@ -88,8 +88,8 @@ func TestNotConnected(t *testing.T) {
 		if err := service.Send(t.Context(), 1, "hi"); !errors.Is(err, chats.ErrNotConnected) {
 			t.Errorf("Send = %v, want ErrNotConnected", err)
 		}
-		if conversations, err := chats.Chats(t.Context(), database); err != nil || len(conversations) != 0 {
-			t.Errorf("Chats = %v, %v; want none", conversations, err)
+		if conversations, err := chats.GetChats(t.Context(), database); err != nil || len(conversations) != 0 {
+			t.Errorf("GetChats = %v, %v; want none", conversations, err)
 		}
 	})
 }

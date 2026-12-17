@@ -15,7 +15,7 @@ func TestCorruptHealthRowsAreReported(t *testing.T) {
 				"null refused type",
 				"INSERT INTO refused_health_types VALUES (NULL, '2026-01-01')",
 				func(t *testing.T, database *db.DB) error {
-					_, err := RefusedHealthTypes(t.Context(), database)
+					_, err := GetRefusedHealthTypes(t.Context(), database)
 					return err
 				},
 			},

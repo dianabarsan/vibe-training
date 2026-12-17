@@ -285,11 +285,11 @@ func (fake *fakeChat) Subscribe(_ context.Context, chatID int64, afterSeq int) (
 
 func (fake *fakeChat) Shutdown() {}
 
-func (fake *fakeChat) Chats(context.Context) ([]chats.Chat, error) {
+func (fake *fakeChat) GetChats(context.Context) ([]chats.Chat, error) {
 	return fake.chats, fake.chatsErr
 }
 
-func (fake *fakeChat) Chat(_ context.Context, id int64) (chats.Chat, error) {
+func (fake *fakeChat) GetChat(_ context.Context, id int64) (chats.Chat, error) {
 	if fake.chatErr != nil {
 		return chats.Chat{}, fake.chatErr
 	}
@@ -301,7 +301,7 @@ func (fake *fakeChat) Chat(_ context.Context, id int64) (chats.Chat, error) {
 	return chats.Chat{}, db.ErrNotFound
 }
 
-func (fake *fakeChat) Messages(_ context.Context, _ int64, afterSeq int) ([]chats.Message, error) {
+func (fake *fakeChat) GetMessages(_ context.Context, _ int64, afterSeq int) ([]chats.Message, error) {
 	var rows []chats.Message
 	for _, row := range fake.rows {
 		if row.Seq > afterSeq {
@@ -537,9 +537,9 @@ type fakeWaker struct {
 }
 
 func (waker *fakeWaker) Wake() {
-	pieces, err := history.Pending(waker.t.Context(), waker.database, testEmbedModel, 100)
+	pieces, err := history.GetPendingPieces(waker.t.Context(), waker.database, testEmbedModel, 100)
 	if err != nil {
-		waker.t.Errorf("Pending: %v", err)
+		waker.t.Errorf("GetPendingPieces: %v", err)
 	}
 	waker.mutex.Lock()
 	defer waker.mutex.Unlock()
@@ -648,9 +648,9 @@ func nextEvent(t *testing.T, events <-chan chats.Event) chats.Event {
 // rows returns every stored row of chatID.
 func (harness *harness) rows(t *testing.T, chatID int64) []chats.Message {
 	t.Helper()
-	rows, err := chats.Messages(t.Context(), harness.database, chatID, 0)
+	rows, err := chats.GetMessages(t.Context(), harness.database, chatID, 0)
 	if err != nil {
-		t.Fatalf("Messages: %v", err)
+		t.Fatalf("GetMessages: %v", err)
 	}
 	return rows
 }
@@ -658,9 +658,9 @@ func (harness *harness) rows(t *testing.T, chatID int64) []chats.Message {
 // onlyChat returns the id of the store's single chat.
 func (harness *harness) onlyChat(ctx context.Context, t *testing.T) int64 {
 	t.Helper()
-	conversations, err := chats.Chats(ctx, harness.database)
+	conversations, err := chats.GetChats(ctx, harness.database)
 	if err != nil || len(conversations) != 1 {
-		t.Errorf("Chats = %v, %v; want one chat", conversations, err)
+		t.Errorf("GetChats = %v, %v; want one chat", conversations, err)
 		return 0
 	}
 	return conversations[0].ID

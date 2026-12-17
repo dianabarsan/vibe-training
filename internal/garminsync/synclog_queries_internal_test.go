@@ -80,7 +80,7 @@ func TestCorruptRowsAreReported(t *testing.T) {
 				"bad sync start",
 				"INSERT INTO syncs (started_at, trigger) VALUES ('then', 'timer')",
 				func(t *testing.T, database *db.DB) error {
-					_, err := Syncs(t.Context(), database, 1)
+					_, err := GetSyncs(t.Context(), database, 1)
 					return err
 				},
 			},
@@ -88,7 +88,7 @@ func TestCorruptRowsAreReported(t *testing.T) {
 				"bad sync end",
 				"INSERT INTO syncs (started_at, ended_at, trigger) VALUES ('', 'then', 'timer')",
 				func(t *testing.T, database *db.DB) error {
-					_, err := Syncs(t.Context(), database, 1)
+					_, err := GetSyncs(t.Context(), database, 1)
 					return err
 				},
 			},

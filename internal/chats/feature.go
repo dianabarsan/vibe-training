@@ -52,9 +52,9 @@ type chatService interface {
 	Running(chatID int64) bool
 	// Subscribe fails when the chat or its backlog can't be read.
 	Subscribe(ctx context.Context, chatID int64, afterSeq int) (<-chan Event, func(), error)
-	Chats(ctx context.Context) ([]Chat, error)
-	Chat(ctx context.Context, id int64) (Chat, error)
-	Messages(ctx context.Context, chatID int64, afterSeq int) ([]Message, error)
+	GetChats(ctx context.Context) ([]Chat, error)
+	GetChat(ctx context.Context, id int64) (Chat, error)
+	GetMessages(ctx context.Context, chatID int64, afterSeq int) ([]Message, error)
 	Shutdown()
 }
 

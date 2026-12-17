@@ -9,14 +9,14 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/health"
 )
 
-func TestRefusedHealthTypes(t *testing.T) {
+func TestGetRefusedHealthTypes(t *testing.T) {
 	database := openStore(t)
 	ctx := t.Context()
 	refused := func() map[string]string {
 		t.Helper()
-		refused, err := garminsync.RefusedHealthTypes(ctx, database)
+		refused, err := garminsync.GetRefusedHealthTypes(ctx, database)
 		if err != nil {
-			t.Fatalf("RefusedHealthTypes: %v", err)
+			t.Fatalf("GetRefusedHealthTypes: %v", err)
 		}
 		return refused
 	}
@@ -34,7 +34,7 @@ func TestRefusedHealthTypes(t *testing.T) {
 		}
 	}
 	if got := refused(); len(got) != 2 || got[health.TypeHRV] != "2026-02-01" || got[health.TypeSleep] != "2026-03-01" {
-		t.Errorf("RefusedHealthTypes = %v", got)
+		t.Errorf("GetRefusedHealthTypes = %v", got)
 	}
 	if err := garminsync.ClearRefused(ctx, database, health.TypeHRV); err != nil {
 		t.Fatalf("ClearRefused: %v", err)
@@ -52,19 +52,19 @@ func TestRefuseFromKeepsTheEarlierDay(t *testing.T) {
 			t.Fatalf("RefuseFrom: %v", err)
 		}
 	}
-	got, err := garminsync.RefusedHealthTypes(ctx, database)
+	got, err := garminsync.GetRefusedHealthTypes(ctx, database)
 	if err != nil || len(got) != 1 || got[health.TypeHRV] != "2026-03-01" {
-		t.Errorf("RefusedHealthTypes = %v, %v; want hrv from 2026-03-01", got, err)
+		t.Errorf("GetRefusedHealthTypes = %v, %v; want hrv from 2026-03-01", got, err)
 	}
 }
 
 func TestRefusedHealthTypesQueriesReturnDatabaseErrors(t *testing.T) {
 	wantDatabaseErrors(t, func(ctx context.Context, database *db.DB) map[string]func() error {
 		return map[string]func() error{
-			"RefusedHealthTypes": func() error { _, err := garminsync.RefusedHealthTypes(ctx, database); return err },
-			"SetRefusedFrom":     func() error { return garminsync.SetRefusedFrom(ctx, database, health.TypeHRV, "2026-01-01") },
-			"ClearRefused":       func() error { return garminsync.ClearRefused(ctx, database, health.TypeHRV) },
-			"RefuseFrom":         func() error { return garminsync.RefuseFrom(ctx, database, health.TypeHRV, "2026-01-01") },
+			"GetRefusedHealthTypes": func() error { _, err := garminsync.GetRefusedHealthTypes(ctx, database); return err },
+			"SetRefusedFrom":        func() error { return garminsync.SetRefusedFrom(ctx, database, health.TypeHRV, "2026-01-01") },
+			"ClearRefused":          func() error { return garminsync.ClearRefused(ctx, database, health.TypeHRV) },
+			"RefuseFrom":            func() error { return garminsync.RefuseFrom(ctx, database, health.TypeHRV, "2026-01-01") },
 		}
 	})
 }

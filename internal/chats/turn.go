@@ -147,7 +147,7 @@ func (service *Service) conversation(
 	round int,
 	status garminsync.Status,
 ) ([]llmconnector.Message, []llmconnector.Tool, error) {
-	rows, err := Messages(ctx, service.database, chatID, 0)
+	rows, err := GetMessages(ctx, service.database, chatID, 0)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -156,11 +156,11 @@ func (service *Service) conversation(
 		return nil, nil, err
 	}
 	definitions := service.tools.Definitions()
-	types, err := typeList(ctx, service.database)
+	types, err := getTypeList(ctx, service.database)
 	if err != nil {
 		return nil, nil, err
 	}
-	entries, err := memories.Memories(ctx, service.database)
+	entries, err := memories.GetMemories(ctx, service.database)
 	if err != nil {
 		return nil, nil, err
 	}

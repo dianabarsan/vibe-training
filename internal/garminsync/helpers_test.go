@@ -492,7 +492,7 @@ func (harness *harness) setProgress(progress garminsync.Progress) {
 // activityDays returns the stored activities' days, oldest first.
 func (harness *harness) activityDays() []string {
 	harness.t.Helper()
-	acts, err := activities.Latest(harness.t.Context(), harness.database, 1000)
+	acts, err := activities.GetLatest(harness.t.Context(), harness.database, 1000)
 	if err != nil {
 		harness.t.Fatalf("activities.Latest: %v", err)
 	}
@@ -507,7 +507,7 @@ func (harness *harness) activityDays() []string {
 // activities returns the stored activities, newest first.
 func (harness *harness) activities() []activities.Activity {
 	harness.t.Helper()
-	acts, err := activities.Latest(harness.t.Context(), harness.database, 1000)
+	acts, err := activities.GetLatest(harness.t.Context(), harness.database, 1000)
 	if err != nil {
 		harness.t.Fatalf("activities.Latest: %v", err)
 	}
@@ -516,7 +516,7 @@ func (harness *harness) activities() []activities.Activity {
 
 func (harness *harness) activityIDs() []int64 {
 	harness.t.Helper()
-	acts, err := activities.Latest(harness.t.Context(), harness.database, 1000)
+	acts, err := activities.GetLatest(harness.t.Context(), harness.database, 1000)
 	if err != nil {
 		harness.t.Fatalf("activities.Latest: %v", err)
 	}
@@ -530,9 +530,9 @@ func (harness *harness) activityIDs() []int64 {
 
 func (harness *harness) splits(id int64) []activities.Split {
 	harness.t.Helper()
-	splits, err := activities.Splits(harness.t.Context(), harness.database, id)
+	splits, err := activities.GetSplits(harness.t.Context(), harness.database, id)
 	if err != nil {
-		harness.t.Fatalf("Splits(%d): %v", id, err)
+		harness.t.Fatalf("GetSplits(%d): %v", id, err)
 	}
 	return splits
 }
@@ -540,9 +540,9 @@ func (harness *harness) splits(id int64) []activities.Split {
 // syncRows returns the recorded syncs, newest first.
 func (harness *harness) syncRows() []garminsync.Sync {
 	harness.t.Helper()
-	rows, err := garminsync.Syncs(harness.t.Context(), harness.database, 100)
+	rows, err := garminsync.GetSyncs(harness.t.Context(), harness.database, 100)
 	if err != nil {
-		harness.t.Fatalf("Syncs: %v", err)
+		harness.t.Fatalf("GetSyncs: %v", err)
 	}
 	return rows
 }
@@ -627,7 +627,7 @@ func (harness *harness) wantFailedWith(row garminsync.Sync, code string) errorlo
 
 func (harness *harness) healthCounts() map[string]int {
 	harness.t.Helper()
-	counts, err := health.Counts(harness.t.Context(), harness.database)
+	counts, err := health.GetCountsByType(harness.t.Context(), harness.database)
 	if err != nil {
 		harness.t.Fatalf("HealthDayCounts: %v", err)
 	}
@@ -739,7 +739,7 @@ func (harness *harness) failSyncStarts(failing bool) {
 func (harness *harness) wantSkipped(want int) {
 	harness.t.Helper()
 	if got := harness.worker.Status(harness.t.Context()).SkippedItems; got != want {
-		harness.t.Errorf("SkippedItems = %d, want %d", got, want)
+		harness.t.Errorf("GetSkippedItemCount = %d, want %d", got, want)
 	}
 }
 

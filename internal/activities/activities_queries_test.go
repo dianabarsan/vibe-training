@@ -9,11 +9,11 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/db"
 )
 
-func TestCounts(t *testing.T) {
+func TestGetCountsByType(t *testing.T) {
 	database := openStore(t)
 	ctx := t.Context()
 
-	counts, err := activities.Counts(ctx, database)
+	counts, err := activities.GetCountsByType(ctx, database)
 	if err != nil || len(counts) != 0 {
 		t.Fatalf("empty store: Counts = %v, %v; want empty", counts, err)
 	}
@@ -24,21 +24,21 @@ func TestCounts(t *testing.T) {
 	strength.TypeKey = "strength_training"
 	mustUpsert(t, database, strength)
 
-	counts, err = activities.Counts(ctx, database)
+	counts, err = activities.GetCountsByType(ctx, database)
 	if err != nil {
-		t.Fatalf("Counts: %v", err)
+		t.Fatalf("GetCountsByType: %v", err)
 	}
 	if counts["running"] != 2 || counts["strength_training"] != 1 || len(counts) != 2 {
-		t.Errorf("Counts = %v", counts)
+		t.Errorf("GetCountsByType = %v", counts)
 	}
 }
 
 // storedIDs returns the ids of the stored activities.
 func storedIDs(t *testing.T, database *db.DB) map[int64]bool {
 	t.Helper()
-	list, err := activities.Latest(t.Context(), database, 10)
+	list, err := activities.GetLatest(t.Context(), database, 10)
 	if err != nil {
-		t.Fatalf("Latest: %v", err)
+		t.Fatalf("GetLatest: %v", err)
 	}
 	ids := map[int64]bool{}
 	for _, activity := range list {
@@ -71,7 +71,7 @@ func activityIDs(list []activities.Activity) []int64 {
 	return ids
 }
 
-func TestBetweenParentKey(t *testing.T) {
+func TestGetBetweenParentKey(t *testing.T) {
 	database := openStore(t)
 	seedTypedActivities(t, database)
 
@@ -86,7 +86,7 @@ func TestBetweenParentKey(t *testing.T) {
 		{"unknown type returns none", "swimming", nil},
 	}
 	for _, test := range tests {
-		got, err := activities.Between(t.Context(), database, "2026-12-01", "2026-12-04", test.typeKey)
+		got, err := activities.GetBetween(t.Context(), database, "2026-12-01", "2026-12-04", test.typeKey)
 		if err != nil {
 			t.Fatalf("%s: %v", test.name, err)
 		}
@@ -111,12 +111,12 @@ func TestBetweenParentKey(t *testing.T) {
 func TestActivityTypesCounts(t *testing.T) {
 	database := openStore(t)
 	seedTypedActivities(t, database)
-	got, err := activities.Types(t.Context(), database)
+	got, err := activities.GetTypes(t.Context(), database)
 	if err != nil {
-		t.Fatalf("Types: %v", err)
+		t.Fatalf("GetTypes: %v", err)
 	}
 	if len(got) != 4 || got[0] != (activities.TypeCount{Key: "running", Count: 2}) {
-		t.Errorf("Types = %+v", got)
+		t.Errorf("GetTypes = %+v", got)
 	}
 	for _, typeCount := range got {
 		if typeCount.Key == "trail_running" && typeCount.ParentKey != "running" {
@@ -128,17 +128,17 @@ func TestActivityTypesCounts(t *testing.T) {
 	}
 }
 
-func TestByID(t *testing.T) {
+func TestGetByID(t *testing.T) {
 	database := openStore(t)
 	seedTypedActivities(t, database)
-	got, err := activities.ByID(t.Context(), database, 2)
+	got, err := activities.GetByID(t.Context(), database, 2)
 	if err != nil {
 		t.Fatalf("Activity: %v", err)
 	}
 	if got.TypeKey != "trail_running" || got.ParentTypeKey != "running" || got.TypeID != 6 || got.ParentTypeID != 1 || len(got.Raw) == 0 {
 		t.Errorf("Activity = %+v", got)
 	}
-	if _, err := activities.ByID(t.Context(), database, 99); !errors.Is(err, db.ErrNotFound) {
+	if _, err := activities.GetByID(t.Context(), database, 99); !errors.Is(err, db.ErrNotFound) {
 		t.Errorf("Activity(99) error = %v, want ErrNotFound", err)
 	}
 }
@@ -146,10 +146,13 @@ func TestByID(t *testing.T) {
 func TestActivityQueriesReturnDatabaseErrors(t *testing.T) {
 	wantDatabaseErrors(t, func(ctx context.Context, database *db.DB) map[string]func() error {
 		return map[string]func() error{
-			"Counts":  func() error { _, err := activities.Counts(ctx, database); return err },
-			"Types":   func() error { _, err := activities.Types(ctx, database); return err },
-			"Between": func() error { _, err := activities.Between(ctx, database, "2026-01-01", "2026-12-31", ""); return err },
-			"ByID":    func() error { _, err := activities.ByID(ctx, database, 1); return err },
+			"GetCountsByType": func() error { _, err := activities.GetCountsByType(ctx, database); return err },
+			"GetTypes":        func() error { _, err := activities.GetTypes(ctx, database); return err },
+			"GetBetween": func() error {
+				_, err := activities.GetBetween(ctx, database, "2026-01-01", "2026-12-31", "")
+				return err
+			},
+			"GetByID": func() error { _, err := activities.GetByID(ctx, database, 1); return err },
 		}
 	})
 }

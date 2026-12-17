@@ -61,9 +61,9 @@ func seedChatEntry(t *testing.T, database *db.DB, key, text string) int64 {
 func TestEditMemoryArchivesByMe(t *testing.T) {
 	database := openTestStore(t)
 	messageID := seedChatEntry(t, database, "goal", "10k")
-	before, err := Memories(t.Context(), database)
+	before, err := GetMemories(t.Context(), database)
 	if err != nil {
-		t.Fatalf("Memories: %v", err)
+		t.Fatalf("GetMemories: %v", err)
 	}
 
 	edit := MemoryEdit{Text: "half marathon", Reason: "new goal", Date: "2026-12-09 10:00:00", ArchiveReason: "changed my mind"}
@@ -76,9 +76,9 @@ func TestEditMemoryArchivesByMe(t *testing.T) {
 		rows[0].replacedBy.Valid || rows[0].messageID.Int64 != messageID {
 		t.Errorf("archive = %+v", rows)
 	}
-	after, err := Memories(t.Context(), database)
+	after, err := GetMemories(t.Context(), database)
 	if err != nil {
-		t.Fatalf("Memories: %v", err)
+		t.Fatalf("GetMemories: %v", err)
 	}
 	want := Memory{
 		ID:     before[0].ID,
@@ -185,10 +185,10 @@ func TestMemoryReadsOnAClosedDatabaseAreReported(t *testing.T) {
 		t.Fatalf("Close: %v", err)
 	}
 	reads := map[string]func() error{
-		"NewestAboutMe":  func() error { _, err := NewestAboutMe(t.Context(), database); return err },
-		"AboutMeVersion": func() error { _, err := AboutMeVersions(t.Context(), database); return err },
-		"Memories":       func() error { _, err := Memories(t.Context(), database); return err },
-		"RetrySplit":     func() error { return RetrySplit(t.Context(), database) },
+		"GetNewestAboutMe": func() error { _, err := GetNewestAboutMe(t.Context(), database); return err },
+		"AboutMeVersion":   func() error { _, err := GetAboutMeVersions(t.Context(), database); return err },
+		"GetMemories":      func() error { _, err := GetMemories(t.Context(), database); return err },
+		"RetrySplit":       func() error { return RetrySplit(t.Context(), database) },
 	}
 	for name, read := range reads {
 		if err := read(); err == nil {

@@ -42,7 +42,7 @@ type Message struct {
 	IsError     bool
 	ErrorID     int64
 	// ErrorMessage is the one-line message of the errors row ErrorID points to;
-	// empty when there is none. Messages fills it; it is never stored here.
+	// empty when there is none. GetMessages fills it; it is never stored here.
 	ErrorMessage string
 	// SyncID is the last sync when the message was saved; DataFresh is true
 	// when that sync was done.
@@ -204,8 +204,8 @@ func nullableID(id int64) sql.NullInt64 {
 	return sql.NullInt64{Int64: id, Valid: id != 0}
 }
 
-// Chats returns every chat, newest last_message_at first.
-func Chats(ctx context.Context, database *db.DB) ([]Chat, error) {
+// GetChats returns every chat, newest last_message_at first.
+func GetChats(ctx context.Context, database *db.DB) ([]Chat, error) {
 	rows, err := database.SQL().QueryContext(
 		ctx,
 		`SELECT `+chatColumns+` FROM chats ORDER BY last_message_at DESC, id DESC`,
@@ -218,7 +218,7 @@ func Chats(ctx context.Context, database *db.DB) ([]Chat, error) {
 }
 
 // Chat returns one chat, or ErrNotFound.
-func ChatByID(ctx context.Context, database *db.DB, id int64) (Chat, error) {
+func GetChat(ctx context.Context, database *db.DB, id int64) (Chat, error) {
 	rows, err := database.SQL().QueryContext(ctx, `SELECT `+chatColumns+` FROM chats WHERE id = ?`, id)
 	conversations, err := db.ScanAll(rows, err, scanChat)
 	if err != nil {
@@ -246,8 +246,8 @@ func scanChat(rows *sql.Rows) (Chat, error) {
 	return chat, nil
 }
 
-// Messages returns the messages of a chat with Seq above afterSeq, in order.
-func Messages(ctx context.Context, database *db.DB, chatID int64, afterSeq int) ([]Message, error) {
+// GetMessages returns the messages of a chat with Seq above afterSeq, in order.
+func GetMessages(ctx context.Context, database *db.DB, chatID int64, afterSeq int) ([]Message, error) {
 	rows, err := database.SQL().QueryContext(
 		ctx,
 		`SELECT `+messageColumns+`
@@ -358,7 +358,7 @@ func applyMemoryChange(ctx context.Context, tx *sql.Tx, message Message, change 
 		at:         message.CreatedAt,
 		replacedBy: message.ID,
 	}
-	if err := archive.chatEntry(ctx, tx, `key = ?`, key); err != nil {
+	if err := archive.archiveChatEntry(ctx, tx, `key = ?`, key); err != nil {
 		return err
 	}
 	if change.Remember == nil {

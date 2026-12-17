@@ -20,7 +20,7 @@ type healthCountJSON struct {
 // healthCount answers the number of stored days per health type; no days
 // encode as {}, not null.
 func (feature *Feature) healthCount(writer http.ResponseWriter, request *http.Request) {
-	counts, err := Counts(request.Context(), feature.database)
+	counts, err := GetCountsByType(request.Context(), feature.database)
 	if err != nil {
 		server.InternalError(writer, "read health counts", err)
 		return

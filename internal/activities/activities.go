@@ -85,11 +85,11 @@ func localStart(activity garminconnect.Activity, location *time.Location) time.T
 // Upsert inserts or updates activity. changed is true when activity
 // is new or its distance, duration or type differ from the stored row. A
 // changed activity loses its splits and its no-splits mark, so a run shows up
-// again in RunsNeedingSplits and a former run keeps no splits. Its split
+// again in GetRunsNeedingSplits and a former run keeps no splits. Its split
 // failures are the sync's to clear.
 func Upsert(ctx context.Context, database *db.DB, activity Activity) (changed bool, err error) {
 	err = database.InTx(ctx, func(tx *sql.Tx) error {
-		changed, err = activityChanged(ctx, tx, activity)
+		changed, err = hasActivityChanged(ctx, tx, activity)
 		if err != nil {
 			return err
 		}
@@ -106,13 +106,13 @@ func Upsert(ctx context.Context, database *db.DB, activity Activity) (changed bo
 	return changed, nil
 }
 
-// Latest returns up to limit activities, newest first, without Raw.
+// GetLatest returns up to limit activities, newest first, without Raw.
 // limit must be positive.
-func Latest(ctx context.Context, database *db.DB, limit int) ([]Activity, error) {
+func GetLatest(ctx context.Context, database *db.DB, limit int) ([]Activity, error) {
 	if err := db.CheckLimit(limit); err != nil {
 		return nil, fmt.Errorf("latest activities: %w", err)
 	}
-	acts, err := latestActivities(ctx, database, limit)
+	acts, err := selectLatest(ctx, database, limit)
 	if err != nil {
 		return nil, fmt.Errorf("latest activities: %w", err)
 	}

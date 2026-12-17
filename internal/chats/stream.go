@@ -129,7 +129,7 @@ func (feature *Feature) stream(writer http.ResponseWriter, request *http.Request
 	if !ok {
 		return
 	}
-	if _, err := feature.service.Chat(request.Context(), chatID); err != nil {
+	if _, err := feature.service.GetChat(request.Context(), chatID); err != nil {
 		chatFailure(writer, "open chat stream", err)
 		return
 	}

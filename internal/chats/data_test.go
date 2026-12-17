@@ -40,12 +40,12 @@ func TestCreateChatSavesFirstMessage(t *testing.T) {
 	if !conversation.StartedAt.Equal(chatStart) || !conversation.LastMessageAt.Equal(chatStart) {
 		t.Errorf("chat times = %v, %v", conversation.StartedAt, conversation.LastMessageAt)
 	}
-	conversations, err := chats.Chats(t.Context(), database)
+	conversations, err := chats.GetChats(t.Context(), database)
 	if err != nil {
-		t.Fatalf("Chats: %v", err)
+		t.Fatalf("GetChats: %v", err)
 	}
 	if len(conversations) != 1 || conversations[0] != conversation {
-		t.Errorf("Chats = %+v, want [%+v]", conversations, conversation)
+		t.Errorf("GetChats = %+v, want [%+v]", conversations, conversation)
 	}
 }
 
@@ -65,7 +65,7 @@ func TestAddMessageNumbersSeq(t *testing.T) {
 	if second.Seq != 2 || third.Seq != 3 {
 		t.Errorf("seq = %d, %d, want 2, 3", second.Seq, third.Seq)
 	}
-	got, err := chats.ChatByID(t.Context(), database, conversation.ID)
+	got, err := chats.GetChat(t.Context(), database, conversation.ID)
 	if err != nil {
 		t.Fatalf("Chat: %v", err)
 	}
@@ -104,18 +104,18 @@ func TestAddMessageKeepsEveryColumn(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AddMessage: %v", err)
 	}
-	got, err := chats.Messages(t.Context(), database, conversation.ID, 1)
+	got, err := chats.GetMessages(t.Context(), database, conversation.ID, 1)
 	if err != nil {
-		t.Fatalf("Messages: %v", err)
+		t.Fatalf("GetMessages: %v", err)
 	}
-	// AddMessage does not look the error up; Messages joins its message in.
+	// AddMessage does not look the error up; GetMessages joins its message in.
 	saved.ErrorMessage = "boom"
 	if len(got) != 1 || got[0] != saved {
-		t.Errorf("Messages = %+v, want [%+v]", got, saved)
+		t.Errorf("GetMessages = %+v, want [%+v]", got, saved)
 	}
 }
 
-func TestMessagesAfterSeq(t *testing.T) {
+func TestGetMessagesAfterSeq(t *testing.T) {
 	database := openStore(t)
 	conversation, _ := mustCreateChat(t, database)
 	for range 3 {
@@ -123,16 +123,16 @@ func TestMessagesAfterSeq(t *testing.T) {
 			t.Fatalf("AddMessage: %v", err)
 		}
 	}
-	got, err := chats.Messages(t.Context(), database, conversation.ID, 1)
+	got, err := chats.GetMessages(t.Context(), database, conversation.ID, 1)
 	if err != nil {
-		t.Fatalf("Messages: %v", err)
+		t.Fatalf("GetMessages: %v", err)
 	}
 	if len(got) != 3 || got[0].Seq != 2 || got[2].Seq != 4 {
-		t.Errorf("Messages after 1 = %+v", got)
+		t.Errorf("GetMessages after 1 = %+v", got)
 	}
 }
 
-func TestChatsNewestFirst(t *testing.T) {
+func TestGetChatsNewestFirst(t *testing.T) {
 	database := openStore(t)
 	older, _, err := chats.CreateChat(t.Context(), database, "older", userMessage("a", chatStart))
 	if err != nil {
@@ -142,18 +142,18 @@ func TestChatsNewestFirst(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateChat: %v", err)
 	}
-	conversations, err := chats.Chats(t.Context(), database)
+	conversations, err := chats.GetChats(t.Context(), database)
 	if err != nil {
-		t.Fatalf("Chats: %v", err)
+		t.Fatalf("GetChats: %v", err)
 	}
 	if len(conversations) != 2 || conversations[0].ID != newer.ID || conversations[1].ID != older.ID {
-		t.Errorf("Chats = %+v", conversations)
+		t.Errorf("GetChats = %+v", conversations)
 	}
 }
 
 func TestChatUnknown(t *testing.T) {
 	database := openStore(t)
-	if _, err := chats.ChatByID(t.Context(), database, 99); !errors.Is(err, db.ErrNotFound) {
+	if _, err := chats.GetChat(t.Context(), database, 99); !errors.Is(err, db.ErrNotFound) {
 		t.Errorf("Chat(99) error = %v, want ErrNotFound", err)
 	}
 	if _, err := chats.AddMessage(t.Context(), database, chats.Message{ChatID: 99, Role: "user"}); err == nil {
@@ -172,21 +172,21 @@ func TestAddErrorMessageLinksBothWays(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AddErrorMessage: %v", err)
 	}
-	rows, err := chats.Messages(t.Context(), database, conversation.ID, 1)
+	rows, err := chats.GetMessages(t.Context(), database, conversation.ID, 1)
 	if err != nil {
-		t.Fatalf("Messages: %v", err)
+		t.Fatalf("GetMessages: %v", err)
 	}
 	if saved.ErrorMessage != "rate limited" {
 		t.Errorf("saved.ErrorMessage = %q, want the failure's message", saved.ErrorMessage)
 	}
 	if len(rows) != 1 || rows[0] != saved || saved.Seq != 2 || saved.ErrorID == 0 {
-		t.Fatalf("Messages = %+v, want [%+v] with seq 2 and an error id", rows, saved)
+		t.Fatalf("GetMessages = %+v, want [%+v] with seq 2 and an error id", rows, saved)
 	}
 	recorded := listErrors(t, database, "model", 10)
 	if len(recorded) != 1 || recorded[0].ID != saved.ErrorID || recorded[0].LinkID != saved.ID {
 		t.Errorf("errors = %+v, want one linked to message %d with id %d", recorded, saved.ID, saved.ErrorID)
 	}
-	got, err := chats.ChatByID(t.Context(), database, conversation.ID)
+	got, err := chats.GetChat(t.Context(), database, conversation.ID)
 	if err != nil || !got.LastMessageAt.Equal(failedAt) {
 		t.Errorf("Chat = %+v, %v; want last_message_at %v", got, err, failedAt)
 	}

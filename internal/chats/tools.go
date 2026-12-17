@@ -109,10 +109,10 @@ func (toolbox *Toolbox) Definitions() []llmconnector.Tool {
 	return definitions
 }
 
-// typeList returns the stored activity type keys with their counts
+// getTypeList returns the stored activity type keys with their counts
 // ("running (12), strength_training (4)") for the system prompt.
-func typeList(ctx context.Context, database *db.DB) (string, error) {
-	types, err := activities.Types(ctx, database)
+func getTypeList(ctx context.Context, database *db.DB) (string, error) {
+	types, err := activities.GetTypes(ctx, database)
 	if err != nil {
 		return "", fmt.Errorf("activity types: %w", err)
 	}
@@ -306,14 +306,14 @@ func (tools *Tools) getChat(ctx context.Context, _ int64, arguments string) (any
 	if parsed.ID == nil {
 		return nil, llmtools.Failed(llmtools.CodeBadArguments, "id is required")
 	}
-	chat, err := ChatByID(ctx, tools.database, *parsed.ID)
+	chat, err := GetChat(ctx, tools.database, *parsed.ID)
 	if errors.Is(err, db.ErrNotFound) {
 		return nil, llmtools.Failed(llmtools.CodeNotFound, "no chat with id %d", *parsed.ID)
 	}
 	if err != nil {
 		return nil, err
 	}
-	rows, err := Messages(ctx, tools.database, chat.ID, 0)
+	rows, err := GetMessages(ctx, tools.database, chat.ID, 0)
 	if err != nil {
 		return nil, err
 	}

@@ -12,9 +12,9 @@ import (
 // skippedItems returns how many items the store has skipped.
 func skippedItems(t *testing.T, database *db.DB) int {
 	t.Helper()
-	count, err := garminsync.SkippedItems(t.Context(), database)
+	count, err := garminsync.GetSkippedItemCount(t.Context(), database)
 	if err != nil {
-		t.Fatalf("SkippedItems: %v", err)
+		t.Fatalf("GetSkippedItemCount: %v", err)
 	}
 	return count
 }
@@ -53,7 +53,7 @@ func TestFailuresSkipAfterThree(t *testing.T) {
 		t.Fatalf("RecordFailure: %v", err)
 	}
 	if got := skippedItems(t, database); got != 1 {
-		t.Errorf("SkippedItems = %d, want 1", got)
+		t.Errorf("GetSkippedItemCount = %d, want 1", got)
 	}
 }
 
@@ -74,14 +74,14 @@ func TestClearFailureForgetsAttempts(t *testing.T) {
 	}
 }
 
-func TestRetryableItems(t *testing.T) {
+func TestGetRetryableItems(t *testing.T) {
 	database := openStore(t)
 	ctx := t.Context()
 	retryable := func(prefix string) []string {
 		t.Helper()
-		items, err := garminsync.RetryableItems(ctx, database, prefix)
+		items, err := garminsync.GetRetryableItems(ctx, database, prefix)
 		if err != nil {
-			t.Fatalf("RetryableItems(%q): %v", prefix, err)
+			t.Fatalf("GetRetryableItems(%q): %v", prefix, err)
 		}
 		return items
 	}
@@ -124,15 +124,15 @@ func TestClearFailures(t *testing.T) {
 	if err != nil || earliest != "hrv:2026-02-01" {
 		t.Errorf("ClearFailures = %q, %v; want hrv:2026-02-01", earliest, err)
 	}
-	if count, err := garminsync.SkippedItems(ctx, database); err != nil || count != 1 {
-		t.Errorf("SkippedItems = %d, %v; want 1 (the sleep item)", count, err)
+	if count, err := garminsync.GetSkippedItemCount(ctx, database); err != nil || count != 1 {
+		t.Errorf("GetSkippedItemCount = %d, %v; want 1 (the sleep item)", count, err)
 	}
 	if earliest, err := garminsync.ClearFailures(ctx, database, "hrv:"); err != nil || earliest != "" {
 		t.Errorf("second ClearFailures = %q, %v; want none", earliest, err)
 	}
 }
 
-func TestGivenUpSplits(t *testing.T) {
+func TestGetGivenUpSplits(t *testing.T) {
 	database := openStore(t)
 	giveUpSplits(t, database, 1)
 	if _, err := garminsync.RecordFailure(t.Context(), database, garminsync.SplitsItem(2), "HTTP 500"); err != nil {
@@ -144,20 +144,20 @@ func TestGivenUpSplits(t *testing.T) {
 		}
 	}
 
-	if ids, err := garminsync.GivenUpSplits(t.Context(), database); err != nil || !slices.Equal(ids, []int64{1}) {
-		t.Errorf("GivenUpSplits = %v, %v; want [1]", ids, err)
+	if ids, err := garminsync.GetGivenUpSplits(t.Context(), database); err != nil || !slices.Equal(ids, []int64{1}) {
+		t.Errorf("GetGivenUpSplits = %v, %v; want [1]", ids, err)
 	}
 }
 
 func TestSyncLogQueriesReturnDatabaseErrors(t *testing.T) {
 	wantDatabaseErrors(t, func(ctx context.Context, database *db.DB) map[string]func() error {
 		return map[string]func() error{
-			"RecordFailure":  func() error { _, err := garminsync.RecordFailure(ctx, database, "x", "y"); return err },
-			"ClearFailure":   func() error { return garminsync.ClearFailure(ctx, database, "x") },
-			"GivenUpSplits":  func() error { _, err := garminsync.GivenUpSplits(ctx, database); return err },
-			"SkippedItems":   func() error { _, err := garminsync.SkippedItems(ctx, database); return err },
-			"RetryableItems": func() error { _, err := garminsync.RetryableItems(ctx, database, "x:"); return err },
-			"ClearFailures":  func() error { _, err := garminsync.ClearFailures(ctx, database, "x:"); return err },
+			"RecordFailure":       func() error { _, err := garminsync.RecordFailure(ctx, database, "x", "y"); return err },
+			"ClearFailure":        func() error { return garminsync.ClearFailure(ctx, database, "x") },
+			"GetGivenUpSplits":    func() error { _, err := garminsync.GetGivenUpSplits(ctx, database); return err },
+			"GetSkippedItemCount": func() error { _, err := garminsync.GetSkippedItemCount(ctx, database); return err },
+			"GetRetryableItems":   func() error { _, err := garminsync.GetRetryableItems(ctx, database, "x:"); return err },
+			"ClearFailures":       func() error { _, err := garminsync.ClearFailures(ctx, database, "x:"); return err },
 		}
 	})
 }

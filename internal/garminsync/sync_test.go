@@ -146,9 +146,9 @@ func TestDeletedInGarminRemovedWithinWindow(t *testing.T) {
 		if splits := harness.splits(1); len(splits) != 0 {
 			t.Errorf("deleted run keeps splits %+v", splits)
 		}
-		done, total, err := activities.SplitCounts(t.Context(), harness.database)
+		done, total, err := activities.GetSplitCounts(t.Context(), harness.database)
 		if err != nil || done != 1 || total != 1 {
-			t.Errorf("SplitCounts = %d/%d, %v; want 1/1", done, total, err)
+			t.Errorf("GetSplitCounts = %d/%d, %v; want 1/1", done, total, err)
 		}
 	})
 }
@@ -603,7 +603,7 @@ func TestThrottleDuringRetryOfFailedChunk(t *testing.T) {
 			t.Errorf("requests for the failed chunk = %d, want 2 (throttled, then fetched)", retries)
 		}
 		if count := harness.worker.Status(t.Context()).SkippedItems; count != 0 {
-			t.Errorf("SkippedItems = %d, want 0", count)
+			t.Errorf("GetSkippedItemCount = %d, want 0", count)
 		}
 		harness.wantState("up_to_date")
 	})
@@ -694,7 +694,7 @@ func TestDeletedRunLosesSplitFailures(t *testing.T) {
 		harness.fake.removeActivity(1)
 		harness.syncAgain()
 
-		items, err := garminsync.RetryableItems(t.Context(), harness.database, garminsync.SplitsItem(1))
+		items, err := garminsync.GetRetryableItems(t.Context(), harness.database, garminsync.SplitsItem(1))
 		if err != nil || len(items) != 0 {
 			t.Errorf("retryable splits items = %v, %v; want none for a deleted run", items, err)
 		}
@@ -760,7 +760,7 @@ func TestChangedRunClearedWhenTheChunkFailsLater(t *testing.T) {
 		}
 		harness.syncAgain()
 
-		givenUp, err := garminsync.GivenUpSplits(t.Context(), harness.database)
+		givenUp, err := garminsync.GetGivenUpSplits(t.Context(), harness.database)
 		if err != nil || len(givenUp) != 0 {
 			t.Errorf("given-up splits = %v, %v; want run 1 cleared although the chunk failed after it", givenUp, err)
 		}

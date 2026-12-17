@@ -186,7 +186,7 @@ func (tools *activityTools) listActivities(ctx context.Context, _ int64, argumen
 	if err != nil {
 		return nil, err
 	}
-	found, err := Between(ctx, tools.database, days.From, days.To, parsed.Type)
+	found, err := GetBetween(ctx, tools.database, days.From, days.To, parsed.Type)
 	if err != nil {
 		return nil, err
 	}
@@ -219,7 +219,7 @@ func (tools *activityTools) getActivity(ctx context.Context, _ int64, arguments 
 	if parsed.ID == nil {
 		return nil, llmtools.Failed(llmtools.CodeBadArguments, "id is required")
 	}
-	activity, err := ByID(ctx, tools.database, *parsed.ID)
+	activity, err := GetByID(ctx, tools.database, *parsed.ID)
 	if errors.Is(err, db.ErrNotFound) {
 		return nil, llmtools.Failed(llmtools.CodeNotFound, "no activity with id %d", *parsed.ID)
 	}
@@ -296,7 +296,7 @@ func (tools *activityTools) runActivity(ctx context.Context, activity Activity, 
 	if !full {
 		return result, nil
 	}
-	splits, err := Splits(ctx, tools.database, activity.ID)
+	splits, err := GetSplits(ctx, tools.database, activity.ID)
 	if err != nil {
 		return nil, fmt.Errorf("splits of %d: %w", activity.ID, err)
 	}

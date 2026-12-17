@@ -30,7 +30,7 @@ func scoreVector(score float64) []float32 {
 // vector scoring that much against queryVector. Other pieces stay pending.
 func embedPending(t *testing.T, database *db.DB, model string, scores map[string]float64) {
 	t.Helper()
-	pieces, err := history.Pending(t.Context(), database, model, 100)
+	pieces, err := history.GetPendingPieces(t.Context(), database, model, 100)
 	if err != nil {
 		t.Fatalf("PendingDocuments: %v", err)
 	}

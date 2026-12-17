@@ -101,19 +101,19 @@ func NewService(
 	}
 }
 
-// Chats returns every chat, newest first.
-func (service *Service) Chats(ctx context.Context) ([]Chat, error) {
-	return Chats(ctx, service.database)
+// GetChats returns every chat, newest first.
+func (service *Service) GetChats(ctx context.Context) ([]Chat, error) {
+	return GetChats(ctx, service.database)
 }
 
-// Chat returns one chat, or db.ErrNotFound.
-func (service *Service) Chat(ctx context.Context, id int64) (Chat, error) {
-	return ChatByID(ctx, service.database, id)
+// GetChat returns one chat, or db.ErrNotFound.
+func (service *Service) GetChat(ctx context.Context, id int64) (Chat, error) {
+	return GetChat(ctx, service.database, id)
 }
 
-// Messages returns the rows of a chat after afterSeq.
-func (service *Service) Messages(ctx context.Context, chatID int64, afterSeq int) ([]Message, error) {
-	return Messages(ctx, service.database, chatID, afterSeq)
+// GetMessages returns the rows of a chat after afterSeq.
+func (service *Service) GetMessages(ctx context.Context, chatID int64, afterSeq int) ([]Message, error) {
+	return GetMessages(ctx, service.database, chatID, afterSeq)
 }
 
 // Connected reports whether a model is configured.
@@ -204,7 +204,7 @@ func (service *Service) Subscribe(ctx context.Context, chatID int64, afterSeq in
 	if service.isClosed() {
 		return closedStream(), func() {}, nil
 	}
-	backlog, err := Messages(ctx, service.database, chatID, afterSeq)
+	backlog, err := GetMessages(ctx, service.database, chatID, afterSeq)
 	if err != nil {
 		service.logUnlessStopped("read chat stream backlog", chatID, err)
 		return nil, nil, fmt.Errorf("read chat %d stream backlog: %w", chatID, err)
@@ -269,10 +269,10 @@ func (service *Service) state(ctx context.Context, chatID int64) (*chatState, er
 	if state != nil {
 		return state, nil
 	}
-	if _, err := ChatByID(ctx, service.database, chatID); err != nil {
+	if _, err := GetChat(ctx, service.database, chatID); err != nil {
 		return nil, err
 	}
-	rows, err := Messages(ctx, service.database, chatID, 0)
+	rows, err := GetMessages(ctx, service.database, chatID, 0)
 	if err != nil {
 		return nil, err
 	}

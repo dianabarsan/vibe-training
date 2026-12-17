@@ -15,9 +15,9 @@ import (
 
 func pendingPieces(t *testing.T, database *db.DB) []history.Piece {
 	t.Helper()
-	pieces, err := history.Pending(t.Context(), database, testModel, 100)
+	pieces, err := history.GetPendingPieces(t.Context(), database, testModel, 100)
 	if err != nil {
-		t.Fatalf("Pending: %v", err)
+		t.Fatalf("GetPendingPieces: %v", err)
 	}
 	return pieces
 }
@@ -144,9 +144,9 @@ func pieceTexts(pieces []history.Piece, documentType string) []string {
 
 func firstChatEntryID(t *testing.T, database *db.DB) int64 {
 	t.Helper()
-	entries, err := memories.Memories(t.Context(), database)
+	entries, err := memories.GetMemories(t.Context(), database)
 	if err != nil || len(entries) == 0 {
-		t.Fatalf("Memories = %v, %v", entries, err)
+		t.Fatalf("GetMemories = %v, %v", entries, err)
 	}
 	return entries[0].ID
 }
@@ -253,7 +253,7 @@ func embed(id int64, model string) history.Embedded {
 	}
 }
 
-func TestPending(t *testing.T) {
+func TestGetPendingPieces(t *testing.T) {
 	database := openZonedStore(t)
 	conversation, _ := mustCreateChat(t, database)
 	addUserAt(t, database, conversation.ID, "two", memoryAt)
@@ -274,7 +274,7 @@ func TestPending(t *testing.T) {
 	if want := []int64{pieces[0].ID, pieces[2].ID, pieces[3].ID}; !slices.Equal(got, want) {
 		t.Errorf("pending ids = %v, want %v", got, want)
 	}
-	limited, err := history.Pending(t.Context(), database, testModel, 1)
+	limited, err := history.GetPendingPieces(t.Context(), database, testModel, 1)
 	if err != nil || len(limited) != 1 || limited[0].ID != pieces[0].ID {
 		t.Errorf("limit 1 = %+v, %v, want the oldest", limited, err)
 	}
@@ -290,11 +290,11 @@ func TestSaveEmbeddingsAndCounts(t *testing.T) {
 		t.Fatalf("SaveEmbeddings: %v", err)
 	}
 
-	embedded, pending, err := history.Counts(t.Context(), database, testModel)
+	embedded, pending, err := history.GetEmbeddingCounts(t.Context(), database, testModel)
 	if err != nil || embedded != 1 || pending != 1 {
 		t.Errorf("counts = %d, %d, %v, want 1, 1", embedded, pending, err)
 	}
-	embedded, pending, err = history.Counts(t.Context(), database, "other")
+	embedded, pending, err = history.GetEmbeddingCounts(t.Context(), database, "other")
 	if err != nil || embedded != 0 || pending != 2 {
 		t.Errorf("other model counts = %d, %d, %v, want 0, 2", embedded, pending, err)
 	}

@@ -29,7 +29,7 @@ const errorTypeSync = "sync"
 // closeCrashedSyncs marks the syncs still open from before the restart as
 // failed: the server stopped without closing them.
 func (worker *Worker) closeCrashedSyncs(ctx context.Context) {
-	open, err := OpenSyncs(ctx, worker.database)
+	open, err := GetOpenSyncs(ctx, worker.database)
 	if err != nil {
 		worker.logUnlessStopped(ctx, "garmin sync: read open syncs", err)
 		return

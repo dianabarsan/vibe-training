@@ -8,9 +8,9 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/db"
 )
 
-// RefusedHealthTypes returns, per health type Garmin refused, the first day whose
+// GetRefusedHealthTypes returns, per health type Garmin refused, the first day whose
 // data is still to fetch once Garmin provides it.
-func RefusedHealthTypes(ctx context.Context, database *db.DB) (map[string]string, error) {
+func GetRefusedHealthTypes(ctx context.Context, database *db.DB) (map[string]string, error) {
 	rows, err := database.SQL().QueryContext(ctx, `SELECT type, from_day FROM refused_health_types`)
 	pairs, err := db.ScanAll(rows, err, func(rows *sql.Rows) (pair [2]string, err error) {
 		err = rows.Scan(&pair[0], &pair[1])

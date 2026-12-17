@@ -146,7 +146,7 @@ func (worker *Worker) Run(ctx context.Context) {
 // loadRefused shows the types Garmin refused before the restart as
 // unavailable, while the first sync asks for each of them once more.
 func (worker *Worker) loadRefused(ctx context.Context) {
-	missing, err := RefusedHealthTypes(ctx, worker.database)
+	missing, err := GetRefusedHealthTypes(ctx, worker.database)
 	if err != nil {
 		worker.logUnlessStopped(ctx, "garmin sync: read refused health types", err)
 		return
@@ -234,7 +234,7 @@ func (worker *Worker) FetchAnotherYear() {
 
 // Status returns the worker's current state.
 func (worker *Worker) Status(ctx context.Context) Status {
-	lastSync, err := LastSync(ctx, worker.database)
+	lastSync, err := GetLastSync(ctx, worker.database)
 	if err != nil {
 		worker.log.Error("garmin sync: read last sync", "err", err)
 	}
@@ -443,7 +443,7 @@ func (worker *Worker) setLastSyncAt(lastSyncAt time.Time) {
 
 // updateSkipped refreshes the skipped item count shown by Status.
 func (worker *Worker) updateSkipped(ctx context.Context) {
-	skipped, err := SkippedItems(ctx, worker.database)
+	skipped, err := GetSkippedItemCount(ctx, worker.database)
 	if err != nil {
 		worker.log.Error("garmin sync: count skipped items", "err", err)
 		return

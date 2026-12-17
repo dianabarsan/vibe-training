@@ -154,3 +154,14 @@ Copied from the plan's working ledger, 2026-12-16.
   - `nonNilMap` was removed; `healthCount` turns a nil map into `{}` itself, because it was the only caller.
   - The `health` route fixture calls the handler directly, because the route has no path values.
 - `setWindow` moved from `garminsync/record.go` to `window.go` (owner: "move setWindow to a better location"). I picked `window.go` because it already holds the day-window code. Cost if wrong: one move.
+- Database function names (owner: "give the function name the verb that it achieves", "apply to the other functions too"; rule added to go.md):
+  - Renamed with gopls: every database function whose name had no verb, exported and private, plus the chat service's read methods (`GetChats`, `GetChat`, `GetMessages`) and their interface.
+  - Names that are mine:
+    - `GetCountsByType` (activities and health);
+    - `GetSkippedItemCount`, because it returns a number, not items;
+    - `GetPendingPieces`, `GetEmbeddingCounts`;
+    - `GetChat` for `ChatByID`;
+    - private: `hasActivityChanged`, `getIDsBetween`, `selectLatest`, `selectSplits` and `selectRunsNeedingSplits` (so they don't clash with the exported `Get…`), and `archiveChatEntry`.
+  - Tests named after a function were renamed to match (`TestGetDays`…). Tests named after a file or a route kept their names.
+  - Left alone: constructors (`New…`) and `db.InTx`.
+  - Cost if wrong: renames.

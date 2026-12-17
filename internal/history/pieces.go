@@ -102,9 +102,9 @@ func memoryPieceText(key, memoryType, text, reason string) string {
 
 const pendingWhere = `embedded_at = '' OR embedding_model <> ?`
 
-// Pending returns up to limit pieces that have no embedding from model,
+// GetPendingPieces returns up to limit pieces that have no embedding from model,
 // oldest first.
-func Pending(ctx context.Context, database *db.DB, model string, limit int) ([]Piece, error) {
+func GetPendingPieces(ctx context.Context, database *db.DB, model string, limit int) ([]Piece, error) {
 	pieces, err := queryPieces(
 		ctx,
 		database,
@@ -174,9 +174,9 @@ func SaveEmbeddings(ctx context.Context, database *db.DB, embedded []Embedded) e
 	return nil
 }
 
-// Counts returns how many pieces have an embedding from model and how many
+// GetEmbeddingCounts returns how many pieces have an embedding from model and how many
 // do not.
-func Counts(ctx context.Context, database *db.DB, model string) (embedded, pending int, err error) {
+func GetEmbeddingCounts(ctx context.Context, database *db.DB, model string) (embedded, pending int, err error) {
 	err = database.SQL().QueryRowContext(
 		ctx,
 		`SELECT COALESCE(SUM(CASE WHEN `+pendingWhere+` THEN 0 ELSE 1 END), 0),

@@ -14,7 +14,7 @@ import (
 // and provides again: from the first day missed to the last day the health
 // phase has done, saving the next day to fetch after each chunk.
 func (run *syncRun) catchUpRefused(ctx context.Context) error {
-	missing, err := RefusedHealthTypes(ctx, run.database)
+	missing, err := GetRefusedHealthTypes(ctx, run.database)
 	if err != nil {
 		return err
 	}

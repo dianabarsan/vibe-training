@@ -31,7 +31,7 @@ func scoreVector(score float64) []float32 {
 // vector scoring that much against queryVector. Other pieces stay pending.
 func embedPending(t *testing.T, database *db.DB, model string, scores map[string]float64) {
 	t.Helper()
-	pieces, err := history.Pending(t.Context(), database, model, 100)
+	pieces, err := history.GetPendingPieces(t.Context(), database, model, 100)
 	if err != nil {
 		t.Fatalf("PendingDocuments: %v", err)
 	}
@@ -295,9 +295,9 @@ func TestSearchPastMemoryArchiveHasNoChatID(t *testing.T) {
 // editOnlyEntry edits the store's only memory entry, archiving its old version.
 func editOnlyEntry(t *testing.T, database *db.DB, edit memories.MemoryEdit) {
 	t.Helper()
-	entries, err := memories.Memories(t.Context(), database)
+	entries, err := memories.GetMemories(t.Context(), database)
 	if err != nil || len(entries) != 1 {
-		t.Fatalf("Memories = %v, %v; want one", entries, err)
+		t.Fatalf("GetMemories = %v, %v; want one", entries, err)
 	}
 	if err := memories.EditMemory(t.Context(), database, entries[0].ID, edit, testNow); err != nil {
 		t.Fatalf("EditMemory: %v", err)
@@ -307,9 +307,9 @@ func editOnlyEntry(t *testing.T, database *db.DB, edit memories.MemoryEdit) {
 // lastRowID returns the id of chatID's last row.
 func lastRowID(t *testing.T, database *db.DB, chatID int64) int64 {
 	t.Helper()
-	rows, err := chats.Messages(t.Context(), database, chatID, 0)
+	rows, err := chats.GetMessages(t.Context(), database, chatID, 0)
 	if err != nil || len(rows) == 0 {
-		t.Fatalf("Messages: %v, %v", rows, err)
+		t.Fatalf("GetMessages: %v, %v", rows, err)
 	}
 	return rows[len(rows)-1].ID
 }

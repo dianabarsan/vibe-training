@@ -59,9 +59,9 @@ func TestChatReadsOnAClosedDatabaseAreReported(t *testing.T) {
 	}
 	ctx := t.Context()
 	reads := map[string]func() error{
-		"Chats":    func() error { _, err := Chats(ctx, database); return err },
-		"Chat":     func() error { _, err := ChatByID(ctx, database, 1); return err },
-		"Messages": func() error { _, err := Messages(ctx, database, 1, 0); return err },
+		"GetChats":    func() error { _, err := GetChats(ctx, database); return err },
+		"Chat":        func() error { _, err := GetChat(ctx, database, 1); return err },
+		"GetMessages": func() error { _, err := GetMessages(ctx, database, 1, 0); return err },
 	}
 	for name, read := range reads {
 		if err := read(); err == nil {
@@ -78,7 +78,7 @@ func TestCorruptChatRowsAreReported(t *testing.T) {
 				"bad chat start",
 				"INSERT INTO chats (title, started_at, last_message_at) VALUES ('t', 'then', '')",
 				func(t *testing.T, database *db.DB) error {
-					_, err := Chats(t.Context(), database)
+					_, err := GetChats(t.Context(), database)
 					return err
 				},
 			},
@@ -86,7 +86,7 @@ func TestCorruptChatRowsAreReported(t *testing.T) {
 				"bad chat last message",
 				"INSERT INTO chats (title, started_at, last_message_at) VALUES ('t', '', 'then')",
 				func(t *testing.T, database *db.DB) error {
-					_, err := ChatByID(t.Context(), database, 1)
+					_, err := GetChat(t.Context(), database, 1)
 					return err
 				},
 			},
@@ -95,7 +95,7 @@ func TestCorruptChatRowsAreReported(t *testing.T) {
 				`INSERT INTO chats (title, started_at, last_message_at) VALUES ('t', '', '');
 			INSERT INTO messages (chat_id, seq, turn, role, created_at) VALUES (1, 1, 1, 'user', 'then')`,
 				func(t *testing.T, database *db.DB) error {
-					_, err := Messages(t.Context(), database, 1, 0)
+					_, err := GetMessages(t.Context(), database, 1, 0)
 					return err
 				},
 			},
@@ -103,7 +103,7 @@ func TestCorruptChatRowsAreReported(t *testing.T) {
 				"bad about-me time",
 				"INSERT INTO about_me (text, created_at, split_status) VALUES ('t', 'then', 'done')",
 				func(t *testing.T, database *db.DB) error {
-					_, err := memories.AboutMeVersions(t.Context(), database)
+					_, err := memories.GetAboutMeVersions(t.Context(), database)
 					return err
 				},
 			},

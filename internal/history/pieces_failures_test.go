@@ -90,8 +90,8 @@ func TestCorruptPieceRowIsReported(t *testing.T) {
 	database := openStoreForFailures(t)
 	execSQL(t, database, "INSERT INTO documents (type, approx, text, link_id) VALUES ('memory_archive', 'maybe', 't', 1)")
 
-	if _, err := history.Pending(t.Context(), database, "embed-model", 10); err == nil {
-		t.Error("Pending read a corrupt row")
+	if _, err := history.GetPendingPieces(t.Context(), database, "embed-model", 10); err == nil {
+		t.Error("GetPendingPieces read a corrupt row")
 	}
 }
 
@@ -101,9 +101,9 @@ func TestPieceCallsOnABrokenDatabaseAreReported(t *testing.T) {
 	execSQL(t, database, "DROP TABLE documents")
 	ctx := t.Context()
 	calls := map[string]func() error{
-		"Pending":        func() error { _, err := history.Pending(ctx, database, "m", 1); return err },
-		"SaveEmbeddings": func() error { return history.SaveEmbeddings(ctx, database, []history.Embedded{{ID: 1}}) },
-		"Counts":         func() error { _, _, err := history.Counts(ctx, database, "m"); return err },
+		"GetPendingPieces": func() error { _, err := history.GetPendingPieces(ctx, database, "m", 1); return err },
+		"SaveEmbeddings":   func() error { return history.SaveEmbeddings(ctx, database, []history.Embedded{{ID: 1}}) },
+		"GetCountsByType":  func() error { _, _, err := history.GetEmbeddingCounts(ctx, database, "m"); return err },
 	}
 	for name, call := range calls {
 		if err := call(); err == nil {

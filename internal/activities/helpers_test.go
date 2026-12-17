@@ -369,9 +369,9 @@ func threeRunsAndStrength(t *testing.T) *db.DB {
 // runsNeedingSplits returns up to 10 runs needing splits.
 func runsNeedingSplits(t *testing.T, database *db.DB) []int64 {
 	t.Helper()
-	ids, err := activities.RunsNeedingSplits(t.Context(), database, 10)
+	ids, err := activities.GetRunsNeedingSplits(t.Context(), database, 10)
 	if err != nil {
-		t.Fatalf("RunsNeedingSplits: %v", err)
+		t.Fatalf("GetRunsNeedingSplits: %v", err)
 	}
 	return ids
 }

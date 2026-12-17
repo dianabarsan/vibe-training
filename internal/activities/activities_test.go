@@ -109,9 +109,9 @@ func TestUpsertReportsChanges(t *testing.T) {
 		}
 	}
 
-	got, err := activities.Latest(t.Context(), database, 10)
+	got, err := activities.GetLatest(t.Context(), database, 10)
 	if err != nil {
-		t.Fatalf("Latest: %v", err)
+		t.Fatalf("GetLatest: %v", err)
 	}
 	if len(got) != 1 {
 		t.Fatalf("got %d activities, want 1", len(got))
@@ -136,7 +136,7 @@ func TestUpsertChangeResetsSplits(t *testing.T) {
 	}
 
 	mustUpsert(t, database, first) // unchanged: splits kept
-	if splits, err := activities.Splits(ctx, database, first.ID); err != nil || len(splits) != 1 {
+	if splits, err := activities.GetSplits(ctx, database, first.ID); err != nil || len(splits) != 1 {
 		t.Fatalf("unchanged upsert: splits = %v, %v; want 1 split", splits, err)
 	}
 
@@ -144,15 +144,15 @@ func TestUpsertChangeResetsSplits(t *testing.T) {
 	second.DurationS = 3333
 	mustUpsert(t, database, first)
 	mustUpsert(t, database, second)
-	if splits, err := activities.Splits(ctx, database, first.ID); err != nil || len(splits) != 0 {
+	if splits, err := activities.GetSplits(ctx, database, first.ID); err != nil || len(splits) != 0 {
 		t.Errorf("changed upsert: splits = %v, %v; want none", splits, err)
 	}
-	ids, err := activities.RunsNeedingSplits(ctx, database, 10)
+	ids, err := activities.GetRunsNeedingSplits(ctx, database, 10)
 	if err != nil {
-		t.Fatalf("RunsNeedingSplits: %v", err)
+		t.Fatalf("GetRunsNeedingSplits: %v", err)
 	}
 	if len(ids) != 2 {
-		t.Errorf("RunsNeedingSplits = %v, want both changed runs", ids)
+		t.Errorf("GetRunsNeedingSplits = %v, want both changed runs", ids)
 	}
 }
 
@@ -163,9 +163,9 @@ func TestStartLocalRoundTrip(t *testing.T) {
 	activity.StartLocal = time.Date(2026, 12, 1, 23, 30, 15, 0, zone)
 	mustUpsert(t, database, activity)
 
-	got, err := activities.Latest(t.Context(), database, 1)
+	got, err := activities.GetLatest(t.Context(), database, 1)
 	if err != nil {
-		t.Fatalf("Latest: %v", err)
+		t.Fatalf("GetLatest: %v", err)
 	}
 	if !got[0].StartLocal.Equal(activity.StartLocal) {
 		t.Errorf("StartLocal = %v, want %v", got[0].StartLocal, activity.StartLocal)
@@ -175,15 +175,15 @@ func TestStartLocalRoundTrip(t *testing.T) {
 	}
 }
 
-func TestLatestNewestFirst(t *testing.T) {
+func TestGetLatestNewestFirst(t *testing.T) {
 	database := openStore(t)
 	for index, day := range []string{"2026-11-30", "2026-12-02", "2026-12-01"} {
 		mustUpsert(t, database, run(int64(index+1), day))
 	}
 
-	got, err := activities.Latest(t.Context(), database, 2)
+	got, err := activities.GetLatest(t.Context(), database, 2)
 	if err != nil {
-		t.Fatalf("Latest: %v", err)
+		t.Fatalf("GetLatest: %v", err)
 	}
 	want := []string{"2026-12-02", "2026-12-01"}
 	if len(got) != len(want) {
@@ -213,7 +213,7 @@ func TestUpsertKeepsParentType(t *testing.T) {
 	activity.ParentTypeID = 2
 	mustUpsert(t, database, activity)
 
-	got, err := activities.ByID(t.Context(), database, 1)
+	got, err := activities.GetByID(t.Context(), database, 1)
 	if err != nil {
 		t.Fatalf("Activity: %v", err)
 	}
@@ -231,7 +231,7 @@ func TestUpsertFillsParentKeyOfEarlierActivities(t *testing.T) {
 	parent.TypeKey, parent.TypeID, parent.ParentTypeID = "running", 1, 17
 	mustUpsert(t, database, parent)
 
-	got, err := activities.ByID(t.Context(), database, 1)
+	got, err := activities.GetByID(t.Context(), database, 1)
 	if err != nil || got.ParentTypeKey != "running" {
 		t.Errorf("Activity = %q, %v; want parent key running", got.ParentTypeKey, err)
 	}
@@ -242,7 +242,7 @@ func TestUpsertKeepsFilledParentKey(t *testing.T) {
 	child := run(1, "2026-12-01")
 	child.TypeKey, child.TypeID, child.ParentTypeID = "trail_running", 6, 1
 	mustUpsert(t, database, child)
-	got, err := activities.ByID(t.Context(), database, 1)
+	got, err := activities.GetByID(t.Context(), database, 1)
 	if err != nil || got.ParentTypeKey != "" {
 		t.Fatalf("Activity = %q, %v; want empty parent key", got.ParentTypeKey, err)
 	}
@@ -254,7 +254,7 @@ func TestUpsertKeepsFilledParentKey(t *testing.T) {
 	renamed.TypeKey, renamed.TypeID = "renamed", 1
 	mustUpsert(t, database, renamed)
 
-	got, err = activities.ByID(t.Context(), database, 1)
+	got, err = activities.GetByID(t.Context(), database, 1)
 	if err != nil || got.ParentTypeKey != "running" {
 		t.Errorf("Activity = %q, %v; want parent key running", got.ParentTypeKey, err)
 	}
@@ -317,7 +317,7 @@ func TestReplaceBetweenDeletesOthersInRange(t *testing.T) {
 	if err != nil || !slices.Equal(deleted, []int64{3}) {
 		t.Errorf("ReplaceBetween touched = %v, %v; want [3] (deleted)", deleted, err)
 	}
-	if splits, err := activities.Splits(ctx, database, 3); err != nil || len(splits) != 0 {
+	if splits, err := activities.GetSplits(ctx, database, 3); err != nil || len(splits) != 0 {
 		t.Errorf("splits of deleted activity = %v, %v; want none", splits, err)
 	}
 	if ids := storedIDs(t, database); len(ids) != 3 || !ids[1] || !ids[2] || !ids[4] {
@@ -350,7 +350,7 @@ func TestActivitiesReturnDatabaseErrors(t *testing.T) {
 				_, err := activities.ReplaceBetween(ctx, database, "2026-01-01", "2026-12-31", nil)
 				return err
 			},
-			"Latest": func() error { _, err := activities.Latest(ctx, database, 1); return err },
+			"GetLatest": func() error { _, err := activities.GetLatest(ctx, database, 1); return err },
 		}
 	})
 }

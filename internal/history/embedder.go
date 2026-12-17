@@ -101,7 +101,7 @@ func (embedder *Embedder) Shutdown() {
 
 // Status returns the piece counts for the current model and the worker state.
 func (embedder *Embedder) Status(ctx context.Context) (Status, error) {
-	embedded, pending, err := Counts(ctx, embedder.database, embedder.model)
+	embedded, pending, err := GetEmbeddingCounts(ctx, embedder.database, embedder.model)
 	if err != nil {
 		return Status{}, err
 	}
@@ -165,12 +165,12 @@ func (embedder *Embedder) setRunning(running bool) {
 // progress after each batch, so a long re-embed after a model change shows in
 // the log.
 func (embedder *Embedder) embedPending(ctx context.Context) error {
-	_, total, err := Counts(ctx, embedder.database, embedder.model)
+	_, total, err := GetEmbeddingCounts(ctx, embedder.database, embedder.model)
 	if err != nil {
 		return err
 	}
 	for done := 0; done < total; {
-		pieces, err := Pending(ctx, embedder.database, embedder.model, BatchSize)
+		pieces, err := GetPendingPieces(ctx, embedder.database, embedder.model, BatchSize)
 		if err != nil {
 			return err
 		}

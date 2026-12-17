@@ -66,8 +66,8 @@ func deleteBlockEntries(ctx context.Context, tx *sql.Tx) error {
 	return err
 }
 
-// NewestAboutMe returns the newest version, or ErrNotFound when there is none.
-func NewestAboutMe(ctx context.Context, database *db.DB) (AboutMe, error) {
+// GetNewestAboutMe returns the newest version, or ErrNotFound when there is none.
+func GetNewestAboutMe(ctx context.Context, database *db.DB) (AboutMe, error) {
 	rows, err := database.SQL().QueryContext(
 		ctx,
 		`SELECT `+aboutMeColumns+`
@@ -84,8 +84,8 @@ func NewestAboutMe(ctx context.Context, database *db.DB) (AboutMe, error) {
 	return versions[0], nil
 }
 
-// AboutMeVersions returns every version, oldest first.
-func AboutMeVersions(ctx context.Context, database *db.DB) ([]AboutMe, error) {
+// GetAboutMeVersions returns every version, oldest first.
+func GetAboutMeVersions(ctx context.Context, database *db.DB) ([]AboutMe, error) {
 	rows, err := database.SQL().QueryContext(
 		ctx,
 		`SELECT `+aboutMeColumns+`
