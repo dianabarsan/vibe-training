@@ -31,12 +31,19 @@ func ActionLine(toolName, toolArgs string) string {
 			return memoryAction.verb + " " + key + ": " + detail
 		}
 	}
-	var query, documentType string
-	if toolName == "search_past" {
-		query, documentType = stringArg(args, "query"), stringArg(args, "kind")
+	// search_past's type is a document type, shown after the query; remember's
+	// type (fact or coach_note) is not shown; any other tool's type, such as
+	// list_activities' activity type, comes after the date range.
+	var query, documentType, otherType string
+	switch toolName {
+	case "search_past":
+		query, documentType = stringArg(args, "query"), stringArg(args, "type")
 		if query != "" {
 			query = `"` + query + `"`
 		}
+	case "remember":
+	default:
+		otherType = stringArg(args, "type")
 	}
 	parts := []string{
 		toolName,
@@ -44,7 +51,7 @@ func ActionLine(toolName, toolArgs string) string {
 		query,
 		documentType,
 		rangeArg(args),
-		stringArg(args, "type"),
+		otherType,
 	}
 	if args["full"] == true {
 		parts = append(parts, "(full)")

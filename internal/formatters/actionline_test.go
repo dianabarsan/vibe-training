@@ -29,7 +29,7 @@ func TestActionLine(t *testing.T) {
 		{
 			"remember shows what was saved",
 			"remember",
-			`{"kind": "coach_note", "key": "easy_target", "text": "Easy pace 6:00/km", "reason": "HR falling"}`,
+			`{"type": "coach_note", "key": "easy_target", "text": "Easy pace 6:00/km", "reason": "HR falling"}`,
 			"Saved easy_target: Easy pace 6:00/km",
 		},
 		{
@@ -38,16 +38,16 @@ func TestActionLine(t *testing.T) {
 			`{"key": "easy_target", "reason": "changed plan"}`,
 			"Forgot easy_target: changed plan",
 		},
-		{"remember without key and text", "remember", `{"kind": "fact"}`, "remember"},
+		{"remember without key and text", "remember", `{"type": "fact"}`, "remember"},
 		{"forget with bad JSON", "forget", "not json", "forget"},
 		{"bad JSON", "get_sleep", "not json", "get_sleep"},
 		{"a JSON array", "get_sleep", "[1, 2]", "get_sleep"},
 		{"wrong value types", "get_activity", `{"id": "x", "type": 5}`, "get_activity"},
 		{"search with only a query", "search_past", `{"query": "ankle pain"}`, `search_past "ankle pain"`},
 		{
-			"search with kind and dates",
+			"search with type and dates",
 			"search_past",
-			`{"query": "ankle pain", "kind": "user_message", "from": "2026-10-01", "to": "2026-11-30"}`,
+			`{"query": "ankle pain", "type": "user_message", "from": "2026-10-01", "to": "2026-11-30"}`,
 			`search_past "ankle pain" user_message 2026-10-01 – 2026-11-30`,
 		},
 		{"search without a query", "search_past", `{}`, "search_past"},

@@ -15,9 +15,9 @@ const splitStatuses = ["pending", "done", "failed"] as const;
 
 export type SplitStatus = (typeof splitStatuses)[number];
 
-const kinds = ["fact", "coach_note"] as const;
+const memoryTypes = ["fact", "coach_note"] as const;
 
-export type Kind = (typeof kinds)[number];
+export type MemoryType = (typeof memoryTypes)[number];
 
 /** An entry the split made from the about-me block. */
 export type BlockEntry = {
@@ -31,7 +31,7 @@ export type BlockEntry = {
 
 /** An entry saved from chat (or edited on the page). */
 export type ChatEntry = BlockEntry & {
-  kind: Kind;
+  type: MemoryType;
   reason: string;
 };
 
@@ -72,8 +72,8 @@ function isSplitStatus(value: unknown): value is SplitStatus {
   return splitStatuses.some((status) => status === value);
 }
 
-function isKind(value: unknown): value is Kind {
-  return kinds.some((kind) => kind === value);
+function isMemoryType(value: unknown): value is MemoryType {
+  return memoryTypes.some((memoryType) => memoryType === value);
 }
 
 function toBlockEntry(value: unknown): BlockEntry | null {
@@ -100,11 +100,11 @@ function toChatEntry(value: unknown): ChatEntry | null {
   if (
     entry === null ||
     !isRecord(value) ||
-    !isKind(value.kind) ||
+    !isMemoryType(value.type) ||
     typeof value.reason !== "string"
   )
     return null;
-  return { ...entry, kind: value.kind, reason: value.reason };
+  return { ...entry, type: value.type, reason: value.reason };
 }
 
 /** Converts every item, or returns null if any one is refused. */

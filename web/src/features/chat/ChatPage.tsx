@@ -10,11 +10,11 @@ type ChatPageProps = {
 };
 
 /** The chat list, or an open chat; null is a blank chat not sent yet. */
-type Shown = { kind: "list" } | { kind: "chat"; chatId: number | null };
+type Shown = { type: "list" } | { type: "chat"; chatId: number | null };
 
 /** Chat with the coach about the Garmin data. Back goes chat → list → home. */
 export function ChatPage({ onBack, onSync }: ChatPageProps) {
-  const [shown, setShown] = useState<Shown>({ kind: "list" });
+  const [shown, setShown] = useState<Shown>({ type: "list" });
 
   return (
     <main>
@@ -23,15 +23,15 @@ export function ChatPage({ onBack, onSync }: ChatPageProps) {
         <button
           type="button"
           onClick={
-            shown.kind === "list" ? onBack : () => setShown({ kind: "list" })
+            shown.type === "list" ? onBack : () => setShown({ type: "list" })
           }
         >
           {texts.back}
         </button>
       </header>
-      {shown.kind === "list" ? (
+      {shown.type === "list" ? (
         <ChatList
-          onOpen={(chatId) => setShown({ kind: "chat", chatId })}
+          onOpen={(chatId) => setShown({ type: "chat", chatId })}
           onSync={onSync}
         />
       ) : (

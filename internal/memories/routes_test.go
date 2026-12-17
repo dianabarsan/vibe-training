@@ -197,11 +197,11 @@ func TestGetMemory(t *testing.T) {
   },
   "chat_entries": [
     {
-      "id": ` + strconv.FormatInt(note, 10) + `, "key": "easy_target", "kind": "coach_note", "text": "Easy pace 6:00/km",
+      "id": ` + strconv.FormatInt(note, 10) + `, "key": "easy_target", "type": "coach_note", "text": "Easy pace 6:00/km",
       "reason": "HR falling", "date": "2026-11-20 19:05:42", "approx": false
     },
     {
-      "id": ` + strconv.FormatInt(knee, 10) + `, "key": "knee", "kind": "fact", "text": "Left knee",
+      "id": ` + strconv.FormatInt(knee, 10) + `, "key": "knee", "type": "fact", "text": "Left knee",
       "reason": "", "date": null, "approx": false
     }
   ]

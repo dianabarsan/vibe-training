@@ -12,7 +12,7 @@ func TestCorruptHealthRowsAreReported(t *testing.T) {
 		[]corruptRow{
 			// SQLite lets a TEXT primary key be NULL, which no string can hold.
 			{
-				"null refused kind",
+				"null refused type",
 				"INSERT INTO refused_health_types VALUES (NULL, '2026-01-01')",
 				func(t *testing.T, database *db.DB) error {
 					_, err := RefusedHealthTypes(t.Context(), database)

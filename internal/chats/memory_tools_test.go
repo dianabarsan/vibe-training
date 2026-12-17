@@ -14,8 +14,8 @@ import (
 )
 
 const (
-	coachArguments = `{"kind":"coach_note","key":"easy_target","text":"Easy pace 6:00/km","reason":"HR falling"}`
-	factArguments  = `{"kind":"fact","key":"bench_default","text":"Bench press default 40 kg","date":"2026-11-02 18:20:11"}`
+	coachArguments = `{"type":"coach_note","key":"easy_target","text":"Easy pace 6:00/km","reason":"HR falling"}`
+	factArguments  = `{"type":"fact","key":"bench_default","text":"Bench press default 40 kg","date":"2026-11-02 18:20:11"}`
 )
 
 // addChatEntry stores a chat entry directly.
@@ -117,7 +117,7 @@ func TestFailedRememberSavesNothing(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(
 			t,
-			step{reply: toolCall("call_1", "remember", `{"kind":"coach_note","key":"easy_target","text":"x"}`)},
+			step{reply: toolCall("call_1", "remember", `{"type":"coach_note","key":"easy_target","text":"x"}`)},
 			step{reply: answer("sorry")},
 		)
 
@@ -160,8 +160,8 @@ func TestTwoRemembersOnOneKeyInOneRound(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		twice := llmconnector.Reply{
 			ToolCalls: []llmconnector.ToolCall{
-				{ID: "call_1", Name: "remember", Arguments: `{"kind":"fact","key":"shoes","text":"Prefers 4 mm drop"}`},
-				{ID: "call_2", Name: "remember", Arguments: `{"kind":"fact","key":"shoes","text":"Prefers 8 mm drop"}`},
+				{ID: "call_1", Name: "remember", Arguments: `{"type":"fact","key":"shoes","text":"Prefers 4 mm drop"}`},
+				{ID: "call_2", Name: "remember", Arguments: `{"type":"fact","key":"shoes","text":"Prefers 8 mm drop"}`},
 			},
 			Model: "test-model",
 		}

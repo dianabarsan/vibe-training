@@ -183,7 +183,7 @@ func TestRefusedHealthTypeForgetsItsFailures(t *testing.T) {
 		harness.worker.Sync(garminsync.TriggerRefresh) // the window's HRV is refused
 		synctest.Wait()
 		if count := harness.worker.Status(t.Context()).SkippedItems; count != 0 {
-			t.Errorf("SkippedItems after the 403 = %d, want 0 (the refused kind's history is kept for later)", count)
+			t.Errorf("SkippedItems after the 403 = %d, want 0 (the refused type's history is kept for later)", count)
 		}
 
 		refused = false

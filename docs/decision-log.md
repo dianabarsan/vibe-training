@@ -123,3 +123,12 @@ Copied from the plan's working ledger, 2026-12-16.
   - Doc comments that named the old `kind` parameter now name `healthType`.
   - The `db` migration tests keep their `kind` names, because they test the rename itself.
   - Cost if wrong: renames only.
+- kind-to-type Task 3:
+  - Action line (Go `formatters.ActionLine` and the web `actionLine`): both used to read `type` for every tool, after the date range. With the rename, `search_past` and `remember` also send `type`. The output stays as before:
+    - `search_past`'s type is shown after the query;
+    - `remember`'s type is not shown;
+    - other tools' type comes after the date range.
+  - The web Chat page's internal `Shown` union tag `kind` is now `type`.
+  - The web memory type is now `MemoryType`, with `memoryTypes` and `isMemoryType`.
+  - New tests `TestSearchPastRejectsKindArgument` and `TestRememberRejectsKindArgument` pin that an old `kind` argument gets `bad_arguments`.
+  - Cost if wrong: small output or name changes.

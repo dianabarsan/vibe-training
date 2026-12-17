@@ -28,11 +28,11 @@ export type Status = {
   /** RFC 3339 time of the last finished sync. */
   lastSyncAt: string | null;
   skippedItems: number;
-  /** Data kinds Garmin doesn't offer for this account. */
+  /** Data types Garmin doesn't offer for this account. */
   unavailable: string[];
   /** Stored activities per type key. */
   counts: Record<string, number>;
-  /** Stored days per health kind. */
+  /** Stored days per health type. */
   health: Record<string, number>;
   splits: { done: number; total: number };
   /** Day (YYYY-MM-DD) of the oldest activity; empty if none. */
@@ -78,7 +78,7 @@ function isStatus(value: unknown): value is Status {
     isStringOrNull(value.lastSyncAt) &&
     typeof value.skippedItems === "number" &&
     Array.isArray(value.unavailable) &&
-    value.unavailable.every((kind) => typeof kind === "string") &&
+    value.unavailable.every((healthType) => typeof healthType === "string") &&
     isNumberRecord(value.counts) &&
     isNumberRecord(value.health) &&
     isRecord(value.splits) &&

@@ -290,7 +290,7 @@ func TestRefusedHealthTypesUnreadableAtStart(t *testing.T) {
 		}
 		harness.run(harness.worker)
 		if !strings.Contains(harness.logs.String(), "refused") {
-			t.Errorf("failure to read refused kinds not logged: %s", harness.logs.String())
+			t.Errorf("failure to read refused types not logged: %s", harness.logs.String())
 		}
 	})
 }
@@ -459,7 +459,7 @@ var storeFailures = []storeFailure{
 		nil,
 	},
 	{
-		"storing a refused kind's history",
+		"storing a refused type's history",
 		func(harness *harness) {
 			harness.setProgress(syncedProgress(time.Hour))
 			harness.fake.addHealthDays(day(-20))
@@ -470,7 +470,7 @@ var storeFailures = []storeFailure{
 		mHRV,
 		nil,
 	},
-	{"forgetting a refused kind's failures", nil, mHRV, garminconnect.ErrForbidden},
+	{"forgetting a refused type's failures", nil, mHRV, garminconnect.ErrForbidden},
 	{
 		"marking no splits",
 		func(harness *harness) {

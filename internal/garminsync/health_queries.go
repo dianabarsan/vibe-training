@@ -22,7 +22,7 @@ const (
 // day, replacing what was stored for that day.
 func UpsertHealthDay(ctx context.Context, database *db.DB, healthType, day string, raw json.RawMessage) error {
 	if !slices.Contains(healthTypes, healthType) {
-		return fmt.Errorf("upsert health day: unknown kind %q", healthType)
+		return fmt.Errorf("upsert health day: unknown type %q", healthType)
 	}
 	_, err := database.SQL().ExecContext(
 		ctx,
@@ -57,7 +57,7 @@ func RefusedHealthTypes(ctx context.Context, database *db.DB) (map[string]string
 		return pair, err
 	})
 	if err != nil {
-		return nil, fmt.Errorf("refused kinds: %w", err)
+		return nil, fmt.Errorf("refused types: %w", err)
 	}
 	out := make(map[string]string, len(pairs))
 	for _, pair := range pairs {

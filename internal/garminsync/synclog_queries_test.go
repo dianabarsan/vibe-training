@@ -105,7 +105,7 @@ func TestRetryableItems(t *testing.T) {
 		t.Errorf("got %q, want %q (below MaxAttempts, in order)", got, want)
 	}
 	if got := retryable("sleep:"); len(got) != 0 {
-		t.Errorf("other kind: got %q, want none", got)
+		t.Errorf("other type: got %q, want none", got)
 	}
 }
 

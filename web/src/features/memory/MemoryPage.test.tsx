@@ -56,7 +56,7 @@ const aboutMe: AboutMe = {
 const chatEntry: ChatEntry = {
   id: 7,
   key: "easy_target",
-  kind: "coach_note",
+  type: "coach_note",
   text: "Easy pace 6:00/km",
   reason: "HR falling at the same pace",
   date: "2026-11-20 19:05:42",
@@ -275,7 +275,7 @@ test("a failed split without a key has no Split again", async () => {
   ).not.toBeInTheDocument();
 });
 
-test("shows a chat entry with its kind, reason and date", async () => {
+test("shows a chat entry with its type, reason and date", async () => {
   givenMemory();
   renderPage();
 
@@ -291,7 +291,7 @@ test("shows a chat entry with its kind, reason and date", async () => {
 test("a fact without a reason or date shows neither", async () => {
   givenMemory({
     chatEntries: [
-      { ...chatEntry, kind: "fact", reason: "", date: null, approx: false },
+      { ...chatEntry, type: "fact", reason: "", date: null, approx: false },
     ],
   });
   renderPage();

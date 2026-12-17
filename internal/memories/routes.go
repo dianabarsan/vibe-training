@@ -48,7 +48,7 @@ type blockEntryJSON struct {
 type chatEntryJSON struct {
 	ID     int64   `json:"id"`
 	Key    string  `json:"key"`
-	Type   string  `json:"kind"`
+	Type   string  `json:"type"`
 	Text   string  `json:"text"`
 	Reason string  `json:"reason"`
 	Date   *string `json:"date"`

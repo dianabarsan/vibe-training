@@ -147,7 +147,7 @@ func (worker *Worker) Run(ctx context.Context) {
 func (worker *Worker) loadRefused(ctx context.Context) {
 	missing, err := RefusedHealthTypes(ctx, worker.database)
 	if err != nil {
-		worker.logUnlessStopped(ctx, "garmin sync: read refused kinds", err)
+		worker.logUnlessStopped(ctx, "garmin sync: read refused health types", err)
 		return
 	}
 	worker.mutex.Lock()

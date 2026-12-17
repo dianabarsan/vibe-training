@@ -162,7 +162,7 @@ test("hides the progress bar when there are no runs", async () => {
   expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
 });
 
-test("shows counts per type and health kind and the history start", async () => {
+test("shows counts per type and health type and the history start", async () => {
   givenData({
     counts: { running: 12, strength_training: 4 },
     health: { daily: 30, sleep: 29, hrv: 28, vo2max: 5, other: 1 },

@@ -163,11 +163,11 @@ func TestSearchPastFilters(t *testing.T) {
 		name, arguments string
 		want            []string
 	}{
-		{"kind", `{"query": "x", "kind": "model_reply"}`, []string{"early reply 0.8"}},
+		{"type", `{"query": "x", "type": "model_reply"}`, []string{"early reply 0.8"}},
 		{"range", `{"query": "x", "from": "2026-12-01", "to": "2026-12-05"}`, []string{"late question 0.7"}},
 		{
-			"kind and range",
-			`{"query": "x", "kind": "user_message", "from": "2026-11-02", "to": "2026-11-02"}`,
+			"type and range",
+			`{"query": "x", "type": "user_message", "from": "2026-11-02", "to": "2026-11-02"}`,
 			[]string{"early question 0.9"},
 		},
 	}
@@ -179,7 +179,7 @@ func TestSearchPastFilters(t *testing.T) {
 		})
 	}
 	failures := []struct{ arguments, code string }{
-		{`{"query": "x", "kind": "tool"}`, "bad_arguments"},
+		{`{"query": "x", "type": "tool"}`, "bad_arguments"},
 		{`{"query": " "}`, "bad_arguments"},
 		{`{"query": "x", "extra": 1}`, "bad_arguments"},
 		{`{"query": "x", "from": "2026-12-01"}`, "bad_arguments"},
@@ -269,7 +269,7 @@ func TestSearchPastMemoryArchiveHasNoChatID(t *testing.T) {
 	want := `{
   "hits": [
     {
-      "kind": "user_message",
+      "type": "user_message",
       "date": "2026-11-02 18:20:11",
       "approx": false,
       "text": "easy pace?",
@@ -278,7 +278,7 @@ func TestSearchPastMemoryArchiveHasNoChatID(t *testing.T) {
       "score": 0.61
     },
     {
-      "kind": "memory_archive",
+      "type": "memory_archive",
       "date": "` + pieces[0].Date + `",
       "approx": false,
       "text": "easy_target (coach note): Easy pace 6:00/km. Reason: HR up",
@@ -319,7 +319,7 @@ func TestToolSearchPastDefinition(t *testing.T) {
 	wantDefinition(t, tools.searchPast.Spec,
 		"Searches my past chat messages, your past final replies and old memory entries by meaning. "+
 			"Leaves out the current chat. "+
-			"Returns up to 5 hits, best first, each with date, approx, kind, text, link_id, chat_id (messages only) and score; 'no matches' when nothing is close.",
+			"Returns up to 5 hits, best first, each with date, approx, type, text, link_id, chat_id (messages only) and score; 'no matches' when nothing is close.",
 		`{
   "type": "object",
   "properties": {
@@ -327,14 +327,14 @@ func TestToolSearchPastDefinition(t *testing.T) {
       "type": "string",
       "description": "what to look for, in plain words"
     },
-    "kind": {
+    "type": {
       "type": "string",
       "enum": [
         "user_message",
         "model_reply",
         "memory_archive"
       ],
-      "description": "only this kind: user_message, model_reply or memory_archive"
+      "description": "only this type: user_message, model_reply or memory_archive"
     },
     "from": {
       "type": "string",
@@ -350,4 +350,12 @@ func TestToolSearchPastDefinition(t *testing.T) {
   ],
   "additionalProperties": false
 }`)
+}
+
+func TestSearchPastRejectsKindArgument(t *testing.T) {
+	tools, _ := newTools(t)
+	result := tools.Run(t.Context(), 0, "search_past", `{"query": "x", "kind": "user_message"}`)
+	if result.ErrCode != "bad_arguments" || !strings.Contains(result.ErrMessage, `"kind"`) {
+		t.Errorf("search_past with kind = %q %q, want bad_arguments naming kind", result.ErrCode, result.ErrMessage)
+	}
 }

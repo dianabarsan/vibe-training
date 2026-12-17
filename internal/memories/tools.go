@@ -42,7 +42,7 @@ func buildTools(env llmtools.Env, _ llmconnector.Model, _ garminconnector.Garmin
 			Parameters: `{
   "type": "object",
   "properties": {
-    "kind": {
+    "type": {
       "type": "string",
       "enum": [
         "fact",
@@ -72,7 +72,7 @@ func buildTools(env llmtools.Env, _ llmconnector.Model, _ garminconnector.Garmin
     }
   },
   "required": [
-    "kind",
+    "type",
     "key",
     "text"
   ]
@@ -117,7 +117,7 @@ func buildTools(env llmtools.Env, _ llmconnector.Model, _ garminconnector.Garmin
 
 // rememberArguments are remember's arguments.
 type rememberArguments struct {
-	Type   string `json:"kind"`
+	Type   string `json:"type"`
 	Key    string `json:"key"`
 	Text   string `json:"text"`
 	Reason string `json:"reason"`
@@ -132,7 +132,7 @@ func (tools *memoryTools) remember(ctx context.Context, _ int64, arguments strin
 		return nil, err
 	}
 	if parsed.Type != TypeFact && parsed.Type != TypeCoachNote {
-		return nil, llmtools.Failed(llmtools.CodeBadArguments, "kind must be fact or coach_note")
+		return nil, llmtools.Failed(llmtools.CodeBadArguments, "type must be fact or coach_note")
 	}
 	reason, err := CheckReason(parsed.Reason)
 	if err != nil {

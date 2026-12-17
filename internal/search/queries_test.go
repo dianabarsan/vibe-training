@@ -68,7 +68,7 @@ func TestSearchCandidatesFilters(t *testing.T) {
 		want   []string
 	}{
 		{"current model only", search.SearchFilter{}, []string{"a-reply", "a-start", "b-reply", "b-user", "k (fact): t"}},
-		{"kind", search.SearchFilter{Type: history.TypeUserMessage}, []string{"a-start", "b-user"}},
+		{"type", search.SearchFilter{Type: history.TypeUserMessage}, []string{"a-start", "b-user"}},
 		{"from edge", search.SearchFilter{From: "2026-12-02"}, []string{"b-reply", "b-user"}},
 		{"to edge", search.SearchFilter{To: "2026-12-01"}, []string{"a-reply", "a-start", "k (fact): t"}},
 		{"single day", search.SearchFilter{From: "2026-12-02", To: "2026-12-02"}, []string{"b-user"}},

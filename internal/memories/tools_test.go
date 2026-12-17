@@ -19,8 +19,8 @@ import (
 )
 
 const (
-	coachArguments = `{"kind":"coach_note","key":"easy_target","text":"Easy pace 6:00/km","reason":"HR falling"}`
-	factArguments  = `{"kind":"fact","key":"bench_default","text":"Bench press default 40 kg","date":"2026-11-02 18:20:11"}`
+	coachArguments = `{"type":"coach_note","key":"easy_target","text":"Easy pace 6:00/km","reason":"HR falling"}`
+	factArguments  = `{"type":"fact","key":"bench_default","text":"Bench press default 40 kg","date":"2026-11-02 18:20:11"}`
 )
 
 // testNow is the tools' clock.
@@ -215,7 +215,7 @@ func TestRememberKeepsGivenDate(t *testing.T) {
 		t,
 		tools,
 		"remember",
-		`{"kind":"fact","key":"injury","text":"Sore ankle","date":"2026-03-01","approx":true}`,
+		`{"type":"fact","key":"injury","text":"Sore ankle","date":"2026-03-01","approx":true}`,
 	)
 
 	if got := result.Memory.Remember; got.Date != "2026-03-01 00:00:00" || !got.Approx {
@@ -226,7 +226,7 @@ func TestRememberKeepsGivenDate(t *testing.T) {
 func TestRememberDefaultDateIsNow(t *testing.T) {
 	tools, _ := newTools(t)
 
-	result := runMemoryTool(t, tools, "remember", `{"kind":"fact","key":"bench_default","text":"Bench 40 kg"}`)
+	result := runMemoryTool(t, tools, "remember", `{"type":"fact","key":"bench_default","text":"Bench 40 kg"}`)
 
 	if got := result.Memory.Remember; got.Date != testNow.In(testZone).Format(time.DateTime) || got.Approx {
 		t.Errorf("entry = %+v, want %s, not approx", got, testNow.In(testZone).Format(time.DateTime))
@@ -236,9 +236,9 @@ func TestRememberDefaultDateIsNow(t *testing.T) {
 func TestRememberCoachNoteNeedsReason(t *testing.T) {
 	tools, _ := newTools(t)
 
-	rememberRejected(t, tools, `{"kind":"coach_note","key":"easy_target","text":"Easy pace 6:00/km"}`)
+	rememberRejected(t, tools, `{"type":"coach_note","key":"easy_target","text":"Easy pace 6:00/km"}`)
 
-	result := tools.Run(t, "remember", `{"kind":"coach_note","key":"easy_target","text":"x"}`)
+	result := tools.Run(t, "remember", `{"type":"coach_note","key":"easy_target","text":"x"}`)
 	if result.ErrMessage != "a coach_note needs a reason" || result.Memory != nil {
 		t.Errorf("result = %+v, want the reason message and no change", result)
 	}
@@ -247,14 +247,14 @@ func TestRememberCoachNoteNeedsReason(t *testing.T) {
 func TestRememberBadType(t *testing.T) {
 	tools, _ := newTools(t)
 
-	rememberRejected(t, tools, `{"kind":"opinion","key":"easy_target","text":"x"}`)
+	rememberRejected(t, tools, `{"type":"opinion","key":"easy_target","text":"x"}`)
 	rememberRejected(t, tools, `{"key":"easy_target","text":"x"}`)
 }
 
 func TestRememberBadEntry(t *testing.T) {
 	tools, _ := newTools(t)
 
-	result := tools.Run(t, "remember", `{"kind":"fact","key":"Bad Key","text":"x"}`)
+	result := tools.Run(t, "remember", `{"type":"fact","key":"Bad Key","text":"x"}`)
 
 	if result.ErrCode != "bad_arguments" || result.ErrMessage != `key "Bad Key" must be lowercase letters, digits and _, starting with a letter` {
 		t.Errorf("result = %+v, want bad_arguments with the CheckEntry message", result)
@@ -262,8 +262,8 @@ func TestRememberBadEntry(t *testing.T) {
 	if result.Memory != nil {
 		t.Errorf("Memory = %+v, want none", result.Memory)
 	}
-	rememberRejected(t, tools, `{"kind":"fact","key":"ok","text":"x","approx":true}`)
-	rememberRejected(t, tools, `{"kind":"fact","key":"ok","text":"x","extra":1}`)
+	rememberRejected(t, tools, `{"type":"fact","key":"ok","text":"x","approx":true}`)
+	rememberRejected(t, tools, `{"type":"fact","key":"ok","text":"x","extra":1}`)
 }
 
 func TestForgetRemoves(t *testing.T) {
@@ -347,7 +347,7 @@ func TestAboutMeHistoryOldestFirst(t *testing.T) {
 func TestRememberJoinsLineBreaks(t *testing.T) {
 	for _, text := range []string{`a\nb`, `a\r\nb`, `  a b\n`} {
 		tools, _ := newTools(t)
-		arguments := `{"kind":"fact","key":"note","text":"` + text + `"}`
+		arguments := `{"type":"fact","key":"note","text":"` + text + `"}`
 
 		result := runMemoryTool(t, tools, "remember", arguments)
 
@@ -359,7 +359,7 @@ func TestRememberJoinsLineBreaks(t *testing.T) {
 
 func TestRememberReasonRules(t *testing.T) {
 	tools, _ := newTools(t)
-	result := runMemoryTool(t, tools, "remember", `{"kind":"coach_note","key":"note","text":"x","reason":"a\nb"}`)
+	result := runMemoryTool(t, tools, "remember", `{"type":"coach_note","key":"note","text":"x","reason":"a\nb"}`)
 	if result.Memory == nil || result.Memory.Remember == nil || result.Memory.Remember.Reason != "a b" {
 		t.Errorf("Memory = %+v, want reason %q", result.Memory, "a b")
 	}
@@ -367,18 +367,18 @@ func TestRememberReasonRules(t *testing.T) {
 		t.Errorf("change reason = %q, want %q", result.Memory.Reason, "a b")
 	}
 
-	padded := runMemoryTool(t, tools, "remember", `{"kind":"coach_note","key":"note","text":"x","reason":"  a\n"}`)
+	padded := runMemoryTool(t, tools, "remember", `{"type":"coach_note","key":"note","text":"x","reason":"  a\n"}`)
 	if padded.Memory == nil || padded.Memory.Remember == nil || padded.Memory.Remember.Reason != "a" {
 		t.Errorf("Memory = %+v, want reason %q", padded.Memory, "a")
 	}
 
-	long := `{"kind":"fact","key":"note","text":"x","reason":"` + strings.Repeat("a", 301) + `"}`
+	long := `{"type":"fact","key":"note","text":"x","reason":"` + strings.Repeat("a", 301) + `"}`
 	failed := tools.Run(t, "remember", long)
 	if failed.ErrCode != "bad_arguments" || failed.ErrMessage != "reason is 301 characters, over 300" || failed.Memory != nil {
 		t.Errorf("result = %+v, want bad_arguments with the reason message", failed)
 	}
 
-	accepted := `{"kind":"fact","key":"note","text":"x","reason":"` + strings.Repeat("ă", 300) + `"}`
+	accepted := `{"type":"fact","key":"note","text":"x","reason":"` + strings.Repeat("ă", 300) + `"}`
 	runMemoryTool(t, tools, "remember", accepted)
 }
 
@@ -412,7 +412,7 @@ func TestToolRememberDefinition(t *testing.T) {
 		`{
   "type": "object",
   "properties": {
-    "kind": {
+    "type": {
       "type": "string",
       "enum": [
         "fact",
@@ -442,7 +442,7 @@ func TestToolRememberDefinition(t *testing.T) {
     }
   },
   "required": [
-    "kind",
+    "type",
     "key",
     "text"
   ]
@@ -518,5 +518,13 @@ func TestToolsReportAClosedDatabase(t *testing.T) {
 		if result := tools.Run(t, name, arguments); result.ErrCode != "read_failed" {
 			t.Errorf("%s: code = %q, want read_failed", name, result.ErrCode)
 		}
+	}
+}
+
+func TestRememberRejectsKindArgument(t *testing.T) {
+	tools, _ := newTools(t)
+	result := tools.Run(t, "remember", `{"kind":"fact","key":"note","text":"x"}`)
+	if result.ErrCode != "bad_arguments" || !strings.Contains(result.ErrMessage, `"kind"`) {
+		t.Errorf("remember with kind = %q %q, want bad_arguments naming kind", result.ErrCode, result.ErrMessage)
 	}
 }

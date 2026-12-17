@@ -28,7 +28,7 @@ export function ChatEntryItem({ entry }: ChatEntryItemProps) {
   return (
     <li>
       <strong>{entry.key}</strong> (
-      {entry.kind === "coach_note" ? texts.coachNote : texts.fact}):{" "}
+      {entry.type === "coach_note" ? texts.coachNote : texts.fact}):{" "}
       {entry.text}
       {entry.reason !== "" && (
         <p>

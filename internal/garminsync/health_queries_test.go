@@ -52,7 +52,7 @@ func TestHealthDaysUpsertAndCount(t *testing.T) {
 func TestUpsertHealthDayRejectsUnknownType(t *testing.T) {
 	database := openStore(t)
 	if err := garminsync.UpsertHealthDay(t.Context(), database, "steps", "2026-12-01", json.RawMessage(`{}`)); err == nil {
-		t.Error("UpsertHealthDay with unknown kind succeeded, want error")
+		t.Error("UpsertHealthDay with unknown type succeeded, want error")
 	}
 }
 

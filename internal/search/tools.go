@@ -61,7 +61,7 @@ func NewTools(database *db.DB, searcher Searcher, cutoff float64) []llmtools.Too
 var searchPastSpec = llmconnector.Tool{
 	Name: "search_past",
 	Description: "Searches my past chat messages, your past final replies and old memory entries by meaning. " +
-		"Leaves out the current chat. Returns up to 5 hits, best first, each with date, approx, kind, text, " +
+		"Leaves out the current chat. Returns up to 5 hits, best first, each with date, approx, type, text, " +
 		"link_id, chat_id (messages only) and score; 'no matches' when nothing is close.",
 	Parameters: json.RawMessage(`{
   "type": "object",
@@ -70,14 +70,14 @@ var searchPastSpec = llmconnector.Tool{
       "type": "string",
       "description": "what to look for, in plain words"
     },
-    "kind": {
+    "type": {
       "type": "string",
       "enum": [
         "user_message",
         "model_reply",
         "memory_archive"
       ],
-      "description": "only this kind: user_message, model_reply or memory_archive"
+      "description": "only this type: user_message, model_reply or memory_archive"
     },
     "from": {
       "type": "string",
@@ -98,14 +98,14 @@ var searchPastSpec = llmconnector.Tool{
 // searchArguments are search_past's arguments.
 type searchArguments struct {
 	Query string `json:"query"`
-	Type  string `json:"kind"`
+	Type  string `json:"type"`
 	From  string `json:"from"`
 	To    string `json:"to"`
 }
 
 // searchHit is one search_past hit; ChatID is left out for memory_archive.
 type searchHit struct {
-	Type   string  `json:"kind"`
+	Type   string  `json:"type"`
 	Date   string  `json:"date"`
 	Approx bool    `json:"approx"`
 	Text   string  `json:"text"`
@@ -158,7 +158,7 @@ func parseSearch(arguments string) (string, searchFilter, error) {
 	default:
 		return "", searchFilter{}, llmtools.Failed(
 			llmtools.CodeBadArguments,
-			"kind %q is not user_message, model_reply or memory_archive",
+			"type %q is not user_message, model_reply or memory_archive",
 			parsed.Type,
 		)
 	}

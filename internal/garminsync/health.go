@@ -19,7 +19,7 @@ func (run *syncRun) healthChunk(ctx context.Context, healthType, item string, ch
 	from, to := chunk.request()
 	days, err := run.fetchHealth(ctx, healthType, from, to)
 	if errors.Is(err, garminconnect.ErrForbidden) && ctx.Err() == nil {
-		run.log.Warn("garmin sync: Garmin refuses this data type; skipping it", "kind", healthType, "err", err)
+		run.log.Warn("garmin sync: Garmin refuses this data type; skipping it", "type", healthType, "err", err)
 		return run.refuse(ctx, healthType, chunk.from)
 	}
 	if err != nil {

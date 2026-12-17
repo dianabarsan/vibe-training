@@ -51,7 +51,7 @@ test.each([
     "search_past",
     JSON.stringify({
       query: "ankle pain",
-      kind: "user_message",
+      type: "user_message",
       from: "2026-10-01",
       to: "2026-11-30",
     }),
@@ -59,14 +59,14 @@ test.each([
   ],
   [
     "search_past",
-    JSON.stringify({ kind: "user_message" }),
+    JSON.stringify({ type: "user_message" }),
     "search_past user_message",
   ],
   ["get_chat", JSON.stringify({ id: 7 }), "get_chat 7"],
   [
     "remember",
     JSON.stringify({
-      kind: "coach_note",
+      type: "coach_note",
       key: "easy_target",
       text: "Easy pace 6:00/km",
       reason: "HR falling",
@@ -78,7 +78,7 @@ test.each([
     JSON.stringify({ key: "easy_target", reason: "changed plan" }),
     "Forgot easy_target: changed plan",
   ],
-  ["remember", JSON.stringify({ kind: "fact" }), "remember"],
+  ["remember", JSON.stringify({ type: "fact" }), "remember"],
   ["forget", "not json", "forget"],
   ["get_sleep", "not json", "get_sleep"],
   ["get_sleep", "[1, 2]", "get_sleep"],
