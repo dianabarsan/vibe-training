@@ -149,7 +149,7 @@ func TestStreamRefusals(t *testing.T) {
 		for index := 0; index+1 < len(test.headers); index += 2 {
 			req.Header.Set(test.headers[index], test.headers[index+1])
 		}
-		if rec := do(handler, req); rec.Code != test.want {
+		if rec := send(handler, req); rec.Code != test.want {
 			t.Errorf("%s: %d %s, want %d", test.name, rec.Code, rec.Body, test.want)
 		}
 		if test.fake.subscribed != 0 {
@@ -163,7 +163,7 @@ func TestStreamSubscribeFailureAnswers500(t *testing.T) {
 	fake.subscribeErr = errors.New("disk")
 	handler := chatHandler(t, fake)
 
-	rec := do(handler, dataRequest("GET", "/api/chats/1/stream"))
+	rec := send(handler, dataRequest("GET", "/api/chats/1/stream"))
 
 	if rec.Code != http.StatusInternalServerError || rec.Header().Get("Content-Type") == "text/event-stream" {
 		t.Errorf("stream = %d %s, want 500 and no event stream", rec.Code, rec.Header().Get("Content-Type"))

@@ -41,7 +41,7 @@ func TestFeatureRouteNeedsLogin(t *testing.T) {
 	fake := &fakeFeature{}
 	handler := fakeServer(t, fake)
 
-	rec := do(handler, httptest.NewRequest(http.MethodGet, "/api/fake", http.NoBody))
+	rec := send(handler, httptest.NewRequest(http.MethodGet, "/api/fake", http.NoBody))
 
 	if rec.Code != http.StatusUnauthorized {
 		t.Errorf("status = %d, want 401", rec.Code)
@@ -56,7 +56,7 @@ func TestFeatureRouteWithLogin(t *testing.T) {
 	handler := fakeServer(t, fake)
 	cookie := loggedInCookie(t, handler)
 
-	rec := do(handler, getRequest("/api/fake", cookie))
+	rec := send(handler, getRequest("/api/fake", cookie))
 
 	if rec.Code != http.StatusOK {
 		t.Errorf("status = %d, want 200", rec.Code)
@@ -70,7 +70,7 @@ func TestUnknownAPIPathIs404(t *testing.T) {
 	handler := fakeServer(t, &fakeFeature{})
 	cookie := loggedInCookie(t, handler)
 
-	rec := do(handler, getRequest("/api/nothing", cookie))
+	rec := send(handler, getRequest("/api/nothing", cookie))
 
 	if rec.Code != http.StatusNotFound {
 		t.Errorf("status = %d, want 404", rec.Code)
@@ -80,16 +80,16 @@ func TestUnknownAPIPathIs404(t *testing.T) {
 func TestOpenRoutesNeedNoLogin(t *testing.T) {
 	handler := fakeServer(t)
 
-	if rec := do(handler, httptest.NewRequest(http.MethodGet, "/healthz", http.NoBody)); rec.Code != http.StatusOK {
+	if rec := send(handler, httptest.NewRequest(http.MethodGet, "/healthz", http.NoBody)); rec.Code != http.StatusOK {
 		t.Errorf("/healthz status = %d, want 200", rec.Code)
 	}
-	if rec := do(handler, loginRequest(passwordBody(testPassword), clientA)); rec.Code != http.StatusNoContent {
+	if rec := send(handler, loginRequest(passwordBody(testPassword), clientA)); rec.Code != http.StatusNoContent {
 		t.Errorf("login status = %d, want 204", rec.Code)
 	}
-	if rec := do(handler, httptest.NewRequest(http.MethodPost, "/api/logout", http.NoBody)); rec.Code != http.StatusNoContent {
+	if rec := send(handler, httptest.NewRequest(http.MethodPost, "/api/logout", http.NoBody)); rec.Code != http.StatusNoContent {
 		t.Errorf("logout status = %d, want 204", rec.Code)
 	}
-	if rec := do(handler, httptest.NewRequest(http.MethodGet, "/api/me", http.NoBody)); rec.Code != http.StatusUnauthorized {
+	if rec := send(handler, httptest.NewRequest(http.MethodGet, "/api/me", http.NoBody)); rec.Code != http.StatusUnauthorized {
 		t.Errorf("/api/me without login status = %d, want 401", rec.Code)
 	}
 }
@@ -129,7 +129,7 @@ func TestCrossOriginPostRejected(t *testing.T) {
 			req := loginRequest(passwordBody(testPassword), clientA)
 			req.Header.Set("Sec-Fetch-Site", test.site)
 
-			rec := do(handler, req)
+			rec := send(handler, req)
 
 			if rec.Code != test.wantStatus {
 				t.Errorf("status = %d, want %d", rec.Code, test.wantStatus)

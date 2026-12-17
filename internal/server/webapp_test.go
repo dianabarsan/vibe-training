@@ -17,7 +17,7 @@ const (
 func TestServesIndex(t *testing.T) {
 	handler := server.New(testConfig(t), testFiles(), []server.Feature{})
 
-	rec := do(handler, httptest.NewRequest(http.MethodGet, "/", http.NoBody))
+	rec := send(handler, httptest.NewRequest(http.MethodGet, "/", http.NoBody))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
@@ -33,7 +33,7 @@ func TestServesIndex(t *testing.T) {
 func TestServesAsset(t *testing.T) {
 	handler := server.New(testConfig(t), testFiles(), []server.Feature{})
 
-	rec := do(handler, httptest.NewRequest(http.MethodGet, "/assets/app.js", http.NoBody))
+	rec := send(handler, httptest.NewRequest(http.MethodGet, "/assets/app.js", http.NoBody))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
@@ -59,7 +59,7 @@ func TestDeepLinkFallback(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			handler := server.New(testConfig(t), testFiles(), []server.Feature{})
 
-			rec := do(handler, httptest.NewRequest(http.MethodGet, test.path, http.NoBody))
+			rec := send(handler, httptest.NewRequest(http.MethodGet, test.path, http.NoBody))
 
 			if rec.Code != http.StatusOK {
 				t.Fatalf("status = %d, want 200", rec.Code)
@@ -77,7 +77,7 @@ func TestDeepLinkFallback(t *testing.T) {
 func TestPagesRejectOtherMethods(t *testing.T) {
 	handler := server.New(testConfig(t), testFiles(), []server.Feature{})
 
-	rec := do(handler, httptest.NewRequest(http.MethodPut, "/settings", http.NoBody))
+	rec := send(handler, httptest.NewRequest(http.MethodPut, "/settings", http.NoBody))
 
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Errorf("status = %d, want 405", rec.Code)
@@ -102,7 +102,7 @@ func TestUnknownAPIIs404JSON(t *testing.T) {
 			req := httptest.NewRequest(test.method, test.path, http.NoBody)
 			req.AddCookie(loggedInCookie(t, handler))
 
-			rec := do(handler, req)
+			rec := send(handler, req)
 
 			if rec.Code != http.StatusNotFound {
 				t.Errorf("status = %d, want 404", rec.Code)
@@ -120,7 +120,7 @@ func TestUnknownAPIIs404JSON(t *testing.T) {
 func TestUnknownAPINeedsLogin(t *testing.T) {
 	handler := server.New(testConfig(t), testFiles(), []server.Feature{})
 
-	rec := do(handler, httptest.NewRequest(http.MethodGet, "/api/nope", http.NoBody))
+	rec := send(handler, httptest.NewRequest(http.MethodGet, "/api/nope", http.NoBody))
 
 	if rec.Code != http.StatusUnauthorized {
 		t.Errorf("status = %d, want 401", rec.Code)
@@ -133,7 +133,7 @@ func TestUnknownAPINeedsLogin(t *testing.T) {
 func TestMissingAssetIs404(t *testing.T) {
 	handler := server.New(testConfig(t), testFiles(), []server.Feature{})
 
-	rec := do(handler, httptest.NewRequest(http.MethodGet, "/assets/old-123.js", http.NoBody))
+	rec := send(handler, httptest.NewRequest(http.MethodGet, "/assets/old-123.js", http.NoBody))
 
 	if rec.Code != http.StatusNotFound {
 		t.Errorf("status = %d, want 404", rec.Code)

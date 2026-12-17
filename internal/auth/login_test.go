@@ -16,7 +16,7 @@ import (
 func TestLoginSuccess(t *testing.T) {
 	handler := loginRoutes(testConfig(t))
 
-	rec := do(handler, loginRequest(passwordBody(testPassword), clientA))
+	rec := send(handler, loginRequest(passwordBody(testPassword), clientA))
 
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("status = %d, want 204", rec.Code)
@@ -48,7 +48,7 @@ func TestLoginRejected(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			handler := loginRoutes(testConfig(t))
 
-			rec := do(handler, loginRequest(test.body, clientA))
+			rec := send(handler, loginRequest(test.body, clientA))
 
 			if rec.Code != test.wantStatus {
 				t.Errorf("status = %d, want %d", rec.Code, test.wantStatus)
@@ -66,11 +66,11 @@ func TestLoginRejected(t *testing.T) {
 func TestLoginRateLimited(t *testing.T) {
 	handler := loginRoutes(testConfig(t))
 	for range loginAttempts {
-		do(handler, loginRequest(passwordBody("nope"), clientA))
+		send(handler, loginRequest(passwordBody("nope"), clientA))
 	}
 
-	limited := do(handler, loginRequest(passwordBody(testPassword), clientA))
-	other := do(handler, loginRequest(passwordBody(testPassword), clientB))
+	limited := send(handler, loginRequest(passwordBody(testPassword), clientA))
+	other := send(handler, loginRequest(passwordBody(testPassword), clientB))
 
 	if limited.Code != http.StatusTooManyRequests {
 		t.Errorf("limited status = %d, want 429", limited.Code)
@@ -89,14 +89,14 @@ func TestLoginRateLimited(t *testing.T) {
 func TestLoginSuccessResetsLimit(t *testing.T) {
 	handler := loginRoutes(testConfig(t))
 	for range loginAttempts - 1 {
-		do(handler, loginRequest(passwordBody("nope"), clientA))
+		send(handler, loginRequest(passwordBody("nope"), clientA))
 	}
-	do(handler, loginRequest(passwordBody(testPassword), clientA))
+	send(handler, loginRequest(passwordBody(testPassword), clientA))
 	for range loginAttempts - 1 {
-		do(handler, loginRequest(passwordBody("nope"), clientA))
+		send(handler, loginRequest(passwordBody("nope"), clientA))
 	}
 
-	rec := do(handler, loginRequest(passwordBody(testPassword), clientA))
+	rec := send(handler, loginRequest(passwordBody(testPassword), clientA))
 
 	if rec.Code != http.StatusNoContent {
 		t.Errorf("status = %d, want 204 after a successful login reset the count", rec.Code)
@@ -108,7 +108,7 @@ func TestLoginSuccessResetsLimit(t *testing.T) {
 func failWithHeader(handler http.Handler, addr, header, value string) *httptest.ResponseRecorder {
 	req := loginRequest(passwordBody("nope"), addr)
 	req.Header.Set(header, value)
-	return do(handler, req)
+	return send(handler, req)
 }
 
 func TestLoginIgnoresClientIPHeaders(t *testing.T) {
@@ -131,10 +131,10 @@ func TestLoginIgnoresClientIPHeaders(t *testing.T) {
 func TestLoginRemoteAddrWithoutPort(t *testing.T) {
 	handler := loginRoutes(testConfig(t))
 	for range loginAttempts {
-		do(handler, loginRequest(passwordBody("nope"), "1.2.3.4"))
+		send(handler, loginRequest(passwordBody("nope"), "1.2.3.4"))
 	}
 
-	rec := do(handler, loginRequest(passwordBody(testPassword), "1.2.3.4"))
+	rec := send(handler, loginRequest(passwordBody(testPassword), "1.2.3.4"))
 
 	if rec.Code != http.StatusTooManyRequests {
 		t.Errorf("status = %d, want 429", rec.Code)
@@ -163,10 +163,10 @@ func TestLoginLimitKey(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			handler := loginRoutes(testConfig(t))
 			for range loginAttempts {
-				do(handler, loginRequest(passwordBody("nope"), test.first))
+				send(handler, loginRequest(passwordBody("nope"), test.first))
 			}
 
-			rec := do(handler, loginRequest(passwordBody(testPassword), test.second))
+			rec := send(handler, loginRequest(passwordBody(testPassword), test.second))
 
 			want := http.StatusNoContent
 			if test.shared {
@@ -184,7 +184,7 @@ func TestCookieNotSecureLocally(t *testing.T) {
 	cfg.CookieSecure = false
 	handler := loginRoutes(cfg)
 
-	rec := do(handler, loginRequest(passwordBody(testPassword), clientA))
+	rec := send(handler, loginRequest(passwordBody(testPassword), clientA))
 
 	cookie := findSessionCookie(rec)
 	if cookie == nil {
@@ -197,7 +197,7 @@ func TestCookieNotSecureLocally(t *testing.T) {
 
 func TestMe(t *testing.T) {
 	handler := loginRoutes(testConfig(t))
-	login := findSessionCookie(do(handler, loginRequest(passwordBody(testPassword), clientA)))
+	login := findSessionCookie(send(handler, loginRequest(passwordBody(testPassword), clientA)))
 	if login == nil {
 		t.Fatal("no session cookie from login")
 	}
@@ -218,7 +218,7 @@ func TestMe(t *testing.T) {
 				req.AddCookie(test.cookie)
 			}
 
-			rec := do(handler, req)
+			rec := send(handler, req)
 
 			if rec.Code != test.wantStatus {
 				t.Errorf("status = %d, want %d", rec.Code, test.wantStatus)
@@ -232,7 +232,7 @@ func TestMe(t *testing.T) {
 
 func TestPasswordChangeEndsSessions(t *testing.T) {
 	cfg := testConfig(t)
-	login := findSessionCookie(do(loginRoutes(cfg), loginRequest(passwordBody(testPassword), clientA)))
+	login := findSessionCookie(send(loginRoutes(cfg), loginRequest(passwordBody(testPassword), clientA)))
 	if login == nil {
 		t.Fatal("no session cookie from login")
 	}
@@ -244,7 +244,7 @@ func TestPasswordChangeEndsSessions(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/api/me", http.NoBody)
 	req.AddCookie(login)
 
-	rec := do(loginRoutes(cfg), req)
+	rec := send(loginRoutes(cfg), req)
 
 	if rec.Code != http.StatusUnauthorized {
 		t.Errorf("status = %d, want 401 after the password changed", rec.Code)
@@ -254,7 +254,7 @@ func TestPasswordChangeEndsSessions(t *testing.T) {
 func TestLogout(t *testing.T) {
 	handler := loginRoutes(testConfig(t))
 
-	rec := do(handler, httptest.NewRequest(http.MethodPost, "/api/logout", http.NoBody))
+	rec := send(handler, httptest.NewRequest(http.MethodPost, "/api/logout", http.NoBody))
 
 	if rec.Code != http.StatusNoContent {
 		t.Errorf("status = %d, want 204", rec.Code)
@@ -267,12 +267,12 @@ func TestLogout(t *testing.T) {
 
 func TestLoginMalformedBodyUsesUpAnAttempt(t *testing.T) {
 	handler := loginRoutes(testConfig(t))
-	do(handler, loginRequest("not json", clientA))
+	send(handler, loginRequest("not json", clientA))
 	for range loginAttempts - 1 {
-		do(handler, loginRequest(passwordBody("nope"), clientA))
+		send(handler, loginRequest(passwordBody("nope"), clientA))
 	}
 
-	rec := do(handler, loginRequest(passwordBody(testPassword), clientA))
+	rec := send(handler, loginRequest(passwordBody(testPassword), clientA))
 
 	if rec.Code != http.StatusTooManyRequests {
 		t.Errorf("status = %d, want 429 after 1 malformed and %d wrong attempts", rec.Code, loginAttempts-1)
@@ -323,7 +323,7 @@ func passwordBody(password string) string {
 	return `{"password":"` + password + `"}`
 }
 
-func do(handler http.Handler, req *http.Request) *httptest.ResponseRecorder {
+func send(handler http.Handler, req *http.Request) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	return rec

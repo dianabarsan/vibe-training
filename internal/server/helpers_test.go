@@ -45,7 +45,7 @@ func passwordBody(password string) string {
 	return `{"password":"` + password + `"}`
 }
 
-func do(handler http.Handler, req *http.Request) *httptest.ResponseRecorder {
+func send(handler http.Handler, req *http.Request) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	return rec
@@ -78,7 +78,7 @@ func testFiles() fstest.MapFS {
 
 func loggedInCookie(t *testing.T, handler http.Handler) *http.Cookie {
 	t.Helper()
-	cookie := findSessionCookie(do(handler, loginRequest(passwordBody(testPassword), clientA)))
+	cookie := findSessionCookie(send(handler, loginRequest(passwordBody(testPassword), clientA)))
 	if cookie == nil {
 		t.Fatal("no session cookie from login")
 	}

@@ -24,7 +24,7 @@ func TestChatsList(t *testing.T) {
 	fake := &fakeChat{chats: sampleChats()}
 	handler := chatHandler(t, fake)
 
-	rec := do(handler, dataRequest("GET", "/api/chats"))
+	rec := send(handler, dataRequest("GET", "/api/chats"))
 	var got []map[string]any
 	decodeBody(t, rec, &got)
 	if rec.Code != http.StatusOK || len(got) != 2 {
@@ -48,14 +48,14 @@ func TestChatsList(t *testing.T) {
 
 func TestChatsListEmptyIsArray(t *testing.T) {
 	handler := chatHandler(t, &fakeChat{})
-	if body := do(handler, dataRequest("GET", "/api/chats")).Body.String(); strings.TrimSpace(body) != "[]" {
+	if body := send(handler, dataRequest("GET", "/api/chats")).Body.String(); strings.TrimSpace(body) != "[]" {
 		t.Errorf("empty list = %q, want []", body)
 	}
 }
 
 func TestChatsListFailure(t *testing.T) {
 	handler := chatHandler(t, &fakeChat{chatsErr: errors.New("disk")})
-	if rec := do(handler, dataRequest("GET", "/api/chats")); rec.Code != http.StatusInternalServerError {
+	if rec := send(handler, dataRequest("GET", "/api/chats")); rec.Code != http.StatusInternalServerError {
 		t.Errorf("GET /api/chats = %d, want 500", rec.Code)
 	}
 }
@@ -64,7 +64,7 @@ func TestChatStatus(t *testing.T) {
 	for _, connected := range []bool{true, false} {
 		handler := chatHandler(t, &fakeChat{connected: connected})
 		var got map[string]bool
-		rec := do(handler, dataRequest("GET", "/api/chats/status"))
+		rec := send(handler, dataRequest("GET", "/api/chats/status"))
 		decodeBody(t, rec, &got)
 		if rec.Code != http.StatusOK || got["llm_connected"] != connected {
 			t.Errorf("status = %d %v, want llm_connected %v", rec.Code, got, connected)
@@ -166,7 +166,7 @@ func chatRows() []chats.Message {
 func TestGetChatRows(t *testing.T) {
 	handler := chatHandler(t, &fakeChat{chats: sampleChats(), rows: chatRows(), running: true})
 
-	rec := do(handler, dataRequest("GET", "/api/chats/1"))
+	rec := send(handler, dataRequest("GET", "/api/chats/1"))
 	var got struct {
 		ID          int64            `json:"id"`
 		Title       string           `json:"title"`
@@ -209,7 +209,7 @@ func checkRows(t *testing.T, rows []map[string]any) {
 
 func TestGetChatNoRowsIsArray(t *testing.T) {
 	handler := chatHandler(t, &fakeChat{chats: sampleChats()})
-	if body := do(handler, dataRequest("GET", "/api/chats/1")).Body.String(); !strings.Contains(body, `"rows":[]`) {
+	if body := send(handler, dataRequest("GET", "/api/chats/1")).Body.String(); !strings.Contains(body, `"rows":[]`) {
 		t.Errorf("body = %s, want empty rows array", body)
 	}
 }
@@ -228,7 +228,7 @@ func TestGetChatErrors(t *testing.T) {
 		{"rows read", "/api/chats/1", &fakeChat{chats: sampleChats(), rowsErr: disk}, http.StatusInternalServerError},
 	} {
 		handler := chatHandler(t, test.fake)
-		if rec := do(handler, dataRequest("GET", test.path)); rec.Code != test.want {
+		if rec := send(handler, dataRequest("GET", test.path)); rec.Code != test.want {
 			t.Errorf("%s: %d %s, want %d", test.name, rec.Code, rec.Body, test.want)
 		}
 	}
@@ -250,7 +250,7 @@ func TestChatResponsesNeverLeakKeys(t *testing.T) {
 		{"POST", "/api/chats/1/messages"},
 		{"GET", "/api/chats/status"},
 	} {
-		rec := do(handler, dataRequestWithBody(route.method, route.path, `{"text":"hi"}`))
+		rec := send(handler, dataRequestWithBody(route.method, route.path, `{"text":"hi"}`))
 		if strings.Contains(rec.Body.String(), secret) || strings.Contains(rec.Header().Get("Set-Cookie"), secret) {
 			t.Errorf("%s %s leaks the key: %s", route.method, route.path, rec.Body)
 		}

@@ -329,7 +329,7 @@ func routesOf(feature *chats.Feature, fake *fakeChat) http.Handler {
 	return mux
 }
 
-func do(handler http.Handler, request *http.Request) *httptest.ResponseRecorder {
+func send(handler http.Handler, request *http.Request) *httptest.ResponseRecorder {
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, request)
 	return recorder
@@ -347,7 +347,7 @@ func dataRequestWithBody(method, path, body string) *http.Request {
 
 // post sends a JSON body.
 func post(handler http.Handler, path, body string) *httptest.ResponseRecorder {
-	return do(handler, dataRequestWithBody(http.MethodPost, path, body))
+	return send(handler, dataRequestWithBody(http.MethodPost, path, body))
 }
 
 // decodeBody decodes the recorded JSON body into value.
