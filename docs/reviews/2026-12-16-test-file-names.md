@@ -50,8 +50,9 @@ cases the rule doesn't settle.
      `garminsync/closed_queries_test.go` and the new
      `activities/closed_queries_test.go` were split; each `*_test.go` now has
      a `Test<File>ReturnDatabaseErrors` for the functions in its own file.
-   - `memories/closed_test.go`: `TestQueriesFailOnAClosedDatabase` does the
-     same over `aboutme_queries.go` and `memories_queries.go`.
+   - Done (owner, 2026-12-17): `memories/closed_test.go` was split the same
+     way; its other tests went to `tools_test.go`, `routes_test.go` and a new
+     `feature_test.go`, and `splitOnlyModel` to `helpers_test.go`.
    - `db/migration_internal_test.go`: the Go migration
      (`activitytypes_migration.go`) and the SQL migrations (e.g. sync log into
      errors), which are not Go files.

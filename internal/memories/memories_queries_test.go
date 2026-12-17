@@ -1,6 +1,7 @@
 package memories_test
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -148,4 +149,13 @@ func TestEditBlockEntryNotFound(t *testing.T) {
 	if got := blockEntries(t, database); len(got) != 1 || got[0].Text != "x" {
 		t.Errorf("block entries = %+v, want unchanged", got)
 	}
+}
+
+func TestMemoriesQueriesReturnDatabaseErrors(t *testing.T) {
+	wantDatabaseErrors(t, func(ctx context.Context, database *db.DB) map[string]func() error {
+		return map[string]func() error{
+			"Memories":   func() error { _, err := memories.Memories(ctx, database); return err },
+			"EditMemory": func() error { return memories.EditMemory(ctx, database, 1, memories.MemoryEdit{}, time.Now()) },
+		}
+	})
 }

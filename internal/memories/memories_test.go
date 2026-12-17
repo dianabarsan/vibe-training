@@ -1,8 +1,10 @@
 package memories_test
 
 import (
+	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/memories"
@@ -23,4 +25,12 @@ func TestDeleteBlockEntryNotFound(t *testing.T) {
 	if got := blockEntries(t, database); len(got) != 1 || got[0].Text != "x" {
 		t.Errorf("block entries = %+v, want unchanged", got)
 	}
+}
+
+func TestMemoriesReturnDatabaseErrors(t *testing.T) {
+	wantDatabaseErrors(t, func(ctx context.Context, database *db.DB) map[string]func() error {
+		return map[string]func() error{
+			"DeleteMemory": func() error { return memories.DeleteMemory(ctx, database, 1, time.Now()) },
+		}
+	})
 }

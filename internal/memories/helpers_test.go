@@ -1,11 +1,15 @@
 package memories_test
 
 import (
+	"context"
+	"errors"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/chats"
 	"github.com/dianabarsan/vibe-training/internal/db"
+	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 )
 
 // mustCreateChat stores a chat with one user message, for entries that point
@@ -48,4 +52,30 @@ func breakDatabase(t *testing.T, database *db.DB) {
 			t.Fatalf("drop %s: %v", table, err)
 		}
 	}
+}
+
+// wantDatabaseErrors runs each call of calls against a broken database and
+// checks it hands back the database's own error instead of hiding it or
+// failing some other way.
+func wantDatabaseErrors(t *testing.T, calls func(ctx context.Context, database *db.DB) map[string]func() error) {
+	t.Helper()
+	database := openStore(t)
+	breakDatabase(t, database)
+	for name, call := range calls(t.Context(), database) {
+		if err := call(); err == nil || !strings.Contains(err.Error(), "no such table") {
+			t.Errorf("%s = %v, want the database's \"no such table\" error", name, err)
+		}
+	}
+}
+
+// splitOnlyModel is a full llmconnector.Model whose only working call is
+// ForceTool, the one the split uses.
+type splitOnlyModel struct{ *fakeModel }
+
+func (splitOnlyModel) Chat(context.Context, []llmconnector.Message, []llmconnector.Tool) (llmconnector.Reply, error) {
+	return llmconnector.Reply{}, errors.New("not used")
+}
+
+func (splitOnlyModel) Embed(context.Context, string, []string) (llmconnector.Embeddings, error) {
+	return llmconnector.Embeddings{}, errors.New("not used")
 }

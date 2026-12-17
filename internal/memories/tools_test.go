@@ -504,3 +504,19 @@ func wantDefinition(t *testing.T, spec llmconnector.Tool, description, parameter
 		t.Errorf("%s parameters = %s\nwant %s", spec.Name, got.String(), want.String())
 	}
 }
+
+func TestToolsReportAClosedDatabase(t *testing.T) {
+	tools, database := newTools(t)
+	if err := database.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	for name, arguments := range map[string]string{
+		"remember":             factArguments,
+		"forget":               `{"key":"bench_default","reason":"x"}`,
+		"get_about_me_history": `{}`,
+	} {
+		if result := tools.Run(t, name, arguments); result.ErrCode != "read_failed" {
+			t.Errorf("%s: code = %q, want read_failed", name, result.ErrCode)
+		}
+	}
+}

@@ -521,3 +521,11 @@ func TestPutMemoryReasonRules(t *testing.T) {
 		t.Errorf("text = %q: edited despite the failed check", got)
 	}
 }
+
+func TestPutMemoryBadBody(t *testing.T) {
+	fixture := newRouteFixture(t, time.UTC)
+	id := fixture.addChatEntry(t, memories.Memory{Key: "knee", Kind: memories.KindFact, Text: "x"}, "")
+	if rec := fixture.put(t, id, `{"txt": "x"}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("status = %d, want 400", rec.Code)
+	}
+}

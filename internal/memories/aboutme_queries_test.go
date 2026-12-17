@@ -1,6 +1,7 @@
 package memories_test
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -219,4 +220,20 @@ func TestRetrySplit(t *testing.T) {
 	if newest.SplitStatus != memories.SplitPending || newest.SplitError != "" {
 		t.Errorf("newest = %+v, want pending without error", newest)
 	}
+}
+
+func TestAboutMeQueriesReturnDatabaseErrors(t *testing.T) {
+	wantDatabaseErrors(t, func(ctx context.Context, database *db.DB) map[string]func() error {
+		return map[string]func() error{
+			"AddAboutMe":      func() error { _, err := memories.AddAboutMe(ctx, database, "x", time.Now()); return err },
+			"NewestAboutMe":   func() error { _, err := memories.NewestAboutMe(ctx, database); return err },
+			"AboutMeVersions": func() error { _, err := memories.AboutMeVersions(ctx, database); return err },
+			"WriteSplit":      func() error { _, err := memories.WriteSplit(ctx, database, 1, nil); return err },
+			"FailSplit": func() error {
+				_, err := memories.FailSplit(ctx, database, 1, errorlog.Error{At: time.Now(), Type: "split"})
+				return err
+			},
+			"RetrySplit": func() error { return memories.RetrySplit(ctx, database) },
+		}
+	})
 }
