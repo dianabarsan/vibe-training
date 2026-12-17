@@ -87,3 +87,4 @@ Copied from the plan's working ledger, 2026-12-16.
 - `garminsync/refused.go` renamed `retry_refused.go` (and its test) on the owner's word — cost: none.
 - `activityquery_queries.go` (ActivityTypes, ActivitiesBetween, ActivityByID) merged into `activities_queries.go` on the owner's word; also fixed the `ActivityByID` comment that named `Activity` — cost: none.
 - Fixed stale parameter names in comments: `UpsertActivity` ("a" → activity) and garminsync `New` ("db" → database); no full sweep for other such comments was done — cost: more stale names may remain.
+- Owner decision (2026-12-17): `UpsertActivity` keeps dropping splits when distance, duration or type change, because Garmin lets you trim an activity, which changes its splits. Nothing was changed.
