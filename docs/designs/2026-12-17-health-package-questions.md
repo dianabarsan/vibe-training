@@ -33,7 +33,7 @@ These come from `docs/designs/2026-12-17-activities-package-questions.md`.
 
 ## Decided (owner, 2026-12-17)
 
-1. **Health follows the same split as activities** *(not confirmed: the owner's "yes, correct" was written under question 2; asked on 2026-12-17 whether it also answers question 1, no answer yet).* These move to `health`:
+1. **Health follows the same split as activities** (owner, 2026-12-17: "health follows the split"). These move to `health`:
    - `FetchDays(kind)` and the day storing;
    - `HealthDays`, `HealthDayCounts`, the `Kind*` names and the kind list;
    - the four tools and `GET /api/data/health-count`.
