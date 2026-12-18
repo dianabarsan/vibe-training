@@ -18,10 +18,11 @@ Started 2026-12-18 from the syncer stage review, finding 6 (`docs/reviews/2026-1
 - The gap from finding 6 stays: days a type missed before a later fetch history's start date are not fetched by the app. The user manages fetched history in the UI, which will show how far back history goes (2026-12-18).
 - No route reads the kept requests in this stage; that waits for the UI design (2026-12-18).
 - `fetch_history_id` is the current time when the request is made (2026-12-18). Two requests in the same microsecond are not possible, so a clash is not handled (owner, 2026-12-18). It is a number: milliseconds since 1970 (owner, 2026-12-18).
+- The key is (`fetch_history_id`, `item_type`) (owner, 2026-12-18).
 
 ## Open
 
-- The table's key.
+- How the table change reaches the database: change migration 12 (not released) or add migration 13.
 - Risk raised, not answered: if the clock is set back, a newer request gets a lower id and resume picks the older one.
 - Risk raised, not answered: milliseconds are coarser than the microsecond the owner judged; two requests in the same millisecond would share an id.
 - A new start adds a new request; an earlier unfinished one stays and is never resumed (follows from the decisions above; to confirm).
