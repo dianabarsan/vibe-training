@@ -39,18 +39,15 @@ func newTestRun(t *testing.T) (*run, *fakeGarmin) {
 	}, fake
 }
 
-// failNthSeries makes the nth Series call (1-based) fail with err.
-func failNthSeries(fake *fakeGarmin, n int, err error) {
-	count := 0
+// failFirstSeries makes the first Series call fail with err.
+func failFirstSeries(fake *fakeGarmin, err error) {
+	failed := false
 	fake.setHook(func(_ context.Context, made call) error {
-		if made.Method != "Series" {
+		if made.Method != "Series" || failed {
 			return nil
 		}
-		count++
-		if count == n {
-			return err
-		}
-		return nil
+		failed = true
+		return err
 	})
 }
 
@@ -142,7 +139,7 @@ func TestFetchActivitiesRetriesMissingSplits(t *testing.T) {
 	syncRun, fake := newTestRun(t)
 	fake.addActivity(run5k(1, "2026-12-18"))
 	today := mustDay(t, "2026-12-18")
-	failNthSeries(fake, 1, errors.New("HTTP 500"))
+	failFirstSeries(fake, errors.New("HTTP 500"))
 
 	if err := syncRun.fetchActivities(t.Context(), today, today, false); err == nil {
 		t.Fatal("first fetchActivities succeeded, want the splits error")
@@ -181,7 +178,7 @@ func TestFetchActivitiesGoesOnAfterSplitFailure(t *testing.T) {
 	syncRun, fake := newTestRun(t)
 	fake.addActivity(run5k(1, "2026-12-17"))
 	fake.addActivity(run5k(2, "2026-12-18"))
-	failNthSeries(fake, 1, errors.New("HTTP 500"))
+	failFirstSeries(fake, errors.New("HTTP 500"))
 
 	err := syncRun.fetchActivities(t.Context(), mustDay(t, "2026-12-17"), mustDay(t, "2026-12-18"), false)
 	if err == nil {
@@ -215,7 +212,7 @@ func TestFetchActivitiesStopsOnRunEndingErrors(t *testing.T) {
 			syncRun, fake := newTestRun(t)
 			fake.addActivity(run5k(1, "2026-12-17"))
 			fake.addActivity(run5k(2, "2026-12-18"))
-			failNthSeries(fake, 1, test.garmin)
+			failFirstSeries(fake, test.garmin)
 
 			err := syncRun.fetchActivities(t.Context(), mustDay(t, "2026-12-17"), mustDay(t, "2026-12-18"), false)
 
@@ -369,7 +366,7 @@ func TestFetchSplitsStoreErrors(t *testing.T) {
 			activity := run5k(1, "2026-12-18")
 			activity.DistanceM = test.distanceM
 			fake.addActivity(activity)
-			failNthSeries(fake, 1, errors.New("HTTP 500"))
+			failFirstSeries(fake, errors.New("HTTP 500"))
 			if err := syncRun.fetchActivities(t.Context(), today, today, false); err == nil {
 				t.Fatal("first fetchActivities succeeded, want the splits error")
 			}
