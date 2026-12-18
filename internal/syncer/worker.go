@@ -61,6 +61,7 @@ type Worker struct {
 // request is one asked-for run.
 type request struct {
 	trigger string
+	history *historyRequest // nil for a normal sync
 }
 
 // newWorker returns a worker that syncs garmin into database, with days in
@@ -83,8 +84,8 @@ func newWorker(database *db.DB, garmin garminconnector.Garmin, location *time.Lo
 }
 
 // run closes an unfinished previous sync, syncs with trigger server_start,
-// then handles one request at a time until ctx ends. After a throttle it waits
-// throttleWait and syncs again by itself. With StateNotConnected it only
+// then handles one request (a sync or a fetch history) at a time until ctx
+// ends. After a throttled sync it waits throttleWait and syncs again by itself. With StateNotConnected it only
 // waits for ctx.
 func (worker *Worker) run(ctx context.Context) {
 	if worker.garmin == nil {
@@ -92,21 +93,25 @@ func (worker *Worker) run(ctx context.Context) {
 		return
 	}
 	worker.closePreviousSync(ctx)
-	trigger := triggerServerStart
+	next := request{trigger: triggerServerStart}
 	for {
-		worker.executeSync(ctx, trigger)
-		if worker.currentState() == StateThrottled {
-			if !wait(ctx, throttleWait) {
-				return
+		if next.history != nil {
+			// A throttled fetch history is not run again by itself.
+			worker.executeFetchHistory(ctx, *next.history)
+		} else {
+			worker.executeSync(ctx, next.trigger)
+			if worker.currentState() == StateThrottled {
+				if !wait(ctx, throttleWait) {
+					return
+				}
+				next = request{trigger: triggerThrottleRetry}
+				continue
 			}
-			trigger = triggerThrottleRetry
-			continue
 		}
 		select {
 		case <-ctx.Done():
 			return
-		case next := <-worker.requests:
-			trigger = next.trigger
+		case next = <-worker.requests:
 		}
 	}
 }
