@@ -82,6 +82,9 @@ func syncErrors(t *testing.T, database *db.DB) []struct {
 		if err := rows.Scan(&got.code, &got.linkID, &detail); err != nil {
 			return got, err
 		}
+		if detail == "" { // an interrupted sync has no detail
+			return got, nil
+		}
 		return got, json.Unmarshal([]byte(detail), &got.detail)
 	})
 	if err != nil {

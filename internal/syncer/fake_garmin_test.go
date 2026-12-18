@@ -82,6 +82,13 @@ func (fake *fakeGarmin) callsOf(method string) []call {
 	return out
 }
 
+// allCalls returns every call made so far, in order.
+func (fake *fakeGarmin) allCalls() []call {
+	fake.mutex.Lock()
+	defer fake.mutex.Unlock()
+	return append([]call(nil), fake.calls...)
+}
+
 func (fake *fakeGarmin) RequestCount() int { return int(fake.requests.Load()) }
 
 func (fake *fakeGarmin) ResetRequestCount() { fake.requests.Store(0) }

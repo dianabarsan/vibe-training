@@ -508,7 +508,8 @@ func ReadBody(writer http.ResponseWriter, request *http.Request, target any) boo
   func (worker *Worker) run(ctx context.Context)
   // Sync asks for a sync. Ignored unless the state is idle, or throttled with RetryAt passed.
   func (worker *Worker) Sync(trigger string)
-  // Stop ends the running sync or fetch history.
+  // Stop ends the running sync or fetch history. During a throttle wait it does
+  // nothing: the worker still runs its throttle_retry sync (owner, 2026-12-18).
   func (worker *Worker) Stop()
   func (worker *Worker) Status(ctx context.Context) Status
   // executeSync is one normal sync (sync.go).

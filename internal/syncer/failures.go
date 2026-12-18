@@ -23,6 +23,8 @@ type run struct {
 	log      *slog.Logger
 	now      func() time.Time
 	syncID   int64
+	// errorID is the id of the last errors row failed wrote; 0 for none.
+	errorID int64
 }
 
 // Errors that end a whole run, not just one item type.
@@ -70,15 +72,18 @@ func (run *run) failed(ctx context.Context, itemType string, activityID int64, e
 		run.log.Error("garmin sync: encode error detail", "err", marshalErr)
 	}
 	run.log.Warn("garmin sync: failed", "type", itemType, "activity", activityID, "code", code, "err", err)
-	if _, addErr := errorlog.Add(ctx, run.database.SQL(), errorlog.Error{
+	errorID, addErr := errorlog.Add(ctx, run.database.SQL(), errorlog.Error{
 		At:      run.now(),
 		Type:    "sync",
 		Code:    code,
 		Message: err.Error(),
 		Detail:  string(detail),
 		LinkID:  run.syncID,
-	}); addErr != nil {
+	})
+	if addErr != nil {
 		run.log.Error("garmin sync: record error", "code", code, "err", addErr)
+	} else {
+		run.errorID = errorID
 	}
 	if ends != nil {
 		return errors.Join(ends, err)
