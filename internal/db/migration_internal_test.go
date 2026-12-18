@@ -307,11 +307,20 @@ func TestMigrationSyncLog(t *testing.T) {
 	}
 	for _, statement := range []string{
 		"INSERT INTO sync_log_detail (sync_id, item_type) VALUES (1, 'sleep')",
-		"INSERT INTO fetch_history VALUES ('sleep', '2026-01-01', '2026-12-18', '2026-01-01')",
+		"INSERT INTO fetch_history (fetch_history_id, item_type, from_day, to_day, checkpoint) VALUES (1766000000000, 'sleep', '2026-01-01', '2026-12-18', '2026-01-01')",
+		"INSERT INTO fetch_history (fetch_history_id, item_type, from_day, to_day, checkpoint) VALUES (1766000001000, 'sleep', '2026-02-01', '2026-12-18', '2026-02-01')",
 	} {
 		if _, err := conn.ExecContext(t.Context(), statement); err != nil {
 			t.Errorf("%s: %v", statement, err)
 		}
+	}
+	var nullEnds int
+	if err := conn.QueryRowContext(t.Context(), "SELECT COUNT(*) FROM fetch_history WHERE ended_at IS NULL").Scan(&nullEnds); err != nil || nullEnds != 2 {
+		t.Errorf("fetch_history rows with NULL ended_at = %d, %v; want 2", nullEnds, err)
+	}
+	duplicate := "INSERT INTO fetch_history (fetch_history_id, item_type, from_day, to_day, checkpoint) VALUES (1766000000000, 'sleep', '2026-03-01', '2026-12-18', '2026-03-01')"
+	if _, err := conn.ExecContext(t.Context(), duplicate); err == nil {
+		t.Error("a second row for the same fetch_history_id and item_type was accepted")
 	}
 	var success, retry bool
 	if err := conn.QueryRowContext(t.Context(), "SELECT success, retry FROM sync_log_detail").Scan(&success, &retry); err != nil {

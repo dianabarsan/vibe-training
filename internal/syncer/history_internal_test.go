@@ -2,6 +2,7 @@ package syncer
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"io"
 	"log/slog"
@@ -30,7 +31,7 @@ func (harness *harness) fetchHistory(from string, resume bool) error {
 	return err
 }
 
-// history returns the fetch_history rows by item type.
+// history returns the newest request's fetch_history rows by item type.
 func (harness *harness) history() map[string]historyRow {
 	harness.t.Helper()
 	rows, err := getHistory(harness.t.Context(), harness.database)
@@ -92,8 +93,13 @@ func TestFetchHistoryWalksMonths(t *testing.T) {
 		if got := harness.results(catchups[0].id); !mapsEqual(got, allResults(succeeded)) {
 			t.Errorf("results = %v, want every type succeeded", got)
 		}
-		if rows := harness.history(); len(rows) != 0 {
-			t.Errorf("fetch_history = %+v, want empty", rows)
+		if rows := allHistory(t, harness.database); len(rows) != len(itemTypes) {
+			t.Errorf("fetch_history = %+v, want the request's %d rows kept", rows, len(itemTypes))
+		}
+		for itemType, row := range harness.history() {
+			if !row.ended {
+				t.Errorf("%s row not ended", itemType)
+			}
 		}
 		harness.wantState(StateIdle)
 	})
@@ -295,7 +301,7 @@ func TestFetchHistoryNotRestartedByItself(t *testing.T) {
 func TestSyncIgnoresUnfinishedHistory(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t, localTime(t, "2026-12-18", "08:00"))
-		if err := startFetchHistory(t.Context(), harness.database, mustDay(t, "2026-10-15"), mustDay(t, "2026-12-18")); err != nil {
+		if err := startFetchHistory(t.Context(), harness.database, harness.now(), mustDay(t, "2026-10-15"), mustDay(t, "2026-12-18")); err != nil {
 			t.Fatalf("startFetchHistory: %v", err)
 		}
 		harness.start()
@@ -343,7 +349,11 @@ func TestFetchHistoryFailedTypeGoesOn(t *testing.T) {
 func TestNextSyncAfterHistory(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t, localTime(t, "2026-12-19", "08:00"))
-		if err := finishFetchHistory(t.Context(), harness.database, mustDay(t, "2026-12-18"), testZone()); err != nil {
+		if err := startFetchHistory(t.Context(), harness.database, harness.now(), mustDay(t, "2026-12-01"), mustDay(t, "2026-12-18")); err != nil {
+			t.Fatalf("startFetchHistory: %v", err)
+		}
+		id := harness.history()[health.TypeSleep].id
+		if err := finishFetchHistory(t.Context(), harness.database, id, harness.now(), mustDay(t, "2026-12-18"), testZone()); err != nil {
 			t.Fatalf("finishFetchHistory: %v", err)
 		}
 
@@ -374,8 +384,8 @@ func TestHistoryStoreErrors(t *testing.T) {
 	}{
 		{name: "start", statement: failOn("fetch_history", "INSERT"), wantErr: true},
 		{name: "resume read", statement: "DROP TABLE fetch_history", resume: true, wantErr: true},
-		{name: "checkpoint", statement: failOn("fetch_history", "UPDATE"), wantLog: "garmin sync: failed"},
-		{name: "finish", statement: failOn("fetch_history", "DELETE"), wantLog: "garmin sync: finish fetch history"},
+		{name: "checkpoint", statement: failOn("fetch_history", "UPDATE OF checkpoint"), wantLog: "garmin sync: failed"},
+		{name: "finish", statement: failOn("fetch_history", "UPDATE OF ended_at"), wantLog: "garmin sync: finish fetch history"},
 		{name: "run row", statement: failOn("sync_log_detail", "INSERT"), wantLog: "garmin sync: start fetch history"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -417,7 +427,7 @@ func TestHistoryRunReadError(t *testing.T) {
 
 func TestHistoryQueriesRejectBadStoredValues(t *testing.T) {
 	database := openTestDB(t)
-	exec(t, database, `INSERT INTO fetch_history (item_type, from_day, to_day, checkpoint) VALUES ('sleep', 'bad', '2026-12-18', '2026-12-01')`)
+	exec(t, database, `INSERT INTO fetch_history (fetch_history_id, item_type, from_day, to_day, checkpoint) VALUES (1, 'sleep', 'bad', '2026-12-18', '2026-12-01')`)
 	if _, err := getHistory(t.Context(), database); err == nil {
 		t.Error("getHistory read a bad day")
 	}
@@ -453,6 +463,142 @@ func TestResumedHistoryEndsHealthAtToDay(t *testing.T) {
 		activities := ranges(harness.fake, "Activities")
 		if last := activities[len(activities)-1]; last != "2026-12-01..2026-12-19" {
 			t.Errorf("last Activities range = %s, want 2026-12-01..2026-12-19 (today)", last)
+		}
+	})
+}
+
+// allHistory returns every fetch_history row, oldest request first.
+func allHistory(t *testing.T, database *db.DB) []historyRow {
+	t.Helper()
+	rows, err := database.SQL().QueryContext(
+		t.Context(),
+		`SELECT fetch_history_id, item_type, checkpoint, ended_at IS NOT NULL FROM fetch_history ORDER BY fetch_history_id, item_type`,
+	)
+	out, err := db.ScanAll(rows, err, func(rows *sql.Rows) (historyRow, error) {
+		var row historyRow
+		var checkpoint string
+		if err := rows.Scan(&row.id, &row.itemType, &checkpoint, &row.ended); err != nil {
+			return row, err
+		}
+		var err error
+		row.checkpoint, err = parseDay(checkpoint)
+		return row, err
+	})
+	if err != nil {
+		t.Fatalf("read fetch_history: %v", err)
+	}
+	return out
+}
+
+// blockSleepFrom makes Sleep calls from day wait until their run is stopped.
+func blockSleepFrom(fake *fakeGarmin, day string) {
+	fake.setHook(func(ctx context.Context, made call) error {
+		if made.Method == "Sleep" && made.From == day {
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		return nil
+	})
+}
+
+func TestFetchHistoryKeepsRequests(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t, localTime(t, "2026-12-18", "08:00"))
+		harness.start()
+		if err := harness.fetchHistory("2026-12-01", false); err != nil {
+			t.Fatalf("first FetchHistory: %v", err)
+		}
+		first := allHistory(t, harness.database)
+
+		advance(time.Second)
+		if err := harness.fetchHistory("2026-11-01", false); err != nil {
+			t.Fatalf("second FetchHistory: %v", err)
+		}
+
+		rows := allHistory(t, harness.database)
+		if len(rows) != 2*len(itemTypes) {
+			t.Fatalf("fetch_history = %+v, want two requests of %d rows", rows, len(itemTypes))
+		}
+		if !slices.Equal(rows[:len(itemTypes)], first) {
+			t.Errorf("first request = %+v, want unchanged %+v", rows[:len(itemTypes)], first)
+		}
+		second := rows[len(itemTypes)]
+		if second.id <= first[0].id || !second.ended {
+			t.Errorf("second request row = %+v, want a higher id than %d and ended", second, first[0].id)
+		}
+		if want := localTime(t, "2026-12-18", "08:00").UnixMilli(); first[0].id != want {
+			t.Errorf("first id = %d, want the request time in ms %d", first[0].id, want)
+		}
+	})
+}
+
+func TestResumeReadsNewestRequest(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t, localTime(t, "2026-12-18", "08:00"))
+		blockSleepFrom(harness.fake, "2026-11-01")
+		harness.start()
+		if err := harness.fetchHistory("2026-10-15", false); err != nil {
+			t.Fatalf("October FetchHistory: %v", err)
+		}
+		harness.worker.Stop()
+		synctest.Wait()
+		october := allHistory(t, harness.database)
+
+		advance(time.Second)
+		blockSleepFrom(harness.fake, "2026-12-01")
+		if err := harness.fetchHistory("2026-12-01", false); err != nil {
+			t.Fatalf("December FetchHistory: %v", err)
+		}
+		harness.worker.Stop()
+		synctest.Wait()
+
+		harness.fake.setHook(nil)
+		before := len(harness.fake.callsOf("Sleep"))
+		if err := harness.fetchHistory("", true); err != nil {
+			t.Fatalf("resume: %v", err)
+		}
+
+		if got := ranges(harness.fake, "Sleep")[before:]; !slices.Equal(got, []string{"2026-12-01..2026-12-18"}) {
+			t.Errorf("resumed Sleep = %v, want only December", got)
+		}
+		if got := allHistory(t, harness.database)[:len(itemTypes)]; !slices.Equal(got, october) {
+			t.Errorf("October request = %+v, want unchanged %+v", got, october)
+		}
+	})
+}
+
+func TestResumeAfterFinishedRequest(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t, localTime(t, "2026-12-18", "08:00"))
+		harness.start()
+		if err := harness.fetchHistory("2026-12-01", false); err != nil {
+			t.Fatalf("FetchHistory: %v", err)
+		}
+		rows := len(harness.syncRows())
+
+		if err := harness.fetchHistory("", true); !errors.Is(err, errNothingToResume) {
+			t.Errorf("resume = %v, want errNothingToResume", err)
+		}
+		if got := len(harness.syncRows()); got != rows {
+			t.Errorf("%d sync rows after the refused resume, want %d", got, rows)
+		}
+	})
+}
+
+func TestEndedRequestRunsNothing(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t, localTime(t, "2026-12-18", "08:00"))
+		if err := harness.worker.FetchHistory(mustDay(t, "2026-12-01"), false); err != nil {
+			t.Fatalf("FetchHistory: %v", err)
+		}
+		exec(t, harness.database, "UPDATE fetch_history SET ended_at = '2026-12-18T06:00:00.000000000Z'")
+
+		harness.start()
+
+		for _, row := range harness.syncRows() {
+			if row.trigger == triggerFetchHistory {
+				t.Errorf("sync row %+v, want no fetch history run", row)
+			}
 		}
 	})
 }

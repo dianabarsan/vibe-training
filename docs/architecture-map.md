@@ -114,10 +114,12 @@ erDiagram
         bool retry
     }
     fetch_history {
+        bigint fetch_history_id PK "request time, ms since 1970"
         text item_type PK
         text from_day
         text to_day
         text checkpoint "next day to fetch"
+        text ended_at "NULL while unfinished"
     }
     errors {
         int id PK

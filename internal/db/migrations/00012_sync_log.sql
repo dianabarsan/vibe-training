@@ -1,7 +1,8 @@
 -- The sync is rebuilt as internal/syncer
 -- (docs/designs/2026-12-18-syncer-package-design.md). syncs becomes sync_log
 -- with a catchup flag; sync_log_detail holds each data type's result per
--- sync; fetch_history holds the checkpoints of a history fetch. The marks,
+-- sync; fetch_history holds each history fetch request's checkpoints, kept
+-- for good (one row per request and data type). The marks,
 -- per-item failures and refused types of the old sync go. Plain SQL that
 -- SQLite and Postgres both run.
 
@@ -20,10 +21,13 @@ CREATE TABLE sync_log_detail (
 );
 
 CREATE TABLE fetch_history (
-    item_type  TEXT PRIMARY KEY,
-    from_day   TEXT NOT NULL,
-    to_day     TEXT NOT NULL,
-    checkpoint TEXT NOT NULL
+    fetch_history_id BIGINT NOT NULL, -- the request time, ms since 1970
+    item_type        TEXT NOT NULL,
+    from_day         TEXT NOT NULL,
+    to_day           TEXT NOT NULL,
+    checkpoint       TEXT NOT NULL,
+    ended_at         TEXT,            -- NULL while the request is unfinished
+    PRIMARY KEY (fetch_history_id, item_type)
 );
 
 DROP TABLE sync_progress;

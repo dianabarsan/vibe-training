@@ -28,11 +28,11 @@ type historyRequest struct {
 	resume bool
 }
 
-// FetchHistory queues a fetch history run. resume = false replaces the
-// fetch_history rows with a fetch from from (a day) to today; resume = true
-// goes on from the stored checkpoints. It returns an error, and writes
-// nothing, when the worker can't take the run now or there is nothing to
-// resume.
+// FetchHistory queues a fetch history run. resume = false adds a request to
+// fetch from from (a day) to today; earlier requests stay. resume = true goes
+// on from the newest request's checkpoints, unless it has ended. It returns
+// an error, and writes nothing, when the worker can't take the run now or
+// there is nothing to resume.
 func (worker *Worker) FetchHistory(from time.Time, resume bool) error {
 	worker.mutex.Lock()
 	defer worker.mutex.Unlock()
@@ -45,10 +45,10 @@ func (worker *Worker) FetchHistory(from time.Time, resume bool) error {
 		if err != nil {
 			return err
 		}
-		if len(rows) == 0 {
+		if !unfinished(rows) {
 			return errNothingToResume
 		}
-	} else if err := startFetchHistory(ctx, worker.database, from, dayOf(worker.now(), worker.location)); err != nil {
+	} else if err := startFetchHistory(ctx, worker.database, worker.now(), from, dayOf(worker.now(), worker.location)); err != nil {
 		return err
 	}
 	// The queue is empty (checked above) and only callers holding the mutex
@@ -104,6 +104,9 @@ func (worker *Worker) walkHistory(ctx, runCtx context.Context) (string, time.Tim
 		worker.log.Error("garmin sync: read fetch history", "err", err)
 		return StateIdle, time.Time{}
 	}
+	if !unfinished(rows) {
+		return StateIdle, time.Time{}
+	}
 	startAt := worker.now()
 	today := dayOf(startAt, worker.location)
 	var open []historyRow
@@ -145,12 +148,18 @@ func (worker *Worker) walkHistory(ctx, runCtx context.Context) (string, time.Tim
 		}
 	}
 	state, retryAt := worker.finishRun(ctx, runCtx, run, ended, failures)
-	if ended == nil && failures == 0 && len(rows) > 0 && ctx.Err() == nil {
-		if err := finishFetchHistory(ctx, worker.database, rows[0].to, worker.location); err != nil {
+	if ended == nil && failures == 0 && ctx.Err() == nil {
+		if err := finishFetchHistory(ctx, worker.database, rows[0].id, worker.now(), rows[0].to, worker.location); err != nil {
 			worker.log.Error("garmin sync: finish fetch history", "err", err)
 		}
 	}
 	return state, retryAt
+}
+
+// unfinished reports whether rows (the newest request's) can still run: the
+// request exists and hasn't ended.
+func unfinished(rows []historyRow) bool {
+	return len(rows) > 0 && !rows[0].ended
 }
 
 // historyEnd is the last day row's type fetches: today for activities, the
@@ -175,7 +184,7 @@ func (run *run) walkMonths(ctx, runCtx context.Context, row historyRow, end time
 			return err
 		}
 		from = to.AddDate(0, 0, 1)
-		if err := setCheckpoint(ctx, run.database, row.itemType, from); err != nil {
+		if err := setCheckpoint(ctx, run.database, row.id, row.itemType, from); err != nil {
 			return run.failed(ctx, row.itemType, 0, errStore{err})
 		}
 	}

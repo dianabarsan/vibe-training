@@ -9,25 +9,28 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/db"
 )
 
-// historyRow is one item type's fetch history progress (a fetch_history row).
+// historyRow is one item type's progress in one fetch history request (a
+// fetch_history row). Rows are kept for good.
 type historyRow struct {
+	id         int64 // fetch_history_id: the request time, ms since 1970
 	itemType   string
 	from       time.Time
 	to         time.Time
 	checkpoint time.Time // the next day to fetch
+	ended      bool      // ended_at is set: the request finished
 }
 
-// startFetchHistory replaces the fetch_history rows with one per item type,
-// each starting at from.
-func startFetchHistory(ctx context.Context, database *db.DB, from, to time.Time) error {
+// startFetchHistory adds a request made at at: one row per item type, each
+// starting at from. Earlier requests stay.
+func startFetchHistory(ctx context.Context, database *db.DB, at, from, to time.Time) error {
 	err := database.InTx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM fetch_history`); err != nil {
-			return err
-		}
 		for _, itemType := range itemTypes {
 			_, err := tx.ExecContext(
 				ctx,
-				`INSERT INTO fetch_history (item_type, from_day, to_day, checkpoint) VALUES (?, ?, ?, ?)`,
+				`
+				INSERT INTO fetch_history (fetch_history_id, item_type, from_day, to_day, checkpoint)
+				VALUES (?, ?, ?, ?, ?)`,
+				at.UnixMilli(),
 				itemType,
 				formatDay(from),
 				formatDay(to),
@@ -45,13 +48,20 @@ func startFetchHistory(ctx context.Context, database *db.DB, from, to time.Time)
 	return nil
 }
 
-// getHistory returns the fetch_history rows in itemTypes order.
+// getHistory returns the rows of the newest request, in itemTypes order;
+// none when no request was ever made.
 func getHistory(ctx context.Context, database *db.DB) ([]historyRow, error) {
-	rows, err := database.SQL().QueryContext(ctx, `SELECT item_type, from_day, to_day, checkpoint FROM fetch_history`)
+	rows, err := database.SQL().QueryContext(
+		ctx,
+		`
+		SELECT fetch_history_id, item_type, from_day, to_day, checkpoint, ended_at IS NOT NULL
+		FROM fetch_history
+		WHERE fetch_history_id = (SELECT MAX(fetch_history_id) FROM fetch_history)`,
+	)
 	stored, err := db.ScanAll(rows, err, func(rows *sql.Rows) (historyRow, error) {
 		var row historyRow
 		var from, to, checkpoint string
-		if err := rows.Scan(&row.itemType, &from, &to, &checkpoint); err != nil {
+		if err := rows.Scan(&row.id, &row.itemType, &from, &to, &checkpoint, &row.ended); err != nil {
 			return row, err
 		}
 		var err error
@@ -78,12 +88,13 @@ func getHistory(ctx context.Context, database *db.DB) ([]historyRow, error) {
 	return ordered, nil
 }
 
-// setCheckpoint records the next day itemType's fetch history fetches.
-func setCheckpoint(ctx context.Context, database *db.DB, itemType string, checkpoint time.Time) error {
+// setCheckpoint records the next day itemType fetches in request id.
+func setCheckpoint(ctx context.Context, database *db.DB, id int64, itemType string, checkpoint time.Time) error {
 	_, err := database.SQL().ExecContext(
 		ctx,
-		`UPDATE fetch_history SET checkpoint = ? WHERE item_type = ?`,
+		`UPDATE fetch_history SET checkpoint = ? WHERE fetch_history_id = ? AND item_type = ?`,
 		formatDay(checkpoint),
+		id,
 		itemType,
 	)
 	if err != nil {
@@ -94,9 +105,9 @@ func setCheckpoint(ctx context.Context, database *db.DB, itemType string, checkp
 
 // finishFetchHistory, in one transaction, adds a done catch-up sync_log row
 // (trigger fetch_history) dated at local midnight starting to, with a
-// succeeded detail row per item type, then deletes every fetch_history row.
+// succeeded detail row per item type, and marks request id ended at endAt.
 // The next sync catches up from to.
-func finishFetchHistory(ctx context.Context, database *db.DB, to time.Time, location *time.Location) error {
+func finishFetchHistory(ctx context.Context, database *db.DB, id int64, endAt, to time.Time, location *time.Location) error {
 	at := db.FormatTime(dayStart(to, location))
 	err := database.InTx(ctx, func(tx *sql.Tx) error {
 		var syncID int64
@@ -125,7 +136,12 @@ func finishFetchHistory(ctx context.Context, database *db.DB, to time.Time, loca
 				return err
 			}
 		}
-		_, err = tx.ExecContext(ctx, `DELETE FROM fetch_history`)
+		_, err = tx.ExecContext(
+			ctx,
+			`UPDATE fetch_history SET ended_at = ? WHERE fetch_history_id = ?`,
+			db.FormatTime(endAt),
+			id,
+		)
 		return err
 	})
 	if err != nil {
