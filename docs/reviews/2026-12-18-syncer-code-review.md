@@ -14,7 +14,7 @@ Example: a fetch history gets a 429 at 10:00. Until about 10:15 the buttons and 
 
 **Question:** what should the state be, and what should the page and the chat show, after a fetch history is throttled and its retry time has passed?
 
-**Answer:**
+**Answer:** we figure out the UI later; no change now (owner, 2026-12-18).
 
 ## 2. A second fetch history can slip in and mark the data fresh
 
@@ -29,7 +29,7 @@ The gap is microseconds, so a double click is unlikely to hit it, but two tabs o
 
 **Question:** should this be fixed now, and if so, which part: the gap itself, the empty `done` row, or both?
 
-**Answer:**
+**Answer:** fine as is; no change now (owner, 2026-12-18).
 
 ## 3. A throttle or a stop wipes out earlier real failures in the same sync
 
@@ -41,7 +41,7 @@ Your decisions were "when we press stop, we set all of the failed rows to retry"
 
 **Question:** on a throttle or a stop, should a type that already failed for real earlier in that sync keep its real failure, or become `retry` as now?
 
-**Answer:**
+**Answer:** fine as is: a throttle or a stop keeps marking every failed type retry (owner, 2026-12-18).
 
 ## 4. An existing database stops syncing after the upgrade (your earlier decision)
 
@@ -51,7 +51,7 @@ This follows your decisions: start fresh with an empty database (old one kept as
 
 **Question:** keep this as is?
 
-**Answer:**
+**Answer:** yes, keep it: the owner wants to test the new fetch history (owner, 2026-12-18).
 
 ## 5. One request that always fails holds a type back for good (in future-issues)
 
@@ -61,7 +61,7 @@ This is the "One activity that always fails blocks the activities catch-up" entr
 
 **Question:** keep this as is?
 
-**Answer:**
+**Answer:** keep it: there is no precedent of such a failure, so any fix would be a guess (owner, 2026-12-18).
 
 ## 6. A fetch history that starts after the last good catch-up leaves a gap
 
@@ -71,4 +71,4 @@ Example: catch-ups fail all week from 12-10 (a Garmin outage). On 12-18 you run 
 
 **Question:** what should happen to those days?
 
-**Answer:**
+**Answer:** fine as is for now. Idea: store the fetch history requests permanently, to know how far back a fetch was ever tried (owner, 2026-12-18; when to build it is open).

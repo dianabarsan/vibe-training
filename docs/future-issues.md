@@ -146,3 +146,33 @@ failed batch is that id and the next pending pieces up to the count.
 **Look again when:** `sync_log` shows two syncs back to back with no reason, or Garmin request counts matter.
 
 **What to inspect then:** the triggers and start times of the back-to-back rows; setting the state to `syncing` when the request is taken would close the first window.
+
+## A throttled fetch history leaves the app looking busy (syncer)
+
+**Problem:** after Garmin throttles a fetch history, the state stays `throttled` with a past retry time until the next sync request (timer, app open, new chat), since nothing retries a fetch history by itself. The data page buttons and chat Send stay disabled, and chat says "retrying at HH:MM", for up to about 15 minutes.
+
+**Why not fixed:** the UI is temporary and will be designed later. Owner's call, 2026-12-18 (`docs/reviews/2026-12-18-syncer-code-review.md`, finding 1).
+
+**Look again when:** designing the sync UI.
+
+**What to inspect then:** `Worker.Status` after a throttled fetch history, and how the page and chat read `throttled`.
+
+## A second fetch history in the queue window writes an empty "done" sync (syncer)
+
+**Problem:** in the microsecond gap between the worker taking a request and starting it, a second `FetchHistory` can be queued. The first run finishes and deletes the `fetch_history` rows; the second finds none and writes a `sync_log` row with no types that ends `done`, so chat's "data fresh" flag turns true.
+
+**Why not fixed:** the gap is microseconds. Owner's call, 2026-12-18 (review finding 2).
+
+**Look again when:** a `sync_log` row with trigger `fetch_history`, `catchup = false`, outcome `done` and no `sync_log_detail` rows shows up.
+
+**What to inspect then:** the start times of the two fetch history requests; marking the worker busy when it takes a request, or skipping the run when `fetch_history` is empty, would close it.
+
+## A throttle or a stop hides earlier real failures from the daily limit (syncer)
+
+**Problem:** on a throttle or a stop, every failed type of that sync becomes `retry`, including types that failed for real earlier in the same sync, so they don't count toward the three-failures-a-day rule. A type that always fails before a later type gets throttled is tried on every sync all day.
+
+**Why not fixed:** follows the owner's rule that a stop or throttle marks the failed rows retry. Owner's call, 2026-12-18 (review finding 3).
+
+**Look again when:** one type fails with code `failed` in most syncs of a day, next to `throttled` rows.
+
+**What to inspect then:** the `sync_log_detail` rows of those syncs and the `errors` codes per type.
