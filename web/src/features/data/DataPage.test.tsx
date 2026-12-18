@@ -484,19 +484,31 @@ test.each(["key_rejected", "not_connected"] as const)(
   },
 );
 
-test("while syncing, says so and disables the fetch history buttons", async () => {
+test("while syncing, says so", async () => {
   givenData({ state: "syncing" });
   renderPage();
 
   expect(await screen.findByRole("status")).toHaveTextContent("Syncing…");
-  fireEvent.change(screen.getByLabelText("Fetch history from"), {
-    target: { value: "2026-01-01" },
-  });
-  expect(screen.getByRole("button", { name: "Fetch history" })).toBeDisabled();
-  expect(
-    screen.getByRole("button", { name: "Resume fetch history" }),
-  ).toBeDisabled();
 });
+
+test.each(["syncing", "throttled"] as const)(
+  "disables the fetch history buttons while %s",
+  async (state) => {
+    givenData({ state });
+    renderPage();
+
+    await screen.findByRole("button", { name: "Refresh" });
+    fireEvent.change(screen.getByLabelText("Fetch history from"), {
+      target: { value: "2026-01-01" },
+    });
+    expect(
+      screen.getByRole("button", { name: "Fetch history" }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Resume fetch history" }),
+    ).toBeDisabled();
+  },
+);
 
 test("when idle, the fetch history buttons are enabled", async () => {
   givenData({ state: "idle" });

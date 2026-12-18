@@ -69,14 +69,14 @@ export function DataPage({ onBack, onSync }: DataPageProps) {
             </label>
             <button
               type="button"
-              disabled={from === "" || isSyncing || history.isPending}
+              disabled={from === "" || isWorking || history.isPending}
               onClick={() => history.mutate({ from, resume: false })}
             >
               Fetch history
             </button>
             <button
               type="button"
-              disabled={isSyncing || history.isPending}
+              disabled={isWorking || history.isPending}
               onClick={() => history.mutate({ from: "", resume: true })}
             >
               Resume fetch history
