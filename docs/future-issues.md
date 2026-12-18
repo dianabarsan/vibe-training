@@ -139,7 +139,7 @@ failed batch is that id and the next pending pieces up to the count.
 
 ## A sync request can queue one extra sync in two short windows (syncer)
 
-**Problem:** in `internal/syncer`'s worker, (1) between taking a request and starting the sync the state is still `idle`, so a second `Sync` in that gap queues one more sync; (2) a `Sync` that lands after `RetryAt` but before the throttle wait's timer fires is queued and runs right after the `throttle_retry` sync. Each window lasts microseconds; the cost is one extra today-only sync.
+**Problem:** in `internal/syncer`'s worker, (1) between taking a request and starting the sync the state is still `idle`, so a second `Sync` in that gap queues one more sync; (2) a `Sync` that lands after `RetryAt` but before the throttle wait's timer fires is queued and runs right after the `throttle_retry` sync. Each window lasts microseconds; the cost is one extra today-only sync. The first window also lets a `FetchHistory` call queue a fetch history behind the sync being taken; it then runs after that sync.
 
 **Why not fixed:** no data is lost or wrong. Owner's call, 2026-12-18.
 
