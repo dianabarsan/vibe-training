@@ -176,3 +176,6 @@ Copied from the plan's working ledger, 2026-12-16.
 - Renamed the design doc to `docs/designs/2026-12-18-syncer-package-design.md` to match the package name (now `syncer`, the owner's choice). Cost if wrong: the file moves back.
 - Plan `docs/plans/2026-12-18-syncer-package.md` (project's `docs/plans/`, not `docs/superpowers/plans/`): 9 tasks; the 8 calls I made while writing it are listed at its end for the owner to check. Cost if wrong: tasks are redone.
 - Plan rewritten with every structure spelled out (owner's rule, saved to memory). Added calls 10 (error detail JSON, `permissions_error` and `interrupted` codes) and 11 (a fetch history run gets its own `sync_log` row). Cost if wrong: those parts of Tasks 4–6 change.
+- Syncer Task 4: `health.HasDay` built in Task 4 instead of Task 5, because Task 4's fetch tests use it; plan updated. Cost if wrong: none.
+- Syncer Task 4: the fake Garmin is in `internal/syncer/fake_garmin_test.go`, and all fetch tests in one `fetch_internal_test.go`, instead of `helpers_test.go` and three test files as planned, to keep each file to one subject. Cost if wrong: files move.
+- Syncer Task 4: a failed database write is wrapped in an `errStore` type so `failed` records code `store` (the plan names the code but not how to tell the errors apart). Cost if wrong: error codes change.

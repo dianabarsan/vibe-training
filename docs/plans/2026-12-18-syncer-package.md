@@ -394,9 +394,11 @@ func ReadBody(writer http.ResponseWriter, request *http.Request, target any) boo
       syncID   int64
   }
   // fetchActivities lists [from, to] and stores it. deleteMissing (catch-up and
-  // fetch history): ReplaceBetween; else Upsert each. Splits are fetched for each
-  // run that is new or changed (Upsert's changed; for ReplaceBetween, the touched
-  // IDs that are in the list); ErrNoDistance → MarkNoSplits. A failed splits
+  // fetch history): ReplaceBetween; else Upsert each. Then, for each activity in
+  // the list, splits are fetched when activities.NeedsSplits says so: a run with
+  // no splits and no no-splits mark. That covers a new run, a changed run (Upsert
+  // clears its splits) and a run whose splits failed before (owner, 2026-12-18).
+  // ErrNoDistance → MarkNoSplits. A failed splits
   // request goes through failed and the loop goes on; the collected errors come
   // back joined (errors.Join). A throttle, 401 or 403 returns at once.
   func (run *run) fetchActivities(ctx context.Context, from, to time.Time, deleteMissing bool) error
@@ -434,6 +436,8 @@ func ReadBody(writer http.ResponseWriter, request *http.Request, target any) boo
 - [ ] **Step 1: Write failing tests:**
   - `TestFetchActivitiesStoresRunWithSplits`: one new run → stored, splits stored, `len(fake.callsOf("Series")) == 1`.
   - `TestFetchActivitiesSkipsUnchangedSplits`: same run fetched twice unchanged → one `Series` call in total; distance changed on the second fetch → two.
+  - `TestFetchActivitiesRetriesMissingSplits`: the first `Series` fails; fetching the same unchanged run again → `Series` is called again and the splits are stored.
+- New in `internal/activities/splits.go` (+ test `TestNeedsSplits`): `func NeedsSplits(ctx context.Context, database *db.DB, activityID int64) (bool, error)` — true for a stored run with no splits and no no-splits mark; false for a non-run, a run with splits, a run marked no-splits, or an unknown ID.
   - `TestFetchActivitiesGoesOnAfterSplitFailure`: two runs; the first `Series` returns a plain error → the second run's splits are stored, the returned error is non-nil, one `errors` row with `link_id` = sync id, `code = "failed"`, detail `activity_id` = the first run.
   - `TestFetchActivitiesStopsOnThrottle`: first `Series` returns `garminconnect.ErrRateLimited` → `errors.Is(err, errThrottled)`, the second `Series` not called, one `errors` row `code = "throttled"`.
   - `TestFetchActivitiesDeletesOnlyOnCatchUp`: a stored activity missing from Garmin's list → deleted with `deleteMissing = true`, kept with `false`.
@@ -450,7 +454,7 @@ func ReadBody(writer http.ResponseWriter, request *http.Request, target any) boo
 
 **Interfaces:**
 - Consumes: Tasks 2–4.
-- New in `internal/health/health_queries.go`: `func HasDay(ctx context.Context, database *db.DB, healthType, day string) (bool, error)` (a row in `health_days` for that type and day).
+- New in `internal/health/health_queries.go`: `func HasDay(ctx context.Context, database *db.DB, healthType, day string) (bool, error)` (a row in `health_days` for that type and day). Built in Task 4, whose tests use it (`TestHasDay` is there).
 - Produces:
   ```go
   // Worker states (Status.State).
@@ -535,7 +539,7 @@ func ReadBody(writer http.ResponseWriter, request *http.Request, target any) boo
   - `TestFreshInstallDoesNothing`: no catch-up row ever → no `sync_log` row, no Garmin call.
   - `TestTodayFixedAtStart`: the clock moves from 23:59 to 00:01 during the sync → every job keeps the start day.
   - `TestStatusLastSync`: `LastSyncDone`, `LastSyncID`, `LastSyncAt` match `getLastSync`.
-  - `TestHasDay` in `internal/health`: false, then true after `UpsertDay`.
+  - `TestHasDay` in `internal/health`: done in Task 4.
 - [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** `go test -race ./internal/syncer ./internal/health` → PASS.
 - [ ] **Step 5: Commit** `feat(syncer): worker runs one sync at a time`.
 

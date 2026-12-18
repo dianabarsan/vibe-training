@@ -76,6 +76,7 @@ The sync goes over each activity Garmin returns for the range:
 - Not stored yet: store it; if it is a run, fetch its splits.
 - Already stored: update it every time (as `activities.Upsert` does). Fetch its splits again only if its distance, duration or type changed (the check `activities.hasActivityChanged` does).
 - A catch-up also deletes stored activities in its range that Garmin no longer returns (as `activities.ReplaceBetween` does). A "today only" sync doesn't delete; an activity deleted today goes at the next day's catch-up.
+- A stored run with no splits yet gets its splits fetched again, even when unchanged (owner, 2026-12-18): a failed splits request is then retried by the next catch-up, without per-item tracking.
 - A failed splits request doesn't stop the loop: every activity is processed, then the errors are returned together. Each error is written to `errors`, and the activities type fails for this sync.
 
 ### Health types

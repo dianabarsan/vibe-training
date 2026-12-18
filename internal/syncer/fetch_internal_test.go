@@ -200,22 +200,35 @@ func TestFetchActivitiesGoesOnAfterSplitFailure(t *testing.T) {
 	}
 }
 
-func TestFetchActivitiesStopsOnThrottle(t *testing.T) {
-	syncRun, fake := newTestRun(t)
-	fake.addActivity(run5k(1, "2026-12-17"))
-	fake.addActivity(run5k(2, "2026-12-18"))
-	failNthSeries(fake, 1, garminconnect.ErrRateLimited)
+func TestFetchActivitiesStopsOnRunEndingErrors(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		garmin error
+		want   error
+		code   string
+	}{
+		{"throttle", garminconnect.ErrRateLimited, errThrottled, codeThrottled},
+		{"rejected key", auth.ErrInvalidKey, errKeyRejected, codeKeyRejected},
+		{"forbidden", garminconnect.ErrForbidden, errForbidden, codePermissionsError},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			syncRun, fake := newTestRun(t)
+			fake.addActivity(run5k(1, "2026-12-17"))
+			fake.addActivity(run5k(2, "2026-12-18"))
+			failNthSeries(fake, 1, test.garmin)
 
-	err := syncRun.fetchActivities(t.Context(), mustDay(t, "2026-12-17"), mustDay(t, "2026-12-18"), false)
+			err := syncRun.fetchActivities(t.Context(), mustDay(t, "2026-12-17"), mustDay(t, "2026-12-18"), false)
 
-	if !errors.Is(err, errThrottled) {
-		t.Errorf("err = %v, want errThrottled", err)
-	}
-	if got := len(fake.callsOf("Series")); got != 1 {
-		t.Errorf("Series called %d times, want 1", got)
-	}
-	if got := syncErrors(t, syncRun.database); len(got) != 1 || got[0].code != codeThrottled || got[0].detail.RequestsSoFar != 2 {
-		t.Errorf("errors = %+v, want one throttled row with 2 requests so far (the list and one Series)", got)
+			if !errors.Is(err, test.want) {
+				t.Errorf("err = %v, want %v", err, test.want)
+			}
+			if got := len(fake.callsOf("Series")); got != 1 {
+				t.Errorf("Series called %d times, want 1", got)
+			}
+			if got := syncErrors(t, syncRun.database); len(got) != 1 || got[0].code != test.code || got[0].detail.RequestsSoFar != 2 {
+				t.Errorf("errors = %+v, want one %s row with 2 requests so far (the list and one Series)", got, test.code)
+			}
+		})
 	}
 }
 
@@ -327,9 +340,49 @@ func TestFetchStoreErrors(t *testing.T) {
 	if err := syncRun.fetchHealth(t.Context(), health.TypeSleep, today, today); err == nil {
 		t.Error("fetchHealth succeeded with a failing store")
 	}
-	for _, got := range syncErrors(t, syncRun.database) {
-		if got.code != codeStore {
-			t.Errorf("error code = %s, want store", got.code)
+	got := syncErrors(t, syncRun.database)
+	if len(got) != 3 {
+		t.Fatalf("got %d errors rows, want 3 (upsert, replace, health)", len(got))
+	}
+	for index, wantType := range []string{typeActivities, typeActivities, health.TypeSleep} {
+		if got[index].code != codeStore || got[index].detail.ItemType != wantType {
+			t.Errorf("error %d = %+v, want store for %s", index, got[index], wantType)
 		}
+	}
+}
+
+func TestFetchSplitsStoreErrors(t *testing.T) {
+	today := time.Date(2026, 12, 18, 0, 0, 0, 0, testZone())
+	for _, test := range []struct {
+		name      string
+		distanceM float64
+		// breakStore runs after a first fetch stored the run (its splits
+		// request failed), so the second fetch fails at the splits step only.
+		breakStore string
+	}{
+		{"needs splits", 5000, "DROP TABLE splits"},
+		{"replace splits", 5000, "CREATE TRIGGER no_splits BEFORE INSERT ON splits BEGIN SELECT RAISE(ABORT, 'no insert'); END"},
+		{"mark no splits", 0, "CREATE TRIGGER no_mark BEFORE UPDATE OF no_splits ON activities BEGIN SELECT RAISE(ABORT, 'no update'); END"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			syncRun, fake := newTestRun(t)
+			activity := run5k(1, "2026-12-18")
+			activity.DistanceM = test.distanceM
+			fake.addActivity(activity)
+			failNthSeries(fake, 1, errors.New("HTTP 500"))
+			if err := syncRun.fetchActivities(t.Context(), today, today, false); err == nil {
+				t.Fatal("first fetchActivities succeeded, want the splits error")
+			}
+			exec(t, syncRun.database, test.breakStore)
+
+			if err := syncRun.fetchActivities(t.Context(), today, today, false); err == nil {
+				t.Fatal("fetchActivities succeeded with a failing store")
+			}
+
+			got := syncErrors(t, syncRun.database)
+			if len(got) != 2 || got[1].code != codeStore || got[1].detail.ActivityID != 1 {
+				t.Errorf("errors = %+v, want the first fetch's failed row, then one store row for activity 1", got)
+			}
+		})
 	}
 }
