@@ -47,7 +47,6 @@ const (
 // syncErrorDetail is errors.detail of sync errors, as JSON.
 type syncErrorDetail struct {
 	ItemType      string `json:"item_type"`
-	ActivityID    int64  `json:"activity_id,omitempty"` // splits failures
 	RequestsSoFar int    `json:"requests_so_far"`
 }
 
@@ -57,21 +56,19 @@ type errStore struct{ err error }
 func (failure errStore) Error() string { return failure.err.Error() }
 func (failure errStore) Unwrap() error { return failure.err }
 
-// failed records err for itemType (and activityID, for splits) in the errors
-// table and returns it. A throttle, a rejected key or a denied access comes
+// failed records err for itemType in the errors table and returns it. A throttle, a rejected key or a denied access comes
 // back joined with errThrottled, errKeyRejected or errForbidden, so the
 // worker ends the run.
-func (run *run) failed(ctx context.Context, itemType string, activityID int64, err error) error {
+func (run *run) failed(ctx context.Context, itemType string, err error) error {
 	code, ends := classify(err)
 	detail, marshalErr := json.Marshal(syncErrorDetail{
 		ItemType:      itemType,
-		ActivityID:    activityID,
 		RequestsSoFar: run.garmin.RequestCount(),
 	})
 	if marshalErr != nil {
 		run.log.Error("garmin sync: encode error detail", "err", marshalErr)
 	}
-	run.log.Warn("garmin sync: failed", "type", itemType, "activity", activityID, "code", code, "err", err)
+	run.log.Warn("garmin sync: failed", "type", itemType, "code", code, "err", err)
 	errorID, addErr := errorlog.Add(ctx, run.database.SQL(), errorlog.Error{
 		At:      run.now(),
 		Type:    "sync",

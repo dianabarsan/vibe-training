@@ -73,6 +73,8 @@ With no successful catch-up at all, the sync does nothing. The user picks a star
 
 ### Activities
 
+**Splits are not fetched for now** (owner, 2026-12-18): Garmin removed the activity details endpoint (`/activity-service/activity/{id}/details`, every run gets 404). The sync and fetch history only store the activities; the stored splits, the splits route and `get_activity` stay. Splits from the activity file (FIT) are looked at next. The splits rules below are on hold until then.
+
 The sync goes over each activity Garmin returns for the range:
 
 - Not stored yet: store it; if it is a run, fetch its splits.

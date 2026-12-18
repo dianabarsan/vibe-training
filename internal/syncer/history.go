@@ -185,7 +185,7 @@ func (run *run) walkMonths(ctx, runCtx context.Context, row historyRow, end time
 		}
 		from = to.AddDate(0, 0, 1)
 		if err := setCheckpoint(ctx, run.database, row.id, row.itemType, from); err != nil {
-			return run.failed(ctx, row.itemType, 0, errStore{err})
+			return run.failed(ctx, row.itemType, errStore{err})
 		}
 	}
 	return nil

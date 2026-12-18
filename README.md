@@ -110,7 +110,9 @@ it elsewhere.
 After login, open the Data page. It has a Refresh button, the fetch history
 controls and a list of the latest activities. A run expands to show its splits.
 Splits are computed by the app from the run's data, so they can differ slightly
-from the laps your watch records in Garmin Connect.
+from the laps your watch records in Garmin Connect. For now the sync fetches no
+splits: Garmin removed the endpoint they came from, so only runs synced before
+that show splits.
 
 **First run:** the sync does nothing until you fetch your history once. Pick a
 date in "Fetch history from" and press "Fetch history". The app then fetches
