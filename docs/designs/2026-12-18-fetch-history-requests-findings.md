@@ -11,7 +11,7 @@ Started 2026-12-18 from the syncer stage review, finding 6 (`docs/reviews/2026-1
 - Rows are not overwritten (2026-12-18).
 - `fetch_history` gets a `request_id` column, to tell requests apart (2026-12-18).
 - Nothing deletes `fetch_history` rows: not a new start, not a finish (2026-12-18).
-- A boolean column marks a request as finished (2026-12-18). Per type row or per request: open.
+- A boolean column marks a request as finished (2026-12-18). It is set on all of a request's rows by the finish step, in the same transaction that writes the catch-up row, once every type is done; while unfinished, each type's checkpoint still tells whether that type is done (owner chose this over a per-type flag, 2026-12-18).
 
 ## Open
 
