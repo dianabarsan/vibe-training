@@ -17,8 +17,9 @@ Started 2026-12-18 from the syncer stage review, finding 6 (`docs/reviews/2026-1
 
 - The gap from finding 6 stays: days a type missed before a later fetch history's start date are not fetched by the app. The user manages fetched history in the UI, which will show how far back history goes (2026-12-18).
 - No route reads the kept requests in this stage; that waits for the UI design (2026-12-18).
+- `fetch_history_id` is the current time when the request is made (2026-12-18). Two requests in the same microsecond are not possible, so a clash is not handled (owner, 2026-12-18). Its form (time text or a number) is open.
 
 ## Open
 
-- How `request_id` is made and what the key is.
+- The form of `fetch_history_id` (time text or a number) and the table's key.
 - A new start adds a new request; an earlier unfinished one stays and is never resumed (follows from the decisions above; to confirm).
