@@ -313,6 +313,16 @@ func TestMigrationSyncLog(t *testing.T) {
 			t.Errorf("%s: %v", statement, err)
 		}
 	}
+	var success, retry bool
+	if err := conn.QueryRowContext(t.Context(), "SELECT success, retry FROM sync_log_detail").Scan(&success, &retry); err != nil {
+		t.Fatalf("read sync_log_detail: %v", err)
+	}
+	if success || retry {
+		t.Errorf("sync_log_detail defaults = (%v, %v), want (false, false)", success, retry)
+	}
+	if !hasIndex(t, conn, "sync_log_started_at") || hasIndex(t, conn, "syncs_started_at") {
+		t.Error("want index sync_log_started_at in place of syncs_started_at")
+	}
 	for _, table := range []string{"syncs", "sync_progress", "sync_failures", "refused_health_types"} {
 		_, err := conn.ExecContext(t.Context(), "SELECT 1 FROM "+table)
 		if err == nil || !strings.Contains(err.Error(), "no such table") {
