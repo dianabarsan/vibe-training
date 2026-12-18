@@ -112,13 +112,25 @@ Started from a date input on the data page. Only one runs at a time: asking for 
 - Stop, throttle or restart: the next run resumes each type from its checkpoint.
 - **When every type is done:** a successful catch-up row is added to `sync_log`, with a succeeded `sync_log_detail` row per type, dated at the fetch history's start (`to_day`). The next catch-up fetches from there, so the days between the fetch history's start and its end are fetched again by the normal sync.
 
+### Kept fetch history requests
+
+Added 2026-12-18 after the stage review (finding 6); record in `docs/designs/2026-12-18-fetch-history-requests-findings.md`. All owner decisions:
+
+- Every request is kept for good, so the app knows how far back a fetch was ever tried. Nothing deletes `fetch_history` rows: not a new start, not a finish.
+- `fetch_history_id` tells requests apart: the time the request was made, in milliseconds since 1970 (`<table_name>_id` naming). The key is (`fetch_history_id`, `item_type`).
+- `ended_at` (time text, as `sync_log.ended_at`) is empty while a request is unfinished. The finish step sets it on all of the request's rows, in the transaction that writes the catch-up row. While unfinished, each type's checkpoint still tells whether that type is done.
+- Resume and the run read only the newest request (highest `fetch_history_id`). If there is none, or it has ended, resume answers 409 `nothing_to_resume`. A new start adds a request; an older unfinished one stays and is never resumed.
+- The gap from review finding 6 stays: days a type missed before a later fetch history's start date are not fetched. The UI, designed later, will show how far back history goes. No route reads the kept requests yet.
+- Not handled: a clock set back ("don't set back the clock"); two requests in the same millisecond (won't happen).
+- Migration 12 itself changes (never released).
+
 ## Tables
 
 | Table | Change |
 |---|---|
 | `syncs` | renamed `sync_log`; new column `catchup` (boolean). `ended_at` NULL means not finished. |
 | `sync_log_detail` | new: `sync_id`, `item_type`, `success`, `retry` |
-| fetch history table | new: one row per type: `item_type`, `from_day`, `to_day`, `checkpoint`. A new fetch history replaces the rows. |
+| `fetch_history` | new: one row per request and type: `fetch_history_id`, `item_type`, `from_day`, `to_day`, `checkpoint`, `ended_at`. Rows are kept for good (see "Kept fetch history requests"). |
 | `sync_progress` | dropped |
 | `sync_failures` | dropped |
 | `refused_health_types` | dropped |

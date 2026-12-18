@@ -715,6 +715,55 @@ func ReadBody(writer http.ResponseWriter, request *http.Request, target any) boo
 
 ---
 
+### Task 10: Kept fetch history requests
+
+Owner decisions: "Kept fetch history requests" in the design (2026-12-18).
+
+**Files:**
+- Modify: `internal/db/migrations/00012_sync_log.sql`, `internal/db/migration_internal_test.go`, `internal/syncer/history_queries.go`, `internal/syncer/history.go`, `internal/syncer/history_internal_test.go`, `docs/architecture-map.md`
+
+- `fetch_history` in migration 12 becomes (changed from: `item_type TEXT PRIMARY KEY`, no id, no `ended_at`):
+  ```sql
+  CREATE TABLE fetch_history (
+      fetch_history_id BIGINT NOT NULL,   -- request time, ms since 1970; new
+      item_type        TEXT NOT NULL,
+      from_day         TEXT NOT NULL,
+      to_day           TEXT NOT NULL,
+      checkpoint       TEXT NOT NULL,
+      ended_at         TEXT,              -- NULL while unfinished; new
+      PRIMARY KEY (fetch_history_id, item_type)
+  );
+  ```
+- `historyRow` (changed: `id` and `ended` added):
+  ```go
+  type historyRow struct {
+      id         int64     // fetch_history_id; new
+      itemType   string
+      from       time.Time
+      to         time.Time
+      checkpoint time.Time
+      ended      bool      // ended_at is set; new
+  }
+  ```
+- Query signatures:
+  ```go
+  // startFetchHistory adds one row per itemTypes entry with fetch_history_id = at.UnixMilli(); deletes nothing. Changed: takes at.
+  func startFetchHistory(ctx context.Context, database *db.DB, at, from, to time.Time) error
+  // getHistory returns the rows of the newest request (highest fetch_history_id), in itemTypes order; none when the table is empty. Unchanged signature.
+  func getHistory(ctx context.Context, database *db.DB) ([]historyRow, error)
+  // setCheckpoint updates one row of request id. Changed: takes id.
+  func setCheckpoint(ctx context.Context, database *db.DB, id int64, itemType string, checkpoint time.Time) error
+  // finishFetchHistory adds the catch-up row and sets ended_at = endAt on request id's rows, in one transaction; deletes nothing. Changed: takes id and endAt.
+  func finishFetchHistory(ctx context.Context, database *db.DB, id int64, endAt, to time.Time, location *time.Location) error
+  ```
+- `FetchHistory(_, resume = true)`: `errNothingToResume` when `getHistory` returns no rows or its rows have ended. `walkHistory` does nothing (no `sync_log` row) when the newest request has ended or there is none.
+
+- [ ] **Step 1: Write failing tests:** `TestMigrationSyncLog` inserts two requests for `sleep` and checks `ended_at` defaults to NULL, and that a duplicate (`fetch_history_id`, `item_type`) fails; `TestFetchHistoryKeepsRequests` (a finished fetch history leaves 5 rows with `ended_at` set; a second fetch history adds 5 more rows with a higher id, the first five unchanged); `TestResumeReadsNewestRequest` (stop a fetch from 2026-10-15, start one from 2026-12-01 and stop it, resume → only December is asked; the October request's checkpoints unchanged); `TestResumeAfterFinishedRequest` → `errNothingToResume`; existing history tests updated for the kept rows.
+- [ ] **Step 2: Run** `go test ./internal/db ./internal/syncer` → FAIL. **Step 3: Implement.** **Step 4: Run** `make lint && make test-go` → PASS.
+- [ ] **Step 5: Commit** `feat(syncer): keep fetch history requests`.
+
+---
+
 ## Claude's calls in this plan (not discussed; check these)
 
 1. **Throttle ends the sync** and marks all its failed rows retry (as the stop button does), then the worker starts a new sync after 5 minutes. Today's worker waits inside the same sync.
