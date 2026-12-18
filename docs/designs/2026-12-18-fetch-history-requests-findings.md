@@ -12,11 +12,11 @@ Started 2026-12-18 from the syncer stage review, finding 6 (`docs/reviews/2026-1
 - `fetch_history` gets a column that tells requests apart, named `fetch_history_id` (owner's rule: `<table_name>_id`, 2026-12-18).
 - Nothing deletes `fetch_history` rows: not a new start, not a finish (2026-12-18).
 - Resume reads only the rows of the newest request (the highest `fetch_history_id`) (2026-12-18). Older unfinished requests are not resumed.
+- When the newest request is finished, or there is none, resume answers 409 `nothing_to_resume` as today (2026-12-18).
 - A boolean column marks a request as finished (2026-12-18). It is set on all of a request's rows by the finish step, in the same transaction that writes the catch-up row, once every type is done; while unfinished, each type's checkpoint still tells whether that type is done (owner chose this over a per-type flag, 2026-12-18).
 
 ## Open
 
 - How `request_id` is made and what the key is.
-- What resume answers when the newest request is finished.
-- What a new start does while an earlier request is unfinished.
+- A new start adds a new request; an earlier unfinished one stays and is never resumed (follows from the decisions above; to confirm).
 - What the app does with how far back a fetch was ever tried.
