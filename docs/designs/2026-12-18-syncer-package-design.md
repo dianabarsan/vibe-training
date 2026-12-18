@@ -98,7 +98,7 @@ Each sync row has one `sync_log_detail` row per type it will fetch, added when t
 - A type whose last 3 catch-ups today all failed with `retry = false` is skipped for the rest of the day; the next day it gets 3 new tries. Its catch-up start stays at its last successful catch-up.
 - **Throttle (429):** the type is marked retry, the state is `throttled`, and the worker starts the next sync by itself after 5 minutes (as today). Pressing stop during the wait does nothing: the restart still happens (owner, 2026-12-18).
 - **401:** the sync stops until restart, state `key_rejected` (as today).
-- **403:** the sync stops until restart, state `permissions_error`. No workaround, for any type or any single activity.
+- **403:** the sync stops until restart, state `permissions_error`. No workaround, for any type or any single activity. On purpose: a refused type must be noticed and debugged, not skipped (owner, 2026-12-18).
 - **Stop button:** the sync ends; all its failed rows are set to retry (including a type that failed for real earlier in the same sync).
 - **Restart:** at startup the worker reads the previous sync. If it never ended (`ended_at` is NULL), its failed rows are set to retry, the row is closed, and a sync starts. Only one sync can be unfinished, so `GetOpenSyncs` becomes a single "previous sync" read.
 
