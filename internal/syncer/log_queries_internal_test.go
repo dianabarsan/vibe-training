@@ -228,15 +228,18 @@ func TestTypeHistory(t *testing.T) {
 
 func TestTypeHistoryLocalDay(t *testing.T) {
 	database := openTestDB(t)
-	// 23:30 UTC on Dec 17 is 01:30 on Dec 18 in testZone.
+	// testZone is UTC+2: 21:59:59 UTC on Dec 17 is 23:59:59 on Dec 17 (not
+	// today); 22:00 and 23:30 UTC are 00:00 and 01:30 on Dec 18 (today).
+	addSync(t, database, time.Date(2026, 12, 17, 21, 59, 59, 0, time.UTC), true, map[string]result{"sleep": failedForGood})
+	addSync(t, database, time.Date(2026, 12, 17, 22, 0, 0, 0, time.UTC), true, map[string]result{"sleep": failedForGood})
 	addSync(t, database, time.Date(2026, 12, 17, 23, 30, 0, 0, time.UTC), true, map[string]result{"sleep": failedForGood})
 
 	got, err := getTypeHistory(t.Context(), database, "sleep", dayStart(mustDay(t, "2026-12-18"), testZone()))
 	if err != nil {
 		t.Fatalf("getTypeHistory: %v", err)
 	}
-	if got.permanentFailsToday != 1 {
-		t.Errorf("permanentFailsToday = %d, want 1", got.permanentFailsToday)
+	if got.permanentFailsToday != 2 {
+		t.Errorf("permanentFailsToday = %d, want 2", got.permanentFailsToday)
 	}
 }
 
