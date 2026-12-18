@@ -5,13 +5,13 @@ import { splitsKey } from "./queryKeys";
 
 type SplitsTableProps = {
   activityId: number;
-  splitsDone: number;
+  lastSyncAt: string | null;
 };
 
 /** The computed splits of one run; fetched when it first shows. */
-export function SplitsTable({ activityId, splitsDone }: SplitsTableProps) {
+export function SplitsTable({ activityId, lastSyncAt }: SplitsTableProps) {
   const splits = useQuery({
-    queryKey: splitsKey(activityId, splitsDone),
+    queryKey: splitsKey(activityId, lastSyncAt),
     queryFn: () => getSplits(activityId),
     // Keeps the table on screen while the reload runs.
     placeholderData: keepPreviousData,

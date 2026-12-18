@@ -1,7 +1,12 @@
-import { useMutation } from "@tanstack/react-query";
-import type { SyncTrigger } from "../../api/data";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import {
+  FetchHistoryError,
+  fetchHistory,
+  type SyncTrigger,
+} from "../../api/data";
 import { ActivityList } from "./ActivityList";
-import { StatusPanel } from "./StatusPanel";
+import { statusKey } from "./queryKeys";
 import { useStatus } from "./useStatus";
 
 type DataPageProps = {
@@ -9,10 +14,20 @@ type DataPageProps = {
   onSync: (trigger: SyncTrigger) => Promise<void>;
 };
 
-/** Garmin sync status, what is stored, and the latest activities. */
+type HistoryRequest = { from: string; resume: boolean };
+
+/** Refresh, fetch history and the latest activities. */
 export function DataPage({ onBack, onSync }: DataPageProps) {
+  const queryClient = useQueryClient();
   const status = useStatus();
   const refresh = useMutation({ mutationFn: () => onSync("refresh") });
+  const [from, setFrom] = useState("");
+  const history = useMutation({
+    mutationFn: ({ from, resume }: HistoryRequest) =>
+      fetchHistory(from, resume),
+    // Show the running state without waiting for the next poll.
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: statusKey }),
+  });
   const isWorking =
     status.data?.state === "syncing" || status.data?.state === "throttled";
 
@@ -30,10 +45,6 @@ export function DataPage({ onBack, onSync }: DataPageProps) {
       {status.isPending && <p>Loading…</p>}
       {status.data && (
         <>
-          <StatusPanel
-            status={status.data}
-            fetchedAtMs={status.dataUpdatedAt}
-          />
           <div className="actions">
             <button
               type="button"
@@ -46,15 +57,39 @@ export function DataPage({ onBack, onSync }: DataPageProps) {
           {refresh.isError && (
             <p role="alert">Couldn't start the refresh. Try again.</p>
           )}
+          <div className="actions">
+            <label>
+              Fetch history from{" "}
+              <input
+                type="date"
+                value={from}
+                onChange={(event) => setFrom(event.target.value)}
+              />
+            </label>
+            <button
+              type="button"
+              disabled={from === "" || history.isPending}
+              onClick={() => history.mutate({ from, resume: false })}
+            >
+              Fetch history
+            </button>
+            <button
+              type="button"
+              disabled={history.isPending}
+              onClick={() => history.mutate({ from: "", resume: true })}
+            >
+              Resume fetch history
+            </button>
+          </div>
+          {history.isError && (
+            <p role="alert">
+              {history.error instanceof FetchHistoryError
+                ? history.error.message
+                : "Couldn't start the fetch history. Try again."}
+            </p>
+          )}
           <h2>Latest activities</h2>
-          <ActivityList
-            lastSyncAt={status.data.lastSyncAt}
-            stored={Object.values(status.data.counts).reduce(
-              (sum, n) => sum + n,
-              0,
-            )}
-            splitsDone={status.data.splits.done}
-          />
+          <ActivityList lastSyncAt={status.data.lastSyncAt} />
         </>
       )}
     </main>

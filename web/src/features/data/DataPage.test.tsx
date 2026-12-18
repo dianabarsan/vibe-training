@@ -6,6 +6,8 @@ import { UnauthorizedError } from "../../api/errors";
 import { createQueryClient } from "../../queryClient";
 import { useSyncTimer } from "../sync/useSyncTimer";
 import {
+  FetchHistoryError,
+  fetchHistory,
   getActivities,
   sync,
   getSplits,
@@ -16,7 +18,16 @@ import {
 } from "../../api/data";
 import { DataPage } from "./DataPage";
 
-vi.mock("../../api/data");
+// Automocked, but the error class stays real: the page tells it apart.
+vi.mock("../../api/data", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../api/data")>()),
+  getStatus: vi.fn(),
+  getActivities: vi.fn(),
+  getSplits: vi.fn(),
+  sync: vi.fn(),
+  stopSync: vi.fn(),
+  fetchHistory: vi.fn(),
+}));
 
 afterEach(() => {
   vi.resetAllMocks();
@@ -28,15 +39,9 @@ const pollIdleMs = 5000;
 
 function makeStatus(overrides: Partial<Status> = {}): Status {
   return {
-    state: "up_to_date",
+    state: "idle",
     retryAt: null,
     lastSyncAt: null,
-    skippedItems: 0,
-    unavailable: [],
-    counts: {},
-    health: {},
-    splits: { done: 0, total: 0 },
-    historyFrom: "",
     ...overrides,
   };
 }
@@ -85,109 +90,6 @@ test("shows loading until the status arrives", () => {
   renderPage();
 
   expect(screen.getByText("Loading…")).toBeInTheDocument();
-});
-
-test.each([
-  ["not_connected", "Garmin: not connected (add GARMIN_API_KEY)"],
-  ["key_rejected", "Garmin rejected the key"],
-  ["syncing", "Syncing…"],
-  ["up_to_date", "Up to date"],
-  ["idle", "Waiting for the next sync"],
-] as const)("shows the %s state", async (state, text) => {
-  givenData({ state });
-  renderPage();
-
-  expect(await screen.findByRole("status")).toHaveTextContent(text);
-});
-
-test("shows the local retry time while throttled", async () => {
-  const retryAt = new Date(2026, 11, 4, 14, 5).toISOString();
-  givenData({ state: "throttled", retryAt });
-  renderPage();
-
-  expect(await screen.findByRole("status")).toHaveTextContent(
-    "Throttled by Garmin, retrying at 14:05",
-  );
-});
-
-test("shows how long ago the last sync was", async () => {
-  const lastSyncAt = new Date(Date.now() - 7 * 60_000).toISOString();
-  givenData({ lastSyncAt });
-  renderPage();
-
-  expect(await screen.findByText("Last sync 7 min ago")).toBeVisible();
-  // The age changes every minute, so it stays out of the live region.
-  expect(screen.getByRole("status")).not.toHaveTextContent("Last sync");
-});
-
-test("shows the skipped and unavailable lines only when relevant", async () => {
-  givenData({ skippedItems: 3, unavailable: ["sleep", "hrv"] });
-  const { unmount } = renderPage();
-
-  expect(await screen.findByText("3 items couldn't be fetched")).toBeVisible();
-  expect(
-    screen.getByText("Not available from Garmin: sleep, hrv"),
-  ).toBeVisible();
-  unmount();
-
-  givenData();
-  renderPage();
-  expect(await screen.findByText("Up to date")).toBeVisible();
-  expect(screen.queryByText(/couldn't be fetched/)).not.toBeInTheDocument();
-  expect(screen.queryByText(/Not available/)).not.toBeInTheDocument();
-});
-
-test("uses the singular for one skipped item", async () => {
-  givenData({ skippedItems: 1 });
-  renderPage();
-
-  expect(await screen.findByText("1 item couldn't be fetched")).toBeVisible();
-});
-
-test("shows the backfill progress", async () => {
-  givenData({ splits: { done: 2, total: 5 } });
-  renderPage();
-
-  const bar = await screen.findByRole("progressbar", { name: "Runs split" });
-  expect(bar).toHaveAttribute("value", "2");
-  expect(bar).toHaveAttribute("max", "5");
-  expect(screen.getByText("2 / 5 runs split")).toBeVisible();
-});
-
-test("hides the progress bar when there are no runs", async () => {
-  givenData();
-  renderPage();
-
-  await screen.findByText("Up to date");
-  expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
-});
-
-test("shows counts per type and health type and the history start", async () => {
-  givenData({
-    counts: { running: 12, strength_training: 4 },
-    health: { daily: 30, sleep: 29, hrv: 28, vo2max: 5, other: 1 },
-    historyFrom: "2026-01-02",
-  });
-  renderPage();
-
-  const counts = await screen.findByRole("list", { name: "Activities stored" });
-  expect(within(counts).getByText("running: 12")).toBeVisible();
-  expect(within(counts).getByText("strength training: 4")).toBeVisible();
-  const health = screen.getByRole("list", { name: "Health days stored" });
-  expect(within(health).getByText("Daily summaries: 30")).toBeVisible();
-  expect(within(health).getByText("Sleep: 29")).toBeVisible();
-  expect(within(health).getByText("HRV: 28")).toBeVisible();
-  expect(within(health).getByText("VO2 max: 5")).toBeVisible();
-  expect(within(health).getByText("other: 1")).toBeVisible();
-  expect(screen.getByText("History from: 2026-01-02")).toBeVisible();
-});
-
-test("omits the history line when nothing is stored", async () => {
-  givenData();
-  renderPage();
-
-  await screen.findByText("Up to date");
-  expect(screen.queryByText(/History from/)).not.toBeInTheDocument();
 });
 
 test("lists the latest activities", async () => {
@@ -358,20 +260,21 @@ test.each(["syncing", "throttled"] as const)(
     givenData({ state });
     renderPage();
 
-    await screen.findByRole("status");
-    expect(screen.getByRole("button", { name: "Refresh" })).toBeDisabled();
+    expect(
+      await screen.findByRole("button", { name: "Refresh" }),
+    ).toBeDisabled();
   },
 );
 
-test("Refresh is enabled when up to date", async () => {
-  givenData({ state: "up_to_date", lastSyncAt: "2026-12-04T10:00:00Z" });
+test("Refresh is enabled when idle", async () => {
+  givenData({ state: "idle", lastSyncAt: "2026-12-04T10:00:00Z" });
   renderPage();
 
   expect(await screen.findByRole("button", { name: "Refresh" })).toBeEnabled();
 });
 
 test("no fetch another year button", async () => {
-  givenData({ state: "up_to_date", lastSyncAt: "2026-12-04T10:00:00Z" });
+  givenData({ state: "idle", lastSyncAt: "2026-12-04T10:00:00Z" });
   renderPage();
 
   await screen.findByRole("button", { name: "Refresh" });
@@ -397,15 +300,13 @@ test("polls every 2 seconds while syncing, then every 5 seconds", async () => {
   vi.useFakeTimers();
   vi.mocked(getStatus)
     .mockResolvedValueOnce(makeStatus({ state: "syncing" }))
-    .mockResolvedValue(makeStatus({ state: "up_to_date" }));
+    .mockResolvedValue(makeStatus({ state: "idle" }));
   vi.mocked(getActivities).mockResolvedValue([]);
   renderPage();
   await flush();
-  expect(screen.getByRole("status")).toHaveTextContent("Syncing…");
+  expect(getStatus).toHaveBeenCalledOnce();
 
   await act(() => vi.advanceTimersByTimeAsync(pollSyncingMs));
-
-  expect(screen.getByRole("status")).toHaveTextContent("Up to date");
   expect(getStatus).toHaveBeenCalledTimes(2);
 
   await act(() => vi.advanceTimersByTimeAsync(pollIdleMs - 1000));
@@ -455,34 +356,98 @@ test("stops polling when the page is closed", async () => {
   expect(getStatus).toHaveBeenCalledOnce();
 });
 
-test("reloads the activities when the stored count grows during the first backfill", async () => {
-  vi.useFakeTimers();
-  vi.mocked(getStatus)
-    .mockResolvedValueOnce(makeStatus({ state: "syncing", counts: {} }))
-    .mockResolvedValue(
-      makeStatus({ state: "syncing", counts: { running: 1, cycling: 2 } }),
-    );
-  vi.mocked(getActivities).mockResolvedValueOnce([]).mockResolvedValue([run]);
+test("shows no status panel", async () => {
+  givenData({ lastSyncAt: new Date(Date.now() - 7 * 60_000).toISOString() });
   renderPage();
-  await flush();
-  expect(screen.getByText("No activities yet")).toBeVisible();
 
-  await act(() => vi.advanceTimersByTimeAsync(pollSyncingMs));
-
-  expect(getActivities).toHaveBeenCalledTimes(2);
-  expect(screen.getByRole("button", { name: /Morning run/ })).toBeVisible();
+  await screen.findByRole("button", { name: "Refresh" });
+  expect(screen.queryByText(/Last sync/)).not.toBeInTheDocument();
+  expect(
+    screen.queryByText(/Not available from Garmin/),
+  ).not.toBeInTheDocument();
+  expect(screen.queryByRole("status")).not.toBeInTheDocument();
 });
 
-test("reloads an open run's splits when more splits are computed", async () => {
+test("Fetch history posts the chosen date", async () => {
+  givenData();
+  vi.mocked(fetchHistory).mockResolvedValue(undefined);
+  renderPage();
+  const user = userEvent.setup();
+
+  const input = await screen.findByLabelText("Fetch history from");
+  const button = screen.getByRole("button", { name: "Fetch history" });
+  expect(button).toBeDisabled();
+  fireEvent.change(input, { target: { value: "2026-01-01" } });
+  await user.click(button);
+
+  expect(fetchHistory).toHaveBeenCalledWith("2026-01-01", false);
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+test("Resume fetch history posts a resume", async () => {
+  givenData();
+  vi.mocked(fetchHistory).mockResolvedValue(undefined);
+  renderPage();
+
+  await userEvent.click(
+    await screen.findByRole("button", { name: "Resume fetch history" }),
+  );
+
+  expect(fetchHistory).toHaveBeenCalledWith("", true);
+});
+
+test("a refused fetch history shows the server's message", async () => {
+  givenData();
+  vi.mocked(fetchHistory).mockRejectedValue(
+    new FetchHistoryError(
+      "a fetch history is already running",
+      "history_running",
+    ),
+  );
+  renderPage();
+
+  await userEvent.click(
+    await screen.findByRole("button", { name: "Resume fetch history" }),
+  );
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "a fetch history is already running",
+  );
+});
+
+test("a failed fetch history request shows a general alert", async () => {
+  givenData();
+  vi.mocked(fetchHistory).mockRejectedValue(new Error("boom"));
+  renderPage();
+
+  await userEvent.click(
+    await screen.findByRole("button", { name: "Resume fetch history" }),
+  );
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Couldn't start the fetch history. Try again.",
+  );
+});
+
+test("a started fetch history reloads the status", async () => {
+  givenData();
+  vi.mocked(fetchHistory).mockResolvedValue(undefined);
+  renderPage();
+  await screen.findByRole("button", { name: "Refresh" });
+  expect(getStatus).toHaveBeenCalledOnce();
+
+  await userEvent.click(
+    screen.getByRole("button", { name: "Resume fetch history" }),
+  );
+
+  await vi.waitFor(() => expect(getStatus).toHaveBeenCalledTimes(2));
+});
+
+test("reloads an open run's splits after a sync", async () => {
   vi.useFakeTimers();
   vi.mocked(getStatus)
-    .mockResolvedValueOnce(makeStatus({ state: "syncing" }))
-    .mockResolvedValueOnce(
-      makeStatus({ state: "syncing", splits: { done: 1, total: 3 } }),
-    )
-    .mockResolvedValue(
-      makeStatus({ state: "syncing", splits: { done: 1, total: 3 } }),
-    );
+    .mockResolvedValueOnce(makeStatus({ lastSyncAt: "2026-12-04T10:00:00Z" }))
+    .mockResolvedValue(makeStatus({ lastSyncAt: "2026-12-04T10:05:00Z" }));
   vi.mocked(getActivities).mockResolvedValue([run]);
   vi.mocked(getSplits)
     .mockResolvedValueOnce([])
@@ -495,11 +460,11 @@ test("reloads an open run's splits when more splits are computed", async () => {
   await flush();
   expect(screen.getByText("No splits yet")).toBeVisible();
 
-  await act(() => vi.advanceTimersByTimeAsync(pollSyncingMs));
+  await act(() => vi.advanceTimersByTimeAsync(pollIdleMs));
 
   expect(getSplits).toHaveBeenCalledTimes(2);
   expect(screen.getByRole("table", { name: "Computed splits" })).toBeVisible();
 
-  await act(() => vi.advanceTimersByTimeAsync(pollSyncingMs * 2));
+  await act(() => vi.advanceTimersByTimeAsync(pollIdleMs * 2));
   expect(getSplits).toHaveBeenCalledTimes(2);
 });

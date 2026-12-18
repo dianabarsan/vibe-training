@@ -138,22 +138,18 @@ test("a parent re-render keeps the screen and doesn't check the session again", 
 test("switches between home and the Data page", async () => {
   vi.mocked(checkAuth).mockResolvedValue(true);
   vi.mocked(getStatus).mockResolvedValue({
-    state: "up_to_date",
+    state: "idle",
     retryAt: null,
     lastSyncAt: null,
-    skippedItems: 0,
-    unavailable: [],
-    counts: {},
-    health: {},
-    splits: { done: 0, total: 0 },
-    historyFrom: "",
   });
   vi.mocked(getActivities).mockResolvedValue([]);
   await renderApp();
   const user = userEvent.setup();
 
   await user.click(await screen.findByRole("button", { name: "Data" }));
-  expect(await screen.findByText("Up to date")).toBeInTheDocument();
+  expect(
+    await screen.findByRole("heading", { name: "Garmin data" }),
+  ).toBeInTheDocument();
   expect(screen.queryByText("You're logged in")).not.toBeInTheDocument();
 
   await user.click(screen.getByRole("button", { name: "Back" }));
@@ -214,15 +210,9 @@ async function openDataPage() {
 }
 
 const loadedStatus: Status = {
-  state: "up_to_date",
+  state: "idle",
   retryAt: null,
   lastSyncAt: "2026-12-04T10:00:00Z",
-  skippedItems: 0,
-  unavailable: [],
-  counts: {},
-  health: {},
-  splits: { done: 0, total: 0 },
-  historyFrom: "",
 };
 
 test("a 401 while loading the Data page returns to the login screen", async () => {
@@ -281,7 +271,7 @@ test("opening the Data page does not sync again", async () => {
   await renderApp();
 
   await userEvent.click(await screen.findByRole("button", { name: "Data" }));
-  await screen.findByText("Up to date");
+  await screen.findByRole("button", { name: "Refresh" });
 
   expect(sync).toHaveBeenCalledTimes(1);
 });

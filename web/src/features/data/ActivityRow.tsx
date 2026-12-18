@@ -5,7 +5,8 @@ import { SplitsTable } from "./SplitsTable";
 
 type ActivityRowProps = {
   activity: Activity;
-  splitsDone: number;
+  /** Reloads an open run's splits after each successful sync. */
+  lastSyncAt: string | null;
 };
 
 // Same rule as the server's store.IsRun: only runs have computed splits.
@@ -14,7 +15,7 @@ function isRun(activity: Activity): boolean {
 }
 
 /** One activity; a run expands to show its computed splits. */
-export function ActivityRow({ activity, splitsDone }: ActivityRowProps) {
+export function ActivityRow({ activity, lastSyncAt }: ActivityRowProps) {
   const [isOpen, setIsOpen] = useState(false);
   const summary = [
     activity.day,
@@ -38,7 +39,7 @@ export function ActivityRow({ activity, splitsDone }: ActivityRowProps) {
         {summary}
       </button>
       {isOpen && (
-        <SplitsTable activityId={activity.id} splitsDone={splitsDone} />
+        <SplitsTable activityId={activity.id} lastSyncAt={lastSyncAt} />
       )}
     </li>
   );
