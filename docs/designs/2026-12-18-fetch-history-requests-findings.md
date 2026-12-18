@@ -11,6 +11,7 @@ Started 2026-12-18 from the syncer stage review, finding 6 (`docs/reviews/2026-1
 - Rows are not overwritten (2026-12-18).
 - `fetch_history` gets a `request_id` column, to tell requests apart (2026-12-18).
 - Nothing deletes `fetch_history` rows: not a new start, not a finish (2026-12-18).
+- A boolean column marks a request as finished (2026-12-18). Per type row or per request: open.
 
 ## Open
 
