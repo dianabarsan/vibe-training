@@ -120,7 +120,7 @@ export async function stopSync(): Promise<void> {
   if (!response.ok) throw unexpectedStatus(path, response);
 }
 
-export const fetchHistoryCodes = [
+const fetchHistoryCodes = [
   "history_running",
   "nothing_to_resume",
   "throttled",

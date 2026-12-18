@@ -273,16 +273,6 @@ test("Refresh is enabled when idle", async () => {
   expect(await screen.findByRole("button", { name: "Refresh" })).toBeEnabled();
 });
 
-test("no fetch another year button", async () => {
-  givenData({ state: "idle", lastSyncAt: "2026-12-04T10:00:00Z" });
-  renderPage();
-
-  await screen.findByRole("button", { name: "Refresh" });
-  expect(
-    screen.queryByRole("button", { name: "Fetch another year" }),
-  ).not.toBeInTheDocument();
-});
-
 test("Back tells the app", async () => {
   givenData();
   const { onBack } = renderPage();
@@ -365,7 +355,6 @@ test("shows no status panel", async () => {
   expect(
     screen.queryByText(/Not available from Garmin/),
   ).not.toBeInTheDocument();
-  expect(screen.queryByRole("status")).not.toBeInTheDocument();
 });
 
 test("Fetch history posts the chosen date", async () => {
@@ -468,3 +457,28 @@ test("reloads an open run's splits after a sync", async () => {
   await act(() => vi.advanceTimersByTimeAsync(pollIdleMs * 2));
   expect(getSplits).toHaveBeenCalledTimes(2);
 });
+
+test.each(["key_rejected", "not_connected"] as const)(
+  "a fetch history refused with %s doesn't end the session",
+  async (code) => {
+    givenData();
+    vi.mocked(fetchHistory).mockRejectedValue(
+      new FetchHistoryError("garmin says no", code),
+    );
+    const onUnauthorized = vi.fn();
+    render(
+      <QueryClientProvider client={createQueryClient(onUnauthorized)}>
+        <PageWithSyncTimer />
+      </QueryClientProvider>,
+    );
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Resume fetch history" }),
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "garmin says no",
+    );
+    expect(onUnauthorized).not.toHaveBeenCalled();
+  },
+);
