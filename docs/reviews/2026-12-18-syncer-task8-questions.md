@@ -14,7 +14,7 @@ Before this change the list also reloaded when the stored activity count grew; t
 
 **Question:** when should the activity list reload?
 
-Answer:
+Answer: we will figure this out when we design the UI. right now a reload is fine. 
 
 ## 2. The fetch history buttons while a run is going
 
@@ -22,12 +22,40 @@ Answer:
 
 **Question:** should the fetch history buttons react to the sync state, and should the page show that a fetch history started?
 
-Answer:
+Answer: yes, fetch history buttons should be disabled when a sync is running. the page should show that fetch history is running. 
 
 ## 3. A future date in the date input
 
 The date input accepts any date. A date after today gets a 400 `bad date` from the server, and the page shows the general alert "Couldn't start the fetch history. Try again." (it doesn't show the server's text for a 400).
 
 **Question:** what should happen when a date after today is picked?
+
+Answer: the endpoint should validate that the date is in the past. 
+
+## Follow-up questions
+
+### 1a. What "a reload is fine" means
+
+Today the list reloads when `lastSyncAt` changes and when the page is opened again. A browser reload also shows the new activities.
+
+**Question:** does "a reload is fine" mean the page stays as it is now (the user reloads the page to see activities from a partly failed sync), or that the list should reload after every sync that ends, failed types or not?
+
+Answer:
+
+### 2a. Telling a fetch history from a normal sync
+
+The status the page reads (`GET /api/data/sync-status`) has only `state`, `retryAt` and `lastSyncAt`. While a fetch history runs, `state` is `syncing`, the same as for a normal sync. So the page can't tell which one is running without a change on the server.
+
+Also, "Refresh" is disabled while `syncing` and while `throttled` (the 5-minute wait after a throttle).
+
+**Question:** should the page say "fetch history running" only for a fetch history (which needs the server to say which kind of run is going), or show one message for any run? And should the fetch history buttons also be disabled while `throttled`?
+
+Answer:
+
+### 3a. Today as the start date, and the message
+
+The endpoint already answers 400 `bad date` for a date after today; today itself is accepted. "In the past" could mean today is refused too. The page shows the general alert for a 400, not the server's text.
+
+**Question:** should today be refused as well? And should the page show the server's "bad date" text (or another message) instead of the general alert?
 
 Answer:
