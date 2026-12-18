@@ -106,3 +106,23 @@ would be a guess. Decided in the refactor brainstorm
 or `failed`), the provider's response body in `detail`, the piece count, and
 the first piece's id in `link_id`. Batches are read oldest first, so the
 failed batch is that id and the next pending pieces up to the count.
+
+## One activity that always fails blocks the activities catch-up (new sync flow)
+
+**Problem:** in the new sync flow (`docs/designs/2026-12-18-garminsync-simplify-findings.md`), one failed splits request fails the whole activities batch. If one run's splits always fail, the activities catch-up never succeeds: its start never moves, its range grows each day, and after 3 failures a day activities stop syncing for the rest of that day.
+
+**Why not fixed:** we don't know yet how Garmin fails, so any workaround would be a guess. Decided in the garminsync simplify brainstorm, 2026-12-18.
+
+**Look again when:** the activities row in `sync_log_detail` fails on several days in a row, or the same activity shows up in `errors` more than once.
+
+**What to inspect then:** the `sync` rows in `errors` linked to those syncs: which activity, the code and the message.
+
+## Partial results when a Garmin range request fails (new sync flow)
+
+**Problem:** the library splits a long range into several requests. When one fails, it returns the days fetched before it together with the error, but our code drops them (`health.toDays`, the garminconnector's `Activities`). In the new sync flow (`docs/designs/2026-12-18-garminsync-simplify-findings.md`) a fetch history checkpoint then can't move past a failed request.
+
+**Why not fixed:** we have never seen what these endpoints return with an error, so any handling would be a guess. Decided in the garminsync simplify brainstorm, 2026-12-18.
+
+**Look again when:** a `sync` row in `errors` comes from a range request (activities list, sleep, daily summary, HRV, VO2 max).
+
+**What to inspect then:** the error's code and message, what the response held, and whether the days fetched before it were valid. Add handling for that error once its shape is known.
