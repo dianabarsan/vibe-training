@@ -107,33 +107,32 @@ it elsewhere.
 
 ## The Data page
 
-After login, open the Data page. It shows what the sync is doing and what is
-stored: activities by type, health days (daily summaries, sleep, HRV, VO2 max),
-how far back the history goes, and a list of activities. A run expands to show
-its splits.
+After login, open the Data page. It has a Refresh button, the fetch history
+controls and a list of the latest activities. A run expands to show its splits.
+Splits are computed by the app from the run's data, so they can differ slightly
+from the laps your watch records in Garmin Connect.
 
-With a Garmin key, the app first loads the last 12 months, then keeps syncing.
-The first backfill takes a while (Garmin limits how fast it can be fetched) and
-the page updates by itself. Splits are computed by the app from the run's
-data, so they can differ slightly from the laps your watch records in Garmin
-Connect.
+**First run:** the sync does nothing until you fetch your history once. Pick a
+date in "Fetch history from" and press "Fetch history". The app then fetches
+everything from that date to today, one calendar month at a time per data type
+(sleep, daily summaries, HRV, VO2 max, then activities). Garmin limits how fast
+data can be fetched, so a long history takes a while. When it finishes, the
+normal sync takes over. If you upgrade from an earlier version, your stored data
+stays, but you also need to fetch your history once before the sync runs again.
+
+If a fetch history stops before the end (you pressed Stop, Garmin throttled it,
+a data type failed or the server stopped), press "Resume fetch history": it
+goes on from where each data type stopped. Nothing resumes it by itself.
 
 A sync runs when the server starts, when you open the app, every 15 minutes
-while the app is open, and when you press Refresh. A failed item gets 3
-attempts before it is skipped.
+while the app is open, and when you press Refresh. The first sync of each day
+catches up from the last successful one; later syncs that day fetch only today.
+A data type that fails three times in a day is skipped until the next day.
+While a sync runs the page says "Syncing…" and the buttons are disabled. If
+Garmin throttles the app, the sync waits 5 minutes and starts again by itself.
 
-To fetch one more year of history, call `POST /api/data/fetch-year` once by
-hand, when no sync is running (the Data page doesn't show that); a request
-while a sync runs is skipped. It needs your session cookie: log in in the browser, copy the `session`
-cookie value from the browser's developer tools, then run:
-
-```sh
-curl -X POST -b 'session=PASTE_COOKIE_VALUE' http://localhost:47813/api/data/fetch-year
-```
-
-If you serve the app over `https`, use that URL instead.
-
-The sync history is in the server log and in the `syncs` and `errors` tables
+The sync history is in the server log and in the `sync_log`, `sync_log_detail`
+and `errors` tables
 of the database. To see the latest errors:
 
 ```sh

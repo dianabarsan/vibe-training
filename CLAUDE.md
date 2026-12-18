@@ -81,7 +81,8 @@ One package per feature (decisions in `docs/designs/2026-12-13-refactor-findings
 - `internal/garminconnector/`: Garmin Connect API client; counts the requests it sends.
 - `internal/activities/`: activities and their splits: the `activities` and `splits` tables, fetching them from Garmin (called by the sync), the activity `/api/data` routes and the `list_activities` and `get_activity` tools.
 - `internal/health/`: daily health data: the `health_days` table, the health types, fetching them from Garmin (called by the sync), `GET /api/data/health-count` and the `get_sleep`, `get_daily`, `get_hrv` and `get_vo2max` tools.
-- `internal/garminsync/`: the Garmin sync: sync worker, the progress, sync, failure and refused-health-type tables and the sync `/api/data` routes. It registers no tools.
+- `internal/syncer/`: the Garmin sync: the worker (syncs and fetch history), the `sync_log`, `sync_log_detail` and `fetch_history` tables and the sync `/api/data` routes. It registers no tools.
+- `internal/garminsync/`: the old sync, no longer wired in; kept only for comparison with `internal/syncer` and deleted later. Its tests are not run.
 - `web/`: the React app; `web/embed.go` embeds the built files with `go:embed`.
 
 ## Commands

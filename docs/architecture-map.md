@@ -45,7 +45,7 @@ the database closes.
 |---|---|---|---|---|
 | `activities` | `activities`, `splits` | `GET /api/data/activities`, `…/activities/{id}/splits`, `…/activity-count` | `list_activities`, `get_activity` | — (the sync calls it) |
 | `health` | `health_days` | `GET /api/data/health-count` | `get_sleep`, `get_daily`, `get_hrv`, `get_vo2max` | daily health data |
-| `garminsync` | `sync_progress`, `syncs`, `sync_failures`, `refused_health_types` | `/api/data/sync-status`, `…/sync`, `…/sync/stop`, `…/fetch-year` | — | Garmin sync worker |
+| `syncer` | `sync_log`, `sync_log_detail`, `fetch_history` | `/api/data/sync-status`, `…/sync`, `…/sync/stop`, `…/fetch-history` | — | Garmin sync worker (syncs and fetch history) |
 | `chats` | `chats`, `messages` | `/api/chats*` | `get_chat` | chat turns, live streams |
 | `memories` | `about_me`, `memories`, `memory_archive` | `/api/memory*` | `remember`, `forget`, `get_about_me_history` | about-me splitter |
 | `history` | `documents` | `GET /api/history/status` | — | embedder |
@@ -94,26 +94,26 @@ erDiagram
         text day
         text raw "full Garmin JSON"
     }
-    sync_progress {
-        int id "always 1"
-        text backfill_from
-        text last_sync_at
-    }
-    syncs {
+    sync_log {
         int id PK
         text started_at
+        text ended_at
         text trigger
+        bool catchup
         text outcome
         bigint error_id FK
     }
-    sync_failures {
-        text item PK
-        int attempts
-        text reason
+    sync_log_detail {
+        bigint sync_id PK
+        text item_type PK "sleep, daily, hrv, vo2max, activities"
+        bool success
+        bool retry
     }
-    refused_health_types {
-        text type PK
+    fetch_history {
+        text item_type PK
         text from_day
+        text to_day
+        text checkpoint "next day to fetch"
     }
     errors {
         int id PK
@@ -123,7 +123,8 @@ erDiagram
         text code
         text message
     }
-    syncs }o--o| errors : "error_id"
+    sync_log }o--o| errors : "error_id"
+    sync_log ||--o{ sync_log_detail : "sync_id"
 
     %% Chats
     chats ||--o{ messages : "chat_id"
@@ -284,13 +285,13 @@ Everything under `/api/` except login and logout needs the login cookie.
 | `GET /healthz` | is the server up | — |
 | `POST /api/login`, `POST /api/logout` | log in / out (cookie) | — |
 | `GET /api/check-auth` | am I logged in | — |
-| `GET /api/data/sync-status` | sync state, retry time, skipped items, unavailable health types, history start | `sync_progress`, `syncs`, `sync_failures`, `errors` |
+| `GET /api/data/sync-status` | sync state, retry time, end of the last successful sync | `sync_log`, `sync_log_detail` |
 | `GET /api/data/activity-count` | stored activities per type, runs with splits | `activities`, `splits` |
 | `GET /api/data/health-count` | stored days per health type | `health_days` |
 | `GET /api/data/activities` | activity list | `activities` |
 | `GET /api/data/activities/{id}/splits` | one activity's splits | `splits` |
 | `POST /api/data/sync`, `POST /api/data/sync/stop` | start / stop a sync | Garmin → data tables |
-| `POST /api/data/fetch-year` | fetch an older year | Garmin → data tables |
+| `POST /api/data/fetch-history` | start (`{from}`) or resume (`{resume: true}`) a fetch history; 409/401/403/400 answer `{error, code}` | `fetch_history`, `sync_log`; Garmin → data tables |
 | `GET /api/chats` | chat list | `chats` |
 | `POST /api/chats` | start a chat with a first message | `chats`, `messages`, `documents` |
 | `GET /api/chats/status` | is a model set up (`llm_connected`) | — |
