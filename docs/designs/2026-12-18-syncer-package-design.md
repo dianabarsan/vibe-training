@@ -41,7 +41,7 @@ The types follow the Garmin calls the sync makes:
 
 | Type | Garmin call (via `garminconnector`) | Changes after it is recorded? |
 |---|---|---|
-| activities (with each run's splits) | `Activities(from, to)`, `Series(id)` | yes |
+| activities | `Activities(from, to)` (`Series(id)` on hold: see "Splits are not fetched for now") | yes |
 | sleep | `SleepRange` | yes (naps change today's entry) |
 | daily summary | `DailySummaries` | yes, during the day |
 | HRV | `HRVRange` | no |

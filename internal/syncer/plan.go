@@ -6,7 +6,7 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/health"
 )
 
-// typeActivities is the item type of activities and their splits.
+// typeActivities is the item type of activities.
 const typeActivities = "activities"
 
 // itemTypes are the data types the sync fetches, in the order it fetches
