@@ -22,7 +22,7 @@ sync), chat with your data (a Chat page), memory (a Memory page), and search of
 past chats. The stages:
 
 1. Bare app: Go server and React page in one program, with login.
-2. Garmin data in: 12-month backfill and ongoing sync, stored in SQLite.
+2. Garmin data in: a fetch history you start yourself, then ongoing sync, stored in SQLite.
 3. Chat with context: 3a design, 3b chat with data, 3c memory and 3d past search are done.
 4. Model evals: compare models on my data and set the default model.
 5. Dashboards and calculations: training history and health status.
@@ -126,10 +126,16 @@ goes on from where each data type stopped. Nothing resumes it by itself.
 
 A sync runs when the server starts, when you open the app, every 15 minutes
 while the app is open, and when you press Refresh. The first sync of each day
-catches up from the last successful one; later syncs that day fetch only today.
-A data type that fails three times in a day is skipped until the next day.
-While a sync runs the page says "Syncing…" and the buttons are disabled. If
-Garmin throttles the app, the sync waits 5 minutes and starts again by itself.
+catches up from the last successful one; later syncs that day fetch only today
+(sleep, daily summary and activities; HRV only until today's value is stored;
+VO2 max not again that day). A data type whose catch-up fails three times in a
+day (a throttle or a stop doesn't count) is skipped until the next day. While a
+sync runs the page says "Syncing…" and the buttons are disabled. If Garmin
+throttles the app, the sync waits 5 minutes (buttons still disabled) and starts
+again by itself. If Garmin rejects the key (401) or denies access to the data
+(403), syncing stops until the server restarts; the reason is in the server log
+and the `errors` table. A fetch history start date after today is refused with
+"bad date".
 
 The sync history is in the server log and in the `sync_log`, `sync_log_detail`
 and `errors` tables

@@ -65,6 +65,9 @@ same transaction as its tool row) and sets `errors.link_id`.
 
 Four groups. Lines are links between rows (the column that points to the
 other table is written on the line).
+`sync_log` also keeps the old `syncs` columns `from_day`, `to_day`,
+`activities`, `health_days` and `splits`; the syncer leaves them at their
+defaults, so they are left out below.
 
 ```mermaid
 erDiagram
@@ -98,6 +101,7 @@ erDiagram
         int id PK
         text started_at
         text ended_at
+        bigint duration_ms
         text trigger
         bool catchup
         text outcome
