@@ -10,10 +10,10 @@ Started 2026-12-18 from the syncer stage review, finding 6 (`docs/reviews/2026-1
 
 - Rows are not overwritten (2026-12-18).
 - `fetch_history` gets a `request_id` column, to tell requests apart (2026-12-18).
+- Nothing deletes `fetch_history` rows: not a new start, not a finish (2026-12-18).
 
 ## Open
 
-- Whether a finished fetch history also keeps its rows (asked, not answered).
 - How `request_id` is made and what the key is.
 - Which request a resume continues.
 - What a new start does while an earlier request is unfinished.
