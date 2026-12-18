@@ -153,4 +153,4 @@ A one-time script to carry over data worth keeping (old chats, memories) is like
 4. **`sync_log_detail.item_type` values** match the health type names in `internal/health` (`daily`, `sleep`, `hrv`, `vo2max`) plus `activities`.
 5. **Fetch history and normal syncs** share the one-sync-at-a-time rule: while a fetch history runs, a sync request is refused, as when any sync runs.
 6. **A fetch history the worker can't take now is refused with a reason** (owner, 2026-12-18): throttled before the retry time → 409 `throttled`; key rejected → 401 `key_rejected`; access denied → 403 `permissions_error`; no Garmin key → 401 `not_connected`; a sync request waiting in the queue → 409 `sync_queued`. The body is `{"error", "code"}`, as for `history_running`.
-6. **Garmin request count** (`RequestCount`, `RequestsSoFar` in error details) is kept in the error detail, as today.
+7. **Garmin request count** (`RequestCount`, `RequestsSoFar` in error details) is kept in the error detail, as today.
