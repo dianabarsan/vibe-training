@@ -141,3 +141,19 @@ func GetSplitCounts(ctx context.Context, database *db.DB) (done, total int, err 
 	}
 	return done, total, nil
 }
+
+func needsSplits(ctx context.Context, database *db.DB, activityID int64) (bool, error) {
+	var needs bool
+	err := database.SQL().QueryRowContext(
+		ctx,
+		`
+		SELECT EXISTS (
+			SELECT 1 FROM activities a
+			WHERE a.id = ? AND `+runningFilter+`
+				AND NOT a.no_splits
+				AND NOT EXISTS (SELECT 1 FROM splits sp WHERE sp.activity_id = a.id)
+		)`,
+		activityID,
+	).Scan(&needs)
+	return needs, err
+}

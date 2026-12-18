@@ -62,3 +62,18 @@ func GetDays(ctx context.Context, database *db.DB, healthType, fromDay, toDay st
 	}
 	return days, nil
 }
+
+// HasDay reports whether healthType is stored for day (YYYY-MM-DD).
+func HasDay(ctx context.Context, database *db.DB, healthType, day string) (bool, error) {
+	var stored bool
+	err := database.SQL().QueryRowContext(
+		ctx,
+		`SELECT EXISTS (SELECT 1 FROM health_days WHERE type = ? AND day = ?)`,
+		healthType,
+		day,
+	).Scan(&stored)
+	if err != nil {
+		return false, fmt.Errorf("is %s stored for %s: %w", healthType, day, err)
+	}
+	return stored, nil
+}

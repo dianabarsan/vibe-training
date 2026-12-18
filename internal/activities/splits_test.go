@@ -101,3 +101,43 @@ func TestSplitsReturnDatabaseErrors(t *testing.T) {
 		}
 	})
 }
+
+func TestNeedsSplits(t *testing.T) {
+	database := threeRunsAndStrength(t)
+	ctx := t.Context()
+	if err := activities.ReplaceSplits(ctx, database, 2, testSplits); err != nil {
+		t.Fatalf("ReplaceSplits: %v", err)
+	}
+	if err := activities.MarkNoSplits(ctx, database, 3); err != nil {
+		t.Fatalf("MarkNoSplits: %v", err)
+	}
+	for _, test := range []struct {
+		name string
+		id   int64
+		want bool
+	}{
+		{"run without splits", 1, true},
+		{"run with splits", 2, false},
+		{"run marked no splits", 3, false},
+		{"not a run", 4, false},
+		{"unknown", 99, false},
+	} {
+		got, err := activities.NeedsSplits(ctx, database, test.id)
+		if err != nil {
+			t.Fatalf("%s: NeedsSplits: %v", test.name, err)
+		}
+		if got != test.want {
+			t.Errorf("%s: NeedsSplits(%d) = %v, want %v", test.name, test.id, got, test.want)
+		}
+	}
+}
+
+func TestNeedsSplitsReportsStoreErrors(t *testing.T) {
+	database := openStore(t)
+	if err := database.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if _, err := activities.NeedsSplits(t.Context(), database, 1); err == nil {
+		t.Error("NeedsSplits on a closed database succeeded")
+	}
+}

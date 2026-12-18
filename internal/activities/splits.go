@@ -68,6 +68,16 @@ func GetRunsNeedingSplits(ctx context.Context, database *db.DB, limit int) ([]in
 	return ids, nil
 }
 
+// NeedsSplits reports whether activityID is a stored run with no splits and
+// no no-splits mark: a new or changed run, or one whose splits failed before.
+func NeedsSplits(ctx context.Context, database *db.DB, activityID int64) (bool, error) {
+	needs, err := needsSplits(ctx, database, activityID)
+	if err != nil {
+		return false, fmt.Errorf("does activity %d need splits: %w", activityID, err)
+	}
+	return needs, nil
+}
+
 // FetchSplits asks Garmin for run id's samples and computes its 1 km splits.
 // A run without distance gives garminconnect.ErrNoDistance; Garmin's own
 // errors come back as they are.

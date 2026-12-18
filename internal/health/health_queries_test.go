@@ -82,6 +82,33 @@ func TestHealthQueriesReturnDatabaseErrors(t *testing.T) {
 				return health.UpsertDay(ctx, database, health.TypeSleep, "2026-12-01", []byte("{}"))
 			},
 			"GetCountsByType": func() error { _, err := health.GetCountsByType(ctx, database); return err },
+			"HasDay": func() error {
+				_, err := health.HasDay(ctx, database, health.TypeHRV, "2026-12-18")
+				return err
+			},
 		}
 	})
+}
+
+func TestHasDay(t *testing.T) {
+	database := openStore(t)
+	if err := health.UpsertDay(t.Context(), database, health.TypeHRV, "2026-12-18", []byte("{}")); err != nil {
+		t.Fatalf("UpsertDay: %v", err)
+	}
+	for _, test := range []struct {
+		healthType, day string
+		want            bool
+	}{
+		{health.TypeHRV, "2026-12-18", true},
+		{health.TypeHRV, "2026-12-17", false},
+		{health.TypeSleep, "2026-12-18", false},
+	} {
+		got, err := health.HasDay(t.Context(), database, test.healthType, test.day)
+		if err != nil {
+			t.Fatalf("HasDay: %v", err)
+		}
+		if got != test.want {
+			t.Errorf("HasDay(%s, %s) = %v, want %v", test.healthType, test.day, got, test.want)
+		}
+	}
 }
