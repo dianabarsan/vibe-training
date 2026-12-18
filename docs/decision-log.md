@@ -179,3 +179,8 @@ Copied from the plan's working ledger, 2026-12-16.
 - Syncer Task 4: `health.HasDay` built in Task 4 instead of Task 5, because Task 4's fetch tests use it; plan updated. Cost if wrong: none.
 - Syncer Task 4: the fake Garmin is in `internal/syncer/fake_garmin_test.go`, and all fetch tests in one `fetch_internal_test.go`, instead of `helpers_test.go` and three test files as planned, to keep each file to one subject. Cost if wrong: files move.
 - Syncer Task 4: a failed database write is wrapped in an `errStore` type so `failed` records code `store` (the plan names the code but not how to tell the errors apart). Cost if wrong: error codes change.
+- Syncer Task 5: `run.errorID` (set by `failed`) carries the errors row id that `finishSync` links for a 401 or 403; the plan names the id but not how it reaches the worker. Cost if wrong: a small refactor.
+- Syncer Task 5: `Worker` has no `running` field and `request` no `history` field yet; `stopRun != nil` says a run is going, and Task 6 adds `history`. Cost if wrong: none.
+- Syncer Task 5: a shutdown in the middle of a sync writes nothing more; the row stays open and the next start closes it as `interrupted`. The plan only covers Stop. Cost if wrong: a stopped-by-shutdown sync shows as interrupted instead of stopped.
+- Syncer Task 5: the `interrupted` errors row has an empty detail (no item type applies). Cost if wrong: debug tools that parse every sync detail skip it.
+- Syncer Task 5: added tests beyond the plan (Sync ignored while syncing, shutdown during a sync and during a throttle wait, not connected, store errors logged) to pin those paths and reach the coverage bar. Cost if wrong: none.
