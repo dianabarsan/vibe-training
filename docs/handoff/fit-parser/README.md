@@ -1,0 +1,16 @@
+# FIT parser handoff
+
+Starter files for the FIT parser repo. Copy everything under `repo/` into the new repo's root:
+
+```
+cp -r docs/handoff/fit-parser/repo/. <new-repo>/
+```
+
+- `CLAUDE.md`: how we work (copied from vibe-training, trimmed to a library).
+- `docs/brief.md`: what vibe-training needs and what we know about the files. Nothing in it is decided.
+- `docs/guidelines/go.md`, `review.md`: the Go rules and the review loop.
+- `docs/guidelines/structure.md`: rules for keeping the code untangled, and for file and variable names, from the sync rebuild.
+- `.golangci.yml`, `Makefile`: lint and test setup. Set gci's local prefix once the module path is chosen.
+- `docs/decision-log.md`, `docs/future-issues.md`: empty logs to start.
+
+The sample FIT file is not included (it holds GPS positions). It is in the session scratchpad and can be downloaded again with `DownloadActivity`.
