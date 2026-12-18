@@ -136,3 +136,13 @@ failed batch is that id and the next pending pieces up to the count.
 **Look again when:** the log noise gets in the way, or stopped syncs need their own error code.
 
 **What to inspect then:** the log lines of a stopped sync; a check of `ctx.Err()` at the top of the splits loop would end it.
+
+## A sync request can queue one extra sync in two short windows (syncer)
+
+**Problem:** in `internal/syncer`'s worker, (1) between taking a request and starting the sync the state is still `idle`, so a second `Sync` in that gap queues one more sync; (2) a `Sync` that lands after `RetryAt` but before the throttle wait's timer fires is queued and runs right after the `throttle_retry` sync. Each window lasts microseconds; the cost is one extra today-only sync.
+
+**Why not fixed:** no data is lost or wrong. Owner's call, 2026-12-18.
+
+**Look again when:** `sync_log` shows two syncs back to back with no reason, or Garmin request counts matter.
+
+**What to inspect then:** the triggers and start times of the back-to-back rows; setting the state to `syncing` when the request is taken would close the first window.
