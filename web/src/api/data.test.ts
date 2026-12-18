@@ -171,6 +171,7 @@ test.each([
   [401, "key_rejected"],
   [401, "not_connected"],
   [403, "permissions_error"],
+  [400, "bad_date"],
 ] as const)(
   "fetchHistory turns a %d %s into a FetchHistoryError",
   async (code, errorCode) => {
@@ -195,7 +196,7 @@ test("fetchHistory treats a 401 without a known code as a lost session", async (
 });
 
 test.each([
-  ["a 400", jsonResponse({ error: "bad date" }, 400)],
+  ["a 400 without a code", jsonResponse({ error: "bad request" }, 400)],
   [
     "a 409 with an unknown code",
     jsonResponse({ error: "x", code: "odd" }, 409),

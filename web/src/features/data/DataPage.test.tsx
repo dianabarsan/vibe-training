@@ -352,6 +352,7 @@ test("shows no status panel", async () => {
 
   await screen.findByRole("button", { name: "Refresh" });
   expect(screen.queryByText(/Last sync/)).not.toBeInTheDocument();
+  expect(screen.queryByRole("status")).not.toBeInTheDocument();
   expect(
     screen.queryByText(/Not available from Garmin/),
   ).not.toBeInTheDocument();
@@ -482,3 +483,43 @@ test.each(["key_rejected", "not_connected"] as const)(
     expect(onUnauthorized).not.toHaveBeenCalled();
   },
 );
+
+test("while syncing, says so and disables the fetch history buttons", async () => {
+  givenData({ state: "syncing" });
+  renderPage();
+
+  expect(await screen.findByRole("status")).toHaveTextContent("Syncing…");
+  fireEvent.change(screen.getByLabelText("Fetch history from"), {
+    target: { value: "2026-01-01" },
+  });
+  expect(screen.getByRole("button", { name: "Fetch history" })).toBeDisabled();
+  expect(
+    screen.getByRole("button", { name: "Resume fetch history" }),
+  ).toBeDisabled();
+});
+
+test("when idle, the fetch history buttons are enabled", async () => {
+  givenData({ state: "idle" });
+  renderPage();
+
+  expect(
+    await screen.findByRole("button", { name: "Resume fetch history" }),
+  ).toBeEnabled();
+  expect(screen.queryByText("Syncing…")).not.toBeInTheDocument();
+});
+
+test("a bad date shows the server's message", async () => {
+  givenData();
+  vi.mocked(fetchHistory).mockRejectedValue(
+    new FetchHistoryError("bad date", "bad_date"),
+  );
+  renderPage();
+  const user = userEvent.setup();
+
+  fireEvent.change(await screen.findByLabelText("Fetch history from"), {
+    target: { value: "2099-01-01" },
+  });
+  await user.click(screen.getByRole("button", { name: "Fetch history" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("bad date");
+});

@@ -28,8 +28,8 @@ export function DataPage({ onBack, onSync }: DataPageProps) {
     // Show the running state without waiting for the next poll.
     onSuccess: () => queryClient.invalidateQueries({ queryKey: statusKey }),
   });
-  const isWorking =
-    status.data?.state === "syncing" || status.data?.state === "throttled";
+  const isSyncing = status.data?.state === "syncing";
+  const isWorking = isSyncing || status.data?.state === "throttled";
 
   return (
     <main>
@@ -45,6 +45,7 @@ export function DataPage({ onBack, onSync }: DataPageProps) {
       {status.isPending && <p>Loading…</p>}
       {status.data && (
         <>
+          {isSyncing && <p role="status">Syncing…</p>}
           <div className="actions">
             <button
               type="button"
@@ -68,14 +69,14 @@ export function DataPage({ onBack, onSync }: DataPageProps) {
             </label>
             <button
               type="button"
-              disabled={from === "" || history.isPending}
+              disabled={from === "" || isSyncing || history.isPending}
               onClick={() => history.mutate({ from, resume: false })}
             >
               Fetch history
             </button>
             <button
               type="button"
-              disabled={history.isPending}
+              disabled={isSyncing || history.isPending}
               onClick={() => history.mutate({ from: "", resume: true })}
             >
               Resume fetch history

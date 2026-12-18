@@ -105,7 +105,7 @@ func (feature *Feature) fetchHistory(writer http.ResponseWriter, request *http.R
 	if !body.Resume {
 		day, err := parseDay(body.From)
 		if err != nil || day.After(dayOf(feature.worker.now(), feature.worker.location)) {
-			server.WriteError(writer, http.StatusBadRequest, "bad date")
+			server.WriteErrorCode(writer, http.StatusBadRequest, "bad_date", "bad date")
 			return
 		}
 		from = day

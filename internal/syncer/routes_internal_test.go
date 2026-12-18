@@ -185,8 +185,8 @@ func TestFetchHistoryRouteBadDate(t *testing.T) {
 	fixture := newRouteFixture(t)
 	for _, body := range []string{`{}`, `{"from":""}`, `{"from":"2026-13-01"}`, `{"from":"2026-12-19"}`} {
 		recorder := fixture.call(http.MethodPost, "/api/data/fetch-history", body)
-		if got := answer(t, recorder); recorder.Code != http.StatusBadRequest || got["error"] != "bad date" {
-			t.Errorf("%s: %d %v, want 400 bad date", body, recorder.Code, got)
+		if got := answer(t, recorder); recorder.Code != http.StatusBadRequest || got["error"] != "bad date" || got["code"] != "bad_date" {
+			t.Errorf("%s: %d %v, want 400 bad date with code bad_date", body, recorder.Code, got)
 		}
 	}
 	if recorder := fixture.call(http.MethodPost, "/api/data/fetch-history", `{"from":"2026-12-18","extra":1}`); recorder.Code != http.StatusBadRequest {

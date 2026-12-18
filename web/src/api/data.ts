@@ -128,11 +128,12 @@ const fetchHistoryCodes = [
   "permissions_error",
   "not_connected",
   "sync_queued",
+  "bad_date",
 ] as const;
 
 export type FetchHistoryCode = (typeof fetchHistoryCodes)[number];
 
-/** The server refused a fetch history; message is the server's text. */
+/** The server refused a fetch history (or its date); message is the server's text. */
 export class FetchHistoryError extends Error {
   readonly code: FetchHistoryCode;
 

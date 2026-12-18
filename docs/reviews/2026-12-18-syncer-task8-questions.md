@@ -40,7 +40,7 @@ Today the list reloads when `lastSyncAt` changes and when the page is opened aga
 
 **Question:** does "a reload is fine" mean the page stays as it is now (the user reloads the page to see activities from a partly failed sync), or that the list should reload after every sync that ends, failed types or not?
 
-Answer:
+Answer: page stays as it is (owner, 2026-12-18).
 
 ### 2a. Telling a fetch history from a normal sync
 
@@ -50,7 +50,7 @@ Also, "Refresh" is disabled while `syncing` and while `throttled` (the 5-minute 
 
 **Question:** should the page say "fetch history running" only for a fetch history (which needs the server to say which kind of run is going), or show one message for any run? And should the fetch history buttons also be disabled while `throttled`?
 
-Answer:
+Answer: for now it's ok that it says syncing (owner, 2026-12-18).
 
 ### 3a. Today as the start date, and the message
 
@@ -58,4 +58,4 @@ The endpoint already answers 400 `bad date` for a date after today; today itself
 
 **Question:** should today be refused as well? And should the page show the server's "bad date" text (or another message) instead of the general alert?
 
-Answer:
+Answer: the server returns 400 and the page shows bad date. When the UI is designed, the date picker won't allow a future date; that comes later (owner, 2026-12-18).
