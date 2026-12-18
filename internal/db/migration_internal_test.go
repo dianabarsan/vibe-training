@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -130,6 +131,19 @@ func openAtVersion(t *testing.T, version int64) *sql.DB {
 	return conn
 }
 
+// migrateTo migrates conn up to version, for tests of a migration that a
+// later one changes again.
+func migrateTo(t *testing.T, conn *sql.DB, version int64) {
+	t.Helper()
+	provider, err := newProvider(conn)
+	if err != nil {
+		t.Fatalf("newProvider: %v", err)
+	}
+	if _, err := provider.UpTo(t.Context(), version); err != nil {
+		t.Fatalf("migrate to %d: %v", version, err)
+	}
+}
+
 type movedError struct {
 	At, Code, Message, Detail string
 	LinkNull                  bool
@@ -149,9 +163,7 @@ func TestMigrationMovesSyncLogIntoErrors(t *testing.T) {
 			t.Fatalf("%s: %v", query, err)
 		}
 	}
-	if err := migrate(t.Context(), conn); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
+	migrateTo(t, conn, 5)
 
 	got := movedErrors(t, conn)
 	want := []movedError{
@@ -243,9 +255,7 @@ func TestMigrationRenamesKindToType(t *testing.T) {
 			t.Fatalf("%s: %v", table.insert, err)
 		}
 	}
-	if err := migrate(t.Context(), conn); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
+	migrateTo(t, conn, 11)
 
 	for _, table := range kindTables {
 		var value string
@@ -272,4 +282,41 @@ func hasIndex(t *testing.T, conn *sql.DB, name string) bool {
 		t.Fatalf("look up index %s: %v", name, err)
 	}
 	return count == 1
+}
+
+func TestMigrationSyncLog(t *testing.T) {
+	conn := openAtVersion(t, 11)
+	if _, err := conn.ExecContext(
+		t.Context(),
+		"INSERT INTO syncs (started_at, trigger) VALUES ('2026-12-18T08:00:00.000000000Z', 'app_open')",
+	); err != nil {
+		t.Fatalf("insert sync: %v", err)
+	}
+
+	if err := migrate(t.Context(), conn); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	var trigger string
+	var catchup bool
+	if err := conn.QueryRowContext(t.Context(), "SELECT trigger, catchup FROM sync_log").Scan(&trigger, &catchup); err != nil {
+		t.Fatalf("read sync_log: %v", err)
+	}
+	if trigger != "app_open" || catchup {
+		t.Errorf("sync_log row = (%q, %v), want (\"app_open\", false)", trigger, catchup)
+	}
+	for _, statement := range []string{
+		"INSERT INTO sync_log_detail (sync_id, item_type) VALUES (1, 'sleep')",
+		"INSERT INTO fetch_history VALUES ('sleep', '2026-01-01', '2026-12-18', '2026-01-01')",
+	} {
+		if _, err := conn.ExecContext(t.Context(), statement); err != nil {
+			t.Errorf("%s: %v", statement, err)
+		}
+	}
+	for _, table := range []string{"syncs", "sync_progress", "sync_failures", "refused_health_types"} {
+		_, err := conn.ExecContext(t.Context(), "SELECT 1 FROM "+table)
+		if err == nil || !strings.Contains(err.Error(), "no such table") {
+			t.Errorf("SELECT from %s: err = %v, want no such table", table, err)
+		}
+	}
 }
