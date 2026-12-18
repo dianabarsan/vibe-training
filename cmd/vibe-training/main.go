@@ -20,7 +20,6 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/config"
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/garminconnector"
-	"github.com/dianabarsan/vibe-training/internal/garminsync"
 	"github.com/dianabarsan/vibe-training/internal/health"
 	"github.com/dianabarsan/vibe-training/internal/history"
 	"github.com/dianabarsan/vibe-training/internal/llmconnector"
@@ -29,6 +28,7 @@ import (
 	// Registers search_past; search has no routes, so nothing else imports it.
 	_ "github.com/dianabarsan/vibe-training/internal/search"
 	"github.com/dianabarsan/vibe-training/internal/server"
+	"github.com/dianabarsan/vibe-training/internal/syncer"
 	"github.com/dianabarsan/vibe-training/web"
 )
 
@@ -97,7 +97,7 @@ func startFeatures(cfg config.Config, database *db.DB) ([]server.Feature, func()
 
 	activityFeature := activities.Start(env, model, garmin)
 	healthFeature := health.Start(env, model, garmin)
-	garminSync := garminsync.Start(env, model, garmin)
+	garminSync := syncer.Start(env, model, garmin)
 	historyFeature := history.Start(env, model, garmin, waker)
 	memoryFeature := memories.Start(env, model, garmin, waker)
 	tools := llmtools.Build(env, model, garmin)

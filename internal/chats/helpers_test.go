@@ -21,11 +21,11 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/config"
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/errorlog"
-	"github.com/dianabarsan/vibe-training/internal/garminsync"
 	"github.com/dianabarsan/vibe-training/internal/history"
 	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 	"github.com/dianabarsan/vibe-training/internal/llmtools"
 	"github.com/dianabarsan/vibe-training/internal/search"
+	"github.com/dianabarsan/vibe-training/internal/syncer"
 )
 
 // testZone is the owner's zone in these tests: UTC+2, like Bucharest in winter.
@@ -501,11 +501,11 @@ func (model *fakeModel) toolsOf(index int) []llmconnector.Tool {
 // Status call only.
 type fakeSync struct {
 	mutex  sync.Mutex
-	status garminsync.Status
+	status syncer.Status
 	hook   func()
 }
 
-func (fake *fakeSync) Status(context.Context) garminsync.Status {
+func (fake *fakeSync) Status(context.Context) syncer.Status {
 	fake.mutex.Lock()
 	status, hook := fake.status, fake.hook
 	fake.hook = nil
@@ -516,7 +516,7 @@ func (fake *fakeSync) Status(context.Context) garminsync.Status {
 	return status
 }
 
-func (fake *fakeSync) set(status garminsync.Status) {
+func (fake *fakeSync) set(status syncer.Status) {
 	fake.mutex.Lock()
 	defer fake.mutex.Unlock()
 	fake.status = status

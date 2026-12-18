@@ -65,3 +65,21 @@ func TestInternalErrorHidesDetails(t *testing.T) {
 		t.Errorf("Content-Type = %q", got)
 	}
 }
+
+func TestWriteErrorCode(t *testing.T) {
+	recorder := httptest.NewRecorder()
+
+	server.WriteErrorCode(recorder, http.StatusConflict, "history_running", "a fetch history is already running")
+
+	var body map[string]string
+	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
+		t.Fatalf("body %q: %v", recorder.Body, err)
+	}
+	want := map[string]string{"error": "a fetch history is already running", "code": "history_running"}
+	if recorder.Code != http.StatusConflict || len(body) != 2 || body["error"] != want["error"] || body["code"] != want["code"] {
+		t.Errorf("answer = %d %v, want 409 %v", recorder.Code, body, want)
+	}
+	if got := recorder.Header().Get("Content-Type"); got != "application/json" {
+		t.Errorf("Content-Type = %q", got)
+	}
+}

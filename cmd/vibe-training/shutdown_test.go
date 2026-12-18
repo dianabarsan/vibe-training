@@ -104,8 +104,8 @@ func freePort(t *testing.T) string {
 // TestShutdownOrder runs the whole app, starts a chat whose turn is still
 // waiting on the model while a Garmin sync is still waiting on Garmin, and
 // stops the app. The features stop before the database closes: nothing logs
-// "database is closed", the user's row is kept and the sync is recorded as
-// stopped by the server.
+// "database is closed", the user's row is kept and the sync's row is left
+// open, for the next start to close as interrupted.
 func TestShutdownOrder(t *testing.T) {
 	const password = "correct horse"
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.MinCost)
@@ -128,6 +128,7 @@ func TestShutdownOrder(t *testing.T) {
 		SearchCutoff:   0.35,
 		Location:       time.UTC,
 	}
+	seedCatchup(t, cfg)
 	logs := &lockedBuffer{}
 	logger := slog.New(slog.NewTextHandler(logs, nil))
 	previous := slog.Default()
@@ -200,12 +201,42 @@ func TestShutdownOrder(t *testing.T) {
 	}
 	var count int
 	var ended bool
-	var outcome string
-	var errorID int64
-	query := `SELECT COUNT(*), MAX(ended_at IS NOT NULL), MAX(outcome), MAX(error_id) FROM syncs`
-	err = database.SQL().QueryRowContext(t.Context(), query).Scan(&count, &ended, &outcome, &errorID)
-	if err != nil || count != 1 || !ended || outcome != "failed" || errorID == 0 {
-		t.Errorf("syncs: count %d, ended %v, outcome %q, error %d, %v; want one closed as failed with the interrupted error",
-			count, ended, outcome, errorID, err)
+	query := `SELECT COUNT(*), (SELECT ended_at IS NOT NULL FROM sync_log ORDER BY id DESC LIMIT 1) FROM sync_log`
+	err = database.SQL().QueryRowContext(t.Context(), query).Scan(&count, &ended)
+	if err != nil || count != 2 || ended {
+		t.Errorf("sync_log: count %d, newest ended %v, %v; want the seed and one open sync", count, ended, err)
+	}
+}
+
+// seedCatchup stores a successful catch-up from yesterday, so the app's first
+// sync calls Garmin (a fresh install syncs nothing).
+func seedCatchup(t *testing.T, cfg config.Config) {
+	t.Helper()
+	database, err := db.Open(t.Context(), cfg.DatabasePath, cfg.Location)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer func() { _ = database.Close() }()
+	at := db.FormatTime(time.Now().Add(-24 * time.Hour))
+	var id int64
+	err = database.SQL().QueryRowContext(
+		t.Context(),
+		`INSERT INTO sync_log (started_at, ended_at, trigger, outcome, catchup) VALUES (?, ?, 'server_start', 'done', TRUE) RETURNING id`,
+		at,
+		at,
+	).Scan(&id)
+	if err != nil {
+		t.Fatalf("seed sync_log: %v", err)
+	}
+	for _, itemType := range []string{"sleep", "daily", "hrv", "vo2max", "activities"} {
+		_, err := database.SQL().ExecContext(
+			t.Context(),
+			`INSERT INTO sync_log_detail (sync_id, item_type, success) VALUES (?, ?, TRUE)`,
+			id,
+			itemType,
+		)
+		if err != nil {
+			t.Fatalf("seed sync_log_detail: %v", err)
+		}
 	}
 }

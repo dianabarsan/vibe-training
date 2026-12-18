@@ -12,10 +12,10 @@ import (
 
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/errorlog"
-	"github.com/dianabarsan/vibe-training/internal/garminsync"
 	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 	"github.com/dianabarsan/vibe-training/internal/llmtools"
 	"github.com/dianabarsan/vibe-training/internal/memories"
+	"github.com/dianabarsan/vibe-training/internal/syncer"
 )
 
 const (
@@ -44,7 +44,7 @@ type Model interface {
 // SyncState reports the sync worker's status. Chat only reads it: a turn
 // never waits for a sync.
 type SyncState interface {
-	Status(ctx context.Context) garminsync.Status
+	Status(ctx context.Context) syncer.Status
 }
 
 // Waker is told after each saved row, so new pieces get embedded;
@@ -247,7 +247,7 @@ func (service *Service) check(text string) error {
 }
 
 // userMessage builds a user row seen with the sync state status.
-func (service *Service) userMessage(chatID int64, turn int, text string, status garminsync.Status) Message {
+func (service *Service) userMessage(chatID int64, turn int, text string, status syncer.Status) Message {
 	message := Message{ChatID: chatID, Turn: turn, Role: roleUser, Content: text}
 	applyStatus(&message, status)
 	message.CreatedAt = service.now()
@@ -256,7 +256,7 @@ func (service *Service) userMessage(chatID int64, turn int, text string, status 
 
 // applyStatus sets message's sync fields from status: the same value as the
 // prompt's data line for that model call.
-func applyStatus(message *Message, status garminsync.Status) {
+func applyStatus(message *Message, status syncer.Status) {
 	message.SyncID = status.LastSyncID
 	message.DataFresh = status.LastSyncDone
 }

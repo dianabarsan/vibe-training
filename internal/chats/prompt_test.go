@@ -9,8 +9,8 @@ import (
 
 	"github.com/dianabarsan/vibe-training/internal/chats"
 	"github.com/dianabarsan/vibe-training/internal/db"
-	"github.com/dianabarsan/vibe-training/internal/garminsync"
 	"github.com/dianabarsan/vibe-training/internal/memories"
+	"github.com/dianabarsan/vibe-training/internal/syncer"
 )
 
 func TestPromptHasDateAndTypes(t *testing.T) {
@@ -63,13 +63,13 @@ func TestPromptDataLine(t *testing.T) {
 		harness := newHarness(t)
 		failed := mustStartSync(t, harness.database)
 		done := mustStartSync(t, harness.database)
-		harness.sync.set(garminsync.Status{State: garminsync.StateIdle, LastSyncID: failed, LastSyncDone: false})
+		harness.sync.set(syncer.Status{State: syncer.StateIdle, LastSyncID: failed, LastSyncDone: false})
 		harness.model.script = []step{
 			{
 				reply: toolCall("call_1", "get_sleep", sleepRange),
 				before: func(context.Context) {
 					harness.sync.set(
-						garminsync.Status{State: garminsync.StateUpToDate, LastSyncID: done, LastSyncDone: true},
+						syncer.Status{State: syncer.StateIdle, LastSyncID: done, LastSyncDone: true},
 					)
 				},
 			},
@@ -98,12 +98,17 @@ func dataLine(prompt string) string {
 	return ""
 }
 
-// mustStartSync opens a syncs row and returns its id.
+// mustStartSync opens a sync_log row and returns its id.
 func mustStartSync(t *testing.T, database *db.DB) int64 {
 	t.Helper()
-	id, err := garminsync.StartSync(t.Context(), database, garminsync.TriggerServerStart, testNow)
+	var id int64
+	err := database.SQL().QueryRowContext(
+		t.Context(),
+		`INSERT INTO sync_log (started_at, trigger) VALUES (?, 'server_start') RETURNING id`,
+		db.FormatTime(testNow),
+	).Scan(&id)
 	if err != nil {
-		t.Fatalf("StartSync: %v", err)
+		t.Fatalf("add sync_log row: %v", err)
 	}
 	return id
 }
@@ -113,13 +118,13 @@ func TestTurnRowsCarrySyncState(t *testing.T) {
 		harness := newHarness(t)
 		running := mustStartSync(t, harness.database)
 		done := mustStartSync(t, harness.database)
-		harness.sync.set(garminsync.Status{State: garminsync.StateSyncing, LastSyncID: running})
+		harness.sync.set(syncer.Status{State: syncer.StateSyncing, LastSyncID: running})
 		harness.model.script = []step{
 			{
 				reply: toolCall("call_1", "get_sleep", sleepRange),
 				before: func(context.Context) {
 					harness.sync.set(
-						garminsync.Status{State: garminsync.StateUpToDate, LastSyncID: done, LastSyncDone: true},
+						syncer.Status{State: syncer.StateIdle, LastSyncID: done, LastSyncDone: true},
 					)
 				},
 			},

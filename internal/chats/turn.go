@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/errorlog"
-	"github.com/dianabarsan/vibe-training/internal/garminsync"
 	"github.com/dianabarsan/vibe-training/internal/llmconnector"
 	"github.com/dianabarsan/vibe-training/internal/memories"
+	"github.com/dianabarsan/vibe-training/internal/syncer"
 )
 
 const (
@@ -145,7 +145,7 @@ func (service *Service) conversation(
 	chatID int64,
 	turn int,
 	round int,
-	status garminsync.Status,
+	status syncer.Status,
 ) ([]llmconnector.Message, []llmconnector.Tool, error) {
 	rows, err := GetMessages(ctx, service.database, chatID, 0)
 	if err != nil {

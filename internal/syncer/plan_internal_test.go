@@ -1,6 +1,7 @@
 package syncer
 
 import (
+	"maps"
 	"slices"
 	"testing"
 	"time"
@@ -14,9 +15,7 @@ func histories(every typeHistory, overrides map[string]typeHistory) map[string]t
 	for _, itemType := range itemTypes {
 		out[itemType] = every
 	}
-	for itemType, history := range overrides {
-		out[itemType] = history
-	}
+	maps.Copy(out, overrides)
 	return out
 }
 

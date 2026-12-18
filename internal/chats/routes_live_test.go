@@ -12,8 +12,8 @@ import (
 
 	"github.com/dianabarsan/vibe-training/internal/chats"
 	"github.com/dianabarsan/vibe-training/internal/db"
-	"github.com/dianabarsan/vibe-training/internal/garminsync"
 	"github.com/dianabarsan/vibe-training/internal/llmconnector"
+	"github.com/dianabarsan/vibe-training/internal/syncer"
 )
 
 type answerModel struct{}
@@ -24,8 +24,8 @@ func (answerModel) Chat(context.Context, []llmconnector.Message, []llmconnector.
 
 type idleSync struct{}
 
-func (idleSync) Status(context.Context) garminsync.Status {
-	return garminsync.Status{State: garminsync.StateIdle}
+func (idleSync) Status(context.Context) syncer.Status {
+	return syncer.Status{State: syncer.StateIdle}
 }
 
 // liveChats returns the real chat feature and service over a fresh store.

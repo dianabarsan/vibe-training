@@ -24,6 +24,12 @@ func WriteError(writer http.ResponseWriter, status int, message string) {
 	WriteJSON(writer, status, map[string]string{"error": message})
 }
 
+// WriteErrorCode answers status with {"error": message, "code": code}, for
+// errors the client tells apart by code.
+func WriteErrorCode(writer http.ResponseWriter, status int, code, message string) {
+	WriteJSON(writer, status, map[string]string{"error": message, "code": code})
+}
+
 // InternalError logs err under what and answers 500 without its details.
 func InternalError(writer http.ResponseWriter, what string, err error) {
 	slog.Error(what, "err", err)
