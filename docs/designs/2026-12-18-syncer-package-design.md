@@ -63,6 +63,8 @@ When a sync starts, it reads `sync_log` and `sync_log_detail`:
   - A repeated catch-up (an earlier one today failed) fetches only the types that failed; the types that already succeeded today are left out.
 - **Today only:** every later sync of the day fetches today again for activities, sleep and daily summary. HRV is asked again only for today's date, only while today's HRV hasn't arrived; once the day has passed it is ignored. VO2 max is only fetched once per day.
 
+A catch-up is one job per type over its whole range; it keeps no progress inside the range. A type that fails partway (a 429 after a long gap, say) is fetched again from its last successful catch-up next time; the days already stored stay. Accepted: it only costs repeated requests after a long gap (owner, 2026-12-18).
+
 A type's last successful catch-up is the start time of the newest catch-up sync in which that type's `sync_log_detail` row succeeded.
 
 ### Fresh install
