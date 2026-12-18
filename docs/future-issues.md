@@ -126,3 +126,13 @@ failed batch is that id and the next pending pieces up to the count.
 **Look again when:** a `sync` row in `errors` comes from a range request (activities list, sleep, daily summary, HRV, VO2 max).
 
 **What to inspect then:** the error's code and message, what the response held, and whether the days fetched before it were valid. Add handling for that error once its shape is known.
+
+## Stopping a sync during the splits loop logs one error per run left (syncer)
+
+**Problem:** when a sync is stopped while `internal/syncer` fetches splits, the loop goes on through the runs left. For each, the "does it need splits" database check fails at once with `context canceled`, and `failed` logs two lines (the failure, then the failed attempt to record it), tagged code `store` instead of a stop. No Garmin request is sent and no `errors` row is written; the returned error repeats `context canceled` once per run left.
+
+**Why not fixed:** only log noise, no lost data or wasted requests. Owner's call, 2026-12-18.
+
+**Look again when:** the log noise gets in the way, or stopped syncs need their own error code.
+
+**What to inspect then:** the log lines of a stopped sync; a check of `ctx.Err()` at the top of the splits loop would end it.
