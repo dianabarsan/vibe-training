@@ -23,8 +23,10 @@ Started 2026-12-18 from the syncer stage review, finding 6 (`docs/reviews/2026-1
 
 - A new start adds a new request; an earlier unfinished one stays and is never resumed (confirmed by the owner, 2026-12-18).
 - A clock set back is not handled: "don't set back the clock" (owner, 2026-12-18).
+- Two requests in the same millisecond are not handled: they won't happen (owner, 2026-12-18).
 
 ## Open
 
+Nothing.
 
-- Risk raised, not answered: milliseconds are coarser than the microsecond the owner judged; two requests in the same millisecond would share an id.
+
