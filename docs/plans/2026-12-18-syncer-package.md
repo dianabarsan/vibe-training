@@ -556,13 +556,21 @@ func ReadBody(writer http.ResponseWriter, request *http.Request, target any) boo
   var (
       errHistoryRunning  = errors.New("a fetch history is already running")
       errNothingToResume = errors.New("there is no fetch history to resume")
+      // The worker can't take a run now (owner, 2026-12-18).
+      errHistoryThrottled   = errors.New("garmin throttled the last run; try again after the retry time")
+      errHistoryKeyRejected = errors.New("garmin rejected the API key")
+      errHistoryForbidden   = errors.New("garmin denied access to data")
+      errNotConnected       = errors.New("no garmin key is configured")
+      errSyncQueued         = errors.New("a sync is waiting to start")
   )
   type historyRequest struct {
       from   time.Time // ignored when resume
       resume bool
   }
   // FetchHistory queues a fetch history run (trigger "fetch_history") under the one-run-at-a-time rule.
-  // errHistoryRunning while any run is going. resume = false: replaces the fetch_history rows
+  // errHistoryRunning while any run is going; errHistoryThrottled while throttled before
+  // RetryAt; errHistoryKeyRejected / errHistoryForbidden in those states; errNotConnected
+  // with no key; errSyncQueued while a normal sync request waits in the queue. resume = false: replaces the fetch_history rows
   // (from_day = from, to_day = today, checkpoint = from). resume = true: errNothingToResume when
   // fetch_history has no rows; otherwise goes on from the checkpoints.
   func (worker *Worker) FetchHistory(from time.Time, resume bool) error
@@ -591,6 +599,7 @@ func ReadBody(writer http.ResponseWriter, request *http.Request, target any) boo
   - `TestFetchHistoryResumesAfterStop`: `Stop` while Activities asks for December → activities `checkpoint` = 2026-12-01, the run's open rows `(false,true)`; `FetchHistory(time.Time{}, true)` asks Activities from 12-01, not 10-15.
   - `TestFetchHistoryRefusesSecond`: `FetchHistory` while a run is going → `errHistoryRunning`.
   - `TestFetchHistoryResumeWithNothing`: `FetchHistory(time.Time{}, true)` with no rows → `errNothingToResume`.
+  - `TestFetchHistoryRefusedByState`: throttled before `RetryAt` → `errHistoryThrottled`; `key_rejected` → `errHistoryKeyRejected`; `permissions_error` → `errHistoryForbidden`; not connected → `errNotConnected`; a queued `Sync` request → `errSyncQueued`. No `fetch_history` row is written in any of them.
   - `TestFetchHistoryNotRestartedByItself`: Sleep throttled in November → state `throttled`; after `RetryAt` passes, no new run starts by itself; `FetchHistory(_, true)` goes on from sleep's checkpoint.
   - `TestSyncIgnoresUnfinishedHistory`: with `fetch_history` rows and no catch-up row, `Sync("refresh")` makes no Garmin call.
   - `TestFetchHistoryFailedTypeGoesOn`: Sleep's November fails → sleep's checkpoint stays 2026-11-01, Dailies still walks to the end; no catch-up row is added.
@@ -627,12 +636,12 @@ func ReadBody(writer http.ResponseWriter, request *http.Request, target any) boo
   | `GET /api/data/sync-status` | — | 200 `{"state": string, "retryAt": RFC3339 \| null, "lastSyncAt": RFC3339 \| null}` (dropped: `skippedItems`, `unavailable`, `historyFrom`) |
   | `POST /api/data/sync` | `{"trigger": "app_open" \| "timer" \| "refresh" \| "new_chat"}` | 204; other trigger → 400 `{"error": "unknown trigger"}` (unchanged) |
   | `POST /api/data/sync/stop` | — | 204 (unchanged) |
-  | `POST /api/data/fetch-history` (new; replaces `POST /api/data/fetch-year`) | `{"from": "YYYY-MM-DD", "resume": bool}` | 202. `resume = false` with a missing, malformed or after-today `from` → 400 `{"error": "bad date"}`. `errHistoryRunning` → 409 `{"error": "a fetch history is already running", "code": "history_running"}`. `errNothingToResume` → 409 `{"error": "there is no fetch history to resume", "code": "nothing_to_resume"}`. |
+  | `POST /api/data/fetch-history` (new; replaces `POST /api/data/fetch-year`) | `{"from": "YYYY-MM-DD", "resume": bool}` | 202. `resume = false` with a missing, malformed or after-today `from` → 400 `{"error": "bad date"}`. `errHistoryRunning` → 409 `{"error": "a fetch history is already running", "code": "history_running"}`. `errNothingToResume` → 409 `{"error": "there is no fetch history to resume", "code": "nothing_to_resume"}`. Owner, 2026-12-18: `errHistoryThrottled` → 409 code `throttled`; `errHistoryKeyRejected` → 401 code `key_rejected`; `errHistoryForbidden` → 403 code `permissions_error`; `errNotConnected` → 401 code `not_connected`; `errSyncQueued` → 409 code `sync_queued`; each `error` is the Go error's text. |
 - `main.go`: today `garminSync := garminsync.Start(env, model, garmin)` (line 100), passed to `chats.Start(env, model, garmin, waker, garminSync, tools)` and to the server's feature list and shutdown. Replace with `syncer.Start(env, model, garmin)` in the same spots.
 - `internal/chats/service.go`: today `type SyncState interface { Status(ctx context.Context) garminsync.Status }`; becomes `syncer.Status`. Chat reads `status.LastSyncID` (saved as `messages.sync_id`) and `status.LastSyncDone` (the "data fresh" flag); same field names, so only the import changes. Test fakes in `routes_live_test.go` (`idleSync`) and `helpers_test.go` return `syncer.Status{State: syncer.StateIdle}`.
 - `cmd/vibe-training/main_test.go` `TestStartFeaturesServesEveryRoute`: remove `"POST /api/data/fetch-year"`, add `"POST /api/data/fetch-history"`; `"GET /api/data/sync-status"`, `"POST /api/data/sync"`, `"POST /api/data/sync/stop"` stay.
 
-- [ ] **Step 1: Write failing tests:** `TestWriteErrorCode` (body and status); `TestSyncStatusRoute` (keys `state`, `retryAt`, `lastSyncAt` only); `TestSyncRouteRejectsUnknownTrigger`; `TestFetchHistoryRoute` (202; then 409 code `history_running`; `resume: true` with nothing to resume → 409 code `nothing_to_resume`; `resume: true` without `from` → 202); `TestFetchHistoryRouteBadDate` (missing, `"2026-13-01"`, tomorrow → 400 `bad date`).
+- [ ] **Step 1: Write failing tests:** `TestWriteErrorCode` (body and status); `TestSyncStatusRoute` (keys `state`, `retryAt`, `lastSyncAt` only); `TestSyncRouteRejectsUnknownTrigger`; `TestFetchHistoryRoute` (202; then 409 code `history_running`; `resume: true` with nothing to resume → 409 code `nothing_to_resume`; `resume: true` without `from` → 202; each refused state → its status and code); `TestFetchHistoryRouteBadDate` (missing, `"2026-13-01"`, tomorrow → 400 `bad date`).
 - [ ] **Step 2: Run** → FAIL. **Step 3: Implement**, rewire `main.go` and `internal/chats` (import swap only).
 - [ ] **Step 4: Run** `make lint && make test-go` → PASS; `grep -rn garminsync cmd internal --include='*.go' | grep -v '^internal/garminsync/'` → no output.
 - [ ] **Step 5: Commit** `feat(syncer): routes, and wire syncer in place of garminsync`.
@@ -673,7 +682,7 @@ func ReadBody(writer http.ResponseWriter, request *http.Request, target any) boo
     lastSyncAt: string | null;
   };
   export function getStatus(): Promise<Status> // GET /api/data/sync-status
-  export class FetchHistoryError extends Error { code: "history_running" | "nothing_to_resume" }
+  export class FetchHistoryError extends Error { code: "history_running" | "nothing_to_resume" | "throttled" | "key_rejected" | "permissions_error" | "not_connected" | "sync_queued" }
   export async function fetchHistory(from: string, resume: boolean): Promise<void> // POST /api/data/fetch-history {from, resume}; 409 → throws FetchHistoryError with the server's message and code
   ```
 - `ActivityList` props today, query key `activitiesKey(lastSyncAt, stored)`:
