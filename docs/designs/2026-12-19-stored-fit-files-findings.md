@@ -22,12 +22,12 @@ Started by the owner after the FIT download findings (`2026-12-18-fit-download-f
 - **Privacy:** the files hold GPS positions and every heart-rate sample. They sit wherever the copy is kept and in every backup.
 - **Edited activities:** unknown whether Garmin's file changes when an activity is edited in Garmin Connect (distance, type). If it does, "never download twice" and "up to date" conflict.
 - **Deleted activities:** a catch-up deletes activities Garmin no longer lists; open what happens to their files.
-- **Which activities:** runs only, or every activity (strength, walks)?
 - **A file the library can't read:** keep it or not.
 
 ## Decided
 
 - The files are stored as blobs in the database (owner, 2026-12-19).
+- Only runs get their FIT file downloaded: `running`, `trail_running` and `treadmill_running`, because the point-by-point heart rate and speed are wanted, not just GPS (owner, 2026-12-19). Estimate for the past year's 189 runs (175 h), scaled from the 2026-12-16 run: about 25 MB zipped, about 61 MB unzipped.
 
 ## Open
 
