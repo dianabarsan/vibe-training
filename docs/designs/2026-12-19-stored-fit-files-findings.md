@@ -1,0 +1,31 @@
+# Stored FIT files: brainstorm record (2026-12-19)
+
+Started by the owner after the FIT download findings (`2026-12-18-fit-download-findings.md`) and the choice of `github.com/muktihari/fit` (`2026-12-19-muktihari-fit-evaluation.md`).
+
+## The owner's goal
+
+- The activity file download is expensive. A run's file is never downloaded twice.
+- The parsed result depends on the library's API and on how we compute things (splits, exports). A change there must not mean downloading the files again.
+- So `garmin-connect` also hands back the FIT file itself, and the file is **stored** (kept for use, not archived), so later computations read the stored file and never ask Garmin again.
+
+## Facts
+
+- `garmin-connect` already has `DownloadActivity(ctx, id, w io.Writer)`: it streams the original file (a ZIP holding `<id>_ACTIVITY.fit`) to any writer. The bytes are already available to the caller; what is missing is reading a FIT file the caller already holds.
+- Size: 147 KB zipped, 351 KB unzipped for one 1-hour run.
+
+## Risks raised (not answered)
+
+- **Storage size:** about 150 KB a run zipped; grows with every activity, forever. Where it lives decides backups and the Docker volume.
+- **Privacy:** the files hold GPS positions and every heart-rate sample. They sit wherever the copy is kept and in every backup.
+- **Edited activities:** unknown whether Garmin's file changes when an activity is edited in Garmin Connect (distance, type). If it does, "never download twice" and "up to date" conflict.
+- **Deleted activities:** a catch-up deletes activities Garmin no longer lists; open what happens to their files.
+- **Which activities:** runs only, or every activity (strength, walks)?
+- **A file the library can't read:** keep it or not.
+
+## Decided
+
+Nothing yet.
+
+## Open
+
+- Where the stored files live.
