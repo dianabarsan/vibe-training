@@ -21,7 +21,6 @@ Started by the owner after the FIT download findings (`2026-12-18-fit-download-f
 - **Storage size:** about 150 KB a run zipped; grows with every activity, forever. Where it lives decides backups and the Docker volume.
 - **Privacy:** the files hold GPS positions and every heart-rate sample. They sit wherever the copy is kept and in every backup.
 - **Edited activities:** unknown whether Garmin's file changes when an activity is edited in Garmin Connect (distance, type). If it does, "never download twice" and "up to date" conflict.
-- **Deleted activities:** a catch-up deletes activities Garmin no longer lists; open what happens to their files.
 - **A file the library can't read:** keep it or not.
 
 ## Decided
@@ -29,7 +28,8 @@ Started by the owner after the FIT download findings (`2026-12-18-fit-download-f
 - The files are stored as blobs in the database (owner, 2026-12-19).
 - Only runs get their FIT file downloaded: `running`, `trail_running` and `treadmill_running`, because the point-by-point heart rate and speed are wanted, not just GPS (owner, 2026-12-19). Estimate for the past year's 189 runs (175 h), scaled from the 2026-12-16 run: about 25 MB zipped, about 61 MB unzipped.
 - Files are stored zipped, as Garmin sends them; they are unzipped only to parse them (owner, 2026-12-19).
+- A stored file stays when its run is deleted (a catch-up deletes runs Garmin no longer lists); "we keep the file for now" (owner, 2026-12-19). Follows from it, not decided: the files can't be deleted along with the `activities` row, so how they are tied to it is open for the data design.
 
 ## Open
 
-- What happens to a stored file when its run is deleted (a catch-up deletes runs Garmin no longer lists).
+- Whether an edited run (changed in Garmin Connect) gets its file downloaded again.
