@@ -28,7 +28,8 @@ Started by the owner after the FIT download findings (`2026-12-18-fit-download-f
 
 - The files are stored as blobs in the database (owner, 2026-12-19).
 - Only runs get their FIT file downloaded: `running`, `trail_running` and `treadmill_running`, because the point-by-point heart rate and speed are wanted, not just GPS (owner, 2026-12-19). Estimate for the past year's 189 runs (175 h), scaled from the 2026-12-16 run: about 25 MB zipped, about 61 MB unzipped.
+- Files are stored zipped, as Garmin sends them; they are unzipped only to parse them (owner, 2026-12-19).
 
 ## Open
 
-- Zipped as Garmin sends them, or unzipped.
+- What happens to a stored file when its run is deleted (a catch-up deletes runs Garmin no longer lists).
