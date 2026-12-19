@@ -15,6 +15,9 @@ Started by the owner after the FIT download findings (`2026-12-18-fit-download-f
 
 ## Risks raised (not answered)
 
+- **Postgres:** standard SQL has no single blob type: SQLite takes `BLOB`, Postgres needs `BYTEA`. The `documents.embedding` column already has this gap (migration 10 notes the port changes it).
+- **Database size:** the database is 6.8 MB today. A year of activities is 686 (165 runs); at about 150 KB zipped each that is about 100 MB a year (25 MB for runs only), several times more unzipped. Every backup copies all of it.
+
 - **Storage size:** about 150 KB a run zipped; grows with every activity, forever. Where it lives decides backups and the Docker volume.
 - **Privacy:** the files hold GPS positions and every heart-rate sample. They sit wherever the copy is kept and in every backup.
 - **Edited activities:** unknown whether Garmin's file changes when an activity is edited in Garmin Connect (distance, type). If it does, "never download twice" and "up to date" conflict.
@@ -24,8 +27,8 @@ Started by the owner after the FIT download findings (`2026-12-18-fit-download-f
 
 ## Decided
 
-Nothing yet.
+- The files are stored as blobs in the database (owner, 2026-12-19).
 
 ## Open
 
-- Where the stored files live.
+- Zipped as Garmin sends them, or unzipped.
