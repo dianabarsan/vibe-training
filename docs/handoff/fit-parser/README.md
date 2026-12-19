@@ -1,5 +1,7 @@
 # FIT parser handoff
 
+**2026-12-19:** the owner chose to use `github.com/muktihari/fit` instead of writing a decoder (`docs/designs/2026-12-19-muktihari-fit-evaluation.md`). Whether this repo is still needed is open; the brief below assumes we write the decoder.
+
 Starter files for the FIT parser repo. Copy everything under `repo/` into the new repo's root:
 
 ```

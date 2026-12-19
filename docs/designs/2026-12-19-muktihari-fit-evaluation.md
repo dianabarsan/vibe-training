@@ -1,6 +1,6 @@
 # Evaluation: github.com/muktihari/fit (2026-12-19)
 
-Tested v0.28.8 on the 2026-12-16 threshold run's FIT file (the same file as `docs/designs/2026-12-18-fit-download-findings.md`), with a throw-away program in the session scratchpad. Nothing here is decided.
+Tested v0.28.8 on the 2026-12-16 threshold run's FIT file (the same file as `docs/designs/2026-12-18-fit-download-findings.md`), with a throw-away program in the session scratchpad. **Decided (owner, 2026-12-19): we use this library** instead of writing our own FIT decoder.
 
 ## Facts
 
@@ -42,4 +42,4 @@ Every broken copy returned an error that says where it failed. None panicked.
 
 ## What it would mean for the FIT parser plan
 
-The brief in `docs/handoff/fit-parser/repo/docs/brief.md` assumes we write the decoder. This library already does the decoding, the typed messages, the scaling, laps, splits and CRC checks. That changes the questions in the brief. Whether to use it, wrap it, or still write our own is the owner's call.
+The brief in `docs/handoff/fit-parser/repo/docs/brief.md` assumes we write the decoder. This library already does the decoding, the typed messages, the scaling, laps, splits and CRC checks. That changes the questions in the brief. The owner chose to use it (2026-12-19). Still open: whether the separate repo is still needed, or vibe-training uses the library directly.
