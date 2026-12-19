@@ -1,6 +1,6 @@
 # FIT parser handoff
 
-**2026-12-19:** the owner chose to use `github.com/muktihari/fit` instead of writing a decoder (`docs/designs/2026-12-19-muktihari-fit-evaluation.md`). No separate repo: the work goes into garmin-training (owner, 2026-12-19). The rules under `repo/docs/guidelines/` may still be useful there; the brief assumes we write the decoder.
+**2026-12-19:** the owner chose to use `github.com/muktihari/fit` instead of writing a decoder (`docs/designs/2026-12-19-muktihari-fit-evaluation.md`). No separate repo: the work goes into garmin-training's library, `garmin-connect` (owner, 2026-12-19). The rules under `repo/docs/guidelines/` may still be useful there; the brief assumes we write the decoder.
 
 Starter files for the FIT parser repo. Copy everything under `repo/` into the new repo's root:
 

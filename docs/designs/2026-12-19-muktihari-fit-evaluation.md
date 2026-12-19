@@ -42,4 +42,4 @@ Every broken copy returned an error that says where it failed. None panicked.
 
 ## What it would mean for the FIT parser plan
 
-The brief in `docs/handoff/fit-parser/repo/docs/brief.md` assumes we write the decoder. This library already does the decoding, the typed messages, the scaling, laps, splits and CRC checks. That changes the questions in the brief. The owner chose to use it (2026-12-19). No separate repo: the FIT reading goes into garmin-training (owner, 2026-12-19: "the go mcp should do it"). Still open: in its library (`garmin-connect`, which vibe-training imports) or in the `garmin-mcp` server.
+The brief in `docs/handoff/fit-parser/repo/docs/brief.md` assumes we write the decoder. This library already does the decoding, the typed messages, the scaling, laps, splits and CRC checks. That changes the questions in the brief. The owner chose to use it (2026-12-19). No separate repo: the FIT reading goes into garmin-training (owner, 2026-12-19: "the go mcp should do it"). It goes in the library, `garmin-connect` (which vibe-training imports), not necessarily in the `garmin-mcp` server (owner, 2026-12-19).
