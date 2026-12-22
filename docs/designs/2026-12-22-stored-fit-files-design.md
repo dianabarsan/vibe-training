@@ -136,6 +136,8 @@ Still open after the answer: a run with a good file and no splits looks the same
 
 **Answer:** we store the broken file, for inspection, but the run has no splits. so we know the parsing failed. 
 
+**Superseded (owner, 2026-12-22, stage review round 5, §9):** a file that can't be read (including laps out of time order) is handled as if Garmin returned 400: the error is logged (`parse_failed`), the run gets no splits, and the file row is NULL; a sync re-downloading an edited run keeps the old file.
+
 ### 5. A run with no distance
 
 Today a run with no distance (`ErrNoDistance`, for example a treadmill run with no foot pod) is marked `no_splits` and isn't asked again. Is its file still downloaded and stored?

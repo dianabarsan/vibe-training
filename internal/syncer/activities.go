@@ -78,30 +78,31 @@ func (run *run) fetchFiles(ctx context.Context, list []activities.Activity, chan
 	return errors.Join(failures...)
 }
 
-// fetchFile downloads, stores and parses activity id's file and stores its
-// splits. It returns the recorded error, or nil (also for a file that can't
-// be read, which is recorded as parse_failed). replace is set for a manual
-// refresh: a rejected download then replaces a stored file too.
+// fetchFile downloads and parses activity id's file and stores it with its
+// splits. It returns the recorded error, or nil. A file that can't be read is
+// handled like a rejected download (owner, 2026-12-22), recorded as
+// parse_failed. replace is set for a manual refresh: a rejected download then
+// replaces a stored file too.
 func (run *run) fetchFile(ctx context.Context, id int64, replace bool) error {
 	zipped, err := activities.FetchFile(ctx, run.garmin, id)
 	if err != nil {
 		return run.rejected(ctx, id, err, replace)
 	}
+	splits, err := activities.ParseLaps(zipped)
+	if err != nil {
+		return run.rejected(ctx, id, errParse{err}, replace)
+	}
 	if err := activities.StoreFile(ctx, run.database, id, zipped, run.now()); err != nil {
 		return run.failed(ctx, typeActivities, id, errStore{err})
 	}
-	splits, parseErr := activities.ParseLaps(zipped)
 	if err := activities.ReplaceSplits(ctx, run.database, id, splits); err != nil {
 		return run.failed(ctx, typeActivities, id, errStore{err})
-	}
-	if parseErr != nil {
-		// Recorded only: a file that can't be read doesn't fail the type.
-		_ = run.failed(ctx, typeActivities, id, errParse{parseErr})
 	}
 	return nil
 }
 
-// rejected handles a failed download of activity id. A throttle, a
+// rejected handles a failed download of activity id, or a file that can't be
+// read. A throttle, a
 // rejected key, a denied access or a stop is only recorded (the first three
 // end the run), so the run is downloaded again later. Any other failure is
 // Garmin rejecting the file (owner, 2026-12-22): the run gets no splits and a

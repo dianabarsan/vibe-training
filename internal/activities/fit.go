@@ -60,6 +60,9 @@ func ParseLaps(zipped []byte) ([]Split, error) {
 	if listener.tooManyRecords {
 		return nil, fmt.Errorf("decode FIT: more than %d records", MaxRecords)
 	}
+	if listener.outOfOrder {
+		return nil, errors.New("decode FIT: laps out of time order")
+	}
 	return listener.splits(), nil
 }
 
@@ -93,6 +96,7 @@ type lapListener struct {
 	timer          []timerEvent
 	tooManyLaps    bool
 	tooManyRecords bool
+	outOfOrder     bool // a lap starts before the one before it
 }
 
 // OnMesg reads one decoded message; mesg is only valid until it returns.
@@ -106,7 +110,11 @@ func (listener *lapListener) OnMesg(mesg proto.Message) {
 			return
 		}
 		lap := mesgdef.NewLap(&mesg)
-		listener.laps = append(listener.laps, fitLap{startS: lap.StartTime.Unix(), totals: toSplit(lap)})
+		startS := lap.StartTime.Unix() // an invalid start time is far in the past
+		if count := len(listener.laps); count > 0 && startS < listener.laps[count-1].startS {
+			listener.outOfOrder = true
+		}
+		listener.laps = append(listener.laps, fitLap{startS: startS, totals: toSplit(lap)})
 	case mesgnum.Record:
 		if !listener.roomForOne() {
 			return

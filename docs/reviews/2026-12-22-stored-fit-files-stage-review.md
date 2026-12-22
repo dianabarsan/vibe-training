@@ -194,6 +194,8 @@ The per-task review of 1627bf8 found nothing at 80% confidence or more. Below th
 
 **Question:** When a file's laps are not in time order, what should happen?
 
+**Answer (owner, 2026-12-22):** treat it as corrupted and log the error; set the row as if Garmin returned 400. Asked whether that covers every file we can't read (cut short, not an activity, too many laps), which kept the stored file until now: "yes, store as null." So any file that can't be read is handled like a rejected download: the error is logged (`parse_failed`), the run gets no splits, and the file row is NULL (a sync re-downloading an edited run keeps the old file, as for a 400).
+
 ## 10. A refresh of an activity that is no longer a run
 
 **What happens now.** A refresh stores the activity as Garmin has it now, then always downloads its file and stores its splits. If you changed the run to another type in Garmin (say walking) and then click Refresh, the walk gets a stored file and splits. The design says files and splits are for runs only; the sync already skips non-runs.

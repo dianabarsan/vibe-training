@@ -26,6 +26,7 @@ type Lap struct {
 	AvgHR     uint8   // 0xFF is FIT's invalid value
 	AscentM   uint16  // 0xFFFF is FIT's invalid value
 	ElapsedS  float64 // time to the next lap's start; 0 means TimerS
+	NoStart   bool    // writes the FIT invalid value as the lap's start time
 }
 
 // Record is one per-second record of a test FIT activity file.
@@ -69,8 +70,12 @@ func ZipActivity(t testing.TB, content Activity) []byte {
 			elapsed = lap.TimerS
 		}
 		end := at.Add(time.Duration(elapsed * float64(time.Second)))
+		lapStart := at
+		if lap.NoStart {
+			lapStart = time.Time{}
+		}
 		activity.Laps = append(activity.Laps, mesgdef.NewLap(nil).
-			SetStartTime(at).
+			SetStartTime(lapStart).
 			SetTimestamp(end).
 			SetTotalDistanceScaled(lap.DistanceM).
 			SetTotalTimerTimeScaled(lap.TimerS).

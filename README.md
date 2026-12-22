@@ -121,7 +121,7 @@ Garmin throttles a download, rejects the API key or denies access, a later sync
 tries again. Any other failed download (including a file larger than 32 MiB)
 is not tried again until the run changes: the run shows no splits, a file
 stored before is kept, and the failure is logged in the errors table. A file the app
-can't read is kept, the run shows no splits, and the failure is logged too.
+can't read (broken, or laps out of time order) is handled the same way.
 Only runs get a file; other activities don't.
 
 Runs stored before this version keep the splits they had and get no file. Each

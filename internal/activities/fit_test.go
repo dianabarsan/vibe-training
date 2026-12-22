@@ -118,6 +118,14 @@ func TestParseLapsRejects(t *testing.T) {
 			Laps:    []fittest.Lap{{DistanceM: 1000, TimerS: 300, AvgHR: 150, AscentM: 1}},
 			Records: make([]fittest.Record, activities.MaxRecords+1),
 		}), "more than 200000 records"},
+		{"laps out of time order", fittest.ZipActivity(t, fittest.Activity{
+			Laps: []fittest.Lap{
+				{DistanceM: 400, TimerS: 100, AvgHR: 150, AscentM: 0},
+				{DistanceM: 400, TimerS: 100, AvgHR: 150, AscentM: 0},
+				{DistanceM: 400, TimerS: 100, AvgHR: 150, AscentM: 0, NoStart: true},
+			},
+			Records: steady(0, 300, 0, hrOf(150), flat),
+		}), "laps out of time order"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			splits, err := activities.ParseLaps(test.zipped)

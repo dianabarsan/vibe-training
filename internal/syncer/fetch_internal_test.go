@@ -463,8 +463,8 @@ func TestFetchActivitiesParseFailure(t *testing.T) {
 		t.Fatalf("fetchActivities = %v, want nil (a parse failure doesn't fail the type)", err)
 	}
 
-	if got := storedFile(t, syncRun.database); string(got) != "not a zip" {
-		t.Errorf("stored file = %q, want the broken download kept", got)
+	if !fileIsNull(t, syncRun.database, 1) {
+		t.Error("want a row with a NULL file (handled as if Garmin returned 400)")
 	}
 	if got := storedSplits(t, syncRun.database); len(got) != 0 {
 		t.Errorf("splits = %+v, want none", got)
@@ -472,14 +472,35 @@ func TestFetchActivitiesParseFailure(t *testing.T) {
 	if got := syncErrors(t, syncRun.database); len(got) != 1 || got[0].code != codeParseFailed || got[0].detail.ActivityID != 1 {
 		t.Errorf("errors = %+v, want one parse_failed row for activity 1", got)
 	}
-	if got := len(fake.callsOf("Download")); got != 1 {
-		t.Fatalf("Download called %d times", got)
-	}
 	if err := syncDay(t, syncRun); err != nil {
 		t.Fatalf("second fetchActivities: %v", err)
 	}
 	if got := len(fake.callsOf("Download")); got != 1 {
-		t.Errorf("Download called %d times after a parse failure, want 1 (the file is stored)", got)
+		t.Errorf("Download called %d times after a parse failure, want 1", got)
+	}
+}
+
+func TestFetchActivitiesUnreadableRedownloadKeepsFile(t *testing.T) {
+	syncRun, fake := newTestRun(t)
+	edited := run5k(1)
+	fake.addActivity(edited)
+	if err := syncDay(t, syncRun); err != nil {
+		t.Fatalf("first fetchActivities: %v", err)
+	}
+	oldFile := storedFile(t, syncRun.database)
+	edited.DistanceM = 5200
+	fake.addActivity(edited)
+	fake.setFile([]byte("not a zip"))
+
+	if err := syncDay(t, syncRun); err != nil {
+		t.Fatalf("second fetchActivities: %v", err)
+	}
+
+	if got := storedFile(t, syncRun.database); !bytes.Equal(got, oldFile) {
+		t.Error("the stored file was replaced; want the old file kept, as for a 400")
+	}
+	if got := storedSplits(t, syncRun.database); len(got) != 0 {
+		t.Errorf("splits = %+v, want none", got)
 	}
 }
 
