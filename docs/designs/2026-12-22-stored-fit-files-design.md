@@ -95,19 +95,19 @@ What should the table be called, and which columns should it have?
 
 Today's rule (syncer design, owner 2026-12-18): "a stored run with no splits yet gets its splits fetched again, even when unchanged", so a failed splits request is retried by the next sync. Decision 8 (no files for runs already stored) and decision 10 (missed runs are refreshed by hand) both point the other way. If a new run's download fails (a 429, say), should the next sync download it again, or does it wait for a manual refresh?
 
-**Answer:**
+**Answer:** yes, syncer preserves the behavior and downloads missing files. 
 
 ### 4. A file that can't be parsed
 
 The ZIP downloads, but the FIT file inside it is broken or isn't an activity. Is the file still stored? Is the run marked as having no splits, and is an error row written?
 
-**Answer:**
+**Answer:** we store the broken file, for inspection, but the run has no splits. so we know the parsing failed. 
 
 ### 5. A run with no distance
 
 Today a run with no distance (`ErrNoDistance`, for example a treadmill run with no foot pod) is marked `no_splits` and isn't asked again. Is its file still downloaded and stored?
 
-**Answer:**
+**Answer:** there are no runs without distance. it's a fabricated error. these files are not downloaded or stored. 
 
 ### 6. The refresh route
 
@@ -116,19 +116,28 @@ Today a run with no distance (`ErrNoDistance`, for example a treadmill run with 
 - Answers when Garmin throttles (429) or refuses (401, 403), and when the id isn't a stored run.
 - The `raw` column today holds the activity's JSON from the activity list. `ActivityDetail` comes from another endpoint with another shape. What is stored in `raw` after a refresh?
 
-**Answer:**
+**Answer:** we do it the simplest way possible. ideally, the activity feature is already decoupled enough from the syncer that we do not need the syncer at all for the calls. 
+how complicated would it be to go through syncer?
+
+**Claude's reply (2026-12-22):**
+
+- **Through the syncer:** about the size of fetch history, so roughly 100 to 150 lines plus tests. That means a third kind of request in the worker's queue (`request` gets a `refresh` field next to `history`), a branch in `Worker.run`, refusal checks like `refuseHistoryLocked` (busy, throttled, key rejected, refused), and the route sits in `internal/syncer` instead of `internal/activities`. What it buys: Garmin is never called by two things at once, and a refresh respects the throttle wait and the stop-until-restart states.
+- **Without the syncer:** the route sits in `internal/activities` and calls Garmin itself, with no change to `internal/syncer`. What it costs:
+  - A refresh can run during a sync. Both call Garmin at once, so a 429 is more likely.
+  - A refresh ignores the sync's throttle wait and its stopped state (rejected key, 403).
+  - If the sync stores the same run at the same moment, the last writer wins. SQLite transactions keep the data whole, but one of the two writes is lost.
 
 ### 7. The refresh button on the Data page
 
 Where does it go (for example, on each run in the activity list), and what does the page show while the refresh runs and when it fails?
 
-**Answer:**
+**Answer:** it goes in the activity list, ui is still in design. the page shows nothing except a button now. 
 
 ### 8. Leftover splits code
 
 `activities.FetchSplits`, `Series` in `garminconnector`, and the `ActivitySeries` calls lose their last user in vibe-training. `internal/garminsync` still calls them, but it isn't wired in and will be deleted. Delete them in this stage?
 
-**Answer:**
+**Answer:** yes, delete them. 
 
 ## Risks
 
