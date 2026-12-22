@@ -101,10 +101,7 @@ func (run *run) fetchFile(ctx context.Context, id int64) error {
 	if err != nil {
 		return run.rejected(ctx, id, errParse{err})
 	}
-	if err := activities.StoreFile(ctx, run.database, id, zipped, run.now()); err != nil {
-		return run.failed(ctx, typeActivities, id, errStore{err})
-	}
-	if err := activities.ReplaceSplits(ctx, run.database, id, splits); err != nil {
+	if err := activities.StoreFile(ctx, run.database, id, zipped, run.now(), splits); err != nil {
 		return run.failed(ctx, typeActivities, id, errStore{err})
 	}
 	return nil
@@ -134,11 +131,11 @@ func (run *run) rejected(ctx context.Context, id int64, err error) error {
 		}
 	}
 	if stored == nil {
-		if storeErr := activities.StoreFile(ctx, run.database, id, nil, run.now()); storeErr != nil {
-			return run.failed(ctx, typeActivities, id, errStore{storeErr})
-		}
+		storeErr = activities.StoreFile(ctx, run.database, id, nil, run.now(), nil)
+	} else {
+		storeErr = activities.ReplaceSplits(ctx, run.database, id, splits)
 	}
-	if storeErr := activities.ReplaceSplits(ctx, run.database, id, splits); storeErr != nil {
+	if storeErr != nil {
 		return run.failed(ctx, typeActivities, id, errStore{storeErr})
 	}
 	_ = run.failed(ctx, typeActivities, id, err) // recorded only: a rejection doesn't fail the type

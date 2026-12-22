@@ -260,3 +260,21 @@ Round 6 covered the old runs (splits from before this stage, no file). This case
 **Question:** What should the app do once a throttled refresh's retry time has passed?
 
 **Answer (owner, 2026-12-22):** a UI question; we don't do UI now. No change. Noted in `docs/future-issues.md`.
+
+# Round 8
+
+`/code-review high` on `main..HEAD` after round 7 (c0df5c5). It found 3 important bugs. I checked each against the code.
+
+**Already answered.** Record distances that go backwards inside a lap (999, 1001, 999, 1000.5) make an extra tiny or negative piece. Round 4's answer: we don't assume Garmin data is corrupted; no guard.
+
+## 16. The file and the splits are written in two steps
+
+**What happens now.** A download stores the file, then the splits, in two separate transactions; a rejection stores the NULL row, then clears the splits, the same way. A Stop or a database error between the two leaves the new file (or the NULL row) next to the old splits, and nothing repairs it later (the run has splits, so it isn't downloaded again). This breaks the owner's rule that the file and the splits stay in sync.
+
+**Fixed (Claude, 2026-12-22):** the file row and the splits are written in one transaction.
+
+## 17. A stored file that no longer parses is replaced with NULL
+
+**What happens now.** When a download is rejected and a file is already stored, its splits are read from it again (§14). If that stored file can't be read, I treated it as no file (Claude's call in round 7): its bytes are overwritten with NULL and the run gets no splits. A stored file is always parsed before it is stored, so this only happens if the parser later gets stricter (a lower lap or record limit, a new check) or a file was stored by an earlier build of this branch. Then the only copy of that file is lost.
+
+**Question:** When a rejected re-download finds a stored file that can no longer be read, what happens to that file?

@@ -63,22 +63,22 @@ func TestNeedsFile(t *testing.T) {
 	mustUpsert(t, database, run(1, "2026-12-16")) // never processed
 	mustUpsert(t, database, run(2, "2026-12-17")) // a file read into no splits
 	mustUpsert(t, database, run(3, "2026-12-18")) // splits, no file
-	mustUpsert(t, database, run(5, "2026-12-20")) // a file kept from before an edit
+	edited := run(5, "2026-12-20")                // a file kept from before an edit
+	mustUpsert(t, database, edited)
 	strength := run(4, "2026-12-19")
 	strength.TypeKey = "strength_training"
 	mustUpsert(t, database, strength)
-	if err := activities.StoreFile(ctx, database, 2, []byte("zip"), time.Now()); err != nil {
+	if err := activities.StoreFile(ctx, database, 2, []byte("zip"), time.Now(), nil); err != nil {
 		t.Fatalf("StoreFile: %v", err)
-	}
-	if err := activities.ReplaceSplits(ctx, database, 2, nil); err != nil {
-		t.Fatalf("ReplaceSplits(none): %v", err)
 	}
 	if err := activities.ReplaceSplits(ctx, database, 3, testSplits); err != nil {
 		t.Fatalf("ReplaceSplits: %v", err)
 	}
-	if err := activities.StoreFile(ctx, database, 5, []byte("zip"), time.Now()); err != nil {
+	if err := activities.StoreFile(ctx, database, 5, []byte("zip"), time.Now(), testSplits); err != nil {
 		t.Fatalf("StoreFile: %v", err)
 	}
+	edited.DistanceM += 100
+	mustUpsert(t, database, edited)
 
 	for id, want := range map[int64]bool{1: true, 2: false, 3: false, 4: false, 5: true, 99: false} {
 		if got, err := activities.NeedsFile(ctx, database, id); err != nil || got != want {

@@ -226,7 +226,7 @@ func TestRefreshDeletesMissingRun(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t, localTime(t, "2026-12-18", "08:00"))
 		harness.storeOldRun(1, "2026-12-10")
-		if err := activities.StoreFile(t.Context(), harness.database, 1, []byte("zip"), harness.now()); err != nil {
+		if err := activities.StoreFile(t.Context(), harness.database, 1, []byte("zip"), harness.now(), nil); err != nil {
 			t.Fatalf("StoreFile: %v", err)
 		}
 		harness.fake.removeActivity(1)

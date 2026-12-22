@@ -11,19 +11,26 @@ import (
 )
 
 // StoreFile stores zipped, downloaded at at, as activityID's file, replacing
-// any stored one. A nil zipped stores NULL: Garmin rejected the download.
-func StoreFile(ctx context.Context, database *db.DB, activityID int64, zipped []byte, at time.Time) error {
-	_, err := database.SQL().ExecContext(
-		ctx,
-		`
-		INSERT INTO activity_files (activity_id, file, downloaded_at) VALUES (?, ?, ?)
-		ON CONFLICT (activity_id) DO UPDATE SET
-			file = excluded.file,
-			downloaded_at = excluded.downloaded_at`,
-		activityID,
-		zipped,
-		db.FormatTime(at),
-	)
+// any stored one, and splits as its only splits, in one transaction: the file
+// and the splits stay in sync. A nil zipped stores NULL (Garmin rejected the
+// download).
+func StoreFile(ctx context.Context, database *db.DB, activityID int64, zipped []byte, at time.Time, splits []Split) error {
+	err := database.InTx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(
+			ctx,
+			`
+			INSERT INTO activity_files (activity_id, file, downloaded_at) VALUES (?, ?, ?)
+			ON CONFLICT (activity_id) DO UPDATE SET
+				file = excluded.file,
+				downloaded_at = excluded.downloaded_at`,
+			activityID,
+			zipped,
+			db.FormatTime(at),
+		); err != nil {
+			return err
+		}
+		return replaceSplits(ctx, tx, activityID, splits)
+	})
 	if err != nil {
 		return fmt.Errorf("store file of activity %d: %w", activityID, err)
 	}

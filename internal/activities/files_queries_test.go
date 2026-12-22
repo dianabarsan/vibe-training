@@ -2,6 +2,7 @@ package activities_test
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -29,13 +30,16 @@ func storedFile(t *testing.T, database *db.DB, activityID int64) (file []byte, d
 
 func TestStoreFileReplaces(t *testing.T) {
 	database := openStore(t)
+	mustUpsert(t, database, run(1, "2026-12-16"))
 	first := time.Date(2026, 12, 22, 8, 0, 0, 0, time.UTC)
 	second := first.Add(time.Hour)
+	firstSplits := []activities.Split{{Index: 1, DistanceM: 1000, DurationS: 300}, {Index: 2, DistanceM: 500, DurationS: 150}}
+	secondSplits := []activities.Split{{Index: 1, DistanceM: 800, DurationS: 240}}
 
-	if err := activities.StoreFile(t.Context(), database, 1, []byte("a"), first); err != nil {
+	if err := activities.StoreFile(t.Context(), database, 1, []byte("a"), first, firstSplits); err != nil {
 		t.Fatalf("first StoreFile: %v", err)
 	}
-	if err := activities.StoreFile(t.Context(), database, 1, []byte("b"), second); err != nil {
+	if err := activities.StoreFile(t.Context(), database, 1, []byte("b"), second, secondSplits); err != nil {
 		t.Fatalf("second StoreFile: %v", err)
 	}
 
@@ -43,12 +47,26 @@ func TestStoreFileReplaces(t *testing.T) {
 	if count != 1 || string(file) != "b" || downloadedAt != db.FormatTime(second) {
 		t.Errorf("stored = %d rows, %q at %s; want 1 row, \"b\" at %s", count, file, downloadedAt, db.FormatTime(second))
 	}
+	if got, err := activities.GetSplits(t.Context(), database, 1); err != nil || !slices.Equal(got, secondSplits) {
+		t.Errorf("splits = %+v, %v; want the second file's %+v", got, err, secondSplits)
+	}
+}
+
+func TestStoreFileIsOneTransaction(t *testing.T) {
+	database := openStore(t)
+	// No activity 1: its splits can't be stored, so neither is its file.
+	if err := activities.StoreFile(t.Context(), database, 1, []byte("a"), time.Now(), nil); err == nil {
+		t.Fatal("StoreFile succeeded for an unknown activity")
+	}
+	if _, _, count := storedFile(t, database, 1); count != 0 {
+		t.Errorf("activity_files rows = %d, want 0 (the file is stored with its splits or not at all)", count)
+	}
 }
 
 func TestStoreFileError(t *testing.T) {
 	database := openStore(t)
 	breakDatabase(t, database)
-	if err := activities.StoreFile(t.Context(), database, 1, []byte("a"), time.Now()); err == nil {
+	if err := activities.StoreFile(t.Context(), database, 1, []byte("a"), time.Now(), nil); err == nil {
 		t.Error("StoreFile succeeded on a broken database")
 	}
 }
@@ -56,16 +74,17 @@ func TestStoreFileError(t *testing.T) {
 func TestStoredFile(t *testing.T) {
 	database := openStore(t)
 	ctx := t.Context()
+	mustUpsert(t, database, run(1, "2026-12-16"))
 	if file, err := activities.StoredFile(ctx, database, 1); err != nil || file != nil {
 		t.Fatalf("StoredFile before StoreFile = %q, %v; want nil", file, err)
 	}
-	if err := activities.StoreFile(ctx, database, 1, []byte("a"), time.Now()); err != nil {
+	if err := activities.StoreFile(ctx, database, 1, []byte("a"), time.Now(), nil); err != nil {
 		t.Fatalf("StoreFile: %v", err)
 	}
 	if file, err := activities.StoredFile(ctx, database, 1); err != nil || string(file) != "a" {
 		t.Errorf("StoredFile after StoreFile = %q, %v; want \"a\"", file, err)
 	}
-	if err := activities.StoreFile(ctx, database, 1, nil, time.Now()); err != nil {
+	if err := activities.StoreFile(ctx, database, 1, nil, time.Now(), nil); err != nil {
 		t.Fatalf("StoreFile(nil): %v", err)
 	}
 	if file, err := activities.StoredFile(ctx, database, 1); err != nil || file != nil {
@@ -82,10 +101,7 @@ func TestDeleteKeepsFile(t *testing.T) {
 	ctx := t.Context()
 	mustUpsert(t, database, run(1, "2026-12-16"))
 	splits := []activities.Split{{Index: 1, DistanceM: 1000, DurationS: 300}, {Index: 2, DistanceM: 500, DurationS: 150}}
-	if err := activities.ReplaceSplits(ctx, database, 1, splits); err != nil {
-		t.Fatalf("ReplaceSplits: %v", err)
-	}
-	if err := activities.StoreFile(ctx, database, 1, []byte("zip"), time.Now()); err != nil {
+	if err := activities.StoreFile(ctx, database, 1, []byte("zip"), time.Now(), splits); err != nil {
 		t.Fatalf("StoreFile: %v", err)
 	}
 
@@ -115,8 +131,9 @@ func TestDeleteKeepsFile(t *testing.T) {
 func TestStoreFileNil(t *testing.T) {
 	database := openStore(t)
 	ctx := t.Context()
+	mustUpsert(t, database, run(1, "2026-12-16"))
 
-	if err := activities.StoreFile(ctx, database, 1, nil, time.Now()); err != nil {
+	if err := activities.StoreFile(ctx, database, 1, nil, time.Now(), nil); err != nil {
 		t.Fatalf("StoreFile(nil): %v", err)
 	}
 
@@ -130,10 +147,7 @@ func TestRemoveFile(t *testing.T) {
 	database := openStore(t)
 	ctx := t.Context()
 	mustUpsert(t, database, run(1, "2026-12-16"))
-	if err := activities.ReplaceSplits(ctx, database, 1, []activities.Split{{Index: 1, DistanceM: 1000, DurationS: 300}}); err != nil {
-		t.Fatalf("ReplaceSplits: %v", err)
-	}
-	if err := activities.StoreFile(ctx, database, 1, []byte("zip"), time.Now()); err != nil {
+	if err := activities.StoreFile(ctx, database, 1, []byte("zip"), time.Now(), []activities.Split{{Index: 1, DistanceM: 1000, DurationS: 300}}); err != nil {
 		t.Fatalf("StoreFile: %v", err)
 	}
 

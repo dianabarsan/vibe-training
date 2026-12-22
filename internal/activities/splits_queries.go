@@ -26,29 +26,34 @@ type Split struct {
 // marks the activity as having none (no_splits).
 func ReplaceSplits(ctx context.Context, database *db.DB, activityID int64, splits []Split) error {
 	err := database.InTx(ctx, func(tx *sql.Tx) error {
-		if err := setNoSplits(ctx, tx, activityID, len(splits) == 0); err != nil {
-			return err
-		}
-		for _, split := range splits {
-			if _, err := tx.ExecContext(
-				ctx,
-				`
-				INSERT INTO splits (activity_id, idx, distance_m, duration_s, avg_hr, elev_gain_m)
-				VALUES (?, ?, ?, ?, ?, ?)`,
-				activityID,
-				split.Index,
-				split.DistanceM,
-				split.DurationS,
-				split.AvgHR,
-				split.ElevGainM,
-			); err != nil {
-				return err
-			}
-		}
-		return nil
+		return replaceSplits(ctx, tx, activityID, splits)
 	})
 	if err != nil {
 		return fmt.Errorf("replace splits of activity %d: %w", activityID, err)
+	}
+	return nil
+}
+
+// replaceSplits is ReplaceSplits inside the caller's transaction.
+func replaceSplits(ctx context.Context, tx *sql.Tx, activityID int64, splits []Split) error {
+	if err := setNoSplits(ctx, tx, activityID, len(splits) == 0); err != nil {
+		return err
+	}
+	for _, split := range splits {
+		if _, err := tx.ExecContext(
+			ctx,
+			`
+			INSERT INTO splits (activity_id, idx, distance_m, duration_s, avg_hr, elev_gain_m)
+			VALUES (?, ?, ?, ?, ?, ?)`,
+			activityID,
+			split.Index,
+			split.DistanceM,
+			split.DurationS,
+			split.AvgHR,
+			split.ElevGainM,
+		); err != nil {
+			return err
+		}
 	}
 	return nil
 }
