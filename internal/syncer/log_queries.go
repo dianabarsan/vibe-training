@@ -204,8 +204,8 @@ type lastSync struct {
 	done  bool // the newest sync ended and all its rows succeeded
 }
 
-// getLastSync reads the last sync's (not a run refresh's) id, whether it succeeded, and when the
-// last successful sync ended.
+// getLastSync reads the last sync's id, whether it succeeded, and when the
+// last successful sync ended. Run refreshes (activity_refresh) don't count.
 func getLastSync(ctx context.Context, database *db.DB) (lastSync, error) {
 	var last lastSync
 	var endedAt sql.NullString

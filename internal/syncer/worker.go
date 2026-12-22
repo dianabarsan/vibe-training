@@ -90,9 +90,9 @@ func newWorker(database *db.DB, garmin garminconnector.Garmin, location *time.Lo
 
 // run closes an unfinished previous sync, syncs with trigger server_start,
 // then handles one request (a sync, a fetch history or a refresh) at a time
-// until ctx ends; refreshes wait for a sync or fetch history already asked for. After a throttled sync it waits
-// throttleWait and syncs again by itself. With StateNotConnected it only
-// waits for ctx.
+// until ctx ends; refreshes wait for a sync or fetch history already asked
+// for. After a throttled sync it waits throttleWait and syncs again by
+// itself. With StateNotConnected it only waits for ctx.
 func (worker *Worker) run(ctx context.Context) {
 	if worker.garmin == nil {
 		<-ctx.Done()
