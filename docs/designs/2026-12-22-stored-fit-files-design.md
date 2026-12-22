@@ -36,7 +36,7 @@ The download is expensive, so a run's file is downloaded once and kept. Splits a
 10. **Full refresh of one run:** a new route, triggered by hand from the UI (for example for the 3 stored runs with no splits: 2026-12-16, 2026-12-18 and 2026-12-19). It calls both Garmin endpoints: the activity (`/activity-service/activity/{id}`) and the FIT file download. Then it parses the file and overwrites the stored activity, file and splits.
 11. **Rules stay as they are** unless the owner explicitly changes them.
 
-12. **Refresh goes through the syncer** (2026-12-22). Refresh requests wait in the worker's queue in memory. They are not persisted, so a restart loses them.
+12. **Refresh goes through the syncer** (2026-12-22). Refresh requests wait in the worker's queue in memory. They are not persisted, so a restart loses them. Several refresh requests can wait at once (the queue today holds one request).
 
 ## Postgres
 
@@ -102,6 +102,8 @@ Today's rule (syncer design, owner 2026-12-18): "a stored run with no splits yet
 ### 4. A file that can't be parsed
 
 The ZIP downloads, but the FIT file inside it is broken or isn't an activity. Is the file still stored? Is the run marked as having no splits, and is an error row written?
+
+Still open after the answer: a run with a good file and no splits looks the same as one whose file failed to parse. Is the failure recorded somewhere too (an `errors` row?)
 
 **Answer:** we store the broken file, for inspection, but the run has no splits. so we know the parsing failed. 
 
