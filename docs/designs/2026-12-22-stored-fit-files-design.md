@@ -139,6 +139,10 @@ Today a run with no distance (`ErrNoDistance`, for example a treadmill run with 
 **Answer:** we do it the simplest way possible. ideally, the activity feature is already decoupled enough from the syncer that we do not need the syncer at all for the calls. 
 how complicated would it be to go through syncer?
 
+**Owner (2026-12-22):** after a refresh, `raw` holds nothing.
+
+Risk raised (not answered): `list_activities` and `get_activity` decode `raw` as JSON for every run (`llmtools.DecodeRecord`, `internal/activities/activities_tools.go:195` and `:238`). An empty `raw` fails to decode, so `get_activity` errors for that run and `list_activities` errors for any range that holds it. Fields only `raw` has (training effect, for example) would be gone too.
+
 **Claude's reply (2026-12-22):**
 
 - **Through the syncer:** about the size of fetch history, so roughly 100 to 150 lines plus tests. That means a third kind of request in the worker's queue (`request` gets a `refresh` field next to `history`), a branch in `Worker.run`, refusal checks like `refuseHistoryLocked` (busy, throttled, key rejected, refused), and the route sits in `internal/syncer` instead of `internal/activities`. What it buys: Garmin is never called by two things at once, and a refresh respects the throttle wait and the stop-until-restart states.
