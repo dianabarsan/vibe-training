@@ -89,6 +89,16 @@ We go with C instead of per-kilometer automated splits. for interval runs, our s
 
 **Decided (owner, 2026-12-22):** a new run's stored splits are the watch's laps from its FIT file, one split per lap, in the current `splits` format. For a run with no workout these are the 1 km auto-laps, so they mean the same as the old per-kilometre splits. A workout run gets its steps cut as above, which the old splits didn't do.
 
+**Decided (owner, 2026-12-22, stage review round 4, §8):** a lap over 1000 m is cut into its kilometres (1.6 km = 1 km + 0.6 km, 2 splits), each piece computed from the file's per-second records:
+
+- A piece runs from its first record (included) to the next piece's first record (excluded). A piece holding only one record (one second) at the end of a lap is not made, so a lap ending at exactly 1000 m doesn't get a 1-second piece. A piece reaching 999 m counts as a full kilometre.
+- Paused time (timer stopped) is left out of a piece's time, like a lap's timer time.
+- Average HR is the mean of the records' HR, the way Garmin computes a lap's (checked on all 16 laps of the 2026-12-16 file).
+- Climb uses the method that came closest to Garmin's laps (Garmin's own can't be matched): each altitude averaged with the 5 records either side, then rises of 1 m or more above the lowest point since the last counted rise.
+- A lap of 1000 m or less keeps the watch's own totals. A lap whose records can't be used (none, or no distance) is kept as the watch's lap, with no computing.
+- Runs already stored keep their splits.
+- `partial` is removed (table, `/api/data`, Data page, tool). The model sees each split as `lap` 1, 2, 3… with its distance always shown. The Data page's labels change later.
+
 if a workout step is less than 1km, it becomes a split. if a workout step is more than 1km, each km becomes a split (if step has 2.5km, there are 3 splits, 1 + 1 + 0.5 each with their computed averages). does this match the garmin "laps"? 
 
 ### 2. The file table

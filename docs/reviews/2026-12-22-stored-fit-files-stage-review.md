@@ -142,7 +142,7 @@ Checked against the 2026-12-16 file, the only FIT file we have locally (16 laps,
 
 **3. Average HR.** Yes. Garmin's lap average HR is the plain mean of the records' HR inside the lap, rounded. It matched all 16 laps (for example 160.90 → 161, 148.71 → 149, 183.62 → 184). Records are 1 second apart in this file, and none are written while the timer is stopped, so the mean leaves pauses out on its own. A file recorded every few seconds (smart recording) wasn't available to check.
 
-**4. Climb.** No exact match. The watch computes climb from its barometer before recording, at a finer step than the altitude stored in the records, and Garmin doesn't publish the method. Garmin's 16 laps total 43 m; adding every rise between records gives 70 m. I tried 25 variants (a minimum rise of 1–5 m before counting, smoothing over 2–30 s, and both together). The closest, a 5-second rolling average and then counting rises of 1 m or more, totals 46 m and is off by 7 m over the 16 laps (no lap off by more than 2 m). Not the same as Garmin's.
+**4. Climb.** No exact match. The watch computes climb from its barometer before recording, at a finer step than the altitude stored in the records, and Garmin doesn't publish the method. Garmin's 16 laps total 43 m; adding every rise between records gives 70 m. I tried 25 variants (a minimum rise of 1–5 m before counting, smoothing over 2–30 s, and both together). The closest, averaging each altitude with the 5 records either side (11 records) and then counting rises of 1 m or more above the lowest point since the last counted rise, totals 46 m and is off by 7 m over the 16 laps (no lap off by more than 2 m). Not the same as Garmin's.
 
 **6. Missing values.** Not seen: in this file all 3,643 records have HR, distance and altitude. It's the only file we have.
 
@@ -156,10 +156,20 @@ Please answer under each one.
 
 1b. **When a lap is cut.** Your answer: start inclusive, end exclusive; no piece of 1 second; a 999 m lap counts as 1 km. Please state the rule as a number: from what length does a lap get cut, and how short (in metres or seconds) can the last piece be before it's dropped or added to the piece before it?
 
+A: a lap gets cut at 1000m. 
+
 2b. **Pauses.** "We ignore the pauses": does a piece's time leave out the paused time (like the lap's timer time today), or count it (end time minus start time)?
+
+A: we leave out the paused time. 
 
 4b. **Climb.** Garmin's method can't be matched exactly (finding 4). How is a piece's climb computed?
 
+A: use one of your methods that match the garmin laps closest. 
+
 9b. **What the model sees.** For each split, what fields and label does `get_activity` give the model?
 
+A: use lap terminology: lap 1, lap 2, and share distance for each one. 
+
 10b. **Partial.** Is the `partial` column removed from the table, the `/api/data` answer and the Data page, or kept and always false? (Your rule "update the UI later" covers the Data page.)
+
+yes, partial is removed. 
