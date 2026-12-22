@@ -221,7 +221,7 @@ Then asked whether a refresh should still download an old run's file (a sync nev
 **Question:** What should Stop do to the refreshes still waiting?
 
 **Answer (owner, 2026-12-22):** Stop removes the waiting refreshes too; "stop clears the queue".
-Asked whether Stop also clears a sync or fetch history waiting in its own slot: "stop should just clear the queue" — only the refresh queue; a waiting sync still runs.
+Asked whether Stop also clears a sync or fetch history waiting in its own slot: "clear everything." Checked (Claude): nothing can wait there during a run. A sync asked for during a run is ignored (§7) and a fetch history is refused (`history_running`), so the refresh queue is all there is, and Stop clears it. No more code.
 
 ## 12. The last piece of a cut lap can be tiny or negative
 
