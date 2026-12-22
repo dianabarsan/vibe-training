@@ -89,8 +89,8 @@ func newWorker(database *db.DB, garmin garminconnector.Garmin, location *time.Lo
 }
 
 // run closes an unfinished previous sync, syncs with trigger server_start,
-// then handles one request (a refresh, a sync or a fetch history) at a time
-// until ctx ends; waiting refreshes go first. After a throttled sync it waits
+// then handles one request (a sync, a fetch history or a refresh) at a time
+// until ctx ends; refreshes wait for a sync or fetch history already asked for. After a throttled sync it waits
 // throttleWait and syncs again by itself. With StateNotConnected it only
 // waits for ctx.
 func (worker *Worker) run(ctx context.Context) {
@@ -124,10 +124,18 @@ func (worker *Worker) run(ctx context.Context) {
 	}
 }
 
-// nextRequest waits for the next request: the oldest waiting refresh first,
-// then a sync or a fetch history. ok is false once ctx ends.
+// nextRequest waits for the next request: a sync or a fetch history asked
+// for first, then the oldest waiting refresh. A queued request goes first
+// because Sync and FetchHistory check the state only when asked: a refresh
+// that ends throttled drops the refreshes left, and nothing else may run.
+// ok is false once ctx ends.
 func (worker *Worker) nextRequest(ctx context.Context) (next request, ok bool) {
 	for ctx.Err() == nil {
+		select {
+		case next = <-worker.requests:
+			return next, true
+		default:
+		}
 		if id, ok := worker.takeRefresh(); ok {
 			return request{trigger: triggerActivityRefresh, refresh: id}, true
 		}

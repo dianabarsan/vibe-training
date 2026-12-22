@@ -255,6 +255,35 @@ func TestRefreshRefusals(t *testing.T) {
 	}
 }
 
+func TestRefreshWaitsForQueuedRequest(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t, localTime(t, "2026-12-18", "08:00"))
+		harness.storeOldRun(1, "2026-12-10")
+		harness.caughtUp(localTime(t, "2026-12-17", "07:00"))
+		harness.worker.Sync(triggerAppOpen) // queued before the worker starts
+		if err := harness.worker.RefreshActivity(1); err != nil {
+			t.Fatalf("RefreshActivity: %v", err)
+		}
+		harness.fake.setHook(func(_ context.Context, made call) error {
+			if made.Method == "Download" {
+				return garminconnect.ErrRateLimited
+			}
+			return nil
+		})
+
+		harness.start()
+
+		var triggers []string
+		for _, row := range harness.syncRows()[1:] {
+			triggers = append(triggers, row.trigger)
+		}
+		if want := []string{triggerServerStart, triggerAppOpen, triggerActivityRefresh}; !slices.Equal(triggers, want) {
+			t.Errorf("triggers = %v, want %v (the queued sync before the refresh)", triggers, want)
+		}
+		harness.wantState(StateThrottled)
+	})
+}
+
 func TestRefreshThrottleEmptiesQueue(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t, localTime(t, "2026-12-18", "08:00"))

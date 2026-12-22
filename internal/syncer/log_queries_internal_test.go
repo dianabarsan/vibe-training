@@ -293,6 +293,32 @@ func TestLastSync(t *testing.T) {
 	}
 }
 
+func TestLastSyncIgnoresRefreshes(t *testing.T) {
+	database := openTestDB(t)
+	start := localTime(t, "2026-12-18", "08:00")
+	syncID := addSync(t, database, start, true, map[string]result{"sleep": succeeded})
+	for _, outcome := range []result{succeeded, failedForGood} {
+		refreshID, err := startSync(t.Context(), database, triggerActivityRefresh, false, start.Add(time.Hour), []string{typeActivities})
+		if err != nil {
+			t.Fatalf("startSync: %v", err)
+		}
+		if err := setResult(t.Context(), database, refreshID, typeActivities, outcome); err != nil {
+			t.Fatalf("setResult: %v", err)
+		}
+		if err := finishSync(t.Context(), database, refreshID, outcomeDone, start.Add(2*time.Hour), 0); err != nil {
+			t.Fatalf("finishSync: %v", err)
+		}
+
+		got, err := getLastSync(t.Context(), database)
+		if err != nil {
+			t.Fatalf("getLastSync: %v", err)
+		}
+		if got.id != syncID || !got.done || !got.endAt.Equal(start.Add(time.Minute)) {
+			t.Errorf("after a refresh (%+v): got %+v, want the sync %d, done, ended %s", outcome, got, syncID, start.Add(time.Minute))
+		}
+	}
+}
+
 func TestPreviousSync(t *testing.T) {
 	database := openTestDB(t)
 

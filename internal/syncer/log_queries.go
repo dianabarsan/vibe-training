@@ -204,7 +204,7 @@ type lastSync struct {
 	done  bool // the newest sync ended and all its rows succeeded
 }
 
-// getLastSync reads the last sync's id, whether it succeeded, and when the
+// getLastSync reads the last sync's (not a run refresh's) id, whether it succeeded, and when the
 // last successful sync ended.
 func getLastSync(ctx context.Context, database *db.DB) (lastSync, error) {
 	var last lastSync
@@ -215,7 +215,8 @@ func getLastSync(ctx context.Context, database *db.DB) (lastSync, error) {
 		`
 		SELECT id, ended_at,
 			(SELECT COUNT(*) FROM sync_log_detail WHERE sync_id = sync_log.id AND NOT success)
-		FROM sync_log ORDER BY id DESC LIMIT 1`,
+		FROM sync_log WHERE trigger <> ? ORDER BY id DESC LIMIT 1`,
+		triggerActivityRefresh,
 	).Scan(&last.id, &endedAt, &failedRows)
 	if errors.Is(err, sql.ErrNoRows) {
 		return lastSync{}, nil
@@ -230,8 +231,9 @@ func getLastSync(ctx context.Context, database *db.DB) (lastSync, error) {
 		ctx,
 		`
 		SELECT MAX(ended_at) FROM sync_log
-		WHERE ended_at IS NOT NULL
+		WHERE ended_at IS NOT NULL AND trigger <> ?
 			AND NOT EXISTS (SELECT 1 FROM sync_log_detail WHERE sync_id = sync_log.id AND NOT success)`,
+		triggerActivityRefresh,
 	).Scan(&successEnd)
 	if err != nil {
 		return lastSync{}, fmt.Errorf("last successful sync: %w", err)
