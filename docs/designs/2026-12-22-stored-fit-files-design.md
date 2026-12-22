@@ -75,7 +75,8 @@ The stored splits must keep their format and their meaning. Today they come from
 - **B. Write our own split code** in `internal/activities` from the FIT records. Full control, but it has to match the old results by hand, and it's a second copy of the same algorithm.
 - **C. Use the watch's own split messages** from the FIT file. No computing, but they are Garmin's run/walk and workout splits (`rwd_run`, `interval_warmup`), not per-kilometre splits, so the meaning changes.
 
-**Answer:**
+**Answer:** 
+We go with C instead of per-kilometer automated splits. for interval runs, our splits will show actually relevant information, not mixed per-km rest pace + interval pace./ 
 
 ### 2. The file table
 
@@ -91,7 +92,7 @@ CREATE TABLE activity_files (
 
 What should the table be called, and which columns should it have?
 
-**Answer:**
+**Answer:** activity_files is ok 
 
 ### 3. A failed download
 
@@ -104,6 +105,8 @@ Today's rule (syncer design, owner 2026-12-18): "a stored run with no splits yet
 The ZIP downloads, but the FIT file inside it is broken or isn't an activity. Is the file still stored? Is the run marked as having no splits, and is an error row written?
 
 Still open after the answer: a run with a good file and no splits looks the same as one whose file failed to parse. Is the failure recorded somewhere too (an `errors` row?)
+
+**Answer (2026-12-22):** yes, in the `errors` table (it exists, migration 5), like the sync's other failures: `type` `sync`, `link_id` the sync id, and the detail carrying the run's activity id again, as it did for splits failures before splits were skipped. Code (sketch, not decided): `parse_failed`.
 
 **Answer:** we store the broken file, for inspection, but the run has no splits. so we know the parsing failed. 
 
