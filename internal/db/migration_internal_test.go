@@ -339,3 +339,23 @@ func TestMigrationSyncLog(t *testing.T) {
 		}
 	}
 }
+
+func TestMigrationActivityFiles(t *testing.T) {
+	conn := openAtVersion(t, 12)
+	if err := migrate(t.Context(), conn); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	for _, statement := range []string{
+		"INSERT INTO activities (id, start_local, day, type_key, name, distance_m, duration_s, avg_hr, raw) VALUES (1, '2026-12-16T10:39:49+02:00', '2026-12-16', 'running', 'Run', 11256, 3632, 172, '{}')",
+		"INSERT INTO activity_files (activity_id, file, downloaded_at) VALUES (1, X'504B', '2026-12-22T10:00:00.000000000Z')",
+		"DELETE FROM activities WHERE id = 1",
+	} {
+		if _, err := conn.ExecContext(t.Context(), statement); err != nil {
+			t.Fatalf("%s: %v", statement, err)
+		}
+	}
+	var count int
+	if err := conn.QueryRowContext(t.Context(), "SELECT COUNT(*) FROM activity_files").Scan(&count); err != nil || count != 1 {
+		t.Errorf("activity_files rows after deleting the run = %d, %v; want 1", count, err)
+	}
+}

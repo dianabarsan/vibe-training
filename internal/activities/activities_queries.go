@@ -241,3 +241,20 @@ func GetByID(ctx context.Context, database *db.DB, id int64) (Activity, error) {
 	activity.Raw = []byte(raw)
 	return activity, nil
 }
+
+// Delete deletes activity id and its splits; its stored file stays. It returns
+// ErrNotFound when no such activity is stored.
+func Delete(ctx context.Context, database *db.DB, id int64) error {
+	res, err := database.SQL().ExecContext(ctx, `DELETE FROM activities WHERE id = ?`, id)
+	if err != nil {
+		return fmt.Errorf("delete activity %d: %w", id, err)
+	}
+	count, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("delete activity %d: %w", id, err)
+	}
+	if count == 0 {
+		return fmt.Errorf("activity %d: %w", id, db.ErrNotFound)
+	}
+	return nil
+}

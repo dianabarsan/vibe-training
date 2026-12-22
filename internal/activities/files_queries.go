@@ -1,0 +1,39 @@
+package activities
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/dianabarsan/vibe-training/internal/db"
+)
+
+// StoreFile stores zipped, downloaded at at, as activityID's file, replacing
+// any stored one.
+func StoreFile(ctx context.Context, database *db.DB, activityID int64, zipped []byte, at time.Time) error {
+	_, err := database.SQL().ExecContext(
+		ctx,
+		`
+		INSERT INTO activity_files (activity_id, file, downloaded_at) VALUES (?, ?, ?)
+		ON CONFLICT (activity_id) DO UPDATE SET
+			file = excluded.file,
+			downloaded_at = excluded.downloaded_at`,
+		activityID,
+		zipped,
+		db.FormatTime(at),
+	)
+	if err != nil {
+		return fmt.Errorf("store file of activity %d: %w", activityID, err)
+	}
+	return nil
+}
+
+// HasFile reports whether activityID has a stored file.
+func HasFile(ctx context.Context, database *db.DB, activityID int64) (bool, error) {
+	var count int
+	err := database.SQL().QueryRowContext(ctx, `SELECT COUNT(*) FROM activity_files WHERE activity_id = ?`, activityID).Scan(&count)
+	if err != nil {
+		return false, fmt.Errorf("look up file of activity %d: %w", activityID, err)
+	}
+	return count > 0, nil
+}
