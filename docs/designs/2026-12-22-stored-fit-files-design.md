@@ -113,7 +113,7 @@ Today's rule (syncer design, owner 2026-12-18): "a stored run with no splits yet
 
 **Answer:** yes, syncer preserves the behavior and downloads missing files. 
 
-**Later (owner, 2026-12-22, stage review):** `activity_files.file` is nullable. When Garmin rejects the download, the sync stores a row with `file = NULL` and logs the error, so the run isn't downloaded again and can be investigated. Which failures count as a rejection is still open.
+**Later (owner, 2026-12-22, stage review):** `activity_files.file` is nullable. When Garmin rejects the download, the sync stores a row with `file = NULL` and logs the error, so the run isn't downloaded again and can be investigated. A throttle is not a rejection (the run is downloaded again later); every other failed download is. The downloaded file is limited to 32 MiB (owner); a larger one is a rejection.
 
 ### 4. A file that can't be parsed
 

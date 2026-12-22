@@ -359,3 +359,24 @@ func TestMigrationActivityFiles(t *testing.T) {
 		t.Errorf("activity_files rows after deleting the run = %d, %v; want 1", count, err)
 	}
 }
+
+func TestMigrationActivityFilesNullFile(t *testing.T) {
+	conn := openAtVersion(t, 13)
+	for _, statement := range []string{
+		"INSERT INTO activity_files (activity_id, file, downloaded_at) VALUES (1, X'504B', '2026-12-22T10:00:00.000000000Z')",
+	} {
+		if _, err := conn.ExecContext(t.Context(), statement); err != nil {
+			t.Fatalf("%s: %v", statement, err)
+		}
+	}
+	if err := migrate(t.Context(), conn); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if _, err := conn.ExecContext(t.Context(), "INSERT INTO activity_files (activity_id, file, downloaded_at) VALUES (2, NULL, '2026-12-22T11:00:00.000000000Z')"); err != nil {
+		t.Errorf("insert a NULL file: %v", err)
+	}
+	var file []byte
+	if err := conn.QueryRowContext(t.Context(), "SELECT file FROM activity_files WHERE activity_id = 1").Scan(&file); err != nil || string(file) != "PK" {
+		t.Errorf("kept file = %q, %v; want PK", file, err)
+	}
+}

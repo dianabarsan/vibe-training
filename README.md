@@ -114,10 +114,12 @@ A run's splits are the laps your watch recorded, one split per lap, read from
 the run's activity file (FIT). The sync downloads each run's file once, when
 the run is new, and again when you edit the run's distance, duration or type
 in Garmin Connect. Files are kept zipped in the database (about 150 KB per
-hour of running), so they can be read again later without asking Garmin. If a
-download fails, the next sync tries again. A file the app can't read is kept,
-the run shows no splits, and the failure is logged in the errors table. Only
-runs get a file; other activities don't.
+hour of running), so they can be read again later without asking Garmin. If
+Garmin throttles a download, a later sync tries again. Any other failed
+download (including a file larger than 32 MiB) is not tried again: the run
+shows no splits and the failure is logged in the errors table. A file the app
+can't read is kept, the run shows no splits, and the failure is logged too.
+Only runs get a file; other activities don't.
 
 Runs stored before this version keep the splits they had and get no file. Each
 run in the list has its own Refresh button: it lists Garmin's activities for

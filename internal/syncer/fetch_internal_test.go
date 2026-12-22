@@ -192,12 +192,12 @@ func TestFetchActivitiesRetriesFailedRedownload(t *testing.T) {
 	fake.addActivity(edited)
 	fake.setHook(func(_ context.Context, made call) error {
 		if made.Method == "Download" {
-			return errors.New("HTTP 500")
+			return garminconnect.ErrRateLimited
 		}
 		return nil
 	})
-	if err := syncDay(t, syncRun); err == nil {
-		t.Fatal("second fetchActivities succeeded, want the download error")
+	if err := syncDay(t, syncRun); !errors.Is(err, errThrottled) {
+		t.Fatalf("second fetchActivities = %v, want errThrottled", err)
 	}
 	newFile := fittest.Zip(t, fittest.Lap{DistanceM: 800, TimerS: 240, AvgHR: 140, AscentM: 2})
 	fake.setFile(newFile)
@@ -239,21 +239,82 @@ func TestFetchActivitiesKeepsOldSplitRuns(t *testing.T) {
 	}
 }
 
-func TestFetchActivitiesRetriesMissingFile(t *testing.T) {
+// fileIsNull reports whether activity id has a stored row with a NULL file
+// (Garmin rejected the download).
+func fileIsNull(t *testing.T, database *db.DB, id int64) bool {
+	t.Helper()
+	var isNull bool
+	err := database.SQL().QueryRowContext(t.Context(), `SELECT file IS NULL FROM activity_files WHERE activity_id = ?`, id).Scan(&isNull)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false
+	}
+	if err != nil {
+		t.Fatalf("read activity_files: %v", err)
+	}
+	return isNull
+}
+
+func TestFetchActivitiesRejectedDownload(t *testing.T) {
 	syncRun, fake := newTestRun(t)
 	fake.addActivity(run5k(1))
 	fake.setHook(func(_ context.Context, made call) error {
 		if made.Method == "Download" {
-			return errors.New("HTTP 500")
+			return errors.New("HTTP 404")
 		}
 		return nil
 	})
 
-	if err := syncDay(t, syncRun); err == nil {
-		t.Fatal("first fetchActivities succeeded, want the download error")
+	if err := syncDay(t, syncRun); err != nil {
+		t.Fatalf("fetchActivities = %v, want nil (a rejected download doesn't fail the type)", err)
+	}
+
+	if !fileIsNull(t, syncRun.database, 1) {
+		t.Error("want a row with a NULL file")
+	}
+	if got := storedSplits(t, syncRun.database); len(got) != 0 {
+		t.Errorf("splits = %+v, want none", got)
 	}
 	if got := syncErrors(t, syncRun.database); len(got) != 1 || got[0].code != codeFailed || got[0].detail.ActivityID != 1 {
 		t.Errorf("errors = %+v, want one failed row for activity 1", got)
+	}
+	fake.setHook(nil)
+	if err := syncDay(t, syncRun); err != nil {
+		t.Fatalf("second fetchActivities: %v", err)
+	}
+	if got := len(fake.callsOf("Download")); got != 1 {
+		t.Errorf("Download called %d times, want 1 (a rejected run isn't downloaded again)", got)
+	}
+}
+
+func TestFetchActivitiesTooLargeFileIsRejected(t *testing.T) {
+	syncRun, fake := newTestRun(t)
+	fake.addActivity(run5k(1))
+	fake.setFile(make([]byte, activities.MaxFITBytes+1))
+
+	if err := syncDay(t, syncRun); err != nil {
+		t.Fatalf("fetchActivities: %v", err)
+	}
+
+	if !fileIsNull(t, syncRun.database, 1) {
+		t.Error("want a row with a NULL file")
+	}
+}
+
+func TestFetchActivitiesRetriesThrottledDownload(t *testing.T) {
+	syncRun, fake := newTestRun(t)
+	fake.addActivity(run5k(1))
+	fake.setHook(func(_ context.Context, made call) error {
+		if made.Method == "Download" {
+			return garminconnect.ErrRateLimited
+		}
+		return nil
+	})
+
+	if err := syncDay(t, syncRun); !errors.Is(err, errThrottled) {
+		t.Fatalf("first fetchActivities = %v, want errThrottled", err)
+	}
+	if got := storedFileCount(t, syncRun.database, 1); got != 0 {
+		t.Errorf("stored files after a throttle = %d, want 0", got)
 	}
 
 	fake.setHook(nil)
@@ -263,12 +324,33 @@ func TestFetchActivitiesRetriesMissingFile(t *testing.T) {
 	if got := len(fake.callsOf("Download")); got != 2 {
 		t.Errorf("Download called %d times, want 2", got)
 	}
-	if got := storedFileCount(t, syncRun.database, 1); got != 1 {
-		t.Errorf("stored files = %d, want 1", got)
+	if got := storedFile(t, syncRun.database); len(got) == 0 {
+		t.Error("want the file stored after the retry")
 	}
 }
 
-func TestFetchFilesGoesOnAfterFailure(t *testing.T) {
+func TestFetchFilesStopKeepsNoRow(t *testing.T) {
+	syncRun, fake := newTestRun(t)
+	fake.addActivity(run5k(1))
+	ctx, stop := context.WithCancel(t.Context())
+	fake.setHook(func(_ context.Context, made call) error {
+		if made.Method == "Download" {
+			stop()
+			return context.Canceled
+		}
+		return nil
+	})
+
+	day := mustDay(t, "2026-12-18")
+	if err := syncRun.fetchActivities(ctx, day, day, false); !errors.Is(err, context.Canceled) {
+		t.Fatalf("fetchActivities = %v, want context.Canceled", err)
+	}
+	if got := storedFileCount(t, syncRun.database, 1); got != 0 {
+		t.Errorf("stored files after a stop = %d, want 0", got)
+	}
+}
+
+func TestFetchFilesGoesOnAfterRejection(t *testing.T) {
 	syncRun, fake := newTestRun(t)
 	fake.addActivity(run5k(1))
 	fake.addActivity(run5k(2))
@@ -281,31 +363,32 @@ func TestFetchFilesGoesOnAfterFailure(t *testing.T) {
 		return nil
 	})
 
-	if err := syncDay(t, syncRun); err == nil {
-		t.Fatal("fetchActivities succeeded, want the first download's error")
+	if err := syncDay(t, syncRun); err != nil {
+		t.Fatalf("fetchActivities: %v", err)
 	}
 
 	if got := syncErrors(t, syncRun.database); len(got) != 1 || got[0].code != codeFailed || got[0].detail.ActivityID != failed {
 		t.Errorf("errors = %+v, want one failed row for activity %d", got, failed)
 	}
-	other := int64(3) - failed
-	if got := storedFileCount(t, syncRun.database, other); got != 1 {
-		t.Errorf("activity %d stored files = %d, want 1", other, got)
+	if !fileIsNull(t, syncRun.database, failed) {
+		t.Errorf("activity %d: want a NULL file row", failed)
 	}
-	if got := storedFileCount(t, syncRun.database, failed); got != 0 {
-		t.Errorf("activity %d stored files = %d, want 0", failed, got)
+	other := int64(3) - failed
+	if got := storedFileCount(t, syncRun.database, other); got != 1 || fileIsNull(t, syncRun.database, other) {
+		t.Errorf("activity %d stored files = %d, want its file", other, got)
 	}
 }
 
 func TestFetchFilesStopsOnRunEndingErrors(t *testing.T) {
 	for _, test := range []struct {
-		name   string
-		garmin error
-		want   error
+		name     string
+		garmin   error
+		want     error
+		nullFile bool // the run gets a NULL file row (not retried)
 	}{
-		{"throttle", garminconnect.ErrRateLimited, errThrottled},
-		{"rejected key", auth.ErrInvalidKey, errKeyRejected},
-		{"forbidden", garminconnect.ErrForbidden, errForbidden},
+		{"throttle", garminconnect.ErrRateLimited, errThrottled, false},
+		{"rejected key", auth.ErrInvalidKey, errKeyRejected, true},
+		{"forbidden", garminconnect.ErrForbidden, errForbidden, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			syncRun, fake := newTestRun(t)
@@ -321,8 +404,12 @@ func TestFetchFilesStopsOnRunEndingErrors(t *testing.T) {
 			if err := syncDay(t, syncRun); !errors.Is(err, test.want) {
 				t.Errorf("err = %v, want %v", err, test.want)
 			}
-			if got := len(fake.callsOf("Download")); got != 1 {
-				t.Errorf("Download called %d times, want 1", got)
+			downloads := fake.callsOf("Download")
+			if len(downloads) != 1 {
+				t.Fatalf("Download called %d times, want 1", len(downloads))
+			}
+			if got := fileIsNull(t, syncRun.database, downloads[0].ID); got != test.nullFile {
+				t.Errorf("NULL file row = %v, want %v", got, test.nullFile)
 			}
 		})
 	}

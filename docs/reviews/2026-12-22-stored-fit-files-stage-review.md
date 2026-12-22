@@ -16,7 +16,7 @@ The three below need your answer. I made no change for them.
 
 **Answer (owner, 2026-12-22):** `activity_files.file` becomes nullable. When Garmin rejects the download, the sync stores a row with `file = NULL`; the error is logged, so it can be investigated.
 
-Still open: which download failures count as "Garmin rejects" (a NULL row, no retry), and which are still retried by the next sync?
+Then (owner): a throttle doesn't count as a rejection; anything else does, no guessing.
 
 ## 2. The Data page doesn't show a refresh's result
 
@@ -39,3 +39,5 @@ Both last until the next real sync or until the page is opened again. A refresh 
 **The problem.** A broken or huge answer (from Garmin or anything between us and Garmin) would fill memory and be kept in the database for good. Real files are about 150 KB per hour of running.
 
 **Question:** Do you want a size limit on the downloaded file, and if so, what limit?
+
+**Answer (owner, 2026-12-22):** yes, 32 MiB. A larger file is a rejected download.

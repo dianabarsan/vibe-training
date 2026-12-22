@@ -6,6 +6,8 @@ import (
 	"slices"
 	"time"
 
+	garminconnect "github.com/dianabarsan/garmin-training/garmin-connect"
+
 	"github.com/dianabarsan/vibe-training/internal/activities"
 )
 
@@ -47,8 +49,8 @@ func (run *run) storeActivities(ctx context.Context, from, to time.Time, list []
 // fetchFiles gets the file of each run in list that is in changed or still
 // needs one. A failed run doesn't stop the others: the errors come back
 // together. A throttle, a rejected key or a denied access ends it at once.
-// A file that can't be read is kept, its run gets no splits, and it is
-// recorded without failing the type.
+// A download Garmin rejects (rejected) and a file that can't be read are
+// recorded without failing the type; their run gets no splits.
 func (run *run) fetchFiles(ctx context.Context, list []activities.Activity, changed []int64) error {
 	var failures []error
 	for _, activity := range list {
@@ -84,7 +86,7 @@ func (run *run) fetchFiles(ctx context.Context, list []activities.Activity, chan
 func (run *run) fetchFile(ctx context.Context, id int64) error {
 	zipped, err := activities.FetchFile(ctx, run.garmin, id)
 	if err != nil {
-		return run.failed(ctx, typeActivities, id, err)
+		return run.rejected(ctx, id, err)
 	}
 	if err := activities.StoreFile(ctx, run.database, id, zipped, run.now()); err != nil {
 		return run.failed(ctx, typeActivities, id, errStore{err})
@@ -96,6 +98,29 @@ func (run *run) fetchFile(ctx context.Context, id int64) error {
 	if parseErr != nil {
 		// Recorded only: a file that can't be read doesn't fail the type.
 		_ = run.failed(ctx, typeActivities, id, errParse{parseErr})
+	}
+	return nil
+}
+
+// rejected handles a failed download of activity id. A throttle or a stop
+// is only recorded, so the run is downloaded again later. Any other failure
+// is Garmin rejecting the file (owner, 2026-12-22): the run gets a row with
+// a NULL file and no splits, so it isn't downloaded again until it changes,
+// and the error is recorded without failing the type. A rejected key or a
+// denied access still ends the run.
+func (run *run) rejected(ctx context.Context, id int64, err error) error {
+	if errors.Is(err, garminconnect.ErrRateLimited) || ctx.Err() != nil {
+		return run.failed(ctx, typeActivities, id, err)
+	}
+	if storeErr := activities.StoreFile(ctx, run.database, id, nil, run.now()); storeErr != nil {
+		return run.failed(ctx, typeActivities, id, errStore{storeErr})
+	}
+	if storeErr := activities.ReplaceSplits(ctx, run.database, id, nil); storeErr != nil {
+		return run.failed(ctx, typeActivities, id, errStore{storeErr})
+	}
+	recorded := run.failed(ctx, typeActivities, id, err)
+	if endsRun(recorded) {
+		return recorded
 	}
 	return nil
 }

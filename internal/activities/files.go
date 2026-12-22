@@ -3,21 +3,44 @@ package activities
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/garminconnector"
 )
 
-// FetchFile downloads activity id's file, as Garmin sends it (zipped).
-// Garmin's errors come back as they are.
+// FetchFile downloads activity id's file, as Garmin sends it (zipped). A
+// file larger than MaxFITBytes is refused. Garmin's errors come back as they
+// are.
 func FetchFile(ctx context.Context, garmin garminconnector.Garmin, id int64) ([]byte, error) {
-	var file bytes.Buffer
-	if err := garmin.DownloadActivity(ctx, id, &file); err != nil {
+	file := &limitedBuffer{}
+	err := garmin.DownloadActivity(ctx, id, file)
+	if file.tooLarge {
+		return nil, fmt.Errorf("file of activity %d is larger than %d bytes", id, MaxFITBytes)
+	}
+	if err != nil {
 		return nil, err
 	}
 	return file.Bytes(), nil
 }
+
+// limitedBuffer keeps up to MaxFITBytes; past that it fails the write and
+// marks tooLarge.
+type limitedBuffer struct {
+	bytes.Buffer
+	tooLarge bool
+}
+
+func (buffer *limitedBuffer) Write(data []byte) (int, error) {
+	if buffer.Len()+len(data) > MaxFITBytes {
+		buffer.tooLarge = true
+		return 0, errTooLarge
+	}
+	return buffer.Buffer.Write(data)
+}
+
+var errTooLarge = errors.New("activity file too large")
 
 // NeedsFile reports whether activity id is a stored run whose file was never
 // read into splits since it was stored or last changed: no splits and no

@@ -87,7 +87,7 @@ erDiagram
     }
     activity_files {
         bigint activity_id PK
-        blob file "the FIT file, zipped as Garmin sends it"
+        blob file "the FIT file, zipped as Garmin sends it; NULL when Garmin rejected the download"
         text downloaded_at
     }
     splits {

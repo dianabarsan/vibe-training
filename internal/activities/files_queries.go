@@ -9,7 +9,7 @@ import (
 )
 
 // StoreFile stores zipped, downloaded at at, as activityID's file, replacing
-// any stored one.
+// any stored one. A nil zipped stores NULL: Garmin rejected the download.
 func StoreFile(ctx context.Context, database *db.DB, activityID int64, zipped []byte, at time.Time) error {
 	_, err := database.SQL().ExecContext(
 		ctx,

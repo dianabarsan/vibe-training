@@ -104,3 +104,17 @@ func TestDeleteKeepsFile(t *testing.T) {
 		t.Errorf("Delete on a broken database = %v, want a database error", err)
 	}
 }
+
+func TestStoreFileNil(t *testing.T) {
+	database := openStore(t)
+	ctx := t.Context()
+
+	if err := activities.StoreFile(ctx, database, 1, nil, time.Now()); err != nil {
+		t.Fatalf("StoreFile(nil): %v", err)
+	}
+
+	var isNull bool
+	if err := database.SQL().QueryRowContext(ctx, `SELECT file IS NULL FROM activity_files WHERE activity_id = 1`).Scan(&isNull); err != nil || !isNull {
+		t.Errorf("file IS NULL = %v, %v; want true", isNull, err)
+	}
+}

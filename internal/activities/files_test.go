@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -33,6 +34,26 @@ func TestFetchFileReturnsGarminError(t *testing.T) {
 
 	if _, err := activities.FetchFile(t.Context(), fake, 7); !errors.Is(err, garminErr) {
 		t.Errorf("FetchFile error = %v, want %v", err, garminErr)
+	}
+}
+
+func TestFetchFileTooLarge(t *testing.T) {
+	fake := newFakeGarmin(t)
+	fake.files[7] = make([]byte, activities.MaxFITBytes+1)
+
+	_, err := activities.FetchFile(t.Context(), fake, 7)
+
+	if err == nil || !strings.Contains(err.Error(), "larger than") {
+		t.Errorf("FetchFile error = %v, want larger than the limit", err)
+	}
+}
+
+func TestFetchFileAtTheLimit(t *testing.T) {
+	fake := newFakeGarmin(t)
+	fake.files[7] = make([]byte, activities.MaxFITBytes)
+
+	if got, err := activities.FetchFile(t.Context(), fake, 7); err != nil || len(got) != activities.MaxFITBytes {
+		t.Errorf("FetchFile = %d bytes, %v; want %d, nil", len(got), err, activities.MaxFITBytes)
 	}
 }
 
