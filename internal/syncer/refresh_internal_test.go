@@ -34,12 +34,14 @@ func storeActivity(t *testing.T, database *db.DB, activity fakeActivity) {
 }
 
 // storeOldRun stores a 5 km run with one split and no file on day, as runs
-// synced before files were kept are, and forgets the calls it made.
+// synced before files were kept are, which Garmin now lists edited (5.1 km),
+// and forgets the calls it made.
 func (harness *harness) storeOldRun(id int64, day string) {
 	harness.t.Helper()
 	activity := fakeActivity{ID: id, TypeKey: "running", Day: day, DistanceM: 5000, DurationS: 1500}
-	harness.fake.addActivity(activity)
 	storeActivity(harness.t, harness.database, activity)
+	activity.DistanceM = 5100 // edited in Garmin since, so a refresh downloads it
+	harness.fake.addActivity(activity)
 	if err := activities.ReplaceSplits(harness.t.Context(), harness.database, id, []activities.Split{{Index: 1, DistanceM: 5000, DurationS: 1500}}); err != nil {
 		harness.t.Fatalf("ReplaceSplits: %v", err)
 	}
@@ -106,11 +108,14 @@ func TestRefreshActivity(t *testing.T) {
 	})
 }
 
-func TestRefreshOverwritesFile(t *testing.T) {
+func TestRefreshOverwritesFileOfAChangedRun(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t, localTime(t, "2026-12-18", "08:00"))
-		harness.fake.addActivity(run5k(1))
+		edited := run5k(1)
+		harness.fake.addActivity(edited)
 		harness.startIdle() // today's sync downloads run 1's file
+		edited.DistanceM = 5200
+		harness.fake.addActivity(edited)
 		newFile := fittest.Zip(t, fittest.Lap{DistanceM: 800, TimerS: 240, AvgHR: 140, AscentM: 2})
 		harness.fake.setFile(newFile)
 
@@ -130,29 +135,69 @@ func TestRefreshOverwritesFile(t *testing.T) {
 	})
 }
 
-func TestRefreshRejectedDownloadReplacesFile(t *testing.T) {
+func TestRefreshOfAnUnchangedRunDownloadsNothing(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t, localTime(t, "2026-12-18", "08:00"))
 		harness.fake.addActivity(run5k(1))
-		harness.startIdle() // today's sync stores run 1's file
-		harness.fake.setHook(func(_ context.Context, made call) error {
-			if made.Method == "Download" {
-				return errors.New("HTTP 500")
-			}
-			return nil
-		})
+		harness.startIdle() // today's sync downloads run 1's file
 
 		if err := harness.refreshActivity(); err != nil {
 			t.Fatalf("RefreshActivity: %v", err)
 		}
 
-		if !fileIsNull(t, harness.database, 1) {
-			t.Error("want the stored file replaced by NULL (a manual refresh takes that risk)")
+		if got := downloadedIDs(harness.fake); len(got) != 0 {
+			t.Errorf("downloads after the sync = %v, want none (like a sync)", got)
 		}
-		if got := storedSplits(t, harness.database); len(got) != 0 {
-			t.Errorf("splits = %+v, want none", got)
+		if splits := storedSplits(t, harness.database); len(splits) != 1 {
+			t.Errorf("splits = %+v, want the sync's one lap kept", splits)
 		}
 	})
+}
+
+func TestRefreshFailedDownloadKeepsFile(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		file []byte
+		hook func(context.Context, call) error
+	}{
+		{name: "rejected", hook: func(_ context.Context, made call) error {
+			if made.Method == "Download" {
+				return errors.New("HTTP 500")
+			}
+			return nil
+		}},
+		{name: "unreadable", file: []byte("not a zip")},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				harness := newHarness(t, localTime(t, "2026-12-18", "08:00"))
+				edited := run5k(1)
+				harness.fake.addActivity(edited)
+				harness.startIdle() // today's sync stores run 1's file
+				oldFile := storedFile(t, harness.database)
+				edited.DistanceM = 5200
+				harness.fake.addActivity(edited)
+				if test.file != nil {
+					harness.fake.setFile(test.file)
+				}
+				harness.fake.setHook(test.hook)
+
+				if err := harness.refreshActivity(); err != nil {
+					t.Fatalf("RefreshActivity: %v", err)
+				}
+
+				if got := downloadedIDs(harness.fake); !slices.Equal(got, []int64{1}) {
+					t.Errorf("downloads after the sync = %v, want [1]", got)
+				}
+				if got := storedFile(t, harness.database); !bytes.Equal(got, oldFile) {
+					t.Error("the stored file was replaced; want it kept, like a sync")
+				}
+				if got := storedSplits(t, harness.database); len(got) != 0 {
+					t.Errorf("splits = %+v, want none", got)
+				}
+			})
+		})
+	}
 }
 
 func TestRefreshOfANonRunRemovesFileAndSplits(t *testing.T) {
@@ -173,26 +218,6 @@ func TestRefreshOfANonRunRemovesFileAndSplits(t *testing.T) {
 		}
 		if got := storedFileCount(t, harness.database, 1); got != 0 {
 			t.Errorf("activity_files rows = %d, want none", got)
-		}
-		if got := storedSplits(t, harness.database); len(got) != 0 {
-			t.Errorf("splits = %+v, want none", got)
-		}
-	})
-}
-
-func TestRefreshUnreadableFileReplacesFile(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		harness := newHarness(t, localTime(t, "2026-12-18", "08:00"))
-		harness.fake.addActivity(run5k(1))
-		harness.startIdle() // today's sync stores run 1's file
-		harness.fake.setFile([]byte("not a zip"))
-
-		if err := harness.refreshActivity(); err != nil {
-			t.Fatalf("RefreshActivity: %v", err)
-		}
-
-		if !fileIsNull(t, harness.database, 1) {
-			t.Error("want the stored file replaced by NULL, as for a 400")
 		}
 		if got := storedSplits(t, harness.database); len(got) != 0 {
 			t.Errorf("splits = %+v, want none", got)

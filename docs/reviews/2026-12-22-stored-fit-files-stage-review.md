@@ -203,3 +203,5 @@ The per-task review of 1627bf8 found nothing at 80% confidence or more. Below th
 **Question:** When a refresh finds the activity is no longer a run, what happens: to the download, and to the file and splits already stored for it?
 
 **Answer (owner, 2026-12-22):** remove the file and the splits (and nothing is downloaded).
+
+Asked whether the sync should do the same for a run changed to another type: "both sync and refresh activity should use the same code, and have same behavior." Asked whether that also covers the two differences (a refresh always downloads; a refresh's rejected or unreadable download replaces the stored file with NULL): "refresh behaves like sync." This supersedes round 2's §5 answer for the refresh.

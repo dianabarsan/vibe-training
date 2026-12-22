@@ -304,7 +304,7 @@ Everything under `/api/` except login and logout needs the login cookie.
 | `GET /api/data/activities/{id}/splits` | one activity's splits | `splits` |
 | `POST /api/data/sync`, `POST /api/data/sync/stop` | start / stop a sync | Garmin → data tables |
 | `POST /api/data/fetch-history` | start (`{from}`) or resume (`{resume: true}`) a fetch history; 409/401/403/400 answer `{error, code}` | `fetch_history`, `sync_log`; Garmin → data tables |
-| `POST /api/data/activities/{id}/refresh` | queue a full refresh of one run (its day's list and its file again); 202, or 400/409/401/403 `{error, code}` | `sync_log` (trigger `activity_refresh`); Garmin → `activities`, `activity_files`, `splits` |
+| `POST /api/data/activities/{id}/refresh` | queue a refresh of one run (its day synced again, as a sync would); 202, or 400/409/401/403 `{error, code}` | `sync_log` (trigger `activity_refresh`); Garmin → `activities`, `activity_files`, `splits` |
 | `GET /api/chats` | chat list | `chats` |
 | `POST /api/chats` | start a chat with a first message | `chats`, `messages`, `documents` |
 | `GET /api/chats/status` | is a model set up (`llm_connected`) | — |

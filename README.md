@@ -125,10 +125,10 @@ can't read (broken, or laps out of time order) is handled the same way.
 Only runs get a file; other activities don't.
 
 Runs stored before this version keep the splits they had and get no file. Each
-run in the list has its own Refresh button: it lists Garmin's activities for
-that run's day, downloads the run's file again and replaces what is stored,
-even when the new download fails (the stored file is then lost). If
-Garmin no longer has the run, the app deletes it (its file stays). The button
+run in the list has its own Refresh button: it syncs that run's day again,
+the same way a sync does. Activities Garmin no longer lists are deleted (their
+files stay), a run that is new or edited gets its file, and an activity that
+is no longer a run loses its file and splits. The button
 shows nothing more; a failure is only written to the browser console. It is
 refused while Garmin is throttling, after Garmin rejected the key or denied
 access, and when Garmin is not connected.

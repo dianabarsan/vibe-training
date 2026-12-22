@@ -14,8 +14,8 @@ const triggerActivityRefresh = "activity_refresh"
 
 var errNotARun = errors.New("not a stored run")
 
-// RefreshActivity queues a full refresh of run id: Garmin's list for its day
-// and its file again, overwriting what is stored. It returns errNotARun when
+// RefreshActivity queues a refresh of run id: its day synced again, as a sync
+// would (see refresh). It returns errNotARun when
 // id isn't a stored run, and errNotConnected, errHistoryKeyRejected,
 // errHistoryForbidden or errHistoryThrottled when the worker can't take it.
 // An id already waiting is not queued twice. The queue lives in memory only.
@@ -100,11 +100,11 @@ func (worker *Worker) refreshRun(ctx, runCtx context.Context, id int64) (string,
 	return worker.finishRun(ctx, runCtx, run, err, failures)
 }
 
-// refresh lists run id's day again and stores the run as Garmin has it now,
-// then downloads, stores and reads its file. A run Garmin no longer lists is
-// deleted (its file stays) and nothing is downloaded. One that is no longer a
-// run loses its file and splits (owner, 2026-12-22). A run deleted while it
-// waited is skipped.
+// refresh syncs the day of run id with the sync's own code, as a catch-up of
+// that day (owner, 2026-12-22: a refresh behaves like a sync): the day's
+// activities are stored, the ones Garmin no longer lists deleted, and each
+// file fetched or removed as a sync would. A run deleted while it waited is
+// skipped.
 func (run *run) refresh(ctx context.Context, id int64) error {
 	stored, err := activities.GetByID(ctx, run.database, id)
 	if errors.Is(err, db.ErrNotFound) {
@@ -117,25 +117,5 @@ func (run *run) refresh(ctx context.Context, id int64) error {
 	if err != nil {
 		return run.failed(ctx, typeActivities, id, errStore{err})
 	}
-	list, err := activities.FetchActivities(ctx, run.garmin, run.location, day, day)
-	if err != nil {
-		return run.failed(ctx, typeActivities, id, err)
-	}
-	index := slices.IndexFunc(list, func(activity activities.Activity) bool { return activity.ID == id })
-	if index < 0 {
-		if err := activities.Delete(ctx, run.database, id); err != nil {
-			return run.failed(ctx, typeActivities, id, errStore{err})
-		}
-		return nil
-	}
-	if _, err := activities.Upsert(ctx, run.database, list[index]); err != nil {
-		return run.failed(ctx, typeActivities, id, errStore{err})
-	}
-	if !activities.IsRun(list[index].TypeKey) {
-		if err := activities.RemoveFile(ctx, run.database, id); err != nil {
-			return run.failed(ctx, typeActivities, id, errStore{err})
-		}
-		return nil
-	}
-	return run.fetchFile(ctx, id, true)
+	return run.fetchActivities(ctx, day, day, true)
 }

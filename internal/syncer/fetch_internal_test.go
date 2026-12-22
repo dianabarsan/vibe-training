@@ -504,6 +504,31 @@ func TestFetchActivitiesUnreadableRedownloadKeepsFile(t *testing.T) {
 	}
 }
 
+func TestFetchActivitiesRunChangedToAnotherTypeLosesFileAndSplits(t *testing.T) {
+	syncRun, fake := newTestRun(t)
+	changed := run5k(1)
+	fake.addActivity(changed)
+	if err := syncDay(t, syncRun); err != nil {
+		t.Fatalf("first fetchActivities: %v", err)
+	}
+	changed.TypeKey = "walking"
+	fake.addActivity(changed)
+
+	if err := syncDay(t, syncRun); err != nil {
+		t.Fatalf("second fetchActivities: %v", err)
+	}
+
+	if got := storedFileCount(t, syncRun.database, 1); got != 0 {
+		t.Errorf("activity_files rows = %d, want none", got)
+	}
+	if got := storedSplits(t, syncRun.database); len(got) != 0 {
+		t.Errorf("splits = %+v, want none", got)
+	}
+	if got := len(fake.callsOf("Download")); got != 1 {
+		t.Errorf("Download called %d times, want 1 (not for the walk)", got)
+	}
+}
+
 func TestFetchActivitiesNoFileForOtherTypes(t *testing.T) {
 	syncRun, fake := newTestRun(t)
 	fake.addActivity(fakeActivity{ID: 1, TypeKey: "strength_training", Day: "2026-12-18", DistanceM: 0, DurationS: 1800})
