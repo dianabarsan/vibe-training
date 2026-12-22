@@ -1,0 +1,118 @@
+# Based on docker/compose's .golangci.yml, with its Docker-only rules removed.
+# Copied from vibe-training (decisions: its docs/plans/2026-12-13-go-lint-rules.md).
+# Before the first commit: set gci's local prefix to this module's path, and
+# drop the database/sql exclusions if the library has no database.
+version: "2"
+linters:
+  default: none
+  disable:
+    # gocognit replaces gocyclo: cyclomatic complexity charges a flat guard
+    # clause the same as a nested branch, while cognitive complexity penalizes
+    # nesting and barely charges early returns.
+    - gocyclo
+  enable:
+    - copyloopvar
+    - depguard
+    - dupl
+    - errcheck
+    - errorlint
+    - forbidigo
+    - gocognit
+    - gocritic
+    - gomodguard_v2
+    - govet
+    - ineffassign
+    - lll
+    - misspell
+    - nakedret
+    - nolintlint
+    - perfsprint
+    - revive
+    - staticcheck
+    - unconvert
+    - unparam
+    - unused
+  settings:
+    depguard:
+      rules:
+        all:
+          deny:
+            - pkg: io/ioutil
+              desc: io/ioutil package has been deprecated
+            - pkg: golang.org/x/exp/maps
+              desc: use stdlib maps package
+            - pkg: golang.org/x/exp/slices
+              desc: use stdlib slices package
+            - pkg: gopkg.in/yaml.v2
+              desc: use yaml.v3
+            - pkg: github.com/stretchr/testify
+              desc: use the standard testing package
+    dupl:
+      threshold: 80
+    errcheck:
+      # Not in compose's config. rows.Err() is checked after every loop, a close
+      # error on a body or database we only read changes nothing, and a failed
+      # write in a test handler shows up as a failed assertion.
+      exclude-functions:
+        - (*database/sql.Rows).Close
+        - (*database/sql.DB).Close
+        - (io.ReadCloser).Close
+        - io.WriteString
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: 'context\.Background'
+          pkg: '^context$'
+          msg: "in tests, use t.Context() instead of context.Background()"
+        - pattern: 'context\.TODO'
+          pkg: '^context$'
+          msg: "in tests, use t.Context() instead of context.TODO()"
+    gocritic:
+      disabled-checks:
+        - paramTypeCombine
+        - unnamedResult
+        - whyNoLint
+      enabled-tags:
+        - diagnostic
+        - opinionated
+        - style
+    gocognit:
+      min-complexity: 30
+    gomodguard_v2:
+      blocked:
+        - module: github.com/pkg/errors
+          recommendations:
+            - errors
+            - fmt
+    lll:
+      line-length: 200
+    revive:
+      rules:
+        - name: package-comments
+          disabled: true
+  exclusions:
+    generated: lax
+    rules:
+      - path-except: '_test\.go'
+        linters:
+          - forbidigo
+      # Tests repeat their setup on purpose, to stay readable on their own.
+      - path: '_test\.go'
+        linters:
+          - dupl
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+formatters:
+  enable:
+    - gci
+    - gofumpt
+  exclusions:
+    generated: lax
+  settings:
+    gci:
+      sections:
+        - standard
+        - default
+        - localmodule
+      custom-order: true

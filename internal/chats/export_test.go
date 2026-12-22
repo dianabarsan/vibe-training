@@ -1,0 +1,14 @@
+package chats
+
+// The prompt's rule blocks, so tests check they are sent without copying
+// wording that changes often.
+const (
+	MemoryRules = memoryRules
+	SearchRules = searchRules
+)
+
+// TypeList is the system prompt's list of stored activity types.
+var TypeList = getTypeList
+
+// NewFeatureWith is newFeature, for route tests over a scripted service.
+var NewFeatureWith = newFeature

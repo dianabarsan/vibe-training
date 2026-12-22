@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
+  FetchHistoryError,
+  fetchHistory,
   getActivities,
   getSplits,
   getStatus,
@@ -28,19 +30,13 @@ const status: Status = {
   state: "throttled",
   retryAt: "2026-12-04T10:30:00Z",
   lastSyncAt: null,
-  skippedItems: 2,
-  unavailable: ["sleep"],
-  counts: { running: 3 },
-  health: { daily: 10 },
-  splits: { done: 1, total: 3 },
-  historyFrom: "2026-01-01",
 };
 
 test("getStatus returns the status JSON", async () => {
   fetchMock.mockResolvedValue(jsonResponse(status));
 
   await expect(getStatus()).resolves.toEqual(status);
-  expect(fetchMock).toHaveBeenCalledWith("/api/data/status", {
+  expect(fetchMock).toHaveBeenCalledWith("/api/data/sync-status", {
     credentials: "same-origin",
   });
 });
@@ -55,9 +51,8 @@ test.each([
   ["a non-object", "nope"],
   ["an unknown state", { ...status, state: "weird" }],
   ["a bad retryAt", { ...status, retryAt: 5 }],
-  ["a bad counts map", { ...status, counts: { running: "x" } }],
-  ["a bad unavailable list", { ...status, unavailable: [1] }],
-  ["a missing splits object", { ...status, splits: null }],
+  ["the removed up_to_date state", { ...status, state: "up_to_date" }],
+  ["a bad lastSyncAt", { ...status, lastSyncAt: 5 }],
 ])("getStatus rejects %s", async (_name, body) => {
   fetchMock.mockResolvedValue(jsonResponse(body));
 
@@ -144,6 +139,81 @@ test("stopSync rejects on an HTTP error", async () => {
   fetchMock.mockResolvedValue(new Response("", { status: 500 }));
 
   await expect(stopSync()).rejects.toThrow("unexpected status 500");
+});
+
+test("getStatus accepts the permissions_error state", async () => {
+  fetchMock.mockResolvedValue(
+    jsonResponse({ ...status, state: "permissions_error" }),
+  );
+
+  await expect(getStatus()).resolves.toHaveProperty(
+    "state",
+    "permissions_error",
+  );
+});
+
+test("fetchHistory posts from and resume", async () => {
+  fetchMock.mockResolvedValue(new Response(null, { status: 202 }));
+
+  await fetchHistory("2026-01-01", false);
+
+  expect(fetchMock).toHaveBeenCalledWith("/api/data/fetch-history", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ from: "2026-01-01", resume: false }),
+  });
+});
+
+test.each([
+  [409, "history_running"],
+  [409, "sync_queued"],
+  [401, "key_rejected"],
+  [401, "not_connected"],
+  [403, "permissions_error"],
+  [400, "bad_date"],
+] as const)(
+  "fetchHistory turns a %d %s into a FetchHistoryError",
+  async (code, errorCode) => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({ error: "server says no", code: errorCode }, code),
+    );
+
+    const error = await fetchHistory("", true).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(FetchHistoryError);
+    expect(error).toHaveProperty("message", "server says no");
+    expect(error).toHaveProperty("code", errorCode);
+  },
+);
+
+test("fetchHistory treats a 401 without a known code as a lost session", async () => {
+  fetchMock.mockResolvedValue(jsonResponse({ error: "not logged in" }, 401));
+
+  await expect(fetchHistory("", true)).rejects.toBeInstanceOf(
+    UnauthorizedError,
+  );
+});
+
+test.each([
+  ["a 400 without a code", jsonResponse({ error: "bad request" }, 400)],
+  [
+    "a 409 with an unknown code",
+    jsonResponse({ error: "x", code: "odd" }, 409),
+  ],
+  ["a 409 without JSON", new Response("oops", { status: 409 })],
+])("fetchHistory rejects %s as unexpected", async (_name, response) => {
+  fetchMock.mockResolvedValue(response);
+
+  const error = await fetchHistory("2026-01-01", false).catch(
+    (e: unknown) => e,
+  );
+
+  expect(error).not.toBeInstanceOf(FetchHistoryError);
+  expect(error).toHaveProperty(
+    "message",
+    expect.stringContaining("unexpected status"),
+  );
 });
 
 test.each([

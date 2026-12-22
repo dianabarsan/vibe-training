@@ -11,14 +11,15 @@ import (
 	"sync"
 	"time"
 
-	"github.com/dianabarsan/vibe-training/internal/store"
+	"github.com/dianabarsan/vibe-training/internal/db"
+	"github.com/dianabarsan/vibe-training/internal/garminconnector"
+	"github.com/dianabarsan/vibe-training/internal/health"
 )
 
 const (
 	// throttleWait is how long the worker waits after Garmin throttles it.
 	throttleWait = 5 * time.Minute
 	// splitMeters is the length of a run's computed splits.
-	splitMeters = 1000
 )
 
 // Worker states, as reported by Status.
@@ -71,24 +72,23 @@ type Status struct {
 	// LastSyncDone is true when that sync ended with outcome done; false while
 	// it runs or when it did not complete.
 	LastSyncDone bool
-	// SkippedItems counts items that failed store.MaxAttempts times.
+	// SkippedItems counts items that failed db.MaxAttempts times.
 	SkippedItems int
-	// Unavailable lists the health kinds Garmin refuses to provide.
+	// Unavailable lists the health types Garmin refuses to provide.
 	Unavailable []string
 }
 
 // Worker fetches Garmin data into the store, one sync at a time.
 type Worker struct {
-	store    *store.Store
-	garmin   Garmin
-	counter  *RequestCounter
+	database *db.DB
+	garmin   garminconnector.Garmin
 	location *time.Location
 	log      *slog.Logger
 	now      func() time.Time
 	// trigger holds the trigger of the sync asked for, if any.
 	trigger chan string
 
-	mu          sync.Mutex
+	mutex       sync.Mutex
 	state       string
 	retryAt     time.Time
 	lastSyncAt  time.Time
@@ -97,24 +97,23 @@ type Worker struct {
 	// extend is set by FetchAnotherYear and cleared once a sync has saved the
 	// extension, so a second press in between is ignored.
 	extend bool
-	// retryRefused makes the next sync ask again for the kinds in unavailable.
+	// retryRefused makes the next sync ask again for the types in unavailable.
 	retryRefused bool
 	// stopSync ends the running sync; nil when none runs.
 	stopSync context.CancelFunc
 }
 
-// New returns a worker that syncs garmin into db, with "today" and the sync
+// New returns a worker that syncs garmin into database, with "today" and the sync
 // window in location. A nil garmin means no Garmin key is configured: the
 // worker does nothing.
-func New(db *store.Store, garmin Garmin, counter *RequestCounter, location *time.Location, log *slog.Logger, now func() time.Time) *Worker {
+func New(database *db.DB, garmin garminconnector.Garmin, location *time.Location, log *slog.Logger, now func() time.Time) *Worker {
 	state := StateIdle
 	if garmin == nil {
 		state = StateNotConnected
 	}
 	return &Worker{
-		store:    db,
+		database: database,
 		garmin:   garmin,
-		counter:  counter,
 		location: location,
 		log:      log,
 		now:      now,
@@ -144,19 +143,19 @@ func (worker *Worker) Run(ctx context.Context) {
 	<-ctx.Done()
 }
 
-// loadRefused shows the kinds Garmin refused before the restart as
+// loadRefused shows the types Garmin refused before the restart as
 // unavailable, while the first sync asks for each of them once more.
 func (worker *Worker) loadRefused(ctx context.Context) {
-	missing, err := worker.store.RefusedKinds(ctx)
+	missing, err := GetRefusedHealthTypes(ctx, worker.database)
 	if err != nil {
-		worker.logUnlessStopped(ctx, "garmin sync: read refused kinds", err)
+		worker.logUnlessStopped(ctx, "garmin sync: read refused health types", err)
 		return
 	}
-	worker.mu.Lock()
-	defer worker.mu.Unlock()
-	for _, kind := range healthKinds {
-		if _, ok := missing[kind]; ok {
-			worker.unavailable = append(worker.unavailable, kind)
+	worker.mutex.Lock()
+	defer worker.mutex.Unlock()
+	for _, healthType := range health.Types {
+		if _, ok := missing[healthType]; ok {
+			worker.unavailable = append(worker.unavailable, healthType)
 		}
 	}
 	worker.retryRefused = true
@@ -166,13 +165,13 @@ func (worker *Worker) loadRefused(ctx context.Context) {
 // constants). It does nothing while a sync runs or is already asked for, while
 // throttled, not connected or rejected: nothing is queued.
 func (worker *Worker) Sync(trigger string) {
-	worker.mu.Lock()
-	defer worker.mu.Unlock()
+	worker.mutex.Lock()
+	defer worker.mutex.Unlock()
 	worker.askLocked(trigger)
 }
 
 // askLocked asks for a sync with trigger if the state allows one and none is
-// asked for yet, and reports whether it did. worker.mu must be held.
+// asked for yet, and reports whether it did. worker.mutex must be held.
 func (worker *Worker) askLocked(trigger string) bool {
 	if !worker.canSyncLocked() {
 		return false
@@ -185,7 +184,7 @@ func (worker *Worker) askLocked(trigger string) bool {
 	}
 }
 
-// canSyncLocked reports whether the state allows a new sync request. worker.mu
+// canSyncLocked reports whether the state allows a new sync request. worker.mutex
 // must be held.
 func (worker *Worker) canSyncLocked() bool {
 	switch worker.state {
@@ -202,8 +201,8 @@ func (worker *Worker) canSyncLocked() bool {
 // Stop ends the running sync, if any; its progress so far is kept. It is
 // safe to call from any goroutine.
 func (worker *Worker) Stop() {
-	worker.mu.Lock()
-	defer worker.mu.Unlock()
+	worker.mutex.Lock()
+	defer worker.mutex.Unlock()
 	if worker.stopSync != nil {
 		worker.stopSync()
 	}
@@ -213,14 +212,14 @@ func (worker *Worker) Stop() {
 // sync that fetches it. It does nothing while an earlier extension, or the
 // first backfill, is unfinished, so repeated presses add only one year.
 func (worker *Worker) FetchAnotherYear() {
-	worker.mu.Lock()
-	defer worker.mu.Unlock()
+	worker.mutex.Lock()
+	defer worker.mutex.Unlock()
 	if worker.extend || !worker.canSyncLocked() {
 		return
 	}
-	// Read under worker.mu: a sync clears worker.extend under it only after saving the
+	// Read under worker.mutex: a sync clears worker.extend under it only after saving the
 	// extension, so this read sees either the flag or the saved extension.
-	progress, err := worker.store.GetProgress(context.Background())
+	progress, err := GetProgress(context.Background(), worker.database)
 	if err != nil {
 		worker.log.Error("garmin sync: read progress", "err", err)
 		return
@@ -235,12 +234,12 @@ func (worker *Worker) FetchAnotherYear() {
 
 // Status returns the worker's current state.
 func (worker *Worker) Status(ctx context.Context) Status {
-	lastSync, err := worker.store.LastSync(ctx)
+	lastSync, err := GetLastSync(ctx, worker.database)
 	if err != nil {
 		worker.log.Error("garmin sync: read last sync", "err", err)
 	}
-	worker.mu.Lock()
-	defer worker.mu.Unlock()
+	worker.mutex.Lock()
+	defer worker.mutex.Unlock()
 	return Status{
 		State:        worker.state,
 		RetryAt:      worker.retryAt,
@@ -263,10 +262,10 @@ func (worker *Worker) sync(ctx context.Context, trigger string) bool {
 		worker.setState(previous, time.Time{})
 		return ctx.Err() == nil
 	}
-	worker.counter.Reset()
+	worker.garmin.ResetRequestCount()
 	if !request.retryRefused {
-		for _, kind := range request.refused {
-			run.refused[kind] = true
+		for _, healthType := range request.refused {
+			run.refused[healthType] = true
 		}
 	}
 	err := worker.startRun(syncCtx, run, request)
@@ -283,15 +282,15 @@ func (worker *Worker) sync(ctx context.Context, trigger string) bool {
 // syncRequest is what a sync was asked to do when it started.
 type syncRequest struct {
 	extend, retryRefused bool
-	// refused holds the kinds Garmin refused before this sync.
+	// refused holds the types Garmin refused before this sync.
 	refused []string
 }
 
 // beginSync takes the pending request, marks the worker as syncing and
 // returns the context that Stop ends and the state from before.
 func (worker *Worker) beginSync(ctx context.Context) (context.Context, syncRequest, string) {
-	worker.mu.Lock()
-	defer worker.mu.Unlock()
+	worker.mutex.Lock()
+	defer worker.mutex.Unlock()
 	select {
 	case <-worker.trigger: // this sync answers any request made before it started
 	default:
@@ -311,8 +310,8 @@ func (worker *Worker) beginSync(ctx context.Context) (context.Context, syncReque
 
 // endSync releases the running sync's context.
 func (worker *Worker) endSync() {
-	worker.mu.Lock()
-	defer worker.mu.Unlock()
+	worker.mutex.Lock()
+	defer worker.mutex.Unlock()
 	worker.stopSync()
 	worker.stopSync = nil
 }
@@ -326,9 +325,9 @@ func (worker *Worker) startRun(ctx context.Context, run *syncRun, request syncRe
 		return err
 	}
 	if request.extend {
-		worker.mu.Lock()
+		worker.mutex.Lock()
 		worker.extend = false // saved by start
-		worker.mu.Unlock()
+		worker.mutex.Unlock()
 	}
 	return nil
 }
@@ -336,8 +335,8 @@ func (worker *Worker) startRun(ctx context.Context, run *syncRun, request syncRe
 // keepRequest keeps what a sync that didn't run was asked to do for the next
 // one. The extension is still in worker.extend: only a saved one clears it.
 func (worker *Worker) keepRequest(request syncRequest) {
-	worker.mu.Lock()
-	defer worker.mu.Unlock()
+	worker.mutex.Lock()
+	defer worker.mutex.Unlock()
 	worker.retryRefused = worker.retryRefused || request.retryRefused
 }
 
@@ -389,7 +388,7 @@ func (worker *Worker) finish(ctx, syncCtx context.Context, run *syncRun, err err
 }
 
 // outcome returns the state and the syncs row that the run's end err leads to.
-func (worker *Worker) outcome(ctx, syncCtx context.Context, run *syncRun, err error) (string, store.SyncEnd) {
+func (worker *Worker) outcome(ctx, syncCtx context.Context, run *syncRun, err error) (string, SyncEnd) {
 	switch {
 	case err == nil:
 		return worker.ranToEnd(ctx, run)
@@ -406,7 +405,7 @@ func (worker *Worker) outcome(ctx, syncCtx context.Context, run *syncRun, err er
 // ranToEnd saves a sync that went through every phase as synced when it
 // reached today, and returns the state and syncs row: done when nothing was
 // left for the next sync.
-func (worker *Worker) ranToEnd(ctx context.Context, run *syncRun) (string, store.SyncEnd) {
+func (worker *Worker) ranToEnd(ctx context.Context, run *syncRun) (string, SyncEnd) {
 	if !run.complete() {
 		return StateIdle, run.end(outcomeFailed, run.stopErrorID)
 	}
@@ -422,8 +421,8 @@ func (worker *Worker) ranToEnd(ctx context.Context, run *syncRun) (string, store
 
 // throttleEnd returns the retry time while the worker is throttled, else zero.
 func (worker *Worker) throttleEnd() time.Time {
-	worker.mu.Lock()
-	defer worker.mu.Unlock()
+	worker.mutex.Lock()
+	defer worker.mutex.Unlock()
 	if worker.state != StateThrottled {
 		return time.Time{}
 	}
@@ -431,41 +430,41 @@ func (worker *Worker) throttleEnd() time.Time {
 }
 
 func (worker *Worker) setState(state string, retryAt time.Time) {
-	worker.mu.Lock()
-	defer worker.mu.Unlock()
+	worker.mutex.Lock()
+	defer worker.mutex.Unlock()
 	worker.state, worker.retryAt = state, retryAt
 }
 
 func (worker *Worker) setLastSyncAt(lastSyncAt time.Time) {
-	worker.mu.Lock()
-	defer worker.mu.Unlock()
+	worker.mutex.Lock()
+	defer worker.mutex.Unlock()
 	worker.lastSyncAt = lastSyncAt
 }
 
 // updateSkipped refreshes the skipped item count shown by Status.
 func (worker *Worker) updateSkipped(ctx context.Context) {
-	skipped, err := worker.store.SkippedItems(ctx)
+	skipped, err := GetSkippedItemCount(ctx, worker.database)
 	if err != nil {
 		worker.log.Error("garmin sync: count skipped items", "err", err)
 		return
 	}
-	worker.mu.Lock()
-	defer worker.mu.Unlock()
+	worker.mutex.Lock()
+	defer worker.mutex.Unlock()
 	worker.skipped = skipped
 }
 
-// markUnavailable records that Garmin refuses to provide kind.
-func (worker *Worker) markUnavailable(kind string) {
-	worker.mu.Lock()
-	defer worker.mu.Unlock()
-	if !slices.Contains(worker.unavailable, kind) {
-		worker.unavailable = append(worker.unavailable, kind)
+// markUnavailable records that Garmin refuses to provide healthType.
+func (worker *Worker) markUnavailable(healthType string) {
+	worker.mutex.Lock()
+	defer worker.mutex.Unlock()
+	if !slices.Contains(worker.unavailable, healthType) {
+		worker.unavailable = append(worker.unavailable, healthType)
 	}
 }
 
-// markAvailable removes kind from the kinds Garmin refuses.
-func (worker *Worker) markAvailable(kind string) {
-	worker.mu.Lock()
-	defer worker.mu.Unlock()
-	worker.unavailable = slices.DeleteFunc(worker.unavailable, func(unavailable string) bool { return unavailable == kind })
+// markAvailable removes healthType from the types Garmin refuses.
+func (worker *Worker) markAvailable(healthType string) {
+	worker.mutex.Lock()
+	defer worker.mutex.Unlock()
+	worker.unavailable = slices.DeleteFunc(worker.unavailable, func(unavailable string) bool { return unavailable == healthType })
 }

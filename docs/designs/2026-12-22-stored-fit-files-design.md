@@ -1,0 +1,143 @@
+# Stored FIT files: design (2026-12-22)
+
+**Status:** draft. The decided parts come from the owner, in the brainstorm record `docs/designs/2026-12-19-stored-fit-files-findings.md`. Everything under "Open questions" is **not decided**, and so is every sketch marked that way. The owner answers the questions in this doc.
+
+## Why
+
+Garmin removed the activity details endpoint (`/activity-service/activity/{id}/details` returns 404 for every activity), so runs no longer get splits. The sync skips splits for now (`fbc5d5f`). The activity file download (`/download-service/files/activity/{id}`) still works. It returns a ZIP holding the run's FIT file, with per-second heart rate, speed, distance, cadence, altitude and power (`docs/designs/2026-12-18-fit-download-findings.md`).
+
+The download is expensive, so a run's file is downloaded once and kept. Splits are computed from the stored file. If the splits ever need computing another way, or another export needs the per-second data, the stored file is read again and Garmin is not asked twice.
+
+## Goals
+
+- New runs get their FIT file downloaded once, stored, and parsed into splits.
+- The stored file is the source for any later computation, so no second download is needed.
+- Splits keep their current stored format. The 186 runs that already have splits stay valid.
+
+## Non-goals
+
+- No changes in garmin-training (the `garmin-connect` library or `garmin-mcp`).
+- No files for runs already stored (189 today).
+- No files for activities that are not runs.
+- No new computations from the file in this stage (laps, Garmin's own splits, per-second series in the UI or the tools). The file is stored so they can come later.
+- No Postgres support: see "Postgres" below.
+
+## Decided (owner)
+
+1. **No library changes.** vibe-training calls the existing `garmin-connect` `DownloadActivity(ctx, id, w)` instead of `ActivitySeries`. It stores the file, parses it itself with `github.com/muktihari/fit` (v0.28.8, evaluated in `docs/designs/2026-12-19-muktihari-fit-evaluation.md`), and computes and stores the splits itself.
+2. **Splits keep their current format** (the `splits` table and `activities.Split`), so the stored splits stay compatible.
+3. **Runs only:** the run types, as today (`activities.IsRun`: running, trail running, treadmill running, …). The per-second heart rate and speed are what's wanted, not only GPS.
+4. **Stored as blobs in the database, zipped** as Garmin sends them. A file is unzipped only to parse it.
+5. **Download once.** A new run's file is downloaded once.
+6. **Edited runs:** a run that counts as changed under today's rule (`hasActivityChanged`: distance, duration or type) gets its file downloaded again and its splits computed again. This includes runs stored before this stage. The new file replaces the stored one.
+7. **Deleted runs:** when a catch-up deletes a run Garmin no longer lists, its stored file stays.
+8. **No files for runs already stored** when this stage ships.
+9. **Fetch history** over a range never stored before (before 2025-12-04 today) stores those runs as new, so they get their files.
+10. **Full refresh of one run:** a new route, triggered by hand from the UI (for example for the 3 stored runs with no splits: 2026-12-16, 2026-12-18 and 2026-12-19). It calls both Garmin endpoints: the activity (`/activity-service/activity/{id}`) and the FIT file download. Then it parses the file and overwrites the stored activity, file and splits.
+11. **Rules stay as they are** unless the owner explicitly changes them.
+
+## Postgres
+
+SQLite stores the file in a `BLOB` column, and Postgres needs `BYTEA`. A move to Postgres needs a migration for this column, as it already does for `documents.embedding`. This is noted in `docs/future-issues.md`.
+
+## Size
+
+The past year had 189 runs over 175 hours. Scaled from the 2026-12-16 run (147 KB zipped for 1 hour), that is about 25 MB a year. The database is 6.8 MB today.
+
+## How it fits (sketch, not decided)
+
+```
+syncer.fetchActivities ──▶ activities.Upsert / ReplaceBetween   (returns new or changed ids, as today)
+        │
+        └─ for each new or changed run ──▶ activities.FetchFile(garmin, id)
+                                              ├─ garmin.DownloadActivity → zipped bytes
+                                              ├─ store the bytes (new table)
+                                              └─ unzip → muktihari/fit → splits → activities.ReplaceSplits
+
+POST refresh route ──▶ garmin ActivityDetail(id) → store activity
+                   └─▶ the same FetchFile(garmin, id)
+```
+
+- `internal/activities` owns the file table, the parsing and the splits, as it owns `activities` and `splits` today. `internal/syncer` only calls it.
+- `garminconnector.Garmin` gets `DownloadActivity` and `ActivityDetail` in place of `Series`. Both exist in the library already.
+
+## Open questions (not decided)
+
+Answer each one under its **Answer:** line.
+
+### 1. Computing the splits
+
+The stored splits must keep their format and their meaning. Today they come from the library's `ActivitySeries.Splits(1000)`. It sums timer time (pauses left out) per kilometre, averages heart rate and cadence, and has a 1 m dead band for elevation. The FIT file gives timestamped records plus timer start and stop events. The ways to compute them:
+
+- **A. Reuse the library's algorithm.** Build a `garminconnect.ActivitySeries` from the FIT records and call `.Splits(1000)`. `Points` and `SeriesPoint` are exported. Same code, so the same results as the 186 stored runs. vibe-training has to work out each point's timer duration from the start and stop events, and double the FIT cadence (it is per foot), to match the old meaning. It keeps a dependency on library code meant for the removed endpoint.
+- **B. Write our own split code** in `internal/activities` from the FIT records. Full control, but it has to match the old results by hand, and it's a second copy of the same algorithm.
+- **C. Use the watch's own split messages** from the FIT file. No computing, but they are Garmin's run/walk and workout splits (`rwd_run`, `interval_warmup`), not per-kilometre splits, so the meaning changes.
+
+**Answer:**
+
+### 2. The file table
+
+Sketch, not decided:
+
+```sql
+CREATE TABLE activity_files (
+    activity_id   BIGINT PRIMARY KEY,   -- no REFERENCES: the file stays when the run is deleted
+    file          BLOB NOT NULL,        -- the ZIP as Garmin sent it
+    downloaded_at TEXT NOT NULL         -- fixed-width time text, as elsewhere
+);
+```
+
+What should the table be called, and which columns should it have?
+
+**Answer:**
+
+### 3. A failed download
+
+Today's rule (syncer design, owner 2026-12-18): "a stored run with no splits yet gets its splits fetched again, even when unchanged", so a failed splits request is retried by the next sync. Decision 8 (no files for runs already stored) and decision 10 (missed runs are refreshed by hand) both point the other way. If a new run's download fails (a 429, say), should the next sync download it again, or does it wait for a manual refresh?
+
+**Answer:**
+
+### 4. A file that can't be parsed
+
+The ZIP downloads, but the FIT file inside it is broken or isn't an activity. Is the file still stored? Is the run marked as having no splits, and is an error row written?
+
+**Answer:**
+
+### 5. A run with no distance
+
+Today a run with no distance (`ErrNoDistance`, for example a treadmill run with no foot pod) is marked `no_splits` and isn't asked again. Is its file still downloaded and stored?
+
+**Answer:**
+
+### 6. The refresh route
+
+- Path and method (sketch, not decided: `POST /api/data/activities/{id}/refresh`).
+- Does it go through the sync worker's queue, so it never calls Garmin at the same time as a sync? Or does it run on its own?
+- Answers when Garmin throttles (429) or refuses (401, 403), and when the id isn't a stored run.
+- The `raw` column today holds the activity's JSON from the activity list. `ActivityDetail` comes from another endpoint with another shape. What is stored in `raw` after a refresh?
+
+**Answer:**
+
+### 7. The refresh button on the Data page
+
+Where does it go (for example, on each run in the activity list), and what does the page show while the refresh runs and when it fails?
+
+**Answer:**
+
+### 8. Leftover splits code
+
+`activities.FetchSplits`, `Series` in `garminconnector`, and the `ActivitySeries` calls lose their last user in vibe-training. `internal/garminsync` still calls them, but it isn't wired in and will be deleted. Delete them in this stage?
+
+**Answer:**
+
+## Risks
+
+- **Privacy:** each file holds the run's GPS track and every heart-rate sample. It sits in the database and in every backup.
+- **Rate limit:** each new or edited run costs one download on top of the list request. A long fetch history over old runs costs one download per run.
+- **muktihari/fit is v0,** so its API may change between minor versions. It is pinned at v0.28.8. It adds about 4 MB to the binary.
+- **Untested activity types:** only one outdoor run was probed. Treadmill and trail runs, very old runs and manual entries (which may have no file) are not checked.
+- **Memory:** a hostile or huge file is parsed in memory. Only the library's fuzz test speaks to its bounds.
+
+## Docs to update when built
+
+README (Data page, splits, refresh), `docs/architecture-map.md` (new table, route, Garmin calls), CLAUDE.md layout line for `internal/activities`, and the syncer design's "Splits are not fetched for now" note.

@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -13,15 +14,20 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
-	_ "time/tzdata" // Europe/Bucharest without system zone files
+	_ "time/tzdata"
 
+	// Europe/Bucharest without system zone files
 	garminconnect "github.com/dianabarsan/garmin-training/garmin-connect"
 
+	"github.com/dianabarsan/vibe-training/internal/activities"
+	"github.com/dianabarsan/vibe-training/internal/db"
+	"github.com/dianabarsan/vibe-training/internal/errorlog"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
-	"github.com/dianabarsan/vibe-training/internal/store"
+	"github.com/dianabarsan/vibe-training/internal/health"
 )
 
 // Method names a fakeGarmin call.
@@ -44,10 +50,11 @@ type call struct {
 // fakeGarmin serves activities and health days from memory and records every
 // call. hook, when set, runs first and can block or return an error.
 type fakeGarmin struct {
-	t       *testing.T
-	counter *garminsync.RequestCounter
+	t *testing.T
+	// requests counts the calls made since the last ResetRequestCount.
+	requests atomic.Int64
 
-	mu         sync.Mutex
+	mutex      sync.Mutex
 	activities map[int64]fakeActivity
 	healthDays []string
 	calls      []call
@@ -64,38 +71,42 @@ type fakeActivity struct {
 	DistanceM float64
 }
 
-func newFakeGarmin(t *testing.T, counter *garminsync.RequestCounter) *fakeGarmin {
-	return &fakeGarmin{t: t, counter: counter, activities: map[int64]fakeActivity{}}
+func newFakeGarmin(t *testing.T) *fakeGarmin {
+	return &fakeGarmin{t: t, activities: map[int64]fakeActivity{}}
 }
 
+func (fake *fakeGarmin) RequestCount() int { return int(fake.requests.Load()) }
+
+func (fake *fakeGarmin) ResetRequestCount() { fake.requests.Store(0) }
+
 func (fake *fakeGarmin) addActivity(activity fakeActivity) {
-	fake.mu.Lock()
-	defer fake.mu.Unlock()
+	fake.mutex.Lock()
+	defer fake.mutex.Unlock()
 	fake.activities[activity.ID] = activity
 }
 
 func (fake *fakeGarmin) removeActivity(id int64) {
-	fake.mu.Lock()
-	defer fake.mu.Unlock()
+	fake.mutex.Lock()
+	defer fake.mutex.Unlock()
 	delete(fake.activities, id)
 }
 
 func (fake *fakeGarmin) addHealthDays(days ...string) {
-	fake.mu.Lock()
-	defer fake.mu.Unlock()
+	fake.mutex.Lock()
+	defer fake.mutex.Unlock()
 	fake.healthDays = append(fake.healthDays, days...)
 }
 
 func (fake *fakeGarmin) setHook(hook func(ctx context.Context, made call) error) {
-	fake.mu.Lock()
-	defer fake.mu.Unlock()
+	fake.mutex.Lock()
+	defer fake.mutex.Unlock()
 	fake.hook = hook
 }
 
 // callsTo returns the calls made to method so far.
 func (fake *fakeGarmin) callsTo(method string) []call {
-	fake.mu.Lock()
-	defer fake.mu.Unlock()
+	fake.mutex.Lock()
+	defer fake.mutex.Unlock()
 	var out []call
 	for _, call := range fake.calls {
 		if call.Method == method {
@@ -106,24 +117,24 @@ func (fake *fakeGarmin) callsTo(method string) []call {
 }
 
 func (fake *fakeGarmin) totalCalls() int {
-	fake.mu.Lock()
-	defer fake.mu.Unlock()
+	fake.mutex.Lock()
+	defer fake.mutex.Unlock()
 	return len(fake.calls)
 }
 
 func (fake *fakeGarmin) resetCalls() {
-	fake.mu.Lock()
-	defer fake.mu.Unlock()
+	fake.mutex.Lock()
+	defer fake.mutex.Unlock()
 	fake.calls = nil
 }
 
 // begin records call, counts it as a request and runs the hook.
 func (fake *fakeGarmin) begin(ctx context.Context, call call) error {
-	fake.mu.Lock()
+	fake.mutex.Lock()
 	fake.calls = append(fake.calls, call)
 	hook := fake.hook
-	fake.mu.Unlock()
-	garminsync.CountRequest(fake.counter)
+	fake.mutex.Unlock()
+	fake.requests.Add(1)
 	if hook != nil {
 		return hook(ctx, call)
 	}
@@ -139,14 +150,14 @@ func (fake *fakeGarmin) Activities(ctx context.Context, from, to time.Time) ([]g
 	if err := fake.begin(ctx, call); err != nil {
 		return nil, err
 	}
-	fake.mu.Lock()
+	fake.mutex.Lock()
 	var entries []string
 	for _, activity := range fake.activities {
 		if activity.Day >= call.From && activity.Day <= call.To {
 			entries = append(entries, activityJSON(activity))
 		}
 	}
-	fake.mu.Unlock()
+	fake.mutex.Unlock()
 	return decodeActivities(fake.t, entries...), nil
 }
 
@@ -154,9 +165,9 @@ func (fake *fakeGarmin) Series(ctx context.Context, id int64) (garminconnect.Act
 	if err := fake.begin(ctx, call{Method: mSeries, ID: id}); err != nil {
 		return garminconnect.ActivitySeries{}, err
 	}
-	fake.mu.Lock()
+	fake.mutex.Lock()
 	body := seriesJSON(fake.activities[id].DistanceM)
-	fake.mu.Unlock()
+	fake.mutex.Unlock()
 	var series garminconnect.ActivitySeries
 	if err := json.Unmarshal([]byte(body), &series); err != nil {
 		fake.t.Errorf("decode series: %v", err)
@@ -179,14 +190,14 @@ func healthRange[Entry any](
 	if err := fake.begin(ctx, call); err != nil {
 		return nil, err
 	}
-	fake.mu.Lock()
+	fake.mutex.Lock()
 	var entries []string
 	for _, healthDay := range fake.healthDays {
 		if healthDay >= call.From && healthDay <= call.To {
 			entries = append(entries, entry(healthDay))
 		}
 	}
-	fake.mu.Unlock()
+	fake.mutex.Unlock()
 	body := fmt.Sprintf(envelope, "["+strings.Join(entries, ",")+"]")
 	// One day, so the library sends a single request whatever its range limit.
 	out, err := fetch(viaLibrary(body), ctx, base, base)
@@ -234,7 +245,7 @@ func activityJSON(activity fakeActivity) string {
 	return fmt.Sprintf(
 		`{
   "activityId": %d,
-  "activityName": "Activity %d",
+  "activityName": "activities.Activity %d",
   "activityType": {
     "typeId": %d,
     "typeKey": %q,
@@ -261,7 +272,7 @@ func activityJSON(activity fakeActivity) string {
 // Garmin's response, raw JSON included.
 func decodeActivities(t *testing.T, entries ...string) []garminconnect.Activity {
 	body := "[" + strings.Join(entries, ",") + "]"
-	out, err := viaLibrary(body).Activities(context.Background(), garminconnect.ActivitiesOptions{})
+	out, err := viaLibrary(body).Activities(t.Context(), garminconnect.ActivitiesOptions{})
 	if err != nil {
 		t.Errorf("decode activities: %v", err)
 	}
@@ -376,57 +387,55 @@ func monthsAgo(months int) string { return base.AddDate(0, -months, 0).Format(ti
 
 // lockedBuffer is a log destination safe to read while the worker writes.
 type lockedBuffer struct {
-	mu     sync.Mutex
+	mutex  sync.Mutex
 	buffer bytes.Buffer
 }
 
 func (buffer *lockedBuffer) Write(data []byte) (int, error) {
-	buffer.mu.Lock()
-	defer buffer.mu.Unlock()
+	buffer.mutex.Lock()
+	defer buffer.mutex.Unlock()
 	return buffer.buffer.Write(data)
 }
 
 func (buffer *lockedBuffer) String() string {
-	buffer.mu.Lock()
-	defer buffer.mu.Unlock()
+	buffer.mutex.Lock()
+	defer buffer.mutex.Unlock()
 	return buffer.buffer.String()
 }
 
 // harness is a worker over a real store and a fake Garmin, inside a synctest
 // bubble whose fake clock starts at base.
 type harness struct {
-	t       *testing.T
-	db      *store.Store
-	path    string // the store's file
-	fake    *fakeGarmin
-	counter *garminsync.RequestCounter
-	logs    *lockedBuffer
-	now     func() time.Time
-	worker  *garminsync.Worker
+	t        *testing.T
+	database *db.DB
+	path     string // the store's file
+	fake     *fakeGarmin
+	logs     *lockedBuffer
+	now      func() time.Time
+	worker   *garminsync.Worker
 }
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "test.db")
-	db, err := store.Open(t.Context(), path, time.UTC)
+	database, err := db.Open(t.Context(), path, time.UTC)
 	if err != nil {
-		t.Fatalf("store.Open: %v", err)
+		t.Fatalf("db.Open: %v", err)
 	}
 	t.Cleanup(func() {
-		if err := db.Close(); err != nil {
+		if err := database.Close(); err != nil {
 			t.Errorf("Close: %v", err)
 		}
 	})
 	start := time.Now()
 	built := &harness{
-		t:       t,
-		db:      db,
-		path:    path,
-		counter: &garminsync.RequestCounter{},
-		logs:    &lockedBuffer{},
-		now:     func() time.Time { return base.Add(time.Since(start)) },
+		t:        t,
+		database: database,
+		path:     path,
+		logs:     &lockedBuffer{},
+		now:      func() time.Time { return base.Add(time.Since(start)) },
 	}
-	built.fake = newFakeGarmin(t, built.counter)
+	built.fake = newFakeGarmin(t)
 	built.worker = built.newWorker()
 	return built
 }
@@ -435,7 +444,7 @@ func newHarness(t *testing.T) *harness {
 // restart.
 func (harness *harness) newWorker() *garminsync.Worker {
 	logger := slog.New(slog.NewTextHandler(harness.logs, nil))
-	return garminsync.New(harness.db, harness.fake, harness.counter, time.UTC, logger, harness.now)
+	return garminsync.New(harness.database, harness.fake, time.UTC, logger, harness.now)
 }
 
 // run starts worker.Run and waits until the worker has nothing left to do. The
@@ -464,18 +473,18 @@ func advance(duration time.Duration) {
 	synctest.Wait()
 }
 
-func (harness *harness) progress() store.Progress {
+func (harness *harness) progress() garminsync.Progress {
 	harness.t.Helper()
-	progress, err := harness.db.GetProgress(harness.t.Context())
+	progress, err := garminsync.GetProgress(harness.t.Context(), harness.database)
 	if err != nil {
 		harness.t.Fatalf("GetProgress: %v", err)
 	}
 	return progress
 }
 
-func (harness *harness) setProgress(progress store.Progress) {
+func (harness *harness) setProgress(progress garminsync.Progress) {
 	harness.t.Helper()
-	if err := harness.db.SetProgress(harness.t.Context(), progress); err != nil {
+	if err := garminsync.SetProgress(harness.t.Context(), harness.database, progress); err != nil {
 		harness.t.Fatalf("SetProgress: %v", err)
 	}
 }
@@ -483,9 +492,9 @@ func (harness *harness) setProgress(progress store.Progress) {
 // activityDays returns the stored activities' days, oldest first.
 func (harness *harness) activityDays() []string {
 	harness.t.Helper()
-	acts, err := harness.db.LatestActivities(harness.t.Context(), 1000)
+	acts, err := activities.GetLatest(harness.t.Context(), harness.database, 1000)
 	if err != nil {
-		harness.t.Fatalf("LatestActivities: %v", err)
+		harness.t.Fatalf("activities.Latest: %v", err)
 	}
 	var days []string
 	for _, activity := range acts {
@@ -496,20 +505,20 @@ func (harness *harness) activityDays() []string {
 }
 
 // activities returns the stored activities, newest first.
-func (harness *harness) activities() []store.Activity {
+func (harness *harness) activities() []activities.Activity {
 	harness.t.Helper()
-	acts, err := harness.db.LatestActivities(harness.t.Context(), 1000)
+	acts, err := activities.GetLatest(harness.t.Context(), harness.database, 1000)
 	if err != nil {
-		harness.t.Fatalf("LatestActivities: %v", err)
+		harness.t.Fatalf("activities.Latest: %v", err)
 	}
 	return acts
 }
 
 func (harness *harness) activityIDs() []int64 {
 	harness.t.Helper()
-	acts, err := harness.db.LatestActivities(harness.t.Context(), 1000)
+	acts, err := activities.GetLatest(harness.t.Context(), harness.database, 1000)
 	if err != nil {
-		harness.t.Fatalf("LatestActivities: %v", err)
+		harness.t.Fatalf("activities.Latest: %v", err)
 	}
 	var ids []int64
 	for _, activity := range acts {
@@ -519,21 +528,21 @@ func (harness *harness) activityIDs() []int64 {
 	return ids
 }
 
-func (harness *harness) splits(id int64) []store.Split {
+func (harness *harness) splits(id int64) []activities.Split {
 	harness.t.Helper()
-	splits, err := harness.db.Splits(harness.t.Context(), id)
+	splits, err := activities.GetSplits(harness.t.Context(), harness.database, id)
 	if err != nil {
-		harness.t.Fatalf("Splits(%d): %v", id, err)
+		harness.t.Fatalf("GetSplits(%d): %v", id, err)
 	}
 	return splits
 }
 
 // syncRows returns the recorded syncs, newest first.
-func (harness *harness) syncRows() []store.Sync {
+func (harness *harness) syncRows() []garminsync.Sync {
 	harness.t.Helper()
-	rows, err := harness.db.Syncs(harness.t.Context(), 100)
+	rows, err := garminsync.GetSyncs(harness.t.Context(), harness.database, 100)
 	if err != nil {
-		harness.t.Fatalf("Syncs: %v", err)
+		harness.t.Fatalf("GetSyncs: %v", err)
 	}
 	return rows
 }
@@ -554,7 +563,7 @@ func (harness *harness) durationOf(id int64) sql.NullInt64 {
 }
 
 // lastSync returns the newest recorded sync.
-func (harness *harness) lastSync() store.Sync {
+func (harness *harness) lastSync() garminsync.Sync {
 	harness.t.Helper()
 	rows := harness.syncRows()
 	if len(rows) == 0 {
@@ -564,9 +573,9 @@ func (harness *harness) lastSync() store.Sync {
 }
 
 // syncErrors returns the recorded sync errors, newest first.
-func (harness *harness) syncErrors() []store.Error {
+func (harness *harness) syncErrors() []errorlog.Error {
 	harness.t.Helper()
-	found, err := harness.db.Errors(harness.t.Context(), "sync", 100)
+	found, err := errorlog.Recent(harness.t.Context(), harness.database.SQL(), "sync", 100)
 	if err != nil {
 		harness.t.Fatalf("Errors: %v", err)
 	}
@@ -574,7 +583,7 @@ func (harness *harness) syncErrors() []store.Error {
 }
 
 // errorByID returns the recorded sync error with id.
-func (harness *harness) errorByID(id int64) store.Error {
+func (harness *harness) errorByID(id int64) errorlog.Error {
 	harness.t.Helper()
 	for _, found := range harness.syncErrors() {
 		if found.ID == id {
@@ -582,7 +591,7 @@ func (harness *harness) errorByID(id int64) store.Error {
 		}
 	}
 	harness.t.Fatalf("no sync error %d in %+v", id, harness.syncErrors())
-	return store.Error{}
+	return errorlog.Error{}
 }
 
 // errorDetail is the detail JSON of a sync error about an item.
@@ -594,7 +603,7 @@ type errorDetail struct {
 }
 
 // detailOf decodes the detail JSON of recorded.
-func detailOf(t *testing.T, recorded store.Error) errorDetail {
+func detailOf(t *testing.T, recorded errorlog.Error) errorDetail {
 	t.Helper()
 	var detail errorDetail
 	if err := json.Unmarshal([]byte(recorded.Detail), &detail); err != nil {
@@ -604,7 +613,7 @@ func detailOf(t *testing.T, recorded store.Error) errorDetail {
 }
 
 // wantFailedWith checks that row failed with an error of code and returns it.
-func (harness *harness) wantFailedWith(row store.Sync, code string) store.Error {
+func (harness *harness) wantFailedWith(row garminsync.Sync, code string) errorlog.Error {
 	harness.t.Helper()
 	if row.Outcome != "failed" || row.ErrorID == 0 {
 		harness.t.Fatalf("sync = %+v, want failed with an error", row)
@@ -618,7 +627,7 @@ func (harness *harness) wantFailedWith(row store.Sync, code string) store.Error 
 
 func (harness *harness) healthCounts() map[string]int {
 	harness.t.Helper()
-	counts, err := harness.db.HealthDayCounts(harness.t.Context())
+	counts, err := health.GetCountsByType(harness.t.Context(), harness.database)
 	if err != nil {
 		harness.t.Fatalf("HealthDayCounts: %v", err)
 	}
@@ -634,8 +643,8 @@ func (harness *harness) wantState(want string) {
 
 // syncedProgress is the progress of a finished backfill whose last sync was
 // ago before base.
-func syncedProgress(ago time.Duration) store.Progress {
-	return store.Progress{
+func syncedProgress(ago time.Duration) garminsync.Progress {
+	return garminsync.Progress{
 		BackfillFrom:     monthsAgo(12),
 		ActivitiesDoneTo: day(0),
 		HealthDoneTo:     day(0),
@@ -730,7 +739,7 @@ func (harness *harness) failSyncStarts(failing bool) {
 func (harness *harness) wantSkipped(want int) {
 	harness.t.Helper()
 	if got := harness.worker.Status(harness.t.Context()).SkippedItems; got != want {
-		harness.t.Errorf("SkippedItems = %d, want %d", got, want)
+		harness.t.Errorf("GetSkippedItemCount = %d, want %d", got, want)
 	}
 }
 
@@ -756,4 +765,131 @@ func holdActivitiesFrom(harness *harness, from string) {
 		}
 		return nil
 	})
+}
+
+// openStore opens a fresh database in a temporary folder and closes it after
+// the test.
+func openStore(t *testing.T) *db.DB {
+	t.Helper()
+	database, err := db.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"), testZone())
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := database.Close(); err != nil {
+			t.Errorf("Close: %v", err)
+		}
+	})
+	return database
+}
+
+// testZone is a fixed zone that is not UTC, so tests notice a missing
+// conversion to local time.
+func testZone() *time.Location {
+	return time.FixedZone("test", 2*3600)
+}
+
+func run(id int64, day string) activities.Activity {
+	start, err := time.Parse(time.DateOnly, day)
+	if err != nil {
+		panic(err) // a typo in a test literal
+	}
+	return activities.Activity{
+		ID:         id,
+		StartLocal: start.Add(7 * time.Hour),
+		Day:        day,
+		TypeKey:    "running",
+		Name:       "Morning Run",
+		DistanceM:  10000,
+		DurationS:  3000,
+		AvgHR:      150,
+		Raw:        json.RawMessage(`{"activityId":1}`),
+	}
+}
+
+func mustUpsert(t *testing.T, database *db.DB, activity activities.Activity) bool {
+	t.Helper()
+	changed, err := activities.Upsert(t.Context(), database, activity)
+	if err != nil {
+		t.Fatalf("activities.Upsert(%d): %v", activity.ID, err)
+	}
+	return changed
+}
+
+func recordError(t *testing.T, database *db.DB, entry errorlog.Error) int64 {
+	t.Helper()
+	id, err := errorlog.Add(t.Context(), database.SQL(), entry)
+	if err != nil {
+		t.Fatalf("errorlog.Add: %v", err)
+	}
+	return id
+}
+
+// breakDatabase drops every table of database, so each query fails with the
+// database's own "no such table" error.
+func breakDatabase(t *testing.T, database *db.DB) {
+	t.Helper()
+	rows, err := database.SQL().QueryContext(t.Context(),
+		`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`)
+	if err != nil {
+		t.Fatalf("list tables: %v", err)
+	}
+	var tables []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			t.Fatalf("scan table name: %v", err)
+		}
+		tables = append(tables, name)
+	}
+	if err := rows.Close(); err != nil {
+		t.Fatalf("close rows: %v", err)
+	}
+	if _, err := database.SQL().ExecContext(t.Context(), "PRAGMA foreign_keys = OFF"); err != nil {
+		t.Fatalf("foreign keys off: %v", err)
+	}
+	for _, table := range tables {
+		if _, err := database.SQL().ExecContext(t.Context(), "DROP TABLE "+table); err != nil {
+			t.Fatalf("drop %s: %v", table, err)
+		}
+	}
+}
+
+// failSeries makes Garmin's Series fail with a server error for the given runs.
+func (fake *fakeGarmin) failSeries(ids ...int64) {
+	fake.setHook(func(_ context.Context, made call) error {
+		if made.Method == mSeries && slices.Contains(ids, made.ID) {
+			return errors.New("HTTP 500")
+		}
+		return nil
+	})
+}
+
+// giveUpSplits records failures for run id's splits until the sync gives up
+// on them.
+func giveUpSplits(t *testing.T, database *db.DB, id int64) {
+	t.Helper()
+	for {
+		attempts, err := garminsync.RecordFailure(t.Context(), database, garminsync.SplitsItem(id), "HTTP 500")
+		if err != nil {
+			t.Fatalf("RecordFailure: %v", err)
+		}
+		if attempts >= garminsync.MaxAttempts {
+			return
+		}
+	}
+}
+
+// wantDatabaseErrors runs each call of calls against a broken database and
+// checks it hands back the database's own error instead of hiding it or
+// failing some other way.
+func wantDatabaseErrors(t *testing.T, calls func(ctx context.Context, database *db.DB) map[string]func() error) {
+	t.Helper()
+	database := openStore(t)
+	breakDatabase(t, database)
+	for name, call := range calls(t.Context(), database) {
+		if err := call(); err == nil || !strings.Contains(err.Error(), "no such table") {
+			t.Errorf("%s = %v, want the database's \"no such table\" error", name, err)
+		}
+	}
 }

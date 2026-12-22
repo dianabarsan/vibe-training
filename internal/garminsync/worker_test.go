@@ -15,7 +15,7 @@ import (
 	"github.com/dianabarsan/garmin-training/garmin-connect/auth"
 
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
-	"github.com/dianabarsan/vibe-training/internal/store"
+	"github.com/dianabarsan/vibe-training/internal/health"
 )
 
 func TestThrottleIsShownAndLogged(t *testing.T) {
@@ -60,7 +60,7 @@ func TestThrottleWaitsFiveMinutesThenResumes(t *testing.T) {
 		if got := harness.worker.Status(t.Context()).RetryAt; !got.IsZero() {
 			t.Errorf("RetryAt = %v after resuming, want zero", got)
 		}
-		if got := harness.healthCounts()[store.KindDaily]; got != 1 {
+		if got := harness.healthCounts()[health.TypeDaily]; got != 1 {
 			t.Errorf("daily days = %d, want 1", got)
 		}
 		if count := len(harness.fake.callsTo(mActivities)); count != 13 {
@@ -143,11 +143,11 @@ func TestUnavailableIsACopy(t *testing.T) {
 		harness.run(harness.worker)
 
 		got := harness.worker.Status(t.Context()).Unavailable
-		if !slices.Equal(got, []string{store.KindDaily, store.KindSleep}) {
+		if !slices.Equal(got, []string{health.TypeDaily, health.TypeSleep}) {
 			t.Fatalf("Unavailable = %v, want [daily sleep]", got)
 		}
 		got[0] = "changed"
-		if again := harness.worker.Status(t.Context()).Unavailable; again[0] != store.KindDaily {
+		if again := harness.worker.Status(t.Context()).Unavailable; again[0] != health.TypeDaily {
 			t.Errorf("Status shares its Unavailable slice: %v", again)
 		}
 	})
@@ -220,7 +220,7 @@ func TestFetchAnotherYearIgnoredAfterRestartWhilePending(t *testing.T) {
 func TestFetchAnotherYearIgnoredBeforeBackfillDone(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
-		harness.setProgress(store.Progress{BackfillFrom: monthsAgo(12)})
+		harness.setProgress(garminsync.Progress{BackfillFrom: monthsAgo(12)})
 		// Ignored: extending a backfill not yet done could add a second year
 		// on a repeated press, with no saved extension to tell.
 		harness.worker.FetchAnotherYear()
@@ -236,7 +236,7 @@ func TestFetchAnotherYearIgnoredBeforeFirstCompleteSync(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
 		// Chunks done, but no complete sync yet (say a phase was blocked).
-		harness.setProgress(store.Progress{BackfillFrom: monthsAgo(12), ActivitiesDoneTo: day(0), HealthDoneTo: day(0)})
+		harness.setProgress(garminsync.Progress{BackfillFrom: monthsAgo(12), ActivitiesDoneTo: day(0), HealthDoneTo: day(0)})
 		harness.worker.FetchAnotherYear()
 
 		harness.run(harness.worker)
@@ -245,12 +245,12 @@ func TestFetchAnotherYearIgnoredBeforeFirstCompleteSync(t *testing.T) {
 	})
 }
 
-func TestRefusedKindsShownAfterRestart(t *testing.T) {
+func TestRefusedHealthTypesShownAfterRestart(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
 		harness.setProgress(syncedProgress(time.Hour))
 		harness.fake.addHealthDays(day(-20))
-		if err := harness.db.SetRefusedFrom(t.Context(), store.KindHRV, day(-30)); err != nil {
+		if err := garminsync.SetRefusedFrom(t.Context(), harness.database, health.TypeHRV, day(-30)); err != nil {
 			t.Fatal(err)
 		}
 		release := make(chan struct{})
@@ -263,7 +263,7 @@ func TestRefusedKindsShownAfterRestart(t *testing.T) {
 		})
 
 		harness.run(harness.worker)
-		if got := harness.worker.Status(t.Context()).Unavailable; !slices.Equal(got, []string{store.KindHRV}) {
+		if got := harness.worker.Status(t.Context()).Unavailable; !slices.Equal(got, []string{health.TypeHRV}) {
 			t.Errorf("Unavailable during the first sync = %v, want [hrv]", got)
 		}
 		close(release)
@@ -277,21 +277,21 @@ func TestRefusedKindsShownAfterRestart(t *testing.T) {
 		if count := len(harness.fake.callsTo(mHRV)); count != 1 {
 			t.Errorf("HRV requests after the next sync = %d, want still 1", count)
 		}
-		if got := harness.worker.Status(t.Context()).Unavailable; !slices.Equal(got, []string{store.KindHRV}) {
+		if got := harness.worker.Status(t.Context()).Unavailable; !slices.Equal(got, []string{health.TypeHRV}) {
 			t.Errorf("Unavailable = %v, want [hrv]", got)
 		}
 	})
 }
 
-func TestRefusedKindsUnreadableAtStart(t *testing.T) {
+func TestRefusedHealthTypesUnreadableAtStart(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
-		if err := harness.db.Close(); err != nil {
+		if err := harness.database.Close(); err != nil {
 			t.Fatal(err)
 		}
 		harness.run(harness.worker)
 		if !strings.Contains(harness.logs.String(), "refused") {
-			t.Errorf("failure to read refused kinds not logged: %s", harness.logs.String())
+			t.Errorf("failure to read refused types not logged: %s", harness.logs.String())
 		}
 	})
 }
@@ -324,7 +324,7 @@ func TestFailedStartKeepsItsRequest(t *testing.T) {
 		good := syncedProgress(time.Hour)
 		harness.setProgress(good)
 		// HRV was refused before the restart: the first sync asks again.
-		if err := harness.db.SetRefusedFrom(t.Context(), store.KindHRV, day(-30)); err != nil {
+		if err := garminsync.SetRefusedFrom(t.Context(), harness.database, health.TypeHRV, day(-30)); err != nil {
 			t.Fatal(err)
 		}
 		harness.worker.FetchAnotherYear()
@@ -358,7 +358,7 @@ func TestUnrecordedSyncKeepsItsRequest(t *testing.T) {
 		harness := newHarness(t)
 		harness.setProgress(syncedProgress(time.Hour))
 		// HRV was refused before the restart: the first sync asks again.
-		if err := harness.db.SetRefusedFrom(t.Context(), store.KindHRV, day(-30)); err != nil {
+		if err := garminsync.SetRefusedFrom(t.Context(), harness.database, health.TypeHRV, day(-30)); err != nil {
 			t.Fatal(err)
 		}
 		harness.failSyncStarts(true)
@@ -398,7 +398,7 @@ func TestNoErrorLoggedWhenStoppedBeforeSync(t *testing.T) {
 func TestNotConnected(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
-		worker := garminsync.New(harness.db, nil, harness.counter, time.UTC, slog.New(slog.DiscardHandler), harness.now)
+		worker := garminsync.New(harness.database, nil, time.UTC, slog.New(slog.DiscardHandler), harness.now)
 		if got := worker.Status(t.Context()).State; got != "not_connected" {
 			t.Errorf("State = %q, want not_connected", got)
 		}
@@ -411,7 +411,7 @@ func TestNotConnected(t *testing.T) {
 		if got := worker.Status(t.Context()).State; got != "not_connected" {
 			t.Errorf("State = %q, want not_connected", got)
 		}
-		if progress := harness.progress(); progress != (store.Progress{}) {
+		if progress := harness.progress(); progress != (garminsync.Progress{}) {
 			t.Errorf("progress = %+v, want none", progress)
 		}
 		stop()
@@ -460,18 +460,18 @@ var storeFailures = []storeFailure{
 		nil,
 	},
 	{
-		"storing a refused kind's history",
+		"storing a refused type's history",
 		func(harness *harness) {
 			harness.setProgress(syncedProgress(time.Hour))
 			harness.fake.addHealthDays(day(-20))
-			if err := harness.db.SetRefusedFrom(harness.t.Context(), store.KindHRV, day(-30)); err != nil {
+			if err := garminsync.SetRefusedFrom(harness.t.Context(), harness.database, health.TypeHRV, day(-30)); err != nil {
 				harness.t.Fatal(err)
 			}
 		},
 		mHRV,
 		nil,
 	},
-	{"forgetting a refused kind's failures", nil, mHRV, garminconnect.ErrForbidden},
+	{"forgetting a refused type's failures", nil, mHRV, garminconnect.ErrForbidden},
 	{
 		"marking no splits",
 		func(harness *harness) {
@@ -492,7 +492,7 @@ func closeStoreAt(harness *harness, method string, err error) {
 		}
 		closed = true
 		// Closing the store makes the worker's next write fail.
-		return errors.Join(err, harness.db.Close())
+		return errors.Join(err, harness.database.Close())
 	})
 }
 
@@ -520,7 +520,7 @@ func TestStoreFailureEndsSync(t *testing.T) {
 func TestStoreUnreadableAtStart(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
-		if err := harness.db.Close(); err != nil {
+		if err := harness.database.Close(); err != nil {
 			t.Fatal(err)
 		}
 

@@ -8,7 +8,7 @@ import (
 // Limiter blocks a key after too many attempts inside a sliding window. It
 // lives in memory, so a restart clears it; that is fine for one user.
 type Limiter struct {
-	mu       sync.Mutex
+	mutex    sync.Mutex
 	max      int
 	window   time.Duration
 	now      func() time.Time
@@ -25,8 +25,8 @@ func NewLimiter(maxAttempts int, window time.Duration, now func() time.Time) *Li
 // slip past the limit before the first one is counted. A refused attempt is
 // not counted, so it does not extend the block.
 func (limiter *Limiter) Try(key string) bool {
-	limiter.mu.Lock()
-	defer limiter.mu.Unlock()
+	limiter.mutex.Lock()
+	defer limiter.mutex.Unlock()
 	limiter.sweep()
 	recent := limiter.recent(key)
 	if len(recent) >= limiter.max {
@@ -38,13 +38,13 @@ func (limiter *Limiter) Try(key string) bool {
 
 // Reset forgets the attempts of key, for example after a successful login.
 func (limiter *Limiter) Reset(key string) {
-	limiter.mu.Lock()
-	defer limiter.mu.Unlock()
+	limiter.mutex.Lock()
+	defer limiter.mutex.Unlock()
 	delete(limiter.attempts, key)
 }
 
 // recent drops the attempts of key that left the window and returns the rest.
-// The caller must hold limiter.mu. Keys with no attempts left are deleted.
+// The caller must hold limiter.mutex. Keys with no attempts left are deleted.
 func (limiter *Limiter) recent(key string) []time.Time {
 	cutoff := limiter.now().Add(-limiter.window)
 	kept := limiter.attempts[key][:0]
@@ -64,7 +64,7 @@ func (limiter *Limiter) recent(key string) []time.Time {
 // sweep deletes every key whose attempts have all left the window, so addresses
 // that tried once and never came back do not stay in memory. Running it on each
 // Try keeps the map bounded by the attempts of the last window. The caller must
-// hold limiter.mu.
+// hold limiter.mutex.
 func (limiter *Limiter) sweep() {
 	for key := range limiter.attempts {
 		limiter.recent(key)

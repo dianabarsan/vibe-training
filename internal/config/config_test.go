@@ -150,6 +150,18 @@ func TestLoadGarminKeyOptional(t *testing.T) {
 	}
 }
 
+func TestLoadGarminBaseURLIsGarmins(t *testing.T) {
+	vars := validEnv()
+	vars["GARMIN_BASE_URL"] = "http://elsewhere"
+	cfg, err := config.Load(env(vars))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.GarminBaseURL != "https://personal.connectapi.garmin.com" {
+		t.Errorf("GarminBaseURL = %q, want Garmin's own address", cfg.GarminBaseURL)
+	}
+}
+
 func TestLoadDatabasePathDefault(t *testing.T) {
 	cfg, err := config.Load(env(validEnv()))
 	if err != nil {

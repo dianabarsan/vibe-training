@@ -62,7 +62,7 @@ func TestSyncWindowUsesConfiguredZone(t *testing.T) {
 		harness.setProgress(syncedProgress(time.Hour))
 		// 10:00 UTC on 4 December is already 5 December in Kiritimati (UTC+14).
 		zone := time.FixedZone("UTC+14", 14*60*60)
-		worker := garminsync.New(harness.db, harness.fake, harness.counter, zone, slog.New(slog.DiscardHandler), harness.now)
+		worker := garminsync.New(harness.database, harness.fake, zone, slog.New(slog.DiscardHandler), harness.now)
 
 		harness.run(worker)
 
@@ -102,7 +102,7 @@ func TestTodayInConfiguredZone(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		worker := garminsync.New(harness.db, harness.fake, harness.counter, zone, slog.New(slog.DiscardHandler), harness.now)
+		worker := garminsync.New(harness.database, harness.fake, zone, slog.New(slog.DiscardHandler), harness.now)
 
 		harness.run(worker)
 

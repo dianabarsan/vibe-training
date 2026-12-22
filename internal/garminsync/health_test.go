@@ -12,10 +12,10 @@ import (
 	garminconnect "github.com/dianabarsan/garmin-training/garmin-connect"
 
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
-	"github.com/dianabarsan/vibe-training/internal/store"
+	"github.com/dianabarsan/vibe-training/internal/health"
 )
 
-func TestForbiddenHealthKindMarkedUnavailable(t *testing.T) {
+func TestForbiddenHealthTypeMarkedUnavailable(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t)
 		harness.fake.addHealthDays(day(-40), day(-1))
@@ -28,10 +28,10 @@ func TestForbiddenHealthKindMarkedUnavailable(t *testing.T) {
 
 		harness.run(harness.worker)
 
-		if got := harness.worker.Status(t.Context()).Unavailable; !slices.Equal(got, []string{store.KindHRV}) {
+		if got := harness.worker.Status(t.Context()).Unavailable; !slices.Equal(got, []string{health.TypeHRV}) {
 			t.Errorf("Unavailable = %v, want [hrv]", got)
 		}
-		want := map[string]int{store.KindDaily: 2, store.KindSleep: 2, store.KindVO2Max: 2}
+		want := map[string]int{health.TypeDaily: 2, health.TypeSleep: 2, health.TypeVO2Max: 2}
 		if got := harness.healthCounts(); fmt.Sprint(got) != fmt.Sprint(want) {
 			t.Errorf("health counts = %v, want %v", got, want)
 		}
@@ -51,11 +51,11 @@ func TestVO2MaxDayFromAnyEstimate(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		worker := garminsync.New(harness.db, vo2Garmin{harness.fake, list}, harness.counter, time.UTC, slog.New(slog.DiscardHandler), harness.now)
+		worker := garminsync.New(harness.database, vo2Garmin{harness.fake, list}, time.UTC, slog.New(slog.DiscardHandler), harness.now)
 
 		harness.run(worker)
 
-		if got := harness.healthCounts()[store.KindVO2Max]; got != 1 {
+		if got := harness.healthCounts()[health.TypeVO2Max]; got != 1 {
 			t.Errorf("VO2 max days = %d, want 1 (the cycling estimate; the undated entry dropped)", got)
 		}
 	})

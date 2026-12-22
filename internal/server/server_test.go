@@ -10,10 +10,10 @@ import (
 )
 
 func TestHealthz(t *testing.T) {
-	handler := server.New(config.Config{}, testFiles(), &fakeData{}, &fakeChat{}, &fakeMemory{}, &fakeSearch{})
+	handler := server.New(config.Config{}, testFiles(), []server.Feature{})
 	rec := httptest.NewRecorder()
 
-	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", http.NoBody))
 
 	if rec.Code != http.StatusOK {
 		t.Errorf("status = %d, want 200", rec.Code)
@@ -24,10 +24,10 @@ func TestHealthz(t *testing.T) {
 }
 
 func TestHealthzRejectsOtherMethods(t *testing.T) {
-	handler := server.New(config.Config{}, testFiles(), &fakeData{}, &fakeChat{}, &fakeMemory{}, &fakeSearch{})
+	handler := server.New(config.Config{}, testFiles(), []server.Feature{})
 	rec := httptest.NewRecorder()
 
-	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/healthz", nil))
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/healthz", http.NoBody))
 
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Errorf("status = %d, want 405", rec.Code)
@@ -35,8 +35,8 @@ func TestHealthzRejectsOtherMethods(t *testing.T) {
 }
 
 func TestCrossOriginPostBlocked(t *testing.T) {
-	handler := server.New(config.Config{}, testFiles(), &fakeData{}, &fakeChat{}, &fakeMemory{}, &fakeSearch{})
-	req := httptest.NewRequest(http.MethodPost, "/healthz", nil)
+	handler := server.New(config.Config{}, testFiles(), []server.Feature{})
+	req := httptest.NewRequest(http.MethodPost, "/healthz", http.NoBody)
 	req.Header.Set("Origin", "https://evil.example")
 	rec := httptest.NewRecorder()
 

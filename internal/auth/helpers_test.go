@@ -15,8 +15,8 @@ const (
 
 // fakeClock is a hand-moved clock, so tests never sleep.
 type fakeClock struct {
-	mu  sync.Mutex
-	cur time.Time
+	mutex sync.Mutex
+	cur   time.Time
 }
 
 func newFakeClock() *fakeClock {
@@ -24,14 +24,14 @@ func newFakeClock() *fakeClock {
 }
 
 func (clock *fakeClock) Now() time.Time {
-	clock.mu.Lock()
-	defer clock.mu.Unlock()
+	clock.mutex.Lock()
+	defer clock.mutex.Unlock()
 	return clock.cur
 }
 
 func (clock *fakeClock) Advance(duration time.Duration) {
-	clock.mu.Lock()
-	defer clock.mu.Unlock()
+	clock.mutex.Lock()
+	defer clock.mutex.Unlock()
 	clock.cur = clock.cur.Add(duration)
 }
 

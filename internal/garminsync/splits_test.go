@@ -5,6 +5,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/dianabarsan/vibe-training/internal/activities"
 	"github.com/dianabarsan/vibe-training/internal/garminsync"
 )
 
@@ -50,12 +51,12 @@ func TestTreadmillRunWithoutDistance(t *testing.T) {
 		if recorded := harness.syncErrors(); len(recorded) != 0 {
 			t.Errorf("errors = %+v, want none", recorded)
 		}
-		done, total, err := harness.db.SplitCounts(t.Context())
+		done, total, err := activities.GetSplitCounts(t.Context(), harness.database)
 		if err != nil || done != 1 || total != 1 {
-			t.Errorf("SplitCounts = %d/%d, %v; want 1/1", done, total, err)
+			t.Errorf("GetSplitCounts = %d/%d, %v; want 1/1", done, total, err)
 		}
 		if count := harness.worker.Status(t.Context()).SkippedItems; count != 0 {
-			t.Errorf("SkippedItems = %d, want 0", count)
+			t.Errorf("GetSkippedItemCount = %d, want 0", count)
 		}
 	})
 }
@@ -102,6 +103,32 @@ func TestRunThatStopsBeingARunLosesSplits(t *testing.T) {
 		}
 		if count := len(harness.fake.callsTo(mSeries)); count != 0 {
 			t.Errorf("series requests = %d, want 0", count)
+		}
+	})
+}
+
+func TestGivenUpRunsDoNotHideUntriedRuns(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t)
+		for _, id := range []int64{2, 3, 4} {
+			harness.fake.addActivity(fakeActivity{ID: id, TypeKey: "running", Day: day(-1), DistanceM: 1000})
+		}
+		harness.fake.failSeries(2, 3, 4)
+		harness.run(harness.worker)
+		for _, id := range []int64{2, 3, 4} {
+			giveUpSplits(t, harness.database, id)
+		}
+
+		// Run 1 sorts after the given-up runs (same day, lower id).
+		harness.fake.addActivity(fakeActivity{ID: 1, TypeKey: "running", Day: day(-1), DistanceM: 1000})
+		harness.fake.resetCalls()
+		harness.syncAgain()
+
+		if count := len(harness.splits(1)); count != 1 {
+			t.Errorf("untried run has %d splits, want 1", count)
+		}
+		if calls := harness.fake.callsTo(mSeries); len(calls) != 1 || calls[0].ID != 1 {
+			t.Errorf("series requests = %+v, want only the untried run", calls)
 		}
 	})
 }

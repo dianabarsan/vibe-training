@@ -37,7 +37,7 @@ const blockEntryJson = {
 const chatEntryJson = {
   id: 7,
   key: "easy_target",
-  kind: "coach_note",
+  type: "coach_note",
   text: "Easy pace 6:00/km, app says 6:10",
   reason: "HR falling at the same pace",
   date: "2026-11-20 19:05:42",
@@ -87,7 +87,7 @@ test("getMemory turns the JSON into camelCase", async () => {
       {
         id: 7,
         key: "easy_target",
-        kind: "coach_note",
+        type: "coach_note",
         text: "Easy pace 6:00/km, app says 6:10",
         reason: "HR falling at the same pace",
         date: "2026-11-20 19:05:42",
@@ -137,8 +137,8 @@ test.each([
     { about_me: { ...memoryJson.about_me, entries: 1 }, chat_entries: [] },
   ],
   [
-    "a chat entry of an unknown kind",
-    { about_me: null, chat_entries: [{ ...chatEntryJson, kind: "idea" }] },
+    "a chat entry of an unknown type",
+    { about_me: null, chat_entries: [{ ...chatEntryJson, type: "idea" }] },
   ],
   [
     "a chat entry with a numeric date",

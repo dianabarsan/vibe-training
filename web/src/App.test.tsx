@@ -1,7 +1,7 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
-import { login, logout, me } from "./api/client";
+import { checkAuth, login, logout } from "./api/client";
 import { getActivities, getStatus, sync, type Status } from "./api/data";
 import { getChats, isLlmConnected } from "./api/chats";
 import { getMemory, getVersions } from "./api/memory";
@@ -36,14 +36,14 @@ async function logIn(password: string) {
 }
 
 test("shows loading while checking the session", async () => {
-  vi.mocked(me).mockReturnValue(new Promise(() => {}));
+  vi.mocked(checkAuth).mockReturnValue(new Promise(() => {}));
   await renderApp();
 
   expect(screen.getByText("Loading…")).toBeInTheDocument();
 });
 
 test("shows login when logged out, then home after correct password", async () => {
-  vi.mocked(me).mockResolvedValue(false);
+  vi.mocked(checkAuth).mockResolvedValue(false);
   vi.mocked(login).mockResolvedValue("ok");
   await renderApp();
 
@@ -58,7 +58,7 @@ test("shows login when logged out, then home after correct password", async () =
 });
 
 test("shows home straight away when already logged in", async () => {
-  vi.mocked(me).mockResolvedValue(true);
+  vi.mocked(checkAuth).mockResolvedValue(true);
   await renderApp();
 
   expect(await screen.findByText("You're logged in")).toBeInTheDocument();
@@ -66,7 +66,7 @@ test("shows home straight away when already logged in", async () => {
 });
 
 test("log out returns to the login form", async () => {
-  vi.mocked(me).mockResolvedValue(true);
+  vi.mocked(checkAuth).mockResolvedValue(true);
   vi.mocked(logout).mockResolvedValue();
   await renderApp();
 
@@ -77,7 +77,7 @@ test("log out returns to the login form", async () => {
 });
 
 test("stays home and says so when logging out fails", async () => {
-  vi.mocked(me).mockResolvedValue(true);
+  vi.mocked(checkAuth).mockResolvedValue(true);
   vi.mocked(logout).mockRejectedValue(new TypeError("Failed to fetch"));
   await renderApp();
 
@@ -90,7 +90,7 @@ test("stays home and says so when logging out fails", async () => {
 });
 
 test("a repeated logout failure is announced again", async () => {
-  vi.mocked(me).mockResolvedValue(true);
+  vi.mocked(checkAuth).mockResolvedValue(true);
   const first = Promise.withResolvers<void>();
   const second = Promise.withResolvers<void>();
   vi.mocked(logout)
@@ -116,7 +116,7 @@ test("a repeated logout failure is announced again", async () => {
 test("shows a friendly error when the session check fails", async () => {
   // React logs the caught error; keep the test output clean.
   vi.spyOn(console, "error").mockImplementation(() => {});
-  vi.mocked(me).mockRejectedValue(new TypeError("Failed to fetch"));
+  vi.mocked(checkAuth).mockRejectedValue(new TypeError("Failed to fetch"));
   await renderApp();
 
   expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -125,35 +125,31 @@ test("shows a friendly error when the session check fails", async () => {
 });
 
 test("a parent re-render keeps the screen and doesn't check the session again", async () => {
-  vi.mocked(me).mockResolvedValue(false);
+  vi.mocked(checkAuth).mockResolvedValue(false);
   const { rerender } = await renderApp();
   expect(await screen.findByLabelText("Password")).toBeInTheDocument();
 
   rerender(<App />);
 
   expect(screen.getByLabelText("Password")).toBeInTheDocument();
-  expect(me).toHaveBeenCalledOnce();
+  expect(checkAuth).toHaveBeenCalledOnce();
 });
 
 test("switches between home and the Data page", async () => {
-  vi.mocked(me).mockResolvedValue(true);
+  vi.mocked(checkAuth).mockResolvedValue(true);
   vi.mocked(getStatus).mockResolvedValue({
-    state: "up_to_date",
+    state: "idle",
     retryAt: null,
     lastSyncAt: null,
-    skippedItems: 0,
-    unavailable: [],
-    counts: {},
-    health: {},
-    splits: { done: 0, total: 0 },
-    historyFrom: "",
   });
   vi.mocked(getActivities).mockResolvedValue([]);
   await renderApp();
   const user = userEvent.setup();
 
   await user.click(await screen.findByRole("button", { name: "Data" }));
-  expect(await screen.findByText("Up to date")).toBeInTheDocument();
+  expect(
+    await screen.findByRole("heading", { name: "Garmin data" }),
+  ).toBeInTheDocument();
   expect(screen.queryByText("You're logged in")).not.toBeInTheDocument();
 
   await user.click(screen.getByRole("button", { name: "Back" }));
@@ -161,7 +157,7 @@ test("switches between home and the Data page", async () => {
 });
 
 test("switches between home and the Chat page", async () => {
-  vi.mocked(me).mockResolvedValue(true);
+  vi.mocked(checkAuth).mockResolvedValue(true);
   vi.mocked(getChats).mockResolvedValue([]);
   vi.mocked(isLlmConnected).mockResolvedValue(true);
   await renderApp();
@@ -176,7 +172,7 @@ test("switches between home and the Chat page", async () => {
 });
 
 test("switches between home and the Memory page", async () => {
-  vi.mocked(me).mockResolvedValue(true);
+  vi.mocked(checkAuth).mockResolvedValue(true);
   vi.mocked(getMemory).mockResolvedValue({ aboutMe: null, chatEntries: [] });
   vi.mocked(getVersions).mockResolvedValue([]);
   vi.mocked(isLlmConnected).mockResolvedValue(true);
@@ -192,7 +188,7 @@ test("switches between home and the Memory page", async () => {
 });
 
 test("New chat on the Chat page starts a new_chat sync", async () => {
-  vi.mocked(me).mockResolvedValue(true);
+  vi.mocked(checkAuth).mockResolvedValue(true);
   vi.mocked(sync).mockResolvedValue();
   vi.mocked(getChats).mockResolvedValue([]);
   vi.mocked(isLlmConnected).mockResolvedValue(true);
@@ -208,21 +204,15 @@ test("New chat on the Chat page starts a new_chat sync", async () => {
 });
 
 async function openDataPage() {
-  vi.mocked(me).mockResolvedValue(true);
+  vi.mocked(checkAuth).mockResolvedValue(true);
   await renderApp();
   await userEvent.click(await screen.findByRole("button", { name: "Data" }));
 }
 
 const loadedStatus: Status = {
-  state: "up_to_date",
+  state: "idle",
   retryAt: null,
   lastSyncAt: "2026-12-04T10:00:00Z",
-  skippedItems: 0,
-  unavailable: [],
-  counts: {},
-  health: {},
-  splits: { done: 0, total: 0 },
-  historyFrom: "",
 };
 
 test("a 401 while loading the Data page returns to the login screen", async () => {
@@ -252,7 +242,7 @@ test("a 401 from Refresh returns to the login screen", async () => {
 });
 
 test("syncs once when the app opens logged in", async () => {
-  vi.mocked(me).mockResolvedValue(true);
+  vi.mocked(checkAuth).mockResolvedValue(true);
   vi.mocked(sync).mockResolvedValue();
   await renderApp();
 
@@ -262,7 +252,7 @@ test("syncs once when the app opens logged in", async () => {
 });
 
 test("syncs once after logging in", async () => {
-  vi.mocked(me).mockResolvedValue(false);
+  vi.mocked(checkAuth).mockResolvedValue(false);
   vi.mocked(login).mockResolvedValue("ok");
   vi.mocked(sync).mockResolvedValue();
   await renderApp();
@@ -274,14 +264,14 @@ test("syncs once after logging in", async () => {
 });
 
 test("opening the Data page does not sync again", async () => {
-  vi.mocked(me).mockResolvedValue(true);
+  vi.mocked(checkAuth).mockResolvedValue(true);
   vi.mocked(sync).mockResolvedValue();
   vi.mocked(getStatus).mockResolvedValue(loadedStatus);
   vi.mocked(getActivities).mockResolvedValue([]);
   await renderApp();
 
   await userEvent.click(await screen.findByRole("button", { name: "Data" }));
-  await screen.findByText("Up to date");
+  await screen.findByRole("button", { name: "Refresh" });
 
   expect(sync).toHaveBeenCalledTimes(1);
 });
@@ -289,7 +279,7 @@ test("opening the Data page does not sync again", async () => {
 test("the timer stops on logout", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   try {
-    vi.mocked(me).mockResolvedValue(true);
+    vi.mocked(checkAuth).mockResolvedValue(true);
     vi.mocked(logout).mockResolvedValue();
     vi.mocked(sync).mockResolvedValue();
     await renderApp();

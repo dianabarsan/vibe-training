@@ -30,7 +30,7 @@ beforeEach(() => {
   FakeEventSource.opened = [];
   vi.stubGlobal("EventSource", FakeEventSource);
   vi.mocked(isLlmConnected).mockResolvedValue(true);
-  givenSyncState("up_to_date");
+  givenSyncState("idle");
 });
 
 afterEach(() => {
@@ -50,12 +50,6 @@ function givenSyncState(state: Status["state"], retryAt: string | null = null) {
     state,
     retryAt,
     lastSyncAt: null,
-    skippedItems: 0,
-    unavailable: [],
-    counts: {},
-    health: {},
-    splits: { done: 0, total: 0 },
-    historyFrom: "",
   });
 }
 

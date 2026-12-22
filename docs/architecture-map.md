@@ -1,6 +1,7 @@
 # Architecture map: tables, routes, tools
 
-A picture of how the app fits together, as built at the end of stage 3d.
+A picture of how the app fits together, as built at the end of stage 3d,
+with the code in one package per feature (refactor of 2026-12-14).
 The diagrams are Mermaid: they render on GitHub and in the IDE's Markdown
 preview.
 
@@ -34,10 +35,39 @@ flowchart LR
     splitter --> db
 ```
 
-## 2. Tables
+## 2. Packages
+
+Each feature package owns its tables, its routes and its tools. `main.go`
+starts the features, hands their routes to the server and stops them before
+the database closes.
+
+| Package | Tables it owns | Routes | Tools | Background work |
+|---|---|---|---|---|
+| `activities` | `activities`, `splits` | `GET /api/data/activities`, `…/activities/{id}/splits`, `…/activity-count` | `list_activities`, `get_activity` | — (the sync calls it) |
+| `health` | `health_days` | `GET /api/data/health-count` | `get_sleep`, `get_daily`, `get_hrv`, `get_vo2max` | daily health data |
+| `syncer` | `sync_log`, `sync_log_detail`, `fetch_history` | `/api/data/sync-status`, `…/sync`, `…/sync/stop`, `…/fetch-history` | — | Garmin sync worker (syncs and fetch history) |
+| `chats` | `chats`, `messages` | `/api/chats*` | `get_chat` | chat turns, live streams |
+| `memories` | `about_me`, `memories`, `memory_archive` | `/api/memory*` | `remember`, `forget`, `get_about_me_history` | about-me splitter |
+| `history` | `documents` | `GET /api/history/status` | — | embedder |
+| `search` | — (reads `documents` and `messages`) | — | `search_past` | — |
+| `errorlog` | `errors` | — | — | — |
+
+Shared packages: `server` (open routes, login check, handler helpers), `auth`
+(login, sessions), `db` (open, migrations, query helpers), `llmtools` (tool
+registry), `llmconnector` and `garminconnector` (API clients), `config`,
+`formatters`.
+
+Known exceptions to "only the owner writes its tables" are in
+`docs/future-issues.md`: chat writes `memories` and `memory_archive` (in the
+same transaction as its tool row) and sets `errors.link_id`.
+
+## 3. Tables
 
 Four groups. Lines are links between rows (the column that points to the
 other table is written on the line).
+`sync_log` also keeps the old `syncs` columns `from_day`, `to_day`,
+`activities`, `health_days` and `splits`; the syncer leaves them at their
+defaults, so they are left out below.
 
 ```mermaid
 erDiagram
@@ -63,30 +93,33 @@ erDiagram
         real elev_gain_m
     }
     health_days {
-        text kind "sleep, daily, hrv, vo2max..."
+        text type "sleep, daily, hrv, vo2max..."
         text day
         text raw "full Garmin JSON"
     }
-    sync_progress {
-        int id "always 1"
-        text backfill_from
-        text last_sync_at
-    }
-    syncs {
+    sync_log {
         int id PK
         text started_at
+        text ended_at
+        bigint duration_ms
         text trigger
+        bool catchup
         text outcome
         bigint error_id FK
     }
-    sync_failures {
-        text item PK
-        int attempts
-        text reason
+    sync_log_detail {
+        bigint sync_id PK
+        text item_type PK "sleep, daily, hrv, vo2max, activities"
+        bool success
+        bool retry
     }
-    refused_kinds {
-        text kind PK
+    fetch_history {
+        bigint fetch_history_id PK "request time, ms since 1970"
+        text item_type PK
         text from_day
+        text to_day
+        text checkpoint "next day to fetch"
+        text ended_at "NULL while unfinished"
     }
     errors {
         int id PK
@@ -96,7 +129,8 @@ erDiagram
         text code
         text message
     }
-    syncs }o--o| errors : "error_id"
+    sync_log }o--o| errors : "error_id"
+    sync_log ||--o{ sync_log_detail : "sync_id"
 
     %% Chats
     chats ||--o{ messages : "chat_id"
@@ -132,7 +166,7 @@ erDiagram
     memories {
         int id PK
         text key
-        text kind "fact, coach_note"
+        text type "fact, coach_note"
         text source "block or chat"
         text text
         text reason "why it was saved"
@@ -144,7 +178,7 @@ erDiagram
     memory_archive {
         int id PK
         text key
-        text kind
+        text type
         text source
         text text
         text reason "why it was saved"
@@ -158,7 +192,7 @@ erDiagram
     %% Past search
     documents {
         int id PK
-        text kind "user_message, model_reply, memory_archive"
+        text type "user_message, model_reply, memory_archive"
         text date "local YYYY-MM-DD HH:MM:SS"
         bool approx
         text text
@@ -178,7 +212,7 @@ erDiagram
   embedding. `search_past` reads only this table (plus `messages` to find a
   piece's chat).
 
-## 3. What writes a searchable piece
+## 4. What writes a searchable piece
 
 ```mermaid
 flowchart TD
@@ -200,7 +234,7 @@ flowchart TD
 In-between text written alongside tool calls ("Let me check your sleep…")
 and tool rows are never pieces.
 
-## 4. A chat turn and its tools
+## 5. A chat turn and its tools
 
 ```mermaid
 sequenceDiagram
@@ -248,7 +282,7 @@ sequenceDiagram
 | `search_past` | embeddings API, then `documents` (+ `messages` for the chat id) |
 | `get_chat` | `chats`, `messages` |
 
-## 5. HTTP routes
+## 6. HTTP routes
 
 Everything under `/api/` except login and logout needs the login cookie.
 
@@ -256,15 +290,17 @@ Everything under `/api/` except login and logout needs the login cookie.
 |---|---|---|
 | `GET /healthz` | is the server up | — |
 | `POST /api/login`, `POST /api/logout` | log in / out (cookie) | — |
-| `GET /api/me` | am I logged in | — |
-| `GET /api/data/status` | sync progress for the Data page | `sync_progress`, `syncs`, `errors` |
+| `GET /api/check-auth` | am I logged in | — |
+| `GET /api/data/sync-status` | sync state, retry time, end of the last successful sync | `sync_log`, `sync_log_detail` |
+| `GET /api/data/activity-count` | stored activities per type, runs with splits | `activities`, `splits` |
+| `GET /api/data/health-count` | stored days per health type | `health_days` |
 | `GET /api/data/activities` | activity list | `activities` |
 | `GET /api/data/activities/{id}/splits` | one activity's splits | `splits` |
 | `POST /api/data/sync`, `POST /api/data/sync/stop` | start / stop a sync | Garmin → data tables |
-| `POST /api/data/fetch-year` | fetch an older year | Garmin → data tables |
+| `POST /api/data/fetch-history` | start (`{from}`) or resume (`{resume: true}`) a fetch history; 409/401/403/400 answer `{error, code}` | `fetch_history`, `sync_log`; Garmin → data tables |
 | `GET /api/chats` | chat list | `chats` |
 | `POST /api/chats` | start a chat with a first message | `chats`, `messages`, `documents` |
-| `GET /api/chats/status` | is a turn running | — |
+| `GET /api/chats/status` | is a model set up (`llm_connected`) | — |
 | `GET /api/chats/{id}` | one chat's messages | `chats`, `messages` |
 | `POST /api/chats/{id}/messages` | send a message, starts a turn | `messages`, `documents` |
 | `GET /api/chats/{id}/stream` | live updates of a running turn | — |
@@ -274,5 +310,5 @@ Everything under `/api/` except login and logout needs the login cookie.
 | `POST /api/memory/me/split` | run the split again | `about_me`, `memories` |
 | `PUT /api/memory/{id}` | edit an entry | `memories`, `memory_archive`, `documents` |
 | `DELETE /api/memory/{id}` | delete an entry | `memories`, `memory_archive`, `documents` |
-| `GET /api/search/status` | embedding progress (by hand, curl) | `documents` |
+| `GET /api/history/status` | embedding progress (by hand, curl) | `documents` |
 | `/` | the built React page | — |

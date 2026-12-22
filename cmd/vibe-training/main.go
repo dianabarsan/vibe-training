@@ -10,25 +10,27 @@ import (
 	"os"
 	"os/signal"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
 	// Embeds the zone database so TZ works in the distroless image.
 	_ "time/tzdata"
 
-	"github.com/dianabarsan/vibe-training/internal/auth"
-	"github.com/dianabarsan/vibe-training/internal/chat"
+	"github.com/dianabarsan/vibe-training/internal/activities"
+	"github.com/dianabarsan/vibe-training/internal/chats"
 	"github.com/dianabarsan/vibe-training/internal/config"
-	"github.com/dianabarsan/vibe-training/internal/garminsync"
-	"github.com/dianabarsan/vibe-training/internal/llm"
-	"github.com/dianabarsan/vibe-training/internal/memory"
-	"github.com/dianabarsan/vibe-training/internal/search"
+	"github.com/dianabarsan/vibe-training/internal/db"
+	"github.com/dianabarsan/vibe-training/internal/garminconnector"
+	"github.com/dianabarsan/vibe-training/internal/health"
+	"github.com/dianabarsan/vibe-training/internal/history"
+	"github.com/dianabarsan/vibe-training/internal/llmconnector"
+	"github.com/dianabarsan/vibe-training/internal/llmtools"
+	"github.com/dianabarsan/vibe-training/internal/memories"
+	// Registers search_past; search has no routes, so nothing else imports it.
+	_ "github.com/dianabarsan/vibe-training/internal/search"
 	"github.com/dianabarsan/vibe-training/internal/server"
-	"github.com/dianabarsan/vibe-training/internal/store"
+	"github.com/dianabarsan/vibe-training/internal/syncer"
 	"github.com/dianabarsan/vibe-training/web"
 )
-
-const hashPasswordCommand = "hash-password"
 
 const (
 	readHeaderTimeout = 5 * time.Second
@@ -39,18 +41,15 @@ const (
 )
 
 func main() {
-	if err := run(os.Args[1:]); err != nil {
+	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-// run is separate from main so subcommands can be dispatched before the
-// configuration is loaded.
-func run(args []string) error {
-	if len(args) > 0 && args[0] == hashPasswordCommand {
-		return auth.WriteHash(os.Stdin, os.Stdout)
-	}
+// run loads the configuration and serves until a shutdown signal; main turns
+// its error into the exit status.
+func run() error {
 	cfg, err := config.Load(os.Getenv)
 	if err != nil {
 		return err
@@ -67,111 +66,91 @@ func run(args []string) error {
 // runWithStore opens the database and serves until ctx ends, closing the
 // database last.
 func runWithStore(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
-	db, err := store.Open(ctx, cfg.DatabasePath, cfg.Location)
+	database, err := db.Open(ctx, cfg.DatabasePath, cfg.Location)
 	if err != nil {
 		return fmt.Errorf("DATABASE_PATH: %w", err)
 	}
 	defer func() {
-		if err := db.Close(); err != nil {
+		if err := database.Close(); err != nil {
 			logger.Error("close database", "err", err)
 		}
 	}()
 
-	// Deferred after the store, so the worker stops before the store closes.
-	workerCtx, stopWorker := context.WithCancel(ctx)
-	var workerDone sync.WaitGroup
-	defer workerDone.Wait()
-	defer stopWorker()
-	worker := newWorker(cfg, db, logger)
-	workerDone.Go(func() { worker.Run(workerCtx) })
+	features, shutdown := startFeatures(cfg, database)
+	// Deferred after the database's, so the features stop before it closes.
+	defer shutdown()
+	return serve(ctx, newHTTPServer(cfg, features), logger)
+}
 
+// startFeatures starts every feature over database and returns them, with
+// a shutdown that stops them in order: running turns, then the split, the
+// embedder and the sync worker. By then the HTTP server has drained, so no
+// message is being sent.
+func startFeatures(cfg config.Config, database *db.DB) ([]server.Feature, func()) {
+	env := llmtools.Env{DB: database, Config: cfg, Now: time.Now}
 	model := newModel(cfg)
-	splitter := memory.NewSplitter(db, model, cfg.Location, time.Now)
-	splitter.Start()
-	// Deferred after the worker's, like chats.Shutdown below: a running split
-	// ends before the worker and the database go.
-	defer splitter.Shutdown()
-	embedder := search.NewEmbedder(db, model, cfg.EmbeddingModel, time.Now)
-	embedder.Start()
-	// Deferred like the splitter's: a running embeddings call is cancelled
-	// before the worker and the database go.
-	defer embedder.Shutdown()
+	garmin := newGarmin(cfg)
 
-	chats := newChats(cfg, db, worker, embedder, model)
-	// Deferred after the worker's, so it runs first: by then the HTTP server
-	// has drained, so no message is being sent, and running turns end before
-	// the worker and the database go.
-	defer chats.Shutdown()
+	// Chat and memories wake history after each saved row, so the new search
+	// pieces get embedded.
+	waker := history.NewWaker()
 
-	memories := server.NewLiveMemory(splitter, db, embedder, time.Now)
-	data := server.NewDataSource(worker, db)
+	activityFeature := activities.Start(env, model, garmin)
+	healthFeature := health.Start(env, model, garmin)
+	garminSync := syncer.Start(env, model, garmin)
+	historyFeature := history.Start(env, model, garmin, waker)
+	memoryFeature := memories.Start(env, model, garmin, waker)
+	tools := llmtools.Build(env, model, garmin)
+	chatFeature := chats.Start(env, model, garmin, waker, garminSync, tools)
 
-	return serve(ctx, newHTTPServer(cfg, data, chats, memories, embedder), logger)
+	features := []server.Feature{
+		activityFeature,
+		healthFeature,
+		garminSync,
+		chatFeature,
+		memoryFeature,
+		historyFeature,
+	}
+	shutdown := func() {
+		chatFeature.Shutdown()
+		memoryFeature.Shutdown()
+		historyFeature.Shutdown()
+		garminSync.Shutdown()
+	}
+	return features, shutdown
 }
 
 // llmModel is the one LLM client, serving chat, the about-me split and
 // embeddings.
 type llmModel interface {
-	chat.Model
-	memory.Model
-	search.Model
+	llmconnector.Model
+	chats.Model
+	memories.Model
+	history.Model
 }
 
 // newModel returns the LLM client, or an untyped nil without an LLM key: a nil
-// *llm.Client inside the interface would pass the services' nil checks.
+// *llmconnector.Client inside the interface would pass the services' nil checks.
 func newModel(cfg config.Config) llmModel {
 	if cfg.LLMAPIKey == "" {
 		return nil
 	}
-	return llm.New(cfg.LLMBaseURL, cfg.LLMAPIKey, cfg.LLMModel, &http.Client{})
-}
-
-// newChats builds the chat service. Without a model it answers "not connected".
-// Each saved row wakes embedder.
-func newChats(
-	cfg config.Config,
-	db *store.Store,
-	worker *garminsync.Worker,
-	embedder *search.Embedder,
-	model llmModel,
-) *server.LiveChats {
-	service := chat.NewService(
-		db,
-		model,
-		chat.NewTools(
-			db,
-			cfg.Location,
-			time.Now,
-			embedder,
-			cfg.SearchCutoff,
-		),
-		worker,
-		embedder,
-		cfg.Location,
-		time.Now,
-	)
-	return server.NewLiveChats(service, db)
+	return llmconnector.New(cfg.LLMBaseURL, cfg.LLMAPIKey, cfg.LLMModel, &http.Client{})
 }
 
 // newHTTPServer returns the app's HTTP server, with every timeout set. Chat
 // streams clear their own write deadline. When shutdown starts the streams
 // end, so they don't hold it up for the full wait.
-func newHTTPServer(
-	cfg config.Config,
-	data server.DataSource,
-	chats *server.LiveChats,
-	memories server.MemoryService,
-	searchStatus server.SearchStatusSource,
-) *http.Server {
+func newHTTPServer(cfg config.Config, features []server.Feature) *http.Server {
 	httpServer := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           server.New(cfg, web.Dist, data, chats, memories, searchStatus),
+		Handler:           server.New(cfg, web.Dist, features),
 		ReadHeaderTimeout: readHeaderTimeout,
 		ReadTimeout:       readTimeout,
 		WriteTimeout:      writeTimeout,
 		IdleTimeout:       idleTimeout,
 	}
-	httpServer.RegisterOnShutdown(chats.EndStreams)
+	httpServer.RegisterOnShutdown(func() { server.EndStreams(features) })
 	return httpServer
 }
 
@@ -201,15 +180,13 @@ func serve(ctx context.Context, httpServer *http.Server, logger *slog.Logger) er
 	return nil
 }
 
-// newWorker builds the sync worker. Without a Garmin key it gets no Garmin
-// client and reports "not connected".
-func newWorker(cfg config.Config, db *store.Store, logger *slog.Logger) *garminsync.Worker {
-	counter := &garminsync.RequestCounter{}
-	var garmin garminsync.Garmin
-	if cfg.GarminAPIKey != "" {
-		garmin = garminsync.NewGarmin(cfg.GarminAPIKey, counter)
+// newGarmin returns the Garmin client, or an untyped nil without a Garmin key:
+// the sync then reports "not connected".
+func newGarmin(cfg config.Config) garminconnector.Garmin {
+	if cfg.GarminAPIKey == "" {
+		return nil
 	}
-	return garminsync.New(db, garmin, counter, cfg.Location, logger, time.Now)
+	return garminconnector.NewGarmin(cfg.GarminAPIKey, cfg.GarminBaseURL)
 }
 
 func newLogger() *slog.Logger {
