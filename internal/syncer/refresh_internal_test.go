@@ -34,14 +34,12 @@ func storeActivity(t *testing.T, database *db.DB, activity fakeActivity) {
 }
 
 // storeOldRun stores a 5 km run with one split and no file on day, as runs
-// synced before files were kept are, which Garmin now lists edited (5.1 km),
-// and forgets the calls it made.
+// synced before files were kept are, and forgets the calls it made.
 func (harness *harness) storeOldRun(id int64, day string) {
 	harness.t.Helper()
 	activity := fakeActivity{ID: id, TypeKey: "running", Day: day, DistanceM: 5000, DurationS: 1500}
-	storeActivity(harness.t, harness.database, activity)
-	activity.DistanceM = 5100 // edited in Garmin since, so a refresh downloads it
 	harness.fake.addActivity(activity)
+	storeActivity(harness.t, harness.database, activity)
 	if err := activities.ReplaceSplits(harness.t.Context(), harness.database, id, []activities.Split{{Index: 1, DistanceM: 5000, DurationS: 1500}}); err != nil {
 		harness.t.Fatalf("ReplaceSplits: %v", err)
 	}
@@ -135,21 +133,19 @@ func TestRefreshOverwritesFileOfAChangedRun(t *testing.T) {
 	})
 }
 
-func TestRefreshOfAnUnchangedRunDownloadsNothing(t *testing.T) {
+func TestRefreshDownloadsTheSelectedRunOnly(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t, localTime(t, "2026-12-18", "08:00"))
 		harness.fake.addActivity(run5k(1))
-		harness.startIdle() // today's sync downloads run 1's file
+		harness.fake.addActivity(run5k(2))
+		harness.startIdle() // today's sync downloads both files
 
 		if err := harness.refreshActivity(); err != nil {
 			t.Fatalf("RefreshActivity: %v", err)
 		}
 
-		if got := downloadedIDs(harness.fake); len(got) != 0 {
-			t.Errorf("downloads after the sync = %v, want none (like a sync)", got)
-		}
-		if splits := storedSplits(t, harness.database); len(splits) != 1 {
-			t.Errorf("splits = %+v, want the sync's one lap kept", splits)
+		if got := downloadedIDs(harness.fake); !slices.Equal(got, []int64{1}) {
+			t.Errorf("downloads after the sync = %v, want [1] (the selected run, though unchanged)", got)
 		}
 	})
 }

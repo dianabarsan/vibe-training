@@ -127,8 +127,9 @@ Only runs get a file; other activities don't.
 Runs stored before this version keep the splits they had and get no file. Each
 run in the list has its own Refresh button: it syncs that run's day again,
 the same way a sync does. Activities Garmin no longer lists are deleted (their
-files stay), a run that is new or edited gets its file, and an activity that
-is no longer a run loses its file and splits. The button
+files stay), the selected run gets its file again (this is how a run stored
+before this version gets one), a failed download keeps a file stored before,
+and an activity that is no longer a run loses its file and splits. The button
 shows nothing more; a failure is only written to the browser console. It is
 refused while Garmin is throttling, after Garmin rejected the key or denied
 access, and when Garmin is not connected.

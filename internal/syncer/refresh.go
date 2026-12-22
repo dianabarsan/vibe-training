@@ -103,8 +103,9 @@ func (worker *Worker) refreshRun(ctx, runCtx context.Context, id int64) (string,
 // refresh syncs the day of run id with the sync's own code, as a catch-up of
 // that day (owner, 2026-12-22: a refresh behaves like a sync): the day's
 // activities are stored, the ones Garmin no longer lists deleted, and each
-// file fetched or removed as a sync would. A run deleted while it waited is
-// skipped.
+// file fetched or removed as a sync would. Run id counts as changed, so its
+// file is downloaded even when nothing changed: the button is there to give
+// an old run its file. A run deleted while it waited is skipped.
 func (run *run) refresh(ctx context.Context, id int64) error {
 	stored, err := activities.GetByID(ctx, run.database, id)
 	if errors.Is(err, db.ErrNotFound) {
@@ -117,5 +118,5 @@ func (run *run) refresh(ctx context.Context, id int64) error {
 	if err != nil {
 		return run.failed(ctx, typeActivities, id, errStore{err})
 	}
-	return run.fetchActivities(ctx, day, day, true)
+	return run.fetchActivities(ctx, day, day, true, id)
 }

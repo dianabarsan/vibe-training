@@ -99,7 +99,7 @@ We go with C instead of per-kilometer automated splits. for interval runs, our s
 - Runs already stored keep their splits.
 - Garmin's data is not assumed corrupted (owner): no guard for a record distance that goes backwards.
 
-**Decided (owner, 2026-12-22, stage review round 5, §10):** an activity that is no longer a run loses its stored file and splits, in a sync and in a refresh. Sync and refresh use the same code and behave the same: a refresh syncs its run's day (supersedes the earlier "a refresh downloads the file again and a failed download replaces the stored file").
+**Decided (owner, 2026-12-22, stage review round 5, §10):** an activity that is no longer a run loses its stored file and splits, in a sync and in a refresh. Sync and refresh use the same code and behave the same: a refresh syncs its run's day (supersedes the earlier "a failed download replaces the stored file"). The selected run's file is always downloaded again: the button is there to fix old runs, only the ones the owner selects.
 - `partial` is removed (table, `/api/data`, Data page, tool). The model sees each split as `lap` 1, 2, 3… with its distance always shown. The Data page's labels change later.
 
 if a workout step is less than 1km, it becomes a split. if a workout step is more than 1km, each km becomes a split (if step has 2.5km, there are 3 splits, 1 + 1 + 0.5 each with their computed averages). does this match the garmin "laps"? 
