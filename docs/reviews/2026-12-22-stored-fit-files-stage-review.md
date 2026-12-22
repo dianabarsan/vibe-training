@@ -236,3 +236,5 @@ Asked whether Stop also clears a sync or fetch history waiting in its own slot: 
 **What happens now.** A refresh syncs its run's day as a catch-up of that one day (Claude's call when making a refresh behave like a sync). A catch-up deletes stored activities of the day that Garmin's list for the day leaves out. If Garmin files an activity under a different date than the app does (a run near midnight, or while travelling in another timezone), a refresh deletes it, and the selected run can be one of them. The refresh before this round had the same risk for the selected run only. Catch-ups over many days have it only at the edges of their range.
 
 **Question:** Should a refresh delete stored activities its day's list leaves out, and if so which ones?
+
+**Answer (owner, 2026-12-22):** too edge case; ignore timezone changes. No change: a refresh deletes what its day's list leaves out, like a catch-up.
