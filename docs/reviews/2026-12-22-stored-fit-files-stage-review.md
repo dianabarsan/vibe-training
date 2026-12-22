@@ -87,3 +87,5 @@ Both last until the next real sync or until the page is opened again. A refresh 
 **The problem.** Round 1's rule "a sync or fetch history already asked for runs before waiting refreshes" can't happen while a refresh runs: nothing is queued then. The data waits for the next timer tick or app open.
 
 **Question:** While a run refresh runs, should a sync or fetch history asked for meanwhile wait and run after it, or be dropped as during a sync?
+
+**Answer (owner, 2026-12-22):** dropped. No change.

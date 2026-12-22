@@ -176,3 +176,5 @@ Where does it go (for example, on each run in the activity list), and what does 
 ## Docs to update when built
 
 README (Data page, splits, refresh), `docs/architecture-map.md` (new table, route, Garmin calls), CLAUDE.md layout line for `internal/activities`, and the syncer design's "Splits are not fetched for now" note.
+
+**Later (owner, 2026-12-22, stage review):** while a run refresh runs, a sync asked for meanwhile is dropped and a fetch history is refused (`history_running`), as during a sync.
