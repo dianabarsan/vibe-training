@@ -300,3 +300,9 @@ Not checked: what Garmin returns for a child id. Your data has 4 multisport acti
 **Question:** What should happen to a run that is part of a multisport activity?
 
 **Answer (owner, 2026-12-22):** add it to future issues. No change now.
+
+# Round 10
+
+`/code-review high` on `main..HEAD` after round 9 (9093bf3). It found 1 bug, already answered. I made no change.
+
+**Already answered.** Record distances that dip and recover across a kilometre mark (990, 1001, 999, 1002 m) start the same kilometre twice, so a split of about 1 m is stored. Round 4: we don't assume Garmin data is corrupted, no guard; §12: keep the piece and watch for it (future issue "The last piece of a cut lap can be tiny or negative").
