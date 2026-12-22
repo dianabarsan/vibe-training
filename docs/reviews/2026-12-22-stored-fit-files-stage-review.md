@@ -179,3 +179,23 @@ yes, partial is removed.
 The per-task review of 1627bf8 found nothing at 80% confidence or more. Below that, it noted that a file whose record distance goes backwards across a kilometre line would give an extra tiny piece.
 
 **Answer (owner, 2026-12-22):** we don't assume Garmin data is corrupted. No guard.
+
+# Round 5
+
+`/code-review high` on `main..HEAD` after the lap cutting (1627bf8, 4e07171). It found 3 important bugs. One is already answered (below); the other two need you. Per `docs/guidelines/review.md` they come to you; I made no change.
+
+**Already answered.** Clicking Refresh doesn't update the open splits table or the activity list until the next real sync. This is round 1's §2: "the UI is not finalized, for now we just add a button. No need to handle refresh." Already in `docs/future-issues.md`.
+
+## 9. Laps out of time order crash the server
+
+**What happens now.** `ParseLaps` takes each lap's records from its start to the next lap's start. If a later lap starts before an earlier one (out of order, or a start time the file marks as invalid), the record range runs backwards and Go panics. Nothing recovers it in the sync worker, so the whole server exits. The file was already stored and the run has no splits, so the next start downloads it again and crashes again.
+
+**The problem.** Your rule is that we don't assume Garmin data is corrupted. This case doesn't give wrong numbers; it stops the app, every time it starts, until the run is deleted by hand.
+
+**Question:** When a file's laps are not in time order, what should happen?
+
+## 10. A refresh of an activity that is no longer a run
+
+**What happens now.** A refresh stores the activity as Garmin has it now, then always downloads its file and stores its splits. If you changed the run to another type in Garmin (say walking) and then click Refresh, the walk gets a stored file and splits. The design says files and splits are for runs only; the sync already skips non-runs.
+
+**Question:** When a refresh finds the activity is no longer a run, what happens: to the download, and to the file and splits already stored for it?
