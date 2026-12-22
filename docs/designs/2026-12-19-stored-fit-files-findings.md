@@ -10,6 +10,8 @@ Started by the owner after the FIT download findings (`2026-12-18-fit-download-f
 
 ## Facts
 
+- garmin-training, checked 2026-12-22: nothing built yet. `ActivitySeries` (`garmin-connect/series.go:133`) still asks the removed `/details` endpoint; the FIT request docs sit uncommitted in its `docs/`. The request's question 1 sketched `ActivitySeries` reading the FIT file behind its signature: the library would download the file and keep only the parsed result, so the caller never gets the file and any later change means downloading again. That shape works against the owner's goal.
+
 - `garmin-connect` already has `DownloadActivity(ctx, id, w io.Writer)`: it streams the original file (a ZIP holding `<id>_ACTIVITY.fit`) to any writer. The bytes are already available to the caller; what is missing is reading a FIT file the caller already holds.
 - Size: 147 KB zipped, 351 KB unzipped for one 1-hour run.
 
@@ -35,5 +37,6 @@ Started by the owner after the FIT download findings (`2026-12-18-fit-download-f
 
 ## Open
 
+- How the library hands the caller the file it downloaded, so it is downloaded once (the owner's focus, 2026-12-22).
 - The edit rule: the owner said "distance or time (same rules as before)"; today's rule (`hasActivityChanged`) also counts a change of activity type. Does a type change count?
 - What "fully refresh a run" does, and whether it downloads the file even when one is stored.
