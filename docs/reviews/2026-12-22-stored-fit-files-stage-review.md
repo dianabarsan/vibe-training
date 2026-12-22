@@ -41,3 +41,23 @@ Both last until the next real sync or until the page is opened again. A refresh 
 **Question:** Do you want a size limit on the downloaded file, and if so, what limit?
 
 **Answer (owner, 2026-12-22):** yes, 32 MiB. A larger file is a rejected download.
+
+# Round 2
+
+`/code-review high` on `f69e59f..HEAD` after the round 1 answers. It found 2 important bugs. Both follow from "anything but a throttle is a rejection". I made no change.
+
+## 4. A rejected key or denied access marks the run as rejected
+
+**What happens now.** If Garmin answers a file download with 401 (key rejected) or 403 (access denied), the run gets a NULL file row and no splits, and the sync stops. I read "anything else" literally (decision log).
+
+**The problem.** That answer is about the account, not the file. After you fix the key, the run is never downloaded again unless it changes in Garmin Connect or you refresh it by hand.
+
+**Question:** Does a rejected key or a denied access also count as Garmin rejecting the run's file?
+
+## 5. A failed download replaces a good stored file
+
+**What happens now.** A rejected download stores NULL over whatever the run had. That happens when an edited run is downloaded again, and on every manual refresh.
+
+**The problem.** If a run already has a good file and splits, and the new download fails (a 500, an empty answer, a file over 32 MiB), the stored file becomes NULL and the splits are deleted. The kept file is lost for good.
+
+**Question:** When a run already has a stored file and its new download is rejected, what happens to the stored file and its splits?
