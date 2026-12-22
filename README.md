@@ -132,7 +132,8 @@ before this version gets one), a failed download keeps a file stored before,
 and an activity that is no longer a run loses its file and splits. The button
 shows nothing more; a failure is only written to the browser console. It is
 refused while Garmin is throttling, after Garmin rejected the key or denied
-access, and when Garmin is not connected.
+access, and when Garmin is not connected. Pressing Stop also clears the
+refreshes still waiting.
 
 **First run:** the sync does nothing until you fetch your history once. Pick a
 date in "Fetch history from" and press "Fetch history". The app then fetches

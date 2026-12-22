@@ -347,6 +347,40 @@ func TestRefreshRefusals(t *testing.T) {
 	}
 }
 
+func TestStopDropsWaitingRefreshes(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t, localTime(t, "2026-12-18", "08:00"))
+		harness.storeOldRun(1, "2026-12-10")
+		harness.storeOldRun(2, "2026-12-11")
+		harness.caughtUp(localTime(t, "2026-12-17", "07:00"))
+		harness.fake.setHook(func(ctx context.Context, made call) error {
+			if made.Method == "Activities" && made.To == "2026-12-18" {
+				<-ctx.Done() // today's sync runs until stopped
+				return ctx.Err()
+			}
+			return nil
+		})
+		harness.start()
+		for _, id := range []int64{1, 2} {
+			if err := harness.worker.RefreshActivity(id); err != nil {
+				t.Fatalf("RefreshActivity(%d): %v", id, err)
+			}
+		}
+
+		harness.worker.Stop()
+		synctest.Wait()
+
+		if got := downloadedIDs(harness.fake); len(got) != 0 {
+			t.Errorf("downloads = %v, want none (Stop drops the waiting refreshes)", got)
+		}
+		for _, row := range harness.syncRows() {
+			if row.trigger == triggerActivityRefresh {
+				t.Errorf("sync row %+v: want no refresh run after Stop", row)
+			}
+		}
+	})
+}
+
 func TestRefreshWaitsForQueuedRequest(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t, localTime(t, "2026-12-18", "08:00"))

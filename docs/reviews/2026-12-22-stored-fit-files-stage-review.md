@@ -220,6 +220,8 @@ Then asked whether a refresh should still download an old run's file (a sync nev
 
 **Question:** What should Stop do to the refreshes still waiting?
 
+**Answer (owner, 2026-12-22):** Stop removes the waiting refreshes too; "stop clears the queue".
+
 ## 12. The last piece of a cut lap can be tiny or negative
 
 **What happens now.** A cut lap's pieces are measured from the per-second records, and the last piece gets what is left of the watch's lap totals (Claude's call, so the pieces add up to the lap). On the 2026-12-16 file, the record distances run 1–3 m past the watch's own lap distances. So for a lap just over a whole number of kilometres (say 2000.5 m) whose records reach 2003 m, the first two pieces take about 2002 m and the last piece gets about −1.5 m and a negative or near-zero time. That split is stored and shown to the model and on the Data page.

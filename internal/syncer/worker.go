@@ -206,10 +206,12 @@ func (worker *Worker) Sync(trigger string) {
 	}
 }
 
-// Stop ends the running sync, if any. During a throttle wait it does nothing.
+// Stop ends the running sync, if any, and clears the waiting run refreshes
+// (owner, 2026-12-22). During a throttle wait it only clears them.
 func (worker *Worker) Stop() {
 	worker.mutex.Lock()
 	defer worker.mutex.Unlock()
+	worker.refreshes = nil
 	if worker.stopRun != nil {
 		worker.stopRun()
 	}
