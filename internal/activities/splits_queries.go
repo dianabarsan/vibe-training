@@ -24,8 +24,7 @@ type Split struct {
 }
 
 // ReplaceSplits stores splits as the activity's only splits. No splits at all
-// marks the activity as having none, as MarkNoSplits does, so it isn't
-// fetched again on every sync.
+// marks the activity as having none (no_splits).
 func ReplaceSplits(ctx context.Context, database *db.DB, activityID int64, splits []Split) error {
 	err := database.InTx(ctx, func(tx *sql.Tx) error {
 		if err := setNoSplits(ctx, tx, activityID, len(splits) == 0); err != nil {
@@ -96,33 +95,6 @@ func getSplits(ctx context.Context, database *db.DB, activityID int64) ([]Split,
 	return splits, rows.Err()
 }
 
-func getRunsNeedingSplits(ctx context.Context, database *db.DB, limit int) ([]int64, error) {
-	rows, err := database.SQL().QueryContext(
-		ctx,
-		`
-		SELECT a.id FROM activities a
-		WHERE `+runningFilter+`
-			AND NOT a.no_splits
-			AND NOT EXISTS (SELECT 1 FROM splits sp WHERE sp.activity_id = a.id)
-		ORDER BY a.day DESC, a.start_local DESC, a.id DESC
-		LIMIT ?`,
-		limit,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close() // read-only; rows.Err reports any failure that matters
-	var ids []int64
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		ids = append(ids, id)
-	}
-	return ids, rows.Err()
-}
-
 // GetSplitCounts returns how many runs have their splits settled (stored or
 // marked as having none) out of all stored runs.
 func GetSplitCounts(ctx context.Context, database *db.DB) (done, total int, err error) {
@@ -140,20 +112,4 @@ func GetSplitCounts(ctx context.Context, database *db.DB) (done, total int, err 
 		return 0, 0, fmt.Errorf("count splits: %w", err)
 	}
 	return done, total, nil
-}
-
-func needsSplits(ctx context.Context, database *db.DB, activityID int64) (bool, error) {
-	var needs bool
-	err := database.SQL().QueryRowContext(
-		ctx,
-		`
-		SELECT EXISTS (
-			SELECT 1 FROM activities a
-			WHERE a.id = ? AND `+runningFilter+`
-				AND NOT a.no_splits
-				AND NOT EXISTS (SELECT 1 FROM splits sp WHERE sp.activity_id = a.id)
-		)`,
-		activityID,
-	).Scan(&needs)
-	return needs, err
 }

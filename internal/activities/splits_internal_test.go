@@ -6,22 +6,6 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/db"
 )
 
-func TestMarkNoSplitsFailuresAreReported(t *testing.T) {
-	checkWriteFaults(
-		t,
-		[]writeFault{
-			{
-				"old splits that can't be deleted",
-				"DELETE",
-				"splits",
-				func(t *testing.T, database *db.DB) error {
-					return MarkNoSplits(t.Context(), database, 1)
-				},
-			},
-		},
-	)
-}
-
 func TestCorruptSplitRowsAreReported(t *testing.T) {
 	checkCorruptRows(
 		t,

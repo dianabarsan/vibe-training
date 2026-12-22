@@ -4,6 +4,7 @@ package garminconnector
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"sync/atomic"
 	"time"
@@ -18,7 +19,8 @@ import (
 // every one of them.
 type Garmin interface {
 	Activities(ctx context.Context, from, to time.Time) ([]garminconnect.Activity, error)
-	Series(ctx context.Context, id int64) (garminconnect.ActivitySeries, error)
+	// DownloadActivity writes the activity's original file (a ZIP) to w.
+	DownloadActivity(ctx context.Context, id int64, w io.Writer) error
 	Dailies(ctx context.Context, from, to time.Time) ([]garminconnect.DailySummary, error)
 	Sleep(ctx context.Context, from, to time.Time) ([]garminconnect.Sleep, error)
 	HRV(ctx context.Context, from, to time.Time) ([]garminconnect.HRVSummary, error)
@@ -88,8 +90,8 @@ func (client client) Activities(ctx context.Context, from, to time.Time) ([]garm
 	return out, nil
 }
 
-func (client client) Series(ctx context.Context, id int64) (garminconnect.ActivitySeries, error) {
-	return client.api.ActivitySeries(ctx, id)
+func (client client) DownloadActivity(ctx context.Context, id int64, w io.Writer) error {
+	return client.api.DownloadActivity(ctx, id, w)
 }
 
 func (client client) Dailies(ctx context.Context, from, to time.Time) ([]garminconnect.DailySummary, error) {

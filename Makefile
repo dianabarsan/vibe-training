@@ -25,9 +25,8 @@ test: web test-go test-web
 # gotestsum prints each test as it finishes. -count=1 skips the test cache, so
 # every run really runs. The awk step passes the output through and fails if an
 # internal/ package reports coverage below GO_MIN_COVERAGE.
-# internal/garminsync stays only for comparison with internal/syncer; its tests are not run.
 test-go:
-	@go tool gotestsum --format testname -- -count=1 -race -cover $$(go list ./... | grep -v /internal/garminsync) | awk -v min=$(GO_MIN_COVERAGE) '\
+	@go tool gotestsum --format testname -- -count=1 -race -cover ./... | awk -v min=$(GO_MIN_COVERAGE) '\
 		{ print } \
 		/^(PASS|FAIL) internal\/[^ .]+ \(coverage: / && match($$0, /coverage: [0-9.]+%/) { \
 			pct = substr($$0, RSTART + 10, RLENGTH - 11); \

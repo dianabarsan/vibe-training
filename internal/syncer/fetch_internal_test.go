@@ -1,6 +1,7 @@
 package syncer
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -14,6 +15,7 @@ import (
 	"github.com/dianabarsan/garmin-training/garmin-connect/auth"
 
 	"github.com/dianabarsan/vibe-training/internal/activities"
+	"github.com/dianabarsan/vibe-training/internal/activities/fittest"
 	"github.com/dianabarsan/vibe-training/internal/db"
 	"github.com/dianabarsan/vibe-training/internal/health"
 )
@@ -39,8 +41,9 @@ func newTestRun(t *testing.T) (*run, *fakeGarmin) {
 	}, fake
 }
 
-func run5k(id int64, day string) fakeActivity {
-	return fakeActivity{ID: id, TypeKey: "running", Day: day, DistanceM: 5000, DurationS: 1500}
+// run5k is a 5 km run on 2026-12-18.
+func run5k(id int64) fakeActivity {
+	return fakeActivity{ID: id, TypeKey: "running", Day: "2026-12-18", DistanceM: 5000, DurationS: 1500}
 }
 
 func storedSplits(t *testing.T, database *db.DB, id int64) []activities.Split {
@@ -83,24 +86,248 @@ func syncErrors(t *testing.T, database *db.DB) []struct {
 
 // Garmin removed the activity details endpoint, so the sync fetches no
 // splits until they come from the activity file (owner, 2026-12-18).
-func TestFetchActivitiesFetchesNoSplits(t *testing.T) {
-	syncRun, fake := newTestRun(t)
-	fake.addActivity(run5k(1, "2026-12-18"))
-	today := mustDay(t, "2026-12-18")
+// storedFileCount returns how many activity_files rows activity id has.
+func storedFileCount(t *testing.T, database *db.DB, id int64) int {
+	t.Helper()
+	var count int
+	if err := database.SQL().QueryRowContext(t.Context(), `SELECT COUNT(*) FROM activity_files WHERE activity_id = ?`, id).Scan(&count); err != nil {
+		t.Fatalf("count activity_files: %v", err)
+	}
+	return count
+}
 
-	if err := syncRun.fetchActivities(t.Context(), today, today, false); err != nil {
+// storedFileBytes returns activity id's stored file.
+func storedFileBytes(t *testing.T, database *db.DB, id int64) []byte {
+	t.Helper()
+	var file []byte
+	if err := database.SQL().QueryRowContext(t.Context(), `SELECT file FROM activity_files WHERE activity_id = ?`, id).Scan(&file); err != nil {
+		t.Fatalf("read activity_files: %v", err)
+	}
+	return file
+}
+
+// syncDay runs fetchActivities for 2026-12-18 without deleting.
+func syncDay(t *testing.T, syncRun *run) error {
+	t.Helper()
+	day := mustDay(t, "2026-12-18")
+	return syncRun.fetchActivities(t.Context(), day, day, false)
+}
+
+func TestFetchActivitiesStoresFileAndSplits(t *testing.T) {
+	syncRun, fake := newTestRun(t)
+	fake.addActivity(run5k(1))
+	laps := fittest.Zip(t,
+		fittest.Lap{DistanceM: 1000, TimerS: 300, AvgHR: 150, AscentM: 3},
+		fittest.Lap{DistanceM: 500, TimerS: 160, AvgHR: 160, AscentM: 1},
+	)
+	fake.setFile(1, laps)
+
+	if err := syncDay(t, syncRun); err != nil {
 		t.Fatalf("fetchActivities: %v", err)
 	}
 
-	if got := len(fake.callsOf("Series")); got != 0 {
-		t.Errorf("Series called %d times, want 0", got)
+	if got := fake.callsOf("Download"); len(got) != 1 || got[0].ID != 1 {
+		t.Errorf("Download calls = %+v, want one for 1", got)
 	}
-	if got := len(storedSplits(t, syncRun.database, 1)); got != 0 {
-		t.Errorf("stored %d splits, want 0", got)
+	if got := storedFileBytes(t, syncRun.database, 1); !bytes.Equal(got, laps) {
+		t.Errorf("stored file = %d bytes, want the %d downloaded", len(got), len(laps))
 	}
-	var count int
-	if err := syncRun.database.SQL().QueryRowContext(t.Context(), "SELECT COUNT(*) FROM activities").Scan(&count); err != nil || count != 1 {
-		t.Errorf("stored %d activities (%v), want 1", count, err)
+	splits := storedSplits(t, syncRun.database, 1)
+	if len(splits) != 2 || splits[0].DistanceM != 1000 || splits[1].DistanceM != 500 || !splits[1].Partial {
+		t.Errorf("splits = %+v, want the two laps (1000 m, 500 m partial)", splits)
+	}
+}
+
+func TestFetchActivitiesSkipsStoredRun(t *testing.T) {
+	syncRun, fake := newTestRun(t)
+	fake.addActivity(run5k(1))
+
+	for range 2 {
+		if err := syncDay(t, syncRun); err != nil {
+			t.Fatalf("fetchActivities: %v", err)
+		}
+	}
+
+	if got := len(fake.callsOf("Download")); got != 1 {
+		t.Errorf("Download called %d times, want 1", got)
+	}
+}
+
+func TestFetchActivitiesRedownloadsChangedRun(t *testing.T) {
+	syncRun, fake := newTestRun(t)
+	edited := run5k(1)
+	fake.addActivity(edited)
+	if err := syncDay(t, syncRun); err != nil {
+		t.Fatalf("first fetchActivities: %v", err)
+	}
+	newFile := fittest.Zip(t, fittest.Lap{DistanceM: 800, TimerS: 240, AvgHR: 140, AscentM: 2})
+	fake.setFile(1, newFile)
+	edited.DistanceM = 5200
+	fake.addActivity(edited)
+
+	if err := syncDay(t, syncRun); err != nil {
+		t.Fatalf("second fetchActivities: %v", err)
+	}
+
+	if got := len(fake.callsOf("Download")); got != 2 {
+		t.Errorf("Download called %d times, want 2", got)
+	}
+	if got := storedFileBytes(t, syncRun.database, 1); !bytes.Equal(got, newFile) {
+		t.Error("stored file was not replaced by the new download")
+	}
+	if splits := storedSplits(t, syncRun.database, 1); len(splits) != 1 || splits[0].DistanceM != 800 {
+		t.Errorf("splits = %+v, want the new file's one lap", splits)
+	}
+}
+
+func TestFetchActivitiesKeepsOldSplitRuns(t *testing.T) {
+	syncRun, fake := newTestRun(t)
+	fake.addActivity(run5k(1))
+	list, err := activities.FetchActivities(t.Context(), fake, syncRun.location, mustDay(t, "2026-12-18"), mustDay(t, "2026-12-18"))
+	if err != nil || len(list) != 1 {
+		t.Fatalf("FetchActivities = %d, %v", len(list), err)
+	}
+	if _, err := activities.Upsert(t.Context(), syncRun.database, list[0]); err != nil {
+		t.Fatalf("Upsert: %v", err)
+	}
+	if err := activities.ReplaceSplits(t.Context(), syncRun.database, 1, []activities.Split{{Index: 1, DistanceM: 1000, DurationS: 300}}); err != nil {
+		t.Fatalf("ReplaceSplits: %v", err)
+	}
+
+	fake.calls = nil
+	if err := syncDay(t, syncRun); err != nil {
+		t.Fatalf("fetchActivities: %v", err)
+	}
+
+	if got := len(fake.callsOf("Download")); got != 0 {
+		t.Errorf("Download called %d times, want 0 for a run with old splits", got)
+	}
+}
+
+func TestFetchActivitiesRetriesMissingFile(t *testing.T) {
+	syncRun, fake := newTestRun(t)
+	fake.addActivity(run5k(1))
+	fake.setHook(func(_ context.Context, made call) error {
+		if made.Method == "Download" {
+			return errors.New("HTTP 500")
+		}
+		return nil
+	})
+
+	if err := syncDay(t, syncRun); err == nil {
+		t.Fatal("first fetchActivities succeeded, want the download error")
+	}
+	if got := syncErrors(t, syncRun.database); len(got) != 1 || got[0].code != codeFailed || got[0].detail.ActivityID != 1 {
+		t.Errorf("errors = %+v, want one failed row for activity 1", got)
+	}
+
+	fake.setHook(nil)
+	if err := syncDay(t, syncRun); err != nil {
+		t.Fatalf("second fetchActivities: %v", err)
+	}
+	if got := len(fake.callsOf("Download")); got != 2 {
+		t.Errorf("Download called %d times, want 2", got)
+	}
+	if got := storedFileCount(t, syncRun.database, 1); got != 1 {
+		t.Errorf("stored files = %d, want 1", got)
+	}
+}
+
+func TestFetchFilesGoesOnAfterFailure(t *testing.T) {
+	syncRun, fake := newTestRun(t)
+	fake.addActivity(run5k(1))
+	fake.addActivity(run5k(2))
+	failed := int64(0)
+	fake.setHook(func(_ context.Context, made call) error {
+		if made.Method == "Download" && failed == 0 {
+			failed = made.ID
+			return errors.New("HTTP 500")
+		}
+		return nil
+	})
+
+	if err := syncDay(t, syncRun); err == nil {
+		t.Fatal("fetchActivities succeeded, want the first download's error")
+	}
+
+	other := int64(3) - failed
+	if got := storedFileCount(t, syncRun.database, other); got != 1 {
+		t.Errorf("activity %d stored files = %d, want 1", other, got)
+	}
+	if got := storedFileCount(t, syncRun.database, failed); got != 0 {
+		t.Errorf("activity %d stored files = %d, want 0", failed, got)
+	}
+}
+
+func TestFetchFilesStopsOnRunEndingErrors(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		garmin error
+		want   error
+	}{
+		{"throttle", garminconnect.ErrRateLimited, errThrottled},
+		{"rejected key", auth.ErrInvalidKey, errKeyRejected},
+		{"forbidden", garminconnect.ErrForbidden, errForbidden},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			syncRun, fake := newTestRun(t)
+			fake.addActivity(run5k(1))
+			fake.addActivity(run5k(2))
+			fake.setHook(func(_ context.Context, made call) error {
+				if made.Method == "Download" {
+					return test.garmin
+				}
+				return nil
+			})
+
+			if err := syncDay(t, syncRun); !errors.Is(err, test.want) {
+				t.Errorf("err = %v, want %v", err, test.want)
+			}
+			if got := len(fake.callsOf("Download")); got != 1 {
+				t.Errorf("Download called %d times, want 1", got)
+			}
+		})
+	}
+}
+
+func TestFetchActivitiesParseFailure(t *testing.T) {
+	syncRun, fake := newTestRun(t)
+	fake.addActivity(run5k(1))
+	fake.setFile(1, []byte("not a zip"))
+
+	if err := syncDay(t, syncRun); err != nil {
+		t.Fatalf("fetchActivities = %v, want nil (a parse failure doesn't fail the type)", err)
+	}
+
+	if got := storedFileBytes(t, syncRun.database, 1); string(got) != "not a zip" {
+		t.Errorf("stored file = %q, want the broken download kept", got)
+	}
+	if got := storedSplits(t, syncRun.database, 1); len(got) != 0 {
+		t.Errorf("splits = %+v, want none", got)
+	}
+	if got := syncErrors(t, syncRun.database); len(got) != 1 || got[0].code != codeParseFailed || got[0].detail.ActivityID != 1 {
+		t.Errorf("errors = %+v, want one parse_failed row for activity 1", got)
+	}
+	if got := len(fake.callsOf("Download")); got != 1 {
+		t.Fatalf("Download called %d times", got)
+	}
+	if err := syncDay(t, syncRun); err != nil {
+		t.Fatalf("second fetchActivities: %v", err)
+	}
+	if got := len(fake.callsOf("Download")); got != 1 {
+		t.Errorf("Download called %d times after a parse failure, want 1 (the file is stored)", got)
+	}
+}
+
+func TestFetchActivitiesNoFileForOtherTypes(t *testing.T) {
+	syncRun, fake := newTestRun(t)
+	fake.addActivity(fakeActivity{ID: 1, TypeKey: "strength_training", Day: "2026-12-18", DistanceM: 0, DurationS: 1800})
+
+	if err := syncDay(t, syncRun); err != nil {
+		t.Fatalf("fetchActivities: %v", err)
+	}
+	if got := len(fake.callsOf("Download")); got != 0 {
+		t.Errorf("Download called %d times, want 0", got)
 	}
 }
 
@@ -136,7 +363,7 @@ func TestFetchActivitiesListErrors(t *testing.T) {
 func TestFetchActivitiesDeletesOnlyOnCatchUp(t *testing.T) {
 	for _, deleteMissing := range []bool{false, true} {
 		syncRun, fake := newTestRun(t)
-		fake.addActivity(run5k(1, "2026-12-18"))
+		fake.addActivity(run5k(1))
 		today := mustDay(t, "2026-12-18")
 		if err := syncRun.fetchActivities(t.Context(), today, today, false); err != nil {
 			t.Fatalf("fetchActivities: %v", err)
@@ -198,7 +425,7 @@ func TestFetchHealthForbidden(t *testing.T) {
 
 func TestFetchStoreErrors(t *testing.T) {
 	syncRun, fake := newTestRun(t)
-	fake.addActivity(run5k(1, "2026-12-18"))
+	fake.addActivity(run5k(1))
 	fake.addHealthDays(health.TypeSleep, "2026-12-18")
 	today := mustDay(t, "2026-12-18")
 	exec(t, syncRun.database, "CREATE TRIGGER no_activity BEFORE INSERT ON activities BEGIN SELECT RAISE(ABORT, 'no insert'); END")

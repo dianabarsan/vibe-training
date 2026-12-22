@@ -84,9 +84,8 @@ func localStart(activity garminconnect.Activity, location *time.Location) time.T
 
 // Upsert inserts or updates activity. changed is true when activity
 // is new or its distance, duration or type differ from the stored row. A
-// changed activity loses its splits and its no-splits mark, so a run shows up
-// again in GetRunsNeedingSplits and a former run keeps no splits. Its split
-// failures are the sync's to clear.
+// changed activity loses its splits and its no-splits mark; the sync then
+// downloads a changed run's file again.
 func Upsert(ctx context.Context, database *db.DB, activity Activity) (changed bool, err error) {
 	err = database.InTx(ctx, func(tx *sql.Tx) error {
 		changed, err = hasActivityChanged(ctx, tx, activity)

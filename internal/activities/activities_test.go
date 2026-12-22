@@ -131,8 +131,8 @@ func TestUpsertChangeResetsSplits(t *testing.T) {
 	if err := activities.ReplaceSplits(ctx, database, first.ID, []activities.Split{{Index: 0, DistanceM: 1000}}); err != nil {
 		t.Fatalf("ReplaceSplits: %v", err)
 	}
-	if err := activities.MarkNoSplits(ctx, database, second.ID); err != nil {
-		t.Fatalf("MarkNoSplits: %v", err)
+	if err := activities.ReplaceSplits(ctx, database, second.ID, nil); err != nil {
+		t.Fatalf("ReplaceSplits(none): %v", err)
 	}
 
 	mustUpsert(t, database, first) // unchanged: splits kept
@@ -147,12 +147,8 @@ func TestUpsertChangeResetsSplits(t *testing.T) {
 	if splits, err := activities.GetSplits(ctx, database, first.ID); err != nil || len(splits) != 0 {
 		t.Errorf("changed upsert: splits = %v, %v; want none", splits, err)
 	}
-	ids, err := activities.GetRunsNeedingSplits(ctx, database, 10)
-	if err != nil {
-		t.Fatalf("GetRunsNeedingSplits: %v", err)
-	}
-	if len(ids) != 2 {
-		t.Errorf("GetRunsNeedingSplits = %v, want both changed runs", ids)
+	if done, total, err := activities.GetSplitCounts(ctx, database); err != nil || done != 0 || total != 2 {
+		t.Errorf("GetSplitCounts = %d/%d, %v; want 0/2 (both changed runs lost their splits and mark)", done, total, err)
 	}
 }
 

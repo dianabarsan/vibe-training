@@ -2,7 +2,6 @@ package syncer
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -14,15 +13,16 @@ import (
 
 	garminconnect "github.com/dianabarsan/garmin-training/garmin-connect"
 
+	"github.com/dianabarsan/vibe-training/internal/activities/fittest"
 	"github.com/dianabarsan/vibe-training/internal/health"
 )
 
 // call is one request the sync made to the fake Garmin.
 type call struct {
-	Method string // "Activities", "Series", "Dailies", "Sleep", "HRV", "VO2Max"
-	From   string // YYYY-MM-DD; empty for Series
-	To     string // YYYY-MM-DD; empty for Series
-	ID     int64  // Series only
+	Method string // "Activities", "Download", "Dailies", "Sleep", "HRV", "VO2Max"
+	From   string // YYYY-MM-DD; empty for Download
+	To     string // YYYY-MM-DD; empty for Download
+	ID     int64  // Download only
 }
 
 // fakeActivity is an activity the fake Garmin holds.
@@ -42,13 +42,14 @@ type fakeGarmin struct {
 	mutex      sync.Mutex
 	activities map[int64]fakeActivity
 	healthDays map[string][]string // health type → days that have data
+	files      map[int64][]byte    // Download's answer per id; a 1 km lap by default
 	calls      []call
 	// hook runs first on every call; a non-nil error is returned as Garmin's.
 	hook func(ctx context.Context, made call) error
 }
 
 func newFakeGarmin(t *testing.T) *fakeGarmin {
-	return &fakeGarmin{t: t, activities: map[int64]fakeActivity{}, healthDays: map[string][]string{}}
+	return &fakeGarmin{t: t, activities: map[int64]fakeActivity{}, healthDays: map[string][]string{}, files: map[int64][]byte{}}
 }
 
 func (fake *fakeGarmin) addActivity(activity fakeActivity) {
@@ -130,19 +131,29 @@ func (fake *fakeGarmin) Activities(ctx context.Context, from, to time.Time) ([]g
 	return out, nil
 }
 
-func (fake *fakeGarmin) Series(ctx context.Context, id int64) (garminconnect.ActivitySeries, error) {
-	if err := fake.begin(ctx, call{Method: "Series", ID: id}); err != nil {
-		return garminconnect.ActivitySeries{}, err
+func (fake *fakeGarmin) DownloadActivity(ctx context.Context, id int64, w io.Writer) error {
+	if err := fake.begin(ctx, call{Method: "Download", ID: id}); err != nil {
+		return err
 	}
 	fake.mutex.Lock()
-	body := seriesJSON(fake.activities[id].DistanceM)
+	file, ok := fake.files[id]
 	fake.mutex.Unlock()
-	var series garminconnect.ActivitySeries
-	if err := json.Unmarshal([]byte(body), &series); err != nil {
-		fake.t.Errorf("decode series: %v", err)
+	if !ok {
+		file = fittest.Zip(fake.t, oneKilometre)
 	}
-	return series, nil
+	_, err := w.Write(file)
+	return err
 }
+
+// setFile makes Download answer id with file.
+func (fake *fakeGarmin) setFile(id int64, file []byte) {
+	fake.mutex.Lock()
+	defer fake.mutex.Unlock()
+	fake.files[id] = file
+}
+
+// oneKilometre is the lap of the fake's default file.
+var oneKilometre = fittest.Lap{DistanceM: 1000, TimerS: 300, AvgHR: 150, AscentM: 3}
 
 func (fake *fakeGarmin) Dailies(ctx context.Context, from, to time.Time) ([]garminconnect.DailySummary, error) {
 	return healthRange(ctx, fake, "Dailies", health.TypeDaily, from, to, calendarDate, `{"data":%s}`, (*garminconnect.Client).DailySummaries)
@@ -212,27 +223,6 @@ func activityJSON(activity fakeActivity) string {
 		activity.Day,
 		activity.DistanceM,
 		activity.DurationS,
-	)
-}
-
-// seriesJSON is a steady activity covering distanceM metres in Garmin's
-// per-second details format, one sample every 100 m at 5:00/km; with no
-// distance, one sample without any.
-func seriesJSON(distanceM float64) string {
-	var rows []string
-	for distance := 0.0; distance <= distanceM; distance += 100 {
-		rows = append(rows, fmt.Sprintf(`{"metrics":[%g,%g,150,%g]}`, distance*0.3, distance, distance*0.02))
-	}
-	if distanceM == 0 {
-		rows = append(rows, `{"metrics":[600,0,90,0]}`)
-	}
-	return fmt.Sprintf(
-		`{"metricDescriptors":[{"key":"sumDuration","metricsIndex":0},{"key":"sumDistance","metricsIndex":1},`+
-			`{"key":"directHeartRate","metricsIndex":2},{"key":"directElevation","metricsIndex":3}],`+
-			`"activityDetailMetrics":[%s],"metricsCount":%d,"totalMetricsCount":%d}`,
-		strings.Join(rows, ","),
-		len(rows),
-		len(rows),
 	)
 }
 

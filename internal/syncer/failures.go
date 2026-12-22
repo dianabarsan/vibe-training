@@ -39,14 +39,16 @@ const (
 	codeThrottled        = "throttled"
 	codeKeyRejected      = "key_rejected"
 	codePermissionsError = "permissions_error"
-	codeFailed           = "failed"      // any other Garmin error
-	codeStore            = "store"       // a database write failed
-	codeInterrupted      = "interrupted" // the previous sync never ended (restart)
+	codeFailed           = "failed"       // any other Garmin error
+	codeStore            = "store"        // a database write failed
+	codeParseFailed      = "parse_failed" // a downloaded activity file couldn't be read
+	codeInterrupted      = "interrupted"  // the previous sync never ended (restart)
 )
 
 // syncErrorDetail is errors.detail of sync errors, as JSON.
 type syncErrorDetail struct {
 	ItemType      string `json:"item_type"`
+	ActivityID    int64  `json:"activity_id,omitempty"` // file failures
 	RequestsSoFar int    `json:"requests_so_far"`
 }
 
@@ -54,21 +56,32 @@ type syncErrorDetail struct {
 type errStore struct{ err error }
 
 func (failure errStore) Error() string { return failure.err.Error() }
+
 func (failure errStore) Unwrap() error { return failure.err }
 
-// failed records err for itemType in the errors table and returns it. A throttle, a rejected key or a denied access comes
+// errParse marks a downloaded file that couldn't be read, so failed records
+// it as one.
+type errParse struct{ err error }
+
+func (failure errParse) Error() string { return failure.err.Error() }
+
+func (failure errParse) Unwrap() error { return failure.err }
+
+// failed records err for itemType (and activityID, for a file) in the errors
+// table and returns it. A throttle, a rejected key or a denied access comes
 // back joined with errThrottled, errKeyRejected or errForbidden, so the
 // worker ends the run.
-func (run *run) failed(ctx context.Context, itemType string, err error) error {
+func (run *run) failed(ctx context.Context, itemType string, activityID int64, err error) error {
 	code, ends := classify(err)
 	detail, marshalErr := json.Marshal(syncErrorDetail{
 		ItemType:      itemType,
+		ActivityID:    activityID,
 		RequestsSoFar: run.garmin.RequestCount(),
 	})
 	if marshalErr != nil {
 		run.log.Error("garmin sync: encode error detail", "err", marshalErr)
 	}
-	run.log.Warn("garmin sync: failed", "type", itemType, "code", code, "err", err)
+	run.log.Warn("garmin sync: failed", "type", itemType, "activity", activityID, "code", code, "err", err)
 	errorID, addErr := errorlog.Add(ctx, run.database.SQL(), errorlog.Error{
 		At:      run.now(),
 		Type:    "sync",
@@ -100,6 +113,8 @@ func classify(err error) (code string, ends error) {
 		return codePermissionsError, errForbidden
 	case errors.As(err, new(errStore)):
 		return codeStore, nil
+	case errors.As(err, new(errParse)):
+		return codeParseFailed, nil
 	}
 	return codeFailed, nil
 }

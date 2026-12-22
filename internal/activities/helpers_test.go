@@ -32,7 +32,7 @@ import (
 // Method names a fakeGarmin call.
 const (
 	mActivities = "activities"
-	mSeries     = "series"
+	mDownload   = "download"
 	mDailies    = "dailies"
 	mSleep      = "sleep"
 	mHRV        = "hrv"
@@ -55,6 +55,7 @@ type fakeGarmin struct {
 
 	mutex      sync.Mutex
 	activities map[int64]fakeActivity
+	files      map[int64][]byte // DownloadActivity's answer per id
 	calls      []call
 	hook       func(ctx context.Context, made call) error
 }
@@ -70,7 +71,7 @@ type fakeActivity struct {
 }
 
 func newFakeGarmin(t *testing.T) *fakeGarmin {
-	return &fakeGarmin{t: t, activities: map[int64]fakeActivity{}}
+	return &fakeGarmin{t: t, activities: map[int64]fakeActivity{}, files: map[int64][]byte{}}
 }
 
 func (fake *fakeGarmin) RequestCount() int { return int(fake.requests.Load()) }
@@ -122,18 +123,15 @@ func (fake *fakeGarmin) Activities(ctx context.Context, from, to time.Time) ([]g
 	return decodeActivities(fake.t, entries...), nil
 }
 
-func (fake *fakeGarmin) Series(ctx context.Context, id int64) (garminconnect.ActivitySeries, error) {
-	if err := fake.begin(ctx, call{Method: mSeries, ID: id}); err != nil {
-		return garminconnect.ActivitySeries{}, err
+func (fake *fakeGarmin) DownloadActivity(ctx context.Context, id int64, w io.Writer) error {
+	if err := fake.begin(ctx, call{Method: mDownload, ID: id}); err != nil {
+		return err
 	}
 	fake.mutex.Lock()
-	body := seriesJSON(fake.activities[id].DistanceM)
+	file := fake.files[id]
 	fake.mutex.Unlock()
-	var series garminconnect.ActivitySeries
-	if err := json.Unmarshal([]byte(body), &series); err != nil {
-		fake.t.Errorf("decode series: %v", err)
-	}
-	return series, nil
+	_, err := w.Write(file)
+	return err
 }
 
 // activityJSON is a in Garmin's activity list format, starting at 07:00 local
@@ -174,74 +172,6 @@ func decodeActivities(t *testing.T, entries ...string) []garminconnect.Activity 
 		t.Errorf("decode activities: %v", err)
 	}
 	return out
-}
-
-// seriesJSON is a steady activity covering distanceM metres in Garmin's
-// per-second details format, one sample every 100 m at 5:00/km,
-// climbing 2 m per 100 m.
-func seriesJSON(distanceM float64) string {
-	rows := []string{}
-	for distance := 0.0; distance <= distanceM; distance += 100 {
-		rows = append(
-			rows,
-			fmt.Sprintf(
-				`{
-  "metrics": [
-    %g,
-    %g,
-    150,
-    %g
-  ]
-}`,
-				distance*0.3,
-				distance,
-				distance*0.02,
-			),
-		)
-	}
-	if distanceM == 0 {
-		rows = append(
-			rows,
-			`{
-  "metrics": [
-    600,
-    0,
-    90,
-    0
-  ]
-}`,
-		)
-	}
-	return fmt.Sprintf(
-		`{
-  "metricDescriptors": [
-    {
-      "key": "sumDuration",
-      "metricsIndex": 0
-    },
-    {
-      "key": "sumDistance",
-      "metricsIndex": 1
-    },
-    {
-      "key": "directHeartRate",
-      "metricsIndex": 2
-    },
-    {
-      "key": "directElevation",
-      "metricsIndex": 3
-    }
-  ],
-  "activityDetailMetrics": [
-    %s
-  ],
-  "metricsCount": %d,
-  "totalMetricsCount": %d
-}`,
-		strings.Join(rows, ","),
-		len(rows),
-		len(rows),
-	)
 }
 
 // viaLibrary returns a library client that answers every request with body
@@ -364,16 +294,6 @@ func threeRunsAndStrength(t *testing.T) *db.DB {
 	strength.TypeKey = "strength_training"
 	mustUpsert(t, database, strength)
 	return database
-}
-
-// runsNeedingSplits returns up to 10 runs needing splits.
-func runsNeedingSplits(t *testing.T, database *db.DB) []int64 {
-	t.Helper()
-	ids, err := activities.GetRunsNeedingSplits(t.Context(), database, 10)
-	if err != nil {
-		t.Fatalf("GetRunsNeedingSplits: %v", err)
-	}
-	return ids
 }
 
 var testSplits = []activities.Split{

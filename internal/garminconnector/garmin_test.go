@@ -1,6 +1,7 @@
 package garminconnector_test
 
 import (
+	"bytes"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -83,8 +84,8 @@ func (api *garminAPI) ServeHTTP(writer http.ResponseWriter, request *http.Reques
 			return
 		}
 		_, _ = writer.Write([]byte(`[]`))
-	case strings.HasSuffix(path, "/details"):
-		_, _ = writer.Write([]byte(seriesJSON(1000)))
+	case path == "/download-service/files/activity/42":
+		_, _ = writer.Write([]byte("zip"))
 	case strings.HasPrefix(path, "/usersummary-service/"):
 		_, _ = writer.Write([]byte(`{
   "data": [
@@ -132,8 +133,9 @@ func fetchEachType(t *testing.T, garmin garminconnector.Garmin) {
 	if activities, err := garmin.Activities(ctx, testFrom, testTo); err != nil || len(activities) != 1 || activities[0].ID != 42 {
 		t.Errorf("Activities = %+v, %v", activities, err)
 	}
-	if series, err := garmin.Series(ctx, 42); err != nil || len(series.Points) == 0 {
-		t.Errorf("Series = %+v, %v", series, err)
+	var file bytes.Buffer
+	if err := garmin.DownloadActivity(ctx, 42, &file); err != nil || file.String() != "zip" {
+		t.Errorf("DownloadActivity wrote %q, %v; want \"zip\"", file.String(), err)
 	}
 	if dailies, err := garmin.Dailies(ctx, testFrom, testTo); err != nil || len(dailies) != 1 || dailies[0].CalendarDate != "2026-12-01" {
 		t.Errorf("Dailies = %+v, %v", dailies, err)
@@ -202,72 +204,4 @@ func TestNewGarminCountsRequests(t *testing.T) {
 	if got := garmin.RequestCount(); got != 0 {
 		t.Errorf("RequestCount after ResetRequestCount = %d, want 0", got)
 	}
-}
-
-// seriesJSON is a steady activity covering distanceM metres in Garmin's
-// per-second details format, one sample every 100 m at 5:00/km,
-// climbing 2 m per 100 m.
-func seriesJSON(distanceM float64) string {
-	rows := []string{}
-	for distance := 0.0; distance <= distanceM; distance += 100 {
-		rows = append(
-			rows,
-			fmt.Sprintf(
-				`{
-  "metrics": [
-    %g,
-    %g,
-    150,
-    %g
-  ]
-}`,
-				distance*0.3,
-				distance,
-				distance*0.02,
-			),
-		)
-	}
-	if distanceM == 0 {
-		rows = append(
-			rows,
-			`{
-  "metrics": [
-    600,
-    0,
-    90,
-    0
-  ]
-}`,
-		)
-	}
-	return fmt.Sprintf(
-		`{
-  "metricDescriptors": [
-    {
-      "key": "sumDuration",
-      "metricsIndex": 0
-    },
-    {
-      "key": "sumDistance",
-      "metricsIndex": 1
-    },
-    {
-      "key": "directHeartRate",
-      "metricsIndex": 2
-    },
-    {
-      "key": "directElevation",
-      "metricsIndex": 3
-    }
-  ],
-  "activityDetailMetrics": [
-    %s
-  ],
-  "metricsCount": %d,
-  "totalMetricsCount": %d
-}`,
-		strings.Join(rows, ","),
-		len(rows),
-		len(rows),
-	)
 }

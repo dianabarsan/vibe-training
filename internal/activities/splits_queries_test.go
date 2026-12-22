@@ -35,17 +35,14 @@ func TestReplaceSplitsClearsNoSplitsMark(t *testing.T) {
 	database := openStore(t)
 	ctx := t.Context()
 	mustUpsert(t, database, run(1, "2026-12-01"))
-	if err := activities.MarkNoSplits(ctx, database, 1); err != nil {
-		t.Fatalf("MarkNoSplits: %v", err)
+	if err := activities.ReplaceSplits(ctx, database, 1, nil); err != nil {
+		t.Fatalf("ReplaceSplits(none): %v", err)
 	}
 	if err := activities.ReplaceSplits(ctx, database, 1, []activities.Split{{Index: 0, DistanceM: 1000}}); err != nil {
 		t.Fatalf("ReplaceSplits: %v", err)
 	}
-	if err := activities.MarkNoSplits(ctx, database, 1); err != nil {
-		t.Fatalf("MarkNoSplits: %v", err)
-	}
-	if got, err := activities.GetSplits(ctx, database, 1); err != nil || len(got) != 0 {
-		t.Errorf("after MarkNoSplits: Splits = %v, %v; want none", got, err)
+	if got, err := activities.GetSplits(ctx, database, 1); err != nil || len(got) != 1 {
+		t.Errorf("after ReplaceSplits: Splits = %v, %v; want 1", got, err)
 	}
 	if done, total, err := activities.GetSplitCounts(ctx, database); err != nil || done != 1 || total != 1 {
 		t.Errorf("GetSplitCounts = %d/%d, %v; want 1/1", done, total, err)
@@ -61,8 +58,8 @@ func TestReplaceSplitsWithNoneMarksNoSplits(t *testing.T) {
 			if err := activities.ReplaceSplits(ctx, database, 1, splits); err != nil {
 				t.Fatalf("ReplaceSplits: %v", err)
 			}
-			if ids, err := activities.GetRunsNeedingSplits(ctx, database, 10); err != nil || len(ids) != 0 {
-				t.Errorf("GetRunsNeedingSplits = %v, %v; want none", ids, err)
+			if got, err := activities.GetSplits(ctx, database, 1); err != nil || len(got) != 0 {
+				t.Errorf("Splits = %v, %v; want none", got, err)
 			}
 			if done, total, err := activities.GetSplitCounts(ctx, database); err != nil || done != 1 || total != 1 {
 				t.Errorf("GetSplitCounts = %d/%d, %v; want 1/1", done, total, err)
