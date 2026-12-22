@@ -9,7 +9,8 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/db"
 )
 
-// storedFile returns activityID's stored file and its download time.
+// storedFile returns activityID's stored file, its download time and the
+// number of rows stored for it.
 func storedFile(t *testing.T, database *db.DB, activityID int64) (file []byte, downloadedAt string, count int) {
 	t.Helper()
 	err := database.SQL().QueryRowContext(t.Context(), `SELECT COUNT(*) FROM activity_files WHERE activity_id = ?`, activityID).Scan(&count)
