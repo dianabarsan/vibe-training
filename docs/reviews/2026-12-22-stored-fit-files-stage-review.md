@@ -106,22 +106,60 @@ Both last until the next real sync or until the page is opened again. A refresh 
 
 Please answer under each one.
 
-1. **Where a piece ends.** Records are about a second (a few metres) apart, so there is rarely a record at exactly 1000 m into the lap. How is the point where one piece ends and the next starts chosen?
+1. **Where a piece ends.** Records are about a second (a few metres) apart, so there is rarely a record at exactly 1000 m into the lap. How is the point where one piece ends and the next starts chosen? 
+A: inclusive start, exclusive end. but don't add a lap that has 1 second. so if last lap is at exactly 1000m, skip the last lap. laps of 999m count as 1km. 
 
-2. **Pauses.** A lap's time today is its timer time, which leaves out pauses. When a pause falls inside a piece, how does it count in the piece's time?
+2. **Pauses.** A lap's time today is its timer time, which leaves out pauses. When a pause falls inside a piece, how does it count in the piece's time? 
+A: we ignore the pauses. 
 
 3. **Average HR of a piece.** How is it computed from the records? (Records are not always one per second: with smart recording they can be several seconds apart.)
+A: can we reverse engineer the way that garmin calculates avg hr? 
 
 4. **Climb of a piece.** How is it computed from the records' altitude? (The lap's own climb comes from the watch's own filtering; adding up every rise between records gives a bigger number.)
+A: can we reverse engineer the way that garmin calculates rise? 
 
 5. **Laps of 1 km or less.** Do they keep the lap's own totals from the watch, or are they computed from the records like the pieces?
+A: they keep lap's own totals. ideally we will have the same calculation. 
 
 6. **Missing values.** Some records have no HR, no altitude or no distance (a dropped strap, a treadmill). What does a piece get then?
+A: they do? have we seen one? 
 
 7. **No records.** A file can have laps but no records, or records that don't cover a lap. What splits does that run get?
+A: then we use the recorded laps and do no calculations. 
 
 8. **Runs already stored.** Their splits were made from the laps alone. Are they made again from their stored files, and when?
+A: no, they are left as they are. 
 
 9. **Labels.** The model sees `"km": 1, 2, 3…` and the Data page a "Km" column. A split can now be the 0.6 km end of a lap followed by a new lap. How is each split labelled, and is its distance always shown?
+update the tool. we will update the ui later. 
 
 10. **Partial.** A split under 1000 m is marked `partial` today. Does that stay?
+A: no, splits are not partial. 
+
+### Findings for your answers (Claude, 2026-12-22)
+
+Checked against the 2026-12-16 file, the only FIT file we have locally (16 laps, 3,643 records).
+
+**3. Average HR.** Yes. Garmin's lap average HR is the plain mean of the records' HR inside the lap, rounded. It matched all 16 laps (for example 160.90 → 161, 148.71 → 149, 183.62 → 184). Records are 1 second apart in this file, and none are written while the timer is stopped, so the mean leaves pauses out on its own. A file recorded every few seconds (smart recording) wasn't available to check.
+
+**4. Climb.** No exact match. The watch computes climb from its barometer before recording, at a finer step than the altitude stored in the records, and Garmin doesn't publish the method. Garmin's 16 laps total 43 m; adding every rise between records gives 70 m. I tried 25 variants (a minimum rise of 1–5 m before counting, smoothing over 2–30 s, and both together). The closest, a 5-second rolling average and then counting rises of 1 m or more, totals 46 m and is off by 7 m over the 16 laps (no lap off by more than 2 m). Not the same as Garmin's.
+
+**6. Missing values.** Not seen: in this file all 3,643 records have HR, distance and altitude. It's the only file we have.
+
+**Pauses (for 2).** The watch writes no records while the timer is stopped: this file has 11 gaps of 14–98 seconds, each at a timer stop.
+
+**Partial (for 10).** `partial` is a column of the `splits` table, sent by `/api/data` to the Data page (shown as "3 (partial)") and to the model.
+
+### Follow-up questions
+
+Please answer under each one.
+
+1b. **When a lap is cut.** Your answer: start inclusive, end exclusive; no piece of 1 second; a 999 m lap counts as 1 km. Please state the rule as a number: from what length does a lap get cut, and how short (in metres or seconds) can the last piece be before it's dropped or added to the piece before it?
+
+2b. **Pauses.** "We ignore the pauses": does a piece's time leave out the paused time (like the lap's timer time today), or count it (end time minus start time)?
+
+4b. **Climb.** Garmin's method can't be matched exactly (finding 4). How is a piece's climb computed?
+
+9b. **What the model sees.** For each split, what fields and label does `get_activity` give the model?
+
+10b. **Partial.** Is the `partial` column removed from the table, the `/api/data` answer and the Data page, or kept and always false? (Your rule "update the UI later" covers the Data page.)
