@@ -31,5 +31,4 @@ Started by the owner after the FIT download findings (`2026-12-18-fit-download-f
 
 ## Open
 
-
 - Whether an edited run (changed in Garmin Connect) gets its file downloaded again.
