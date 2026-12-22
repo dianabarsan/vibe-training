@@ -29,7 +29,10 @@ Started by the owner after the FIT download findings (`2026-12-18-fit-download-f
 - The files are stored as blobs in the database (owner, 2026-12-19; confirmed 2026-12-22). No file names: the naming idea applied to files on disk and is dropped. Moving to Postgres needs a migration from `BLOB` to `BYTEA`; noted in `docs/future-issues.md`.
 - An edited run (changed in Garmin Connect) gets its file downloaded again (owner, 2026-12-22): the one exception to "never download twice". Today an edit is noticed when the distance, duration or type changes (`hasActivityChanged` in `internal/activities`).
 - The edited run's new file replaces the stored one (owner, 2026-12-22).
+- Runs already stored (189 today, 186 with splits from the old details endpoint) don't get their files downloaded (owner, 2026-12-22).
 
 ## Open
 
-- Whether runs already stored get their files downloaded.
+- An already stored run that is edited in Garmin: the edit rule says download its file, the stored-runs rule says don't.
+- The 3 stored runs with no splits (2026-12-16 and 2026-12-18, after the details endpoint went; one more) get no file, so no splits.
+- Fetch history over a range never stored before (before 2025-12-04): those runs are new, so they would get files.
