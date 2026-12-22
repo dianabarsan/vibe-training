@@ -261,7 +261,7 @@ func TestGetActivityRunFull(t *testing.T) {
 	storeAll(t, database)
 	splits := []activities.Split{
 		{Index: 1, DistanceM: 1000, DurationS: 330.4, AvgHR: 150, ElevGainM: sql.Null[float64]{V: 4.25, Valid: true}},
-		{Index: 2, DistanceM: 450, DurationS: 140, AvgHR: 160, Partial: true},
+		{Index: 2, DistanceM: 450, DurationS: 140, AvgHR: 160},
 	}
 	if err := activities.ReplaceSplits(t.Context(), database, 101, splits); err != nil {
 		t.Fatalf("ReplaceSplits: %v", err)
@@ -272,14 +272,13 @@ func TestGetActivityRunFull(t *testing.T) {
 		t,
 		activity,
 		map[string]any{"splits": []any{
-			map[string]any{"km": 1, "duration": "0:05:30", "pace_min_km": "5:30", "avg_hr": 150, "elev_gain_m": 4.25},
+			map[string]any{"lap": 1, "distance_km": 1.0, "duration": "0:05:30", "pace_min_km": "5:30", "avg_hr": 150, "elev_gain_m": 4.25},
 			map[string]any{
-				"km":          2,
+				"lap":         2,
+				"distance_km": 0.45,
 				"duration":    "0:02:20",
 				"pace_min_km": "5:11",
 				"avg_hr":      160,
-				"distance_km": 0.45,
-				"partial":     true,
 			},
 		}},
 	)

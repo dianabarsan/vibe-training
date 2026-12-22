@@ -81,7 +81,7 @@ func checkWriteFaults(t *testing.T, tests []writeFault) {
 			database := openTestStore(t)
 			mustUpsertRun(t, database, testRun())
 			// Delete triggers fire only on existing rows.
-			execSQL(t, database, "INSERT INTO splits (activity_id, idx, distance_m, duration_s, avg_hr, partial) VALUES (1, 0, 1000, 300, 0, FALSE)")
+			execSQL(t, database, "INSERT INTO splits (activity_id, idx, distance_m, duration_s, avg_hr) VALUES (1, 0, 1000, 300, 0)")
 			failOn(t, database, test.event, test.table)
 			if err := test.act(t, database); err == nil {
 				t.Error("succeeded, want error")

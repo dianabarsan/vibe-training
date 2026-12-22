@@ -299,7 +299,7 @@ func threeRunsAndStrength(t *testing.T) *db.DB {
 var testSplits = []activities.Split{
 	{Index: 0, DistanceM: 1000, DurationS: 300, AvgHR: 140, ElevGainM: sql.Null[float64]{V: 12.5, Valid: true}},
 	{Index: 1, DistanceM: 1000, DurationS: 295, AvgHR: 150, ElevGainM: sql.Null[float64]{Valid: true}},
-	{Index: 2, DistanceM: 400, DurationS: 130, AvgHR: 155, Partial: true},
+	{Index: 2, DistanceM: 400, DurationS: 130, AvgHR: 155},
 }
 
 // The activities tests never ask for health data.

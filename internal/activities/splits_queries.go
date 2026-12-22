@@ -12,7 +12,7 @@ import (
 // errUnknownActivity is returned when a split operation names no stored activity.
 var errUnknownActivity = errors.New("unknown activity")
 
-// Split is one computed split of a run. Partial marks the last, shorter one.
+// Split is one split of a run: a watch lap, or a kilometre of a longer one.
 // ElevGainM is not Valid for splits stored before elevation was kept.
 type Split struct {
 	Index     int
@@ -20,7 +20,6 @@ type Split struct {
 	DurationS float64
 	AvgHR     float64
 	ElevGainM sql.Null[float64]
-	Partial   bool
 }
 
 // ReplaceSplits stores splits as the activity's only splits. No splits at all
@@ -34,15 +33,14 @@ func ReplaceSplits(ctx context.Context, database *db.DB, activityID int64, split
 			if _, err := tx.ExecContext(
 				ctx,
 				`
-				INSERT INTO splits (activity_id, idx, distance_m, duration_s, avg_hr, elev_gain_m, partial)
-				VALUES (?, ?, ?, ?, ?, ?, ?)`,
+				INSERT INTO splits (activity_id, idx, distance_m, duration_s, avg_hr, elev_gain_m)
+				VALUES (?, ?, ?, ?, ?, ?)`,
 				activityID,
 				split.Index,
 				split.DistanceM,
 				split.DurationS,
 				split.AvgHR,
 				split.ElevGainM,
-				split.Partial,
 			); err != nil {
 				return err
 			}
@@ -76,7 +74,7 @@ func getSplits(ctx context.Context, database *db.DB, activityID int64) ([]Split,
 	rows, err := database.SQL().QueryContext(
 		ctx,
 		`
-		SELECT idx, distance_m, duration_s, avg_hr, elev_gain_m, partial
+		SELECT idx, distance_m, duration_s, avg_hr, elev_gain_m
 		FROM splits WHERE activity_id = ? ORDER BY idx`,
 		activityID,
 	)
@@ -87,7 +85,7 @@ func getSplits(ctx context.Context, database *db.DB, activityID int64) ([]Split,
 	var splits []Split
 	for rows.Next() {
 		var split Split
-		if err := rows.Scan(&split.Index, &split.DistanceM, &split.DurationS, &split.AvgHR, &split.ElevGainM, &split.Partial); err != nil {
+		if err := rows.Scan(&split.Index, &split.DistanceM, &split.DurationS, &split.AvgHR, &split.ElevGainM); err != nil {
 			return nil, err
 		}
 		splits = append(splits, split)

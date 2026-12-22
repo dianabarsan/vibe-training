@@ -323,12 +323,17 @@ func runWalkParts(rec llmtools.Record) map[string]any {
 	return parts
 }
 
-// splitItems maps stored splits. avg_hr 0 means no heart rate; elevation is
-// missing on splits stored before it was kept.
+// splitItems maps stored splits as laps: each split is a watch lap or a
+// kilometre of a longer one, so its distance is always given. avg_hr 0 means
+// no heart rate; elevation is missing on splits stored before it was kept.
 func splitItems(splits []Split) []map[string]any {
 	items := make([]map[string]any, 0, len(splits))
 	for _, split := range splits {
-		item := map[string]any{"km": split.Index, "duration": formatters.Clock(split.DurationS)}
+		item := map[string]any{
+			"lap":         split.Index,
+			"distance_km": formatters.Kilometres(split.DistanceM),
+			"duration":    formatters.Clock(split.DurationS),
+		}
 		if split.DurationS > 0 {
 			if splitPace := formatters.Pace(split.DistanceM / split.DurationS); splitPace != nil {
 				item["pace_min_km"] = splitPace
@@ -339,10 +344,6 @@ func splitItems(splits []Split) []map[string]any {
 		}
 		if split.ElevGainM.Valid {
 			item["elev_gain_m"] = formatters.Round2(split.ElevGainM.V)
-		}
-		if split.Partial {
-			item["distance_km"] = formatters.Kilometres(split.DistanceM)
-			item["partial"] = true
 		}
 		items = append(items, item)
 	}

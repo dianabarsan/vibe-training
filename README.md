@@ -111,7 +111,9 @@ After login, open the Data page. It has a Refresh button, the fetch history
 controls and a list of the latest activities. A run expands to show its splits.
 
 A run's splits are the laps your watch recorded, one split per lap, read from
-the run's activity file (FIT). The sync downloads each run's file once, when
+the run's activity file (FIT). A lap longer than 1 km is cut into kilometres
+(1.6 km gives 1 km and 0.6 km), each worked out from the file's per-second
+records. The sync downloads each run's file once, when
 the run is new, and again when you edit the run's distance, duration or type
 in Garmin Connect. Files are kept zipped in the database (about 150 KB per
 hour of running), so they can be read again later without asking Garmin. If

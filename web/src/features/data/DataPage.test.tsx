@@ -136,8 +136,8 @@ test("shows an alert when the status can't be loaded", async () => {
 
 test("expanding a run shows its computed splits", async () => {
   const splits: Split[] = [
-    { index: 1, distanceM: 1000, durationS: 300, avgHR: 150.4, partial: false },
-    { index: 2, distanceM: 500, durationS: 160, avgHR: 0, partial: true },
+    { index: 1, distanceM: 1000, durationS: 300, avgHR: 150.4 },
+    { index: 2, distanceM: 500, durationS: 160, avgHR: 0 },
   ];
   givenData({}, [run]);
   vi.mocked(getSplits).mockResolvedValue(splits);
@@ -162,7 +162,7 @@ test("expanding a run shows its computed splits", async () => {
     within(rows[2]!)
       .getAllByRole("cell")
       .map((c) => c.textContent),
-  ).toEqual(["2 (partial)", "0.50 km", "2:40", "5:20 /km", "–"]);
+  ).toEqual(["2", "0.50 km", "2:40", "5:20 /km", "–"]);
 
   await user.click(button);
   expect(screen.queryByRole("table")).not.toBeInTheDocument();
@@ -491,7 +491,7 @@ test("reloads an open run's splits after a sync", async () => {
   vi.mocked(getSplits)
     .mockResolvedValueOnce([])
     .mockResolvedValue([
-      { index: 1, distanceM: 1000, durationS: 300, avgHR: 150, partial: false },
+      { index: 1, distanceM: 1000, durationS: 300, avgHR: 150 },
     ]);
   renderPage();
   await flush();

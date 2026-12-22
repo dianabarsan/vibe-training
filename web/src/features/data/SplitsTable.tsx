@@ -39,9 +39,7 @@ export function SplitsTable({ activityId, lastSyncAt }: SplitsTableProps) {
         <tbody>
           {splits.data.map((split) => (
             <tr key={split.index}>
-              <td>
-                {split.partial ? `${split.index} (partial)` : split.index}
-              </td>
+              <td>{split.index}</td>
               <td>{formatDistance(split.distanceM)}</td>
               <td>{formatDuration(split.durationS)}</td>
               <td>{formatPace(split.distanceM, split.durationS)}</td>

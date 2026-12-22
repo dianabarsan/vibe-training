@@ -74,7 +74,7 @@ func TestDeleteKeepsFile(t *testing.T) {
 	database := openStore(t)
 	ctx := t.Context()
 	mustUpsert(t, database, run(1, "2026-12-16"))
-	splits := []activities.Split{{Index: 1, DistanceM: 1000, DurationS: 300}, {Index: 2, DistanceM: 500, DurationS: 150, Partial: true}}
+	splits := []activities.Split{{Index: 1, DistanceM: 1000, DurationS: 300}, {Index: 2, DistanceM: 500, DurationS: 150}}
 	if err := activities.ReplaceSplits(ctx, database, 1, splits); err != nil {
 		t.Fatalf("ReplaceSplits: %v", err)
 	}

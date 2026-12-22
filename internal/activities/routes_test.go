@@ -155,7 +155,7 @@ func TestDataSplits(t *testing.T) {
 	mustUpsert(t, fixture.database, run(42, "2026-12-03"))
 	splits := []activities.Split{
 		{Index: 1, DistanceM: 1000, DurationS: 300, AvgHR: 150.5},
-		{Index: 2, DistanceM: 400, DurationS: 120, AvgHR: 155, Partial: true},
+		{Index: 2, DistanceM: 400, DurationS: 120, AvgHR: 155},
 	}
 	if err := activities.ReplaceSplits(t.Context(), fixture.database, 42, splits); err != nil {
 		t.Fatalf("ReplaceSplits: %v", err)
@@ -166,8 +166,8 @@ func TestDataSplits(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d", rec.Code)
 	}
-	want := `[{"index":1,"distanceM":1000,"durationS":300,"avgHR":150.5,"partial":false},` +
-		`{"index":2,"distanceM":400,"durationS":120,"avgHR":155,"partial":true}]`
+	want := `[{"index":1,"distanceM":1000,"durationS":300,"avgHR":150.5},` +
+		`{"index":2,"distanceM":400,"durationS":120,"avgHR":155}]`
 	if got := strings.TrimSpace(rec.Body.String()); got != want {
 		t.Errorf("body\n got %s\nwant %s", got, want)
 	}

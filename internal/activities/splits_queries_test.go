@@ -22,7 +22,7 @@ func TestSplitsRoundTripAndReplace(t *testing.T) {
 	if !slices.Equal(got, testSplits) {
 		t.Errorf("GetSplits = %+v, want %+v", got, testSplits)
 	}
-	replacement := []activities.Split{{Index: 0, DistanceM: 800, DurationS: 240, Partial: true}}
+	replacement := []activities.Split{{Index: 0, DistanceM: 800, DurationS: 240}}
 	if err := activities.ReplaceSplits(ctx, database, 2, replacement); err != nil {
 		t.Fatalf("ReplaceSplits again: %v", err)
 	}

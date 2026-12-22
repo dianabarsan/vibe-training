@@ -134,8 +134,8 @@ func TestFetchActivitiesStoresFileAndSplits(t *testing.T) {
 		t.Errorf("stored file = %d bytes, want the %d downloaded", len(got), len(laps))
 	}
 	splits := storedSplits(t, syncRun.database)
-	if len(splits) != 2 || splits[0].DistanceM != 1000 || splits[1].DistanceM != 500 || !splits[1].Partial {
-		t.Errorf("splits = %+v, want the two laps (1000 m, 500 m partial)", splits)
+	if len(splits) != 2 || splits[0].DistanceM != 1000 || splits[1].DistanceM != 500 {
+		t.Errorf("splits = %+v, want the two laps (1000 m, 500 m)", splits)
 	}
 }
 

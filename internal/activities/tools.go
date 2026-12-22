@@ -61,7 +61,7 @@ func buildTools(env llmtools.Env, _ llmconnector.Model, _ garminconnector.Garmin
 			Description: "Returns one activity by id (from list_activities). Runs: start/end (local), distance_km, " +
 				"durations (h:mm:ss), pace and grade-adjusted pace (m:ss per km), heart rate (bpm) and time in " +
 				"HR zones, training effect, cadence, stride, power (W), fastest 1k/mile/5k, elevation (m), " +
-				"temperature (°C), body battery change, run/walk parts; `full: true` adds per-km splits. " +
+				"temperature (°C), body battery change, run/walk parts; `full: true` adds splits (the watch's laps, a lap over 1 km cut into kilometres). " +
 				"Strength: exercises with sets, reps, max_weight_kg, volume_kg. Other types: Garmin's fields in " +
 				"snake_case, distance in km, durations h:mm:ss, speeds as pace (m:ss per km) (vertical speed stays in m/s). " +
 				"Missing values are left out.",
@@ -74,7 +74,7 @@ func buildTools(env llmtools.Env, _ llmconnector.Model, _ garminconnector.Garmin
     },
     "full": {
       "type": "boolean",
-      "description": "runs: add per-km splits; default false"
+      "description": "runs: add splits; default false"
     }
   },
   "required": [

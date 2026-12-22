@@ -89,9 +89,7 @@ test.each([
 });
 
 test("getSplits returns the splits of one activity", async () => {
-  const splits = [
-    { index: 1, distanceM: 1000, durationS: 300, avgHR: 150, partial: false },
-  ];
+  const splits = [{ index: 1, distanceM: 1000, durationS: 300, avgHR: 150 }];
   fetchMock.mockResolvedValue(jsonResponse(splits));
 
   await expect(getSplits(7)).resolves.toEqual(splits);

@@ -44,7 +44,6 @@ type splitJSON struct {
 	DistanceM float64 `json:"distanceM"`
 	DurationS float64 `json:"durationS"`
 	AvgHR     float64 `json:"avgHR"`
-	Partial   bool    `json:"partial"`
 }
 
 // activityCount answers the stored activities per type key and how many runs
@@ -111,7 +110,6 @@ func (feature *Feature) splits(writer http.ResponseWriter, request *http.Request
 				DistanceM: split.DistanceM,
 				DurationS: split.DurationS,
 				AvgHR:     split.AvgHR,
-				Partial:   split.Partial,
 			},
 		)
 	}

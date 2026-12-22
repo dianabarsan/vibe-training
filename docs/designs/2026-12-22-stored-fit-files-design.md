@@ -91,7 +91,7 @@ We go with C instead of per-kilometer automated splits. for interval runs, our s
 
 **Decided (owner, 2026-12-22, stage review round 4, §8):** a lap over 1000 m is cut into its kilometres (1.6 km = 1 km + 0.6 km, 2 splits), each piece computed from the file's per-second records:
 
-- A piece runs from its first record (included) to the next piece's first record (excluded). A piece holding only one record (one second) at the end of a lap is not made, so a lap ending at exactly 1000 m doesn't get a 1-second piece. A piece reaching 999 m counts as a full kilometre.
+- A piece runs from its first record (included) to the next piece's first record (excluded). A piece holding only one record (one second) at the end of a lap is not made, so a lap ending at exactly 1000 m doesn't get a 1-second piece (Claude's call: its metres and second go to the piece before). A piece reaching 999 m counts as a full kilometre.
 - Paused time (timer stopped) is left out of a piece's time, like a lap's timer time.
 - Average HR is the mean of the records' HR, the way Garmin computes a lap's (checked on all 16 laps of the 2026-12-16 file).
 - Climb uses the method that came closest to Garmin's laps (Garmin's own can't be matched): each altitude averaged with the 5 records either side, then rises of 1 m or more above the lowest point since the last counted rise.

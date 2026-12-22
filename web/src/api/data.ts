@@ -43,7 +43,6 @@ export type Split = {
   distanceM: number;
   durationS: number;
   avgHR: number;
-  partial: boolean;
 };
 
 function isStringOrNull(value: unknown): value is string | null {
@@ -81,8 +80,7 @@ function isSplit(value: unknown): value is Split {
     typeof value.index === "number" &&
     typeof value.distanceM === "number" &&
     typeof value.durationS === "number" &&
-    typeof value.avgHR === "number" &&
-    typeof value.partial === "boolean"
+    typeof value.avgHR === "number"
   );
 }
 
