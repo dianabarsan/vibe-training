@@ -206,3 +206,4 @@ Copied from the plan's working ledger, 2026-12-16.
 - Splits skipped: `run.failed` lost its `activityID` parameter and the error detail its `activity_id` field (always 0 without splits; lint flagged it). Cost if wrong: put back with the FIT splits.
 - FIT parser handoff: starter files for the new repo live in `docs/handoff/fit-parser/repo/` (copy into the new repo's root); the sample FIT file is left out because it holds GPS positions. Cost if wrong: files moved or the sample added.
 - Branch for the stored FIT files work: `stored-fit-files`, from main after the unsloppify-attempt merge (a49619e). Cost if wrong: a branch rename.
+- Stored FIT files design: the refresh route answers an id that isn't a stored run with 400 `bad_activity_id`, following the syncer's 400 `bad_date` for bad input; the owner said "just like syncer does" and the syncer has no not-found case. Cost if wrong: one status code and its test.
