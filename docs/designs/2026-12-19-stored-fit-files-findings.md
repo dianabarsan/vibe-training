@@ -27,12 +27,13 @@ Started by the owner after the FIT download findings (`2026-12-18-fit-download-f
 - Files are stored zipped, as Garmin sends them; they are unzipped only to parse them (owner, 2026-12-19).
 - A stored file stays when its run is deleted (a catch-up deletes runs Garmin no longer lists); "we keep the file for now" (owner, 2026-12-19). Follows from it, not decided: the files can't be deleted along with the `activities` row, so how they are tied to it is open for the data design.
 - The files are stored as blobs in the database (owner, 2026-12-19; confirmed 2026-12-22). No file names: the naming idea applied to files on disk and is dropped. Moving to Postgres needs a migration from `BLOB` to `BYTEA`; noted in `docs/future-issues.md`.
-- An edited run (changed in Garmin Connect) gets its file downloaded again (owner, 2026-12-22): the one exception to "never download twice". Today an edit is noticed when the distance, duration or type changes (`hasActivityChanged` in `internal/activities`).
+- An edited run (changed in Garmin Connect) gets its file downloaded again, already stored runs included, and its splits are computed again (owner, 2026-12-22) (owner, 2026-12-22): the one exception to "never download twice". Today an edit is noticed when the distance, duration or type changes (`hasActivityChanged` in `internal/activities`).
 - The edited run's new file replaces the stored one (owner, 2026-12-22).
 - Runs already stored (189 today, 186 with splits from the old details endpoint) don't get their files downloaded (owner, 2026-12-22).
+- A new route lets the UI fully refresh one run; the owner triggers it by hand for runs that missed their splits, such as the three stored runs with none (2026-12-16, 2026-12-18, 2026-12-19) (owner, 2026-12-22).
+- A fetch history over a range never stored before (before 2025-12-04) stores those runs as new, so they get their files (owner, 2026-12-22).
 
 ## Open
 
-- An already stored run that is edited in Garmin: the edit rule says download its file, the stored-runs rule says don't.
-- The 3 stored runs with no splits (2026-12-16 and 2026-12-18, after the details endpoint went; one more) get no file, so no splits.
-- Fetch history over a range never stored before (before 2025-12-04): those runs are new, so they would get files.
+- The edit rule: the owner said "distance or time (same rules as before)"; today's rule (`hasActivityChanged`) also counts a change of activity type. Does a type change count?
+- What "fully refresh a run" does, and whether it downloads the file even when one is stored.
