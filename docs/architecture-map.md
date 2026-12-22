@@ -43,9 +43,9 @@ the database closes.
 
 | Package | Tables it owns | Routes | Tools | Background work |
 |---|---|---|---|---|
-| `activities` | `activities`, `splits` | `GET /api/data/activities`, `…/activities/{id}/splits`, `…/activity-count` | `list_activities`, `get_activity` | — (the sync calls it) |
+| `activities` | `activities`, `activity_files`, `splits` | `GET /api/data/activities`, `…/activities/{id}/splits`, `…/activity-count` | `list_activities`, `get_activity` | — (the sync calls it) |
 | `health` | `health_days` | `GET /api/data/health-count` | `get_sleep`, `get_daily`, `get_hrv`, `get_vo2max` | daily health data |
-| `syncer` | `sync_log`, `sync_log_detail`, `fetch_history` | `/api/data/sync-status`, `…/sync`, `…/sync/stop`, `…/fetch-history` | — | Garmin sync worker (syncs and fetch history) |
+| `syncer` | `sync_log`, `sync_log_detail`, `fetch_history` | `/api/data/sync-status`, `…/sync`, `…/sync/stop`, `…/fetch-history`, `…/activities/{id}/refresh` | — | Garmin sync worker (syncs, fetch history, run refreshes) |
 | `chats` | `chats`, `messages` | `/api/chats*` | `get_chat` | chat turns, live streams |
 | `memories` | `about_me`, `memories`, `memory_archive` | `/api/memory*` | `remember`, `forget`, `get_about_me_history` | about-me splitter |
 | `history` | `documents` | `GET /api/history/status` | — | embedder |
@@ -73,6 +73,7 @@ defaults, so they are left out below.
 erDiagram
     %% Garmin data
     activities ||--o{ splits : "activity_id"
+    activities ||--o| activity_files : "activity_id (no foreign key: a file outlives its run)"
     activities {
         bigint id PK
         text start_local
@@ -83,6 +84,11 @@ erDiagram
         real duration_s
         real avg_hr
         text raw "full Garmin JSON"
+    }
+    activity_files {
+        bigint activity_id PK
+        blob file "the FIT file, zipped as Garmin sends it"
+        text downloaded_at
     }
     splits {
         bigint activity_id FK
@@ -102,7 +108,7 @@ erDiagram
         text started_at
         text ended_at
         bigint duration_ms
-        text trigger
+        text trigger "server_start, app_open, timer, refresh, new_chat, throttle_retry, fetch_history, activity_refresh"
         bool catchup
         text outcome
         bigint error_id FK
@@ -298,6 +304,7 @@ Everything under `/api/` except login and logout needs the login cookie.
 | `GET /api/data/activities/{id}/splits` | one activity's splits | `splits` |
 | `POST /api/data/sync`, `POST /api/data/sync/stop` | start / stop a sync | Garmin → data tables |
 | `POST /api/data/fetch-history` | start (`{from}`) or resume (`{resume: true}`) a fetch history; 409/401/403/400 answer `{error, code}` | `fetch_history`, `sync_log`; Garmin → data tables |
+| `POST /api/data/activities/{id}/refresh` | queue a full refresh of one run (its day's list and its file again); 202, or 400/409/401/403 `{error, code}` | `sync_log` (trigger `activity_refresh`); Garmin → `activities`, `activity_files`, `splits` |
 | `GET /api/chats` | chat list | `chats` |
 | `POST /api/chats` | start a chat with a first message | `chats`, `messages`, `documents` |
 | `GET /api/chats/status` | is a model set up (`llm_connected`) | — |

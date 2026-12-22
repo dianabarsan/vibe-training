@@ -79,9 +79,9 @@ One package per feature (decisions in `docs/designs/2026-12-13-refactor-findings
 - `internal/search/`: the `search_past` tool: its query over the `documents` table and cosine score. No routes; `main.go` imports it so its tool registers.
 - `internal/db/`: SQLite database, migrations and shared query helpers.
 - `internal/garminconnector/`: Garmin Connect API client; counts the requests it sends.
-- `internal/activities/`: activities and their splits: the `activities` and `splits` tables, fetching them from Garmin (called by the sync), the activity `/api/data` routes and the `list_activities` and `get_activity` tools.
+- `internal/activities/`: activities, their FIT files and splits: the `activities`, `activity_files` and `splits` tables, fetching activities and files from Garmin (called by the sync), reading a FIT file's laps into splits (`fit.go`; `fittest/` builds FIT files for tests), the activity `/api/data` routes and the `list_activities` and `get_activity` tools.
 - `internal/health/`: daily health data: the `health_days` table, the health types, fetching them from Garmin (called by the sync), `GET /api/data/health-count` and the `get_sleep`, `get_daily`, `get_hrv` and `get_vo2max` tools.
-- `internal/syncer/`: the Garmin sync: the worker (syncs and fetch history), the `sync_log`, `sync_log_detail` and `fetch_history` tables and the sync `/api/data` routes. It registers no tools.
+- `internal/syncer/`: the Garmin sync: the worker (syncs, fetch history and run refreshes), the `sync_log`, `sync_log_detail` and `fetch_history` tables and the sync `/api/data` routes. It registers no tools.
 - `web/`: the React app; `web/embed.go` embeds the built files with `go:embed`.
 
 ## Commands

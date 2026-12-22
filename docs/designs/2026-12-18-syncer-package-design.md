@@ -41,7 +41,7 @@ The types follow the Garmin calls the sync makes:
 
 | Type | Garmin call (via `garminconnector`) | Changes after it is recorded? |
 |---|---|---|
-| activities | `Activities(from, to)` (`Series(id)` on hold: see "Splits are not fetched for now") | yes |
+| activities | `Activities(from, to)`; `DownloadActivity(id)` for runs (see "Splits are not fetched for now") | yes |
 | sleep | `SleepRange` | yes (naps change today's entry) |
 | daily summary | `DailySummaries` | yes, during the day |
 | HRV | `HRVRange` | no |
@@ -73,7 +73,7 @@ With no successful catch-up at all, the sync does nothing. The user picks a star
 
 ### Activities
 
-**Splits are not fetched for now** (owner, 2026-12-18): Garmin removed the activity details endpoint (`/activity-service/activity/{id}/details`, every run gets 404). The sync and fetch history only store the activities; the stored splits, the splits route and `get_activity` stay. Splits from the activity file (FIT) are looked at next. The splits rules below are on hold until then.
+**Splits are not fetched for now** (owner, 2026-12-18): Garmin removed the activity details endpoint (`/activity-service/activity/{id}/details`, every run gets 404). The sync and fetch history only store the activities; the stored splits, the splits route and `get_activity` stay. Splits from the activity file (FIT) are looked at next. The splits rules below are on hold until then. **Superseded** by `docs/designs/2026-12-22-stored-fit-files-design.md`: the sync downloads each run's FIT file, stores it and reads its laps into splits.
 
 The sync goes over each activity Garmin returns for the range:
 

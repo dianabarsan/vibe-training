@@ -109,10 +109,23 @@ it elsewhere.
 
 After login, open the Data page. It has a Refresh button, the fetch history
 controls and a list of the latest activities. A run expands to show its splits.
-Splits are computed by the app from the run's data, so they can differ slightly
-from the laps your watch records in Garmin Connect. For now the sync fetches no
-splits: Garmin removed the endpoint they came from, so only runs synced before
-that show splits.
+
+A run's splits are the laps your watch recorded, one split per lap, read from
+the run's activity file (FIT). The sync downloads each run's file once, when
+the run is new, and again when you edit the run's distance, duration or type
+in Garmin Connect. Files are kept zipped in the database (about 150 KB per
+hour of running), so they can be read again later without asking Garmin. If a download
+fails, the next sync tries again. A file the app can't read is kept, the run
+shows no splits, and the failure is logged in the errors table. Only runs get
+a file; other activities don't.
+
+Runs stored before this version keep the splits they had and get no file. Each
+run in the list has its own Refresh button: it lists Garmin's activities for
+that run's day, downloads the run's file again and replaces what is stored. If
+Garmin no longer has the run, the app deletes it (its file stays). The button
+shows nothing more; a failure is only written to the browser console. It is
+refused while Garmin is throttling, after Garmin rejected the key or denied
+access, and when Garmin is not connected.
 
 **First run:** the sync does nothing until you fetch your history once. Pick a
 date in "Fetch history from" and press "Fetch history". The app then fetches
