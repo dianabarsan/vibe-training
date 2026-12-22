@@ -198,3 +198,7 @@ The owner's rule (2026-12-22): any 401 from Garmin, in any request, is a rejecte
 ## The last piece of a cut lap can be tiny or negative
 
 A lap over 1 km is cut into kilometres measured from the per-second records, and the last piece gets what is left of the watch's lap totals. The records run 1–3 m past the watch's lap distances (2026-12-16 file), so a lap just over a whole number of kilometres can end with a piece of a few metres, or a negative distance and time (`internal/activities/fit.go`, `cutLap`). The owner's call (2026-12-22): keep the piece and see if it ever happens. **Look again:** when a stored split has a distance under 10 m or a duration of 0 s or less: `SELECT activity_id, idx, distance_m, duration_s FROM splits WHERE distance_m < 10 OR duration_s <= 0`.
+
+## The app stays throttled after a throttled refresh's retry time
+
+A run refresh (or a fetch history) that Garmin throttles sets the state to `throttled` with a retry time, but unlike a sync it isn't run again by itself, so the state stays `throttled` after the retry time until the page's 15-minute timer asks for a sync. Meanwhile chat can't send, the status line shows a retry time already gone, and "Stop sync and use old data" does nothing. The owner's call (2026-12-22, stage review round 7, §15): a UI question, left for the UI work. **Look again:** when the Data page and chat UI are reworked.

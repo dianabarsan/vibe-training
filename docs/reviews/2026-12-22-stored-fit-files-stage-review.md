@@ -258,3 +258,5 @@ Round 6 covered the old runs (splits from before this stage, no file). This case
 **What happens now.** A refresh that Garmin throttles sets the worker to `throttled` with a retry time, like a sync (plan, Claude's call 5). A throttled sync is run again by the worker at the retry time, which moves the state on. A throttled refresh, like a throttled fetch history, isn't. So the state stays `throttled` after the retry time has passed, until the page's 15-minute timer asks for a sync. Meanwhile chat can't send (it waits while Garmin throttles), the status line says "retrying HH:MM" with a time already gone, and "Stop sync and use old data" does nothing (nothing is running). A throttled fetch history does the same today.
 
 **Question:** What should the app do once a throttled refresh's retry time has passed?
+
+**Answer (owner, 2026-12-22):** a UI question; we don't do UI now. No change. Noted in `docs/future-issues.md`.
