@@ -34,9 +34,10 @@ Started by the owner after the FIT download findings (`2026-12-18-fit-download-f
 - Runs already stored (189 today, 186 with splits from the old details endpoint) don't get their files downloaded (owner, 2026-12-22).
 - A new route lets the UI fully refresh one run; the owner triggers it by hand for runs that missed their splits, such as the three stored runs with none (2026-12-16, 2026-12-18, 2026-12-19) (owner, 2026-12-22).
 - A fetch history over a range never stored before (before 2025-12-04) stores those runs as new, so they get their files (owner, 2026-12-22).
+- **No changes in the library** (owner, 2026-12-22). vibe-training calls `DownloadActivity` instead of `ActivitySeries`, stores the zipped file, parses the FIT file itself (with `github.com/muktihari/fit`) and computes and stores the splits itself. The stored splits keep their current format, so the splits already stored stay valid.
+- The edit rule is today's rule, unchanged (`hasActivityChanged`: distance, duration or type). Owner, 2026-12-22: rules stay as they are unless the owner explicitly says otherwise.
+- **Fully refresh a run** calls both Garmin endpoints, the activity (`/activity-service/activity/{id}`) and the FIT file download, then parses and overwrites the stored activity, file and splits (owner, 2026-12-22).
 
 ## Open
 
-- How the library hands the caller the file it downloaded, so it is downloaded once (the owner's focus, 2026-12-22).
-- The edit rule: the owner said "distance or time (same rules as before)"; today's rule (`hasActivityChanged`) also counts a change of activity type. Does a type change count?
-- What "fully refresh a run" does, and whether it downloads the file even when one is stored.
+Nothing.

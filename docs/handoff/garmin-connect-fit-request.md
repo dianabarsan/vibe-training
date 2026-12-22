@@ -1,5 +1,7 @@
 # Request for garmin-training: activity series from the FIT file
 
+**Superseded 2026-12-22:** no changes in garmin-training; vibe-training uses `DownloadActivity` and parses the FIT file itself (`docs/designs/2026-12-19-stored-fit-files-findings.md`).
+
 Paste this into a Claude session in `~/projects/garmin-training`. Written 2026-12-19 in vibe-training.
 
 ---
