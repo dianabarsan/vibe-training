@@ -280,3 +280,21 @@ Round 6 covered the old runs (splits from before this stage, no file). This case
 **Question:** When a rejected re-download finds a stored file that can no longer be read, what happens to that file?
 
 **Answer (owner, 2026-12-22):** overwritten with NULL is fine. No code change.
+
+# Round 9
+
+`/code-review high` on `main..HEAD` after round 8 (0230dba). It found 4 bugs. Three were answered in earlier rounds; one needs you. I made no change.
+
+**Already answered.**
+
+- A sync asked for while a run refresh runs is dropped (also the app-open sync and the page timer's sync). The design's "Later (owner, stage review)" entry: a sync asked for during a refresh is dropped.
+- A refresh deletes a run whose start was moved to another day on Garmin. §13's answer: a refresh deletes what its day's list leaves out, like a catch-up.
+- Record distances that dip and recover across a kilometre mark make a tiny or negative piece. Round 4: no guard; §12: keep the piece and watch for it.
+
+## 18. A multisport run's file may hold the other parts' laps
+
+**What happens now.** The activity list asks Garmin for child activities too, so the running part of a multisport activity is stored as a run and its file is downloaded by the child's id. `ParseLaps` keeps every lap in the file and does not look at the sport or session a lap belongs to. If Garmin's download for a child id returns the whole multisport file, the bike, swim and transition laps become that run's splits (on the Data page and in `get_activity` with `full: true`).
+
+Not checked: what Garmin returns for a child id. Your data has 4 multisport activities; none of their 8 parts is a run (strength, mobility, indoor cardio, cycling), so your data cannot show it today.
+
+**Question:** What should happen to a run that is part of a multisport activity?
