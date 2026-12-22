@@ -3,6 +3,16 @@
 Known problems we chose not to fix yet, each with what should make us look at
 it again. Newest first.
 
+## Postgres needs BYTEA where SQLite has BLOB (2026-12-22)
+
+**Where:** `documents.embedding` (migration 10) and the stored FIT files (planned, `docs/designs/2026-12-19-stored-fit-files-findings.md`).
+
+**What:** SQLite takes `BLOB`; Postgres has no `BLOB` type and needs `BYTEA`. Standard SQL has no type both accept, so these columns can't be written once for both databases.
+
+**Why not fixed:** the app runs on SQLite only. The owner chose blobs in the database for the FIT files and accepts this (2026-12-22).
+
+**When to look again:** when moving to Postgres. A required migration then changes every `BLOB` column to `BYTEA` and moves the data.
+
 ## Chat routes use a test-only service interface (2026-12-16)
 
 **Where:** `chatService` in `internal/chats/feature.go`; the fake is
