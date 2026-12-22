@@ -89,3 +89,39 @@ Both last until the next real sync or until the page is opened again. A refresh 
 **Question:** While a run refresh runs, should a sync or fetch history asked for meanwhile wait and run after it, or be dropped as during a sync?
 
 **Answer (owner, 2026-12-22):** dropped. No change.
+
+# Round 4
+
+`/code-review high` on `main..HEAD` after the round 3 changes. It found 1 important bug.
+
+## 8. The model reads every lap as 1 km
+
+**What happens now.** `get_activity` labels each split `"km": 1, 2, 3…` and adds `distance_km` only to a split under 1000 m. Splits are now the watch's laps, so a lap of 1000 m or more (a 1-mile auto-lap, a 2 km lap pressed by hand, a step cut by time) reaches the model with no distance: 1609 m in 8:02 reads as 1 km in 8:02. The Data page table has the same "Km" column.
+
+**Answer (owner, 2026-12-22):** a lap over 1 km is cut into its kilometres: 1.6 km = 1 km + 0.6 km (2 splits).
+
+**Answer (owner, 2026-12-22):** a lap only carries its totals, so each piece is computed from the file's per-second records, which we now read. (Measured on the 2026-12-16 run: 3,643 records; keeping time, distance, HR and altitude per record is 117 KB. At the 32 MiB limit it is about 11 MB.)
+
+### Open questions
+
+Please answer under each one.
+
+1. **Where a piece ends.** Records are about a second (a few metres) apart, so there is rarely a record at exactly 1000 m into the lap. How is the point where one piece ends and the next starts chosen?
+
+2. **Pauses.** A lap's time today is its timer time, which leaves out pauses. When a pause falls inside a piece, how does it count in the piece's time?
+
+3. **Average HR of a piece.** How is it computed from the records? (Records are not always one per second: with smart recording they can be several seconds apart.)
+
+4. **Climb of a piece.** How is it computed from the records' altitude? (The lap's own climb comes from the watch's own filtering; adding up every rise between records gives a bigger number.)
+
+5. **Laps of 1 km or less.** Do they keep the lap's own totals from the watch, or are they computed from the records like the pieces?
+
+6. **Missing values.** Some records have no HR, no altitude or no distance (a dropped strap, a treadmill). What does a piece get then?
+
+7. **No records.** A file can have laps but no records, or records that don't cover a lap. What splits does that run get?
+
+8. **Runs already stored.** Their splits were made from the laps alone. Are they made again from their stored files, and when?
+
+9. **Labels.** The model sees `"km": 1, 2, 3…` and the Data page a "Km" column. A split can now be the 0.6 km end of a lap followed by a new lap. How is each split labelled, and is its distance always shown?
+
+10. **Partial.** A split under 1000 m is marked `partial` today. Does that stay?
