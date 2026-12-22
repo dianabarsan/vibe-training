@@ -19,7 +19,6 @@ Started by the owner after the FIT download findings (`2026-12-18-fit-download-f
 
 - **Storage size:** about 150 KB a run zipped; grows with every activity, forever. Where it lives decides backups and the Docker volume.
 - **Privacy:** the files hold GPS positions and every heart-rate sample. They sit wherever the copy is kept and in every backup.
-- **Edited activities:** unknown whether Garmin's file changes when an activity is edited in Garmin Connect (distance, type). If it does, "never download twice" and "up to date" conflict.
 - **A file the library can't read:** keep it or not.
 
 ## Decided
@@ -28,7 +27,8 @@ Started by the owner after the FIT download findings (`2026-12-18-fit-download-f
 - Files are stored zipped, as Garmin sends them; they are unzipped only to parse them (owner, 2026-12-19).
 - A stored file stays when its run is deleted (a catch-up deletes runs Garmin no longer lists); "we keep the file for now" (owner, 2026-12-19). Follows from it, not decided: the files can't be deleted along with the `activities` row, so how they are tied to it is open for the data design.
 - The files are stored as blobs in the database (owner, 2026-12-19; confirmed 2026-12-22). No file names: the naming idea applied to files on disk and is dropped. Moving to Postgres needs a migration from `BLOB` to `BYTEA`; noted in `docs/future-issues.md`.
+- An edited run (changed in Garmin Connect) gets its file downloaded again (owner, 2026-12-22): the one exception to "never download twice". Today an edit is noticed when the distance, duration or type changes (`hasActivityChanged` in `internal/activities`).
 
 ## Open
 
-- Whether an edited run (changed in Garmin Connect) gets its file downloaded again.
+- Whether an edited run's new file replaces the stored one or both are kept.
