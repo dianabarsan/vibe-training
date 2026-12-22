@@ -1,6 +1,6 @@
 # Stored FIT files: design (2026-12-22)
 
-**Status:** waiting for the owner's approval. The decisions come from the owner, in the brainstorm record `docs/designs/2026-12-19-stored-fit-files-findings.md` and in the answers below. Sketches still marked "not decided" are settled only once the owner approves this design.
+**Status:** approved by the owner (2026-12-22). The decisions come from the owner, in the brainstorm record `docs/designs/2026-12-19-stored-fit-files-findings.md` and in the answers below. Sketches still marked "not decided" are settled only once the owner approves this design.
 
 ## Why
 
