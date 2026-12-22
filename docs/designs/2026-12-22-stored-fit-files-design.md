@@ -33,7 +33,7 @@ The download is expensive, so a run's file is downloaded once and kept. Splits a
 7. **Deleted runs:** when a catch-up deletes a run Garmin no longer lists, its stored file stays.
 8. **No files for runs already stored** when this stage ships.
 9. **Fetch history** over a range never stored before (before 2025-12-04 today) stores those runs as new, so they get their files.
-10. **Full refresh of one run:** a new route, triggered by hand from the UI (for example for the 3 stored runs with no splits: 2026-12-16, 2026-12-18 and 2026-12-19). It calls both Garmin endpoints: the activity (`/activity-service/activity/{id}`) and the FIT file download. Then it parses the file and overwrites the stored activity, file and splits.
+10. **Full refresh of one run:** a new route, triggered by hand from the UI (for example for the 3 stored runs with no splits: 2026-12-16, 2026-12-18 and 2026-12-19). It calls the activity list (`/activitylist-service/activities/search/activities`) for the run's day, instead of get activity (owner, 2026-12-22), and the FIT file download. Then it parses the file and overwrites the stored activity, file and splits.
 11. **Rules stay as they are** unless the owner explicitly changes them.
 
 12. **Refresh goes through the syncer** (2026-12-22). Refresh requests wait in the worker's queue in memory. They are not persisted, so a restart loses them. Several refresh requests can wait at once (the queue today holds one request).
@@ -56,12 +56,12 @@ syncer.fetchActivities ──▶ activities.Upsert / ReplaceBetween   (returns n
                                               ├─ store the bytes (new table)
                                               └─ unzip → muktihari/fit → splits → activities.ReplaceSplits
 
-POST refresh route ──▶ garmin ActivityDetail(id) → store activity
+POST refresh route ──▶ garmin Activities(run's day) → pick the run by id → store activity
                    └─▶ the same FetchFile(garmin, id)
 ```
 
 - `internal/activities` owns the file table, the parsing and the splits, as it owns `activities` and `splits` today. `internal/syncer` only calls it.
-- `garminconnector.Garmin` gets `DownloadActivity` and `ActivityDetail` in place of `Series`. Both exist in the library already.
+- `garminconnector.Garmin` gets `DownloadActivity` in place of `Series` (it exists in the library already); the refresh uses the existing `Activities`.
 
 ## Open questions (not decided)
 
@@ -139,9 +139,9 @@ Today a run with no distance (`ErrNoDistance`, for example a treadmill run with 
 **Answer:** we do it the simplest way possible. ideally, the activity feature is already decoupled enough from the syncer that we do not need the syncer at all for the calls. 
 how complicated would it be to go through syncer?
 
-**Owner (2026-12-22):** after a refresh, `raw` holds nothing.
+**Owner (2026-12-22):** after a refresh, `raw` holds nothing. **Replaced (owner, 2026-12-22):** the refresh calls the activity list for the run's day instead of get activity, so `raw` keeps the list item, as for every other run (comparison in `docs/designs/2026-12-22-raw-vs-get-activity.md`).
 
-Risk raised (not answered): `list_activities` and `get_activity` decode `raw` as JSON for every run (`llmtools.DecodeRecord`, `internal/activities/activities_tools.go:195` and `:238`). An empty `raw` fails to decode, so `get_activity` errors for that run and `list_activities` errors for any range that holds it. Fields only `raw` has (training effect, for example) would be gone too.
+Risk (resolved by calling the list): `list_activities` and `get_activity` decode `raw` as JSON for every run (`llmtools.DecodeRecord`, `internal/activities/activities_tools.go:195` and `:238`). An empty `raw` fails to decode, so `get_activity` errors for that run and `list_activities` errors for any range that holds it. Fields only `raw` has (training effect, for example) would be gone too.
 
 **Claude's reply (2026-12-22):**
 
