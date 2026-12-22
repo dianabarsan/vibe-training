@@ -207,3 +207,27 @@ The per-task review of 1627bf8 found nothing at 80% confidence or more. Below th
 Asked whether the sync should do the same for a run changed to another type: "both sync and refresh activity should use the same code, and have same behavior." Asked whether that also covers the two differences (a refresh always downloads; a refresh's rejected or unreadable download replaces the stored file with NULL): "refresh behaves like sync." This supersedes round 2's §5 answer for the refresh.
 
 Then asked whether a refresh should still download an old run's file (a sync never does, since the run has splits): "no, we are adding the refresh button specifically to fix old runs, but just the ones i select." The selected run is downloaded again; everything else is as in a sync.
+
+# Round 6
+
+`/code-review high` on `main..HEAD` after round 5 (ffc703e, cf763d0, 0151bcf, c228956). It found 4 important bugs. I checked each against the code. One is already answered by an earlier rule (below); the other three need you. I made no change.
+
+**Already answered.** A refresh of an old run whose download fails with a 5xx, a timeout or an unreadable file deletes the run's old splits (`no_splits` is set). Round 1's §1 answer covers it: "a network throttle does not count as a reject, but anything else does. We won't make guesses." The run isn't lost for good: pressing Refresh again downloads it again.
+
+## 11. Stop doesn't stop the waiting refreshes
+
+**What happens now.** Pressing Stop ends the run in progress only. A stopped run ends as idle, and the waiting refreshes are dropped only after a run-ending error (throttle, rejected key, denied access). So after Stop, the next waiting refresh starts at once and calls Garmin again. Example: Refresh on 5 runs, then Stop during the first: refreshes 2 to 5 still run.
+
+**Question:** What should Stop do to the refreshes still waiting?
+
+## 12. The last piece of a cut lap can be tiny or negative
+
+**What happens now.** A cut lap's pieces are measured from the per-second records, and the last piece gets what is left of the watch's lap totals (Claude's call, so the pieces add up to the lap). On the 2026-12-16 file, the record distances run 1–3 m past the watch's own lap distances. So for a lap just over a whole number of kilometres (say 2000.5 m) whose records reach 2003 m, the first two pieces take about 2002 m and the last piece gets about −1.5 m and a negative or near-zero time. That split is stored and shown to the model and on the Data page.
+
+**Question:** How should the last piece be made when the records and the watch's lap total disagree like this?
+
+## 13. A refresh deletes activities Garmin files under another day
+
+**What happens now.** A refresh syncs its run's day as a catch-up of that one day (Claude's call when making a refresh behave like a sync). A catch-up deletes stored activities of the day that Garmin's list for the day leaves out. If Garmin files an activity under a different date than the app does (a run near midnight, or while travelling in another timezone), a refresh deletes it, and the selected run can be one of them. The refresh before this round had the same risk for the selected run only. Catch-ups over many days have it only at the edges of their range.
+
+**Question:** Should a refresh delete stored activities its day's list leaves out, and if so which ones?
