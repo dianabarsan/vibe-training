@@ -78,6 +78,15 @@ The stored splits must keep their format and their meaning. Today they come from
 **Answer:** 
 We go with C instead of per-kilometer automated splits. for interval runs, our splits will show actually relevant information, not mixed per-km rest pace + interval pace./ 
 
+**What the 2026-12-16 file holds (Claude, 2026-12-22):**
+
+- **48 split messages.** 9 are workout steps: `interval_warmup` (1678.7 m, 600 s), 4 × `interval_active` (one is 1667.2 m, 480 s), 3 × `interval_recovery` (one is 307.1 m, 120 s), and 1 × `interval_cooldown`. The other 39 are run/walk/stand detection: 12 × `rwd_run`, 14 × `rwd_walk` and 13 × `rwd_stand`, some only metres long and some with no distance.
+- **16 laps:** the watch's own laps inside each step. They are 1 km by distance, then the rest of the step by time (for example warmup 1000.0 m + 678.8 m), and each carries its intensity (warmup, interval, recovery, cooldown).
+
+Still open:
+- Which of these become the stored splits.
+- The 186 runs already stored keep per-kilometre splits (decision 2), so old and new runs would hold splits that mean different things.
+
 ### 2. The file table
 
 Sketch, not decided:
