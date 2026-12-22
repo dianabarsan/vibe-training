@@ -1,6 +1,6 @@
 # Stored FIT files: design (2026-12-22)
 
-**Status:** draft. The decided parts come from the owner, in the brainstorm record `docs/designs/2026-12-19-stored-fit-files-findings.md`. Everything under "Open questions" is **not decided**, and so is every sketch marked that way. The owner answers the questions in this doc.
+**Status:** waiting for the owner's approval. The decisions come from the owner, in the brainstorm record `docs/designs/2026-12-19-stored-fit-files-findings.md` and in the answers below. Sketches still marked "not decided" are settled only once the owner approves this design.
 
 ## Why
 
@@ -63,9 +63,9 @@ POST refresh route ──▶ garmin Activities(run's day) → pick the run by id
 - `internal/activities` owns the file table, the parsing and the splits, as it owns `activities` and `splits` today. `internal/syncer` only calls it.
 - `garminconnector.Garmin` gets `DownloadActivity` in place of `Series` (it exists in the library already); the refresh uses the existing `Activities`.
 
-## Open questions (not decided)
+## Questions and answers
 
-Answer each one under its **Answer:** line.
+All answered by the owner on 2026-12-22.
 
 ### 1. Computing the splits
 
@@ -93,7 +93,7 @@ if a workout step is less than 1km, it becomes a split. if a workout step is mor
 
 ### 2. The file table
 
-Sketch, not decided:
+Sketch, accepted by the owner ("activity_files is ok"):
 
 ```sql
 CREATE TABLE activity_files (
