@@ -30,6 +30,8 @@ Both last until the next real sync or until the page is opened again. A refresh 
 
 **Question:** How should the Data page learn that a refresh finished, so it shows the new splits and list?
 
+**Answer (owner, 2026-12-22):** the UI is not final; for now it's only the button. No change: the page doesn't show a refresh's result.
+
 ## 3. No size limit on the downloaded zip (small)
 
 **What happens now.** `FetchFile` reads Garmin's whole answer into memory and stores it as a BLOB. The 32 MiB limit applies only later, when the zip is opened to read the FIT file.

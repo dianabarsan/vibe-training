@@ -186,3 +186,7 @@ failed batch is that id and the next pending pieces up to the count.
 **Look again when:** one type fails with code `failed` in most syncs of a day, next to `throttled` rows.
 
 **What to inspect then:** the `sync_log_detail` rows of those syncs and the `errors` codes per type.
+
+## The Data page doesn't show a run refresh's result
+
+After a run's Refresh, an open run keeps its old splits and a run the refresh deleted stays listed, until the next sync or until the page is opened again (the list and splits reload only when `lastSyncAt` changes, and a refresh doesn't count as a sync). The owner chose to keep only the button for now (2026-12-22). **Look again:** when the Data page UI is designed.
