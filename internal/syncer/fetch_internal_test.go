@@ -46,11 +46,12 @@ func run5k(id int64) fakeActivity {
 	return fakeActivity{ID: id, TypeKey: "running", Day: "2026-12-18", DistanceM: 5000, DurationS: 1500}
 }
 
-func storedSplits(t *testing.T, database *db.DB, id int64) []activities.Split {
+// storedSplits returns activity 1's stored splits.
+func storedSplits(t *testing.T, database *db.DB) []activities.Split {
 	t.Helper()
-	splits, err := activities.GetSplits(t.Context(), database, id)
+	splits, err := activities.GetSplits(t.Context(), database, 1)
 	if err != nil {
-		t.Fatalf("GetSplits(%d): %v", id, err)
+		t.Fatalf("GetSplits(1): %v", err)
 	}
 	return splits
 }
@@ -132,7 +133,7 @@ func TestFetchActivitiesStoresFileAndSplits(t *testing.T) {
 	if got := storedFile(t, syncRun.database); !bytes.Equal(got, laps) {
 		t.Errorf("stored file = %d bytes, want the %d downloaded", len(got), len(laps))
 	}
-	splits := storedSplits(t, syncRun.database, 1)
+	splits := storedSplits(t, syncRun.database)
 	if len(splits) != 2 || splits[0].DistanceM != 1000 || splits[1].DistanceM != 500 || !splits[1].Partial {
 		t.Errorf("splits = %+v, want the two laps (1000 m, 500 m partial)", splits)
 	}
@@ -175,7 +176,7 @@ func TestFetchActivitiesRedownloadsChangedRun(t *testing.T) {
 	if got := storedFile(t, syncRun.database); !bytes.Equal(got, newFile) {
 		t.Error("stored file was not replaced by the new download")
 	}
-	if splits := storedSplits(t, syncRun.database, 1); len(splits) != 1 || splits[0].DistanceM != 800 {
+	if splits := storedSplits(t, syncRun.database); len(splits) != 1 || splits[0].DistanceM != 800 {
 		t.Errorf("splits = %+v, want the new file's one lap", splits)
 	}
 }
@@ -339,7 +340,7 @@ func TestFetchActivitiesParseFailure(t *testing.T) {
 	if got := storedFile(t, syncRun.database); string(got) != "not a zip" {
 		t.Errorf("stored file = %q, want the broken download kept", got)
 	}
-	if got := storedSplits(t, syncRun.database, 1); len(got) != 0 {
+	if got := storedSplits(t, syncRun.database); len(got) != 0 {
 		t.Errorf("splits = %+v, want none", got)
 	}
 	if got := syncErrors(t, syncRun.database); len(got) != 1 || got[0].code != codeParseFailed || got[0].detail.ActivityID != 1 {

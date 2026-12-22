@@ -58,6 +58,19 @@ func (fake *fakeGarmin) addActivity(activity fakeActivity) {
 	fake.activities[activity.ID] = activity
 }
 
+func (fake *fakeGarmin) removeActivity(id int64) {
+	fake.mutex.Lock()
+	defer fake.mutex.Unlock()
+	delete(fake.activities, id)
+}
+
+// resetCalls forgets the calls made so far.
+func (fake *fakeGarmin) resetCalls() {
+	fake.mutex.Lock()
+	defer fake.mutex.Unlock()
+	fake.calls = nil
+}
+
 func (fake *fakeGarmin) addHealthDays(healthType string, days ...string) {
 	fake.mutex.Lock()
 	defer fake.mutex.Unlock()

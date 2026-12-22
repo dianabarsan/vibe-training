@@ -51,17 +51,21 @@ type Worker struct {
 	location *time.Location
 	log      *slog.Logger
 	now      func() time.Time
-	requests chan request // capacity 1
-	mutex    sync.Mutex   // guards state, retryAt, stopRun
+	requests chan request  // capacity 1
+	wake     chan struct{} // capacity 1; a refresh was asked for
+	mutex    sync.Mutex    // guards state, retryAt, stopRun, refreshes
 	state    string
 	retryAt  time.Time
 	stopRun  context.CancelFunc // ends the running sync; nil when none runs
+	// refreshes are the activity ids waiting for a refresh, oldest first.
+	refreshes []int64
 }
 
 // request is one asked-for run.
 type request struct {
 	trigger string
 	history *historyRequest // nil for a normal sync
+	refresh int64           // activity id; 0 when not a refresh
 }
 
 // newWorker returns a worker that syncs garmin into database, with days in
@@ -79,13 +83,15 @@ func newWorker(database *db.DB, garmin garminconnector.Garmin, location *time.Lo
 		log:      log,
 		now:      now,
 		requests: make(chan request, 1),
+		wake:     make(chan struct{}, 1),
 		state:    state,
 	}
 }
 
 // run closes an unfinished previous sync, syncs with trigger server_start,
-// then handles one request (a sync or a fetch history) at a time until ctx
-// ends. After a throttled sync it waits throttleWait and syncs again by itself. With StateNotConnected it only
+// then handles one request (a refresh, a sync or a fetch history) at a time
+// until ctx ends; waiting refreshes go first. After a throttled sync it waits
+// throttleWait and syncs again by itself. With StateNotConnected it only
 // waits for ctx.
 func (worker *Worker) run(ctx context.Context) {
 	if worker.garmin == nil {
@@ -95,10 +101,13 @@ func (worker *Worker) run(ctx context.Context) {
 	worker.closePreviousSync(ctx)
 	next := request{trigger: triggerServerStart}
 	for {
-		if next.history != nil {
-			// A throttled fetch history is not run again by itself.
+		switch {
+		case next.refresh != 0:
+			// A throttled refresh, like a fetch history, is not run again by itself.
+			worker.executeRefresh(ctx, next.refresh)
+		case next.history != nil:
 			worker.executeFetchHistory(ctx, *next.history)
-		} else {
+		default:
 			worker.executeSync(ctx, next.trigger)
 			if worker.currentState() == StateThrottled {
 				if !wait(ctx, throttleWait) {
@@ -108,12 +117,28 @@ func (worker *Worker) run(ctx context.Context) {
 				continue
 			}
 		}
-		select {
-		case <-ctx.Done():
+		var ok bool
+		if next, ok = worker.nextRequest(ctx); !ok {
 			return
-		case next = <-worker.requests:
 		}
 	}
+}
+
+// nextRequest waits for the next request: the oldest waiting refresh first,
+// then a sync or a fetch history. ok is false once ctx ends.
+func (worker *Worker) nextRequest(ctx context.Context) (next request, ok bool) {
+	for ctx.Err() == nil {
+		if id, ok := worker.takeRefresh(); ok {
+			return request{trigger: triggerActivityRefresh, refresh: id}, true
+		}
+		select {
+		case <-ctx.Done():
+		case <-worker.wake:
+		case next = <-worker.requests:
+			return next, true
+		}
+	}
+	return request{}, false
 }
 
 // wait waits duration and reports whether ctx is still going.
@@ -218,6 +243,9 @@ func (worker *Worker) begin(stop context.CancelFunc) {
 func (worker *Worker) end(state string, retryAt time.Time) {
 	worker.mutex.Lock()
 	defer worker.mutex.Unlock()
+	if state != StateIdle {
+		worker.refreshes = nil // a run-ending error drops the waiting refreshes
+	}
 	worker.state = state
 	worker.retryAt = retryAt
 	worker.stopRun = nil
