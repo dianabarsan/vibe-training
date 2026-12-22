@@ -87,9 +87,7 @@ We go with C instead of per-kilometer automated splits. for interval runs, our s
 
 **Check against the 2026-12-16 file (Claude, 2026-12-22):** yes. Each of the 9 steps equals its laps added together: warmup 1678.7 m = 1000.0 + 678.8; intervals 1000 + 667.2 / 663.2 / 684.2 / 665.5; each recovery (307.1, 268.6, 253.8 m) is a single lap; cooldown 2067.8 m = 1000.0 + 664.4 + 403.5. The laps come from the watch, so they follow its settings: 1 km auto-lap here, and a press of the lap button would cut a lap too. A run with no workout has only the 1 km auto-laps, which is the old per-kilometre split.
 
-Still open:
-- Which of these become the stored splits.
-- The 186 runs already stored keep per-kilometre splits (decision 2), so old and new runs would hold splits that mean different things.
+**Decided (owner, 2026-12-22):** a new run's stored splits are the watch's laps from its FIT file, one split per lap, in the current `splits` format. For a run with no workout these are the 1 km auto-laps, so they mean the same as the old per-kilometre splits. A workout run gets its steps cut as above, which the old splits didn't do.
 
 if a workout step is less than 1km, it becomes a split. if a workout step is more than 1km, each km becomes a split (if step has 2.5km, there are 3 splits, 1 + 1 + 0.5 each with their computed averages). does this match the garmin "laps"? 
 
