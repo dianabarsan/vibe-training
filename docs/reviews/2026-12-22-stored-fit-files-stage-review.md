@@ -65,3 +65,23 @@ Both last until the next real sync or until the page is opened again. A refresh 
 **Question:** When a run already has a stored file and its new download is rejected, what happens to the stored file and its splits?
 
 **Answer (owner, 2026-12-22):** a manual refresh takes that risk: the file is replaced. (Claude's call: a sync re-downloading an edited run keeps the old file; the run gets no splits and isn't downloaded again until it changes.)
+
+# Round 3
+
+`/code-review high` on `f69e59f..HEAD` after the round 2 answers. It found 2 important bugs. This is the third round, so per `docs/guidelines/review.md` they come to you; I made no change.
+
+## 6. A 401 from the download itself counts as a rejected file
+
+**What happens now.** A rejected key is recognised only by the error the token exchange gives (`auth.ErrInvalidKey`). If the token works but the download answers 401 (the library's `garminconnect.ErrUnauthorized`), or getting the token fails for another reason (a network error), the download counts as a rejection: the run gets a NULL file row and is never downloaded again.
+
+**The problem.** Your answer was that a rejected key is not a rejected file. A 401 on the download is the key or token being refused, not the file.
+
+**Question:** Should a 401 on the download, and a failure to get a token, be treated like a rejected key (no NULL row, downloaded again later)?
+
+## 7. A sync asked for during a run refresh is dropped
+
+**What happens now.** A refresh runs with the worker in the "syncing" state. A sync asked for meanwhile (the 15-minute timer, opening the app, a new chat) is ignored, and a fetch history is refused with `history_running`. This is how a sync asked for during another sync has always behaved; the refresh now has the same effect.
+
+**The problem.** Round 1's rule "a sync or fetch history already asked for runs before waiting refreshes" can't happen while a refresh runs: nothing is queued then. The data waits for the next timer tick or app open.
+
+**Question:** While a run refresh runs, should a sync or fetch history asked for meanwhile wait and run after it, or be dropped as during a sync?
