@@ -24,13 +24,12 @@ Started by the owner after the FIT download findings (`2026-12-18-fit-download-f
 
 ## Decided
 
-- The files are stored as blobs in the database (owner, 2026-12-19; confirmed 2026-12-22 after the Postgres point). Moving to Postgres needs a migration from `BLOB` to `BYTEA`; noted in `docs/future-issues.md`.
 - Only runs get their FIT file downloaded: `running`, `trail_running` and `treadmill_running`, because the point-by-point heart rate and speed are wanted, not just GPS (owner, 2026-12-19). Estimate for the past year's 189 runs (175 h), scaled from the 2026-12-16 run: about 25 MB zipped, about 61 MB unzipped.
 - Files are stored zipped, as Garmin sends them; they are unzipped only to parse them (owner, 2026-12-19).
 - A stored file stays when its run is deleted (a catch-up deletes runs Garmin no longer lists); "we keep the file for now" (owner, 2026-12-19). Follows from it, not decided: the files can't be deleted along with the `activities` row, so how they are tied to it is open for the data design.
 
 ## Open
 
-- "We name the file so we can identify it and delete it" (owner, 2026-12-22): what the name is (a column in the blob's row that identifies its run?) is being clarified.
+- **Database blobs or files on disk** (reopened 2026-12-22): the owner said "we save them as blobs in the database" (2026-12-19) and "we store them in the database" (2026-12-22), then "I thought we were saving on disk" (2026-12-22). On disk, each file gets a name that identifies its run, so it can be found and deleted.
 
 - Whether an edited run (changed in Garmin Connect) gets its file downloaded again.
