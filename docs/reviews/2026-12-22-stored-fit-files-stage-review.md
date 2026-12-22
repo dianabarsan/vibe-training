@@ -298,3 +298,5 @@ Round 6 covered the old runs (splits from before this stage, no file). This case
 Not checked: what Garmin returns for a child id. Your data has 4 multisport activities; none of their 8 parts is a run (strength, mobility, indoor cardio, cycling), so your data cannot show it today.
 
 **Question:** What should happen to a run that is part of a multisport activity?
+
+**Answer (owner, 2026-12-22):** add it to future issues. No change now.
