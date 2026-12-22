@@ -173,3 +173,9 @@ A: use lap terminology: lap 1, lap 2, and share distance for each one.
 10b. **Partial.** Is the `partial` column removed from the table, the `/api/data` answer and the Data page, or kept and always false? (Your rule "update the UI later" covers the Data page.)
 
 yes, partial is removed. 
+
+### After the fix
+
+The per-task review of 1627bf8 found nothing at 80% confidence or more. Below that, it noted that a file whose record distance goes backwards across a kilometre line would give an extra tiny piece.
+
+**Answer (owner, 2026-12-22):** we don't assume Garmin data is corrupted. No guard.

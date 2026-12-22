@@ -97,6 +97,7 @@ We go with C instead of per-kilometer automated splits. for interval runs, our s
 - Climb uses the method that came closest to Garmin's laps (Garmin's own can't be matched): each altitude averaged with the 5 records either side, then rises of 1 m or more above the lowest point since the last counted rise.
 - A lap of 1000 m or less keeps the watch's own totals. A lap whose records can't be used (none, or no distance) is kept as the watch's lap, with no computing.
 - Runs already stored keep their splits.
+- Garmin's data is not assumed corrupted (owner): no guard for a record distance that goes backwards.
 - `partial` is removed (table, `/api/data`, Data page, tool). The model sees each split as `lap` 1, 2, 3… with its distance always shown. The Data page's labels change later.
 
 if a workout step is less than 1km, it becomes a split. if a workout step is more than 1km, each km becomes a split (if step has 2.5km, there are 3 splits, 1 + 1 + 0.5 each with their computed averages). does this match the garmin "laps"? 
