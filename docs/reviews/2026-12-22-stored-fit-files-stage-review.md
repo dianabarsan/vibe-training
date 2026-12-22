@@ -238,3 +238,21 @@ Asked whether Stop also clears a sync or fetch history waiting in its own slot: 
 **Question:** Should a refresh delete stored activities its day's list leaves out, and if so which ones?
 
 **Answer (owner, 2026-12-22):** too edge case; ignore timezone changes. No change: a refresh deletes what its day's list leaves out, like a catch-up.
+
+# Round 7
+
+`/code-review high` on `main..HEAD` after round 6 (585cd60). It found 2 important bugs. I checked both against the code; both need you. I made no change.
+
+## 14. A failed refresh keeps the file but drops the splits
+
+**What happens now.** A refresh always downloads the selected run again. If the download fails for any reason other than a throttle, a 401 or a 403 (a 5xx, a timeout, an unreadable file), the run is handled as rejected: a file already stored is kept (`MarkRejected`), but the splits are deleted and the run is marked `no_splits`. So a run with a good stored file and good splits ends up with the file and no splits. A sync re-downloading an edited run does the same. Pressing Refresh again downloads it again.
+
+Round 6 covered the old runs (splits from before this stage, no file). This case is a run whose good file is still in the database.
+
+**Question:** When a download fails and a good file is already stored, what happens to the run's splits?
+
+## 15. A throttled refresh leaves the app throttled after the retry time
+
+**What happens now.** A refresh that Garmin throttles sets the worker to `throttled` with a retry time, like a sync (plan, Claude's call 5). A throttled sync is run again by the worker at the retry time, which moves the state on. A throttled refresh, like a throttled fetch history, isn't. So the state stays `throttled` after the retry time has passed, until the page's 15-minute timer asks for a sync. Meanwhile chat can't send (it waits while Garmin throttles), the status line says "retrying HH:MM" with a time already gone, and "Stop sync and use old data" does nothing (nothing is running). A throttled fetch history does the same today.
+
+**Question:** What should the app do once a throttled refresh's retry time has passed?
