@@ -226,6 +226,19 @@ func TestParseLapsJoinsAOneRecordEnd(t *testing.T) {
 	}
 }
 
+func TestParseLapsMakesNoPieceAtAnExactKilometreEnd(t *testing.T) {
+	// 2000 m whose last record is at exactly 2000 m: no 1-second third piece.
+	splits := parse(t, fittest.Activity{
+		Laps:    []fittest.Lap{{DistanceM: 2000, TimerS: 500, AvgHR: 150, AscentM: 0}},
+		Records: steady(0, 501, 0, hrOf(150), flat),
+	})
+
+	if len(splits) != 2 || splits[0].DistanceM != 1000 || splits[0].DurationS != 250 ||
+		splits[1].DistanceM != 1000 || splits[1].DurationS != 250 {
+		t.Errorf("splits = %+v, want 1000 m in 250 s twice", splits)
+	}
+}
+
 func TestParseLapsKeepsTheWatchLap(t *testing.T) {
 	watchLap := fittest.Lap{DistanceM: 1000.5, TimerS: 250.1, AvgHR: 155, AscentM: 3}
 	want := activities.Split{Index: 1, DistanceM: 1000.5, DurationS: 250.1, AvgHR: 155, ElevGainM: sql.Null[float64]{V: 3, Valid: true}}
