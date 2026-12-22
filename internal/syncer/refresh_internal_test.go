@@ -171,6 +171,7 @@ func TestRefreshFailedDownloadKeepsFile(t *testing.T) {
 				harness.fake.addActivity(edited)
 				harness.startIdle() // today's sync stores run 1's file
 				oldFile := storedFile(t, harness.database)
+				oldSplits := storedSplits(t, harness.database)
 				edited.DistanceM = 5200
 				harness.fake.addActivity(edited)
 				if test.file != nil {
@@ -188,8 +189,8 @@ func TestRefreshFailedDownloadKeepsFile(t *testing.T) {
 				if got := storedFile(t, harness.database); !bytes.Equal(got, oldFile) {
 					t.Error("the stored file was replaced; want it kept, like a sync")
 				}
-				if got := storedSplits(t, harness.database); len(got) != 0 {
-					t.Errorf("splits = %+v, want none", got)
+				if got := storedSplits(t, harness.database); !slices.Equal(got, oldSplits) {
+					t.Errorf("splits = %+v, want the stored file's splits %+v kept with it", got, oldSplits)
 				}
 			})
 		})

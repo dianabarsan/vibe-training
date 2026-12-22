@@ -3,6 +3,7 @@ package activities
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
@@ -29,21 +30,6 @@ func StoreFile(ctx context.Context, database *db.DB, activityID int64, zipped []
 	return nil
 }
 
-// MarkRejected stores a NULL file for activityID (Garmin rejected the
-// download), keeping a file already stored.
-func MarkRejected(ctx context.Context, database *db.DB, activityID int64, at time.Time) error {
-	_, err := database.SQL().ExecContext(
-		ctx,
-		`INSERT INTO activity_files (activity_id, file, downloaded_at) VALUES (?, NULL, ?) ON CONFLICT (activity_id) DO NOTHING`,
-		activityID,
-		db.FormatTime(at),
-	)
-	if err != nil {
-		return fmt.Errorf("mark file of activity %d rejected: %w", activityID, err)
-	}
-	return nil
-}
-
 // RemoveFile deletes activityID's stored file and splits, and clears its
 // no-splits mark: the activity is no longer a run.
 func RemoveFile(ctx context.Context, database *db.DB, activityID int64) error {
@@ -60,12 +46,16 @@ func RemoveFile(ctx context.Context, database *db.DB, activityID int64) error {
 	return nil
 }
 
-// HasFile reports whether activityID has a stored file.
-func HasFile(ctx context.Context, database *db.DB, activityID int64) (bool, error) {
-	var count int
-	err := database.SQL().QueryRowContext(ctx, `SELECT COUNT(*) FROM activity_files WHERE activity_id = ?`, activityID).Scan(&count)
-	if err != nil {
-		return false, fmt.Errorf("look up file of activity %d: %w", activityID, err)
+// StoredFile returns activityID's stored file, or nil when there is none (no
+// row, or a NULL file from a rejected download).
+func StoredFile(ctx context.Context, database *db.DB, activityID int64) ([]byte, error) {
+	var file []byte
+	err := database.SQL().QueryRowContext(ctx, `SELECT file FROM activity_files WHERE activity_id = ?`, activityID).Scan(&file)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
 	}
-	return count > 0, nil
+	if err != nil {
+		return nil, fmt.Errorf("read file of activity %d: %w", activityID, err)
+	}
+	return file, nil
 }

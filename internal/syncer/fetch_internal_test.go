@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"slices"
 	"testing"
 	"time"
 
@@ -423,6 +424,7 @@ func TestFetchActivitiesRejectedRedownloadKeepsFile(t *testing.T) {
 		t.Fatalf("first fetchActivities: %v", err)
 	}
 	oldFile := storedFile(t, syncRun.database)
+	oldSplits := storedSplits(t, syncRun.database)
 	edited.DistanceM = 5200
 	fake.addActivity(edited)
 	fake.setHook(func(_ context.Context, made call) error {
@@ -439,8 +441,8 @@ func TestFetchActivitiesRejectedRedownloadKeepsFile(t *testing.T) {
 	if got := storedFile(t, syncRun.database); !bytes.Equal(got, oldFile) {
 		t.Error("the stored file was replaced; want the old file kept")
 	}
-	if got := storedSplits(t, syncRun.database); len(got) != 0 {
-		t.Errorf("splits = %+v, want none", got)
+	if got := storedSplits(t, syncRun.database); !slices.Equal(got, oldSplits) {
+		t.Errorf("splits = %+v, want the stored file's splits %+v kept with it", got, oldSplits)
 	}
 	if got := syncErrors(t, syncRun.database); len(got) != 1 || got[0].detail.ActivityID != 1 {
 		t.Errorf("errors = %+v, want one row for activity 1", got)
@@ -488,6 +490,7 @@ func TestFetchActivitiesUnreadableRedownloadKeepsFile(t *testing.T) {
 		t.Fatalf("first fetchActivities: %v", err)
 	}
 	oldFile := storedFile(t, syncRun.database)
+	oldSplits := storedSplits(t, syncRun.database)
 	edited.DistanceM = 5200
 	fake.addActivity(edited)
 	fake.setFile([]byte("not a zip"))
@@ -499,8 +502,8 @@ func TestFetchActivitiesUnreadableRedownloadKeepsFile(t *testing.T) {
 	if got := storedFile(t, syncRun.database); !bytes.Equal(got, oldFile) {
 		t.Error("the stored file was replaced; want the old file kept, as for a 400")
 	}
-	if got := storedSplits(t, syncRun.database); len(got) != 0 {
-		t.Errorf("splits = %+v, want none", got)
+	if got := storedSplits(t, syncRun.database); !slices.Equal(got, oldSplits) {
+		t.Errorf("splits = %+v, want the stored file's splits %+v kept with it", got, oldSplits)
 	}
 }
 

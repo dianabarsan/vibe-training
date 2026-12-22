@@ -251,6 +251,8 @@ Round 6 covered the old runs (splits from before this stage, no file). This case
 
 **Question:** When a download fails and a good file is already stored, what happens to the run's splits?
 
+**Answer (owner, 2026-12-22):** already covered: the stored file and the splits stay in sync. If we have no file we have no splits. So a failed download that keeps a stored file keeps its splits too; with no file stored, the run gets a NULL file row and no splits.
+
 ## 15. A throttled refresh leaves the app throttled after the retry time
 
 **What happens now.** A refresh that Garmin throttles sets the worker to `throttled` with a retry time, like a sync (plan, Claude's call 5). A throttled sync is run again by the worker at the retry time, which moves the state on. A throttled refresh, like a throttled fetch history, isn't. So the state stays `throttled` after the retry time has passed, until the page's 15-minute timer asks for a sync. Meanwhile chat can't send (it waits while Garmin throttles), the status line says "retrying HH:MM" with a time already gone, and "Stop sync and use old data" does nothing (nothing is running). A throttled fetch history does the same today.

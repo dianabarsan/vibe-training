@@ -120,7 +120,7 @@ hour of running), so they can be read again later without asking Garmin. If
 Garmin throttles a download, rejects the API key or denies access, a later sync
 tries again. Any other failed download (including a file larger than 32 MiB)
 is not tried again until the run changes: the run shows no splits, a file
-stored before is kept, and the failure is logged in the errors table. A file the app
+stored before is kept with its splits, and the failure is logged in the errors table. A file the app
 can't read (broken, or laps out of time order) is handled the same way.
 Only runs get a file; other activities don't.
 
@@ -128,7 +128,7 @@ Runs stored before this version keep the splits they had and get no file. Each
 run in the list has its own Refresh button: it syncs that run's day again,
 the same way a sync does. Activities Garmin no longer lists are deleted (their
 files stay), the selected run gets its file again (this is how a run stored
-before this version gets one), a failed download keeps a file stored before,
+before this version gets one), a failed download keeps a file stored before and its splits,
 and an activity that is no longer a run loses its file and splits. The button
 shows nothing more; a failure is only written to the browser console. It is
 refused while Garmin is throttling, after Garmin rejected the key or denied

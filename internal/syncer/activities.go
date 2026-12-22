@@ -113,18 +113,32 @@ func (run *run) fetchFile(ctx context.Context, id int64) error {
 // rejected handles a failed download of activity id, or a file that can't be
 // read. A throttle, a rejected key, a denied access or a stop is only
 // recorded (the first three end the run), so the run is downloaded again
-// later. Any other failure is Garmin rejecting the file (owner, 2026-12-22):
-// the run gets no splits and a NULL file row (a file already stored is kept),
-// so it isn't downloaded again until it changes, and the error is recorded
-// without failing the type.
+// later. Any other failure is Garmin rejecting the file (owner, 2026-12-22).
+// The stored file and the splits stay in sync: a file already stored is kept
+// and its splits read from it again (a change cleared them), and a run with
+// no file gets a NULL file row and no splits. Either way it isn't downloaded
+// again until it changes, and the error is recorded without failing the type.
 func (run *run) rejected(ctx context.Context, id int64, err error) error {
 	if _, ends := classify(err); ends != nil || ctx.Err() != nil {
 		return run.failed(ctx, typeActivities, id, err)
 	}
-	if storeErr := activities.MarkRejected(ctx, run.database, id, run.now()); storeErr != nil {
+	stored, storeErr := activities.StoredFile(ctx, run.database, id)
+	if storeErr != nil {
 		return run.failed(ctx, typeActivities, id, errStore{storeErr})
 	}
-	if storeErr := activities.ReplaceSplits(ctx, run.database, id, nil); storeErr != nil {
+	var splits []activities.Split
+	if stored != nil {
+		var parseErr error
+		if splits, parseErr = activities.ParseLaps(stored); parseErr != nil {
+			stored = nil // a stored file that can't be read is no file
+		}
+	}
+	if stored == nil {
+		if storeErr := activities.StoreFile(ctx, run.database, id, nil, run.now()); storeErr != nil {
+			return run.failed(ctx, typeActivities, id, errStore{storeErr})
+		}
+	}
+	if storeErr := activities.ReplaceSplits(ctx, run.database, id, splits); storeErr != nil {
 		return run.failed(ctx, typeActivities, id, errStore{storeErr})
 	}
 	_ = run.failed(ctx, typeActivities, id, err) // recorded only: a rejection doesn't fail the type
