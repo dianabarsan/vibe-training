@@ -357,6 +357,7 @@ func TestRunEndingErrorsStopUntilRestart(t *testing.T) {
 	}{
 		{"forbidden", garminconnect.ErrForbidden, StatePermissionsError},
 		{"rejected key", auth.ErrInvalidKey, StateKeyRejected},
+		{"401", garminconnect.ErrUnauthorized, StateKeyRejected},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {

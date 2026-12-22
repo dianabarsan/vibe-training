@@ -387,6 +387,7 @@ func TestFetchFilesStopsOnRunEndingErrors(t *testing.T) {
 	}{
 		{"throttle", garminconnect.ErrRateLimited, errThrottled},
 		{"rejected key", auth.ErrInvalidKey, errKeyRejected},
+		{"401", garminconnect.ErrUnauthorized, errKeyRejected},
 		{"forbidden", garminconnect.ErrForbidden, errForbidden},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -503,6 +504,7 @@ func TestFetchActivitiesListErrors(t *testing.T) {
 	}{
 		{"throttle", garminconnect.ErrRateLimited, errThrottled, codeThrottled},
 		{"rejected key", auth.ErrInvalidKey, errKeyRejected, codeKeyRejected},
+		{"401", garminconnect.ErrUnauthorized, errKeyRejected, codeKeyRejected},
 		{"forbidden", garminconnect.ErrForbidden, errForbidden, codePermissionsError},
 		{"other", errors.New("HTTP 500"), nil, codeFailed},
 	} {

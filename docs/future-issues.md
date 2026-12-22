@@ -190,3 +190,7 @@ failed batch is that id and the next pending pieces up to the count.
 ## The Data page doesn't show a run refresh's result
 
 After a run's Refresh, an open run keeps its old splits and a run the refresh deleted stays listed, until the next sync or until the page is opened again (the list and splits reload only when `lastSyncAt` changes, and a refresh doesn't count as a sync). The owner chose to keep only the button for now (2026-12-22). **Look again:** when the Data page UI is designed.
+
+## A 401 from Garmin outside the syncer
+
+The owner's rule (2026-12-22): any 401 from Garmin, in any request, is a rejected key. Today only `internal/syncer` calls Garmin, and its `classify` (`internal/syncer/failures.go`) maps both `auth.ErrInvalidKey` and `garminconnect.ErrUnauthorized` to `key_rejected`. **Look again:** when another package starts calling Garmin; then the rule moves into `internal/garminconnector` (a middleware on its HTTP client) so every caller gets it.

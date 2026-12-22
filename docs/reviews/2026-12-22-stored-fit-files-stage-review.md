@@ -78,6 +78,8 @@ Both last until the next real sync or until the page is opened again. A refresh 
 
 **Question:** Should a 401 on the download, and a failure to get a token, be treated like a rejected key (no NULL row, downloaded again later)?
 
+**Answer (owner, 2026-12-22):** any 401 is a rejected key, always, in any request. If that needs a middleware in our HTTP request module, add it. Done in the syncer's `classify` (the only Garmin caller today); the middleware is a note in `docs/future-issues.md`. A token failure that isn't a 401 (a network error) is still a rejected file.
+
 ## 7. A sync asked for during a run refresh is dropped
 
 **What happens now.** A refresh runs with the worker in the "syncing" state. A sync asked for meanwhile (the 15-minute timer, opening the app, a new chat) is ignored, and a fetch history is refused with `history_running`. This is how a sync asked for during another sync has always behaved; the refresh now has the same effect.

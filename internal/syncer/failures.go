@@ -107,7 +107,9 @@ func classify(err error) (code string, ends error) {
 	switch {
 	case errors.Is(err, garminconnect.ErrRateLimited):
 		return codeThrottled, errThrottled
-	case errors.Is(err, auth.ErrInvalidKey):
+	// Any 401 is a rejected key, from the token exchange or any request
+	// (owner, 2026-12-22).
+	case errors.Is(err, auth.ErrInvalidKey), errors.Is(err, garminconnect.ErrUnauthorized):
 		return codeKeyRejected, errKeyRejected
 	case errors.Is(err, garminconnect.ErrForbidden):
 		return codePermissionsError, errForbidden
