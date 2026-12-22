@@ -194,3 +194,7 @@ After a run's Refresh, an open run keeps its old splits and a run the refresh de
 ## A 401 from Garmin outside the syncer
 
 The owner's rule (2026-12-22): any 401 from Garmin, in any request, is a rejected key. Today only `internal/syncer` calls Garmin, and its `classify` (`internal/syncer/failures.go`) maps both `auth.ErrInvalidKey` and `garminconnect.ErrUnauthorized` to `key_rejected`. **Look again:** when another package starts calling Garmin; then the rule moves into `internal/garminconnector` (a middleware on its HTTP client) so every caller gets it.
+
+## The last piece of a cut lap can be tiny or negative
+
+A lap over 1 km is cut into kilometres measured from the per-second records, and the last piece gets what is left of the watch's lap totals. The records run 1–3 m past the watch's lap distances (2026-12-16 file), so a lap just over a whole number of kilometres can end with a piece of a few metres, or a negative distance and time (`internal/activities/fit.go`, `cutLap`). The owner's call (2026-12-22): keep the piece and see if it ever happens. **Look again:** when a stored split has a distance under 10 m or a duration of 0 s or less: `SELECT activity_id, idx, distance_m, duration_s FROM splits WHERE distance_m < 10 OR duration_s <= 0`.
