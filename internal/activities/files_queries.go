@@ -28,6 +28,21 @@ func StoreFile(ctx context.Context, database *db.DB, activityID int64, zipped []
 	return nil
 }
 
+// MarkRejected stores a NULL file for activityID (Garmin rejected the
+// download), keeping a file already stored.
+func MarkRejected(ctx context.Context, database *db.DB, activityID int64, at time.Time) error {
+	_, err := database.SQL().ExecContext(
+		ctx,
+		`INSERT INTO activity_files (activity_id, file, downloaded_at) VALUES (?, NULL, ?) ON CONFLICT (activity_id) DO NOTHING`,
+		activityID,
+		db.FormatTime(at),
+	)
+	if err != nil {
+		return fmt.Errorf("mark file of activity %d rejected: %w", activityID, err)
+	}
+	return nil
+}
+
 // HasFile reports whether activityID has a stored file.
 func HasFile(ctx context.Context, database *db.DB, activityID int64) (bool, error) {
 	var count int

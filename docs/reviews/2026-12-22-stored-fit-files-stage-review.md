@@ -54,6 +54,8 @@ Both last until the next real sync or until the page is opened again. A refresh 
 
 **Question:** Does a rejected key or a denied access also count as Garmin rejecting the run's file?
 
+**Answer (owner, 2026-12-22):** no, a rejected key doesn't count. (Claude's call: a denied access doesn't either; both are about the account.)
+
 ## 5. A failed download replaces a good stored file
 
 **What happens now.** A rejected download stores NULL over whatever the run had. That happens when an edited run is downloaded again, and on every manual refresh.
@@ -61,3 +63,5 @@ Both last until the next real sync or until the page is opened again. A refresh 
 **The problem.** If a run already has a good file and splits, and the new download fails (a 500, an empty answer, a file over 32 MiB), the stored file becomes NULL and the splits are deleted. The kept file is lost for good.
 
 **Question:** When a run already has a stored file and its new download is rejected, what happens to the stored file and its splits?
+
+**Answer (owner, 2026-12-22):** a manual refresh takes that risk: the file is replaced. (Claude's call: a sync re-downloading an edited run keeps the old file; the run gets no splits and isn't downloaded again until it changes.)

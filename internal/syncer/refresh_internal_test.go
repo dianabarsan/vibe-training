@@ -46,10 +46,11 @@ func (harness *harness) storeOldRun(id int64, day string) {
 	harness.fake.resetCalls()
 }
 
-// refreshActivity asks for a refresh of id and waits until the worker settles.
-func (harness *harness) refreshActivity(id int64) error {
+// refreshActivity asks for a refresh of run 1 and waits until the worker
+// settles.
+func (harness *harness) refreshActivity() error {
 	harness.t.Helper()
-	err := harness.worker.RefreshActivity(id)
+	err := harness.worker.RefreshActivity(1)
 	synctest.Wait()
 	return err
 }
@@ -78,7 +79,7 @@ func TestRefreshActivity(t *testing.T) {
 		harness.storeOldRun(1, "2026-12-10")
 		harness.startIdle()
 
-		if err := harness.refreshActivity(1); err != nil {
+		if err := harness.refreshActivity(); err != nil {
 			t.Fatalf("RefreshActivity: %v", err)
 		}
 
@@ -113,7 +114,7 @@ func TestRefreshOverwritesFile(t *testing.T) {
 		newFile := fittest.Zip(t, fittest.Lap{DistanceM: 800, TimerS: 240, AvgHR: 140, AscentM: 2})
 		harness.fake.setFile(newFile)
 
-		if err := harness.refreshActivity(1); err != nil {
+		if err := harness.refreshActivity(); err != nil {
 			t.Fatalf("RefreshActivity: %v", err)
 		}
 
@@ -129,6 +130,31 @@ func TestRefreshOverwritesFile(t *testing.T) {
 	})
 }
 
+func TestRefreshRejectedDownloadReplacesFile(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t, localTime(t, "2026-12-18", "08:00"))
+		harness.fake.addActivity(run5k(1))
+		harness.startIdle() // today's sync stores run 1's file
+		harness.fake.setHook(func(_ context.Context, made call) error {
+			if made.Method == "Download" {
+				return errors.New("HTTP 500")
+			}
+			return nil
+		})
+
+		if err := harness.refreshActivity(); err != nil {
+			t.Fatalf("RefreshActivity: %v", err)
+		}
+
+		if !fileIsNull(t, harness.database, 1) {
+			t.Error("want the stored file replaced by NULL (a manual refresh takes that risk)")
+		}
+		if got := storedSplits(t, harness.database); len(got) != 0 {
+			t.Errorf("splits = %+v, want none", got)
+		}
+	})
+}
+
 func TestRefreshDeletesMissingRun(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t, localTime(t, "2026-12-18", "08:00"))
@@ -139,7 +165,7 @@ func TestRefreshDeletesMissingRun(t *testing.T) {
 		harness.fake.removeActivity(1)
 		harness.startIdle()
 
-		if err := harness.refreshActivity(1); err != nil {
+		if err := harness.refreshActivity(); err != nil {
 			t.Fatalf("RefreshActivity: %v", err)
 		}
 

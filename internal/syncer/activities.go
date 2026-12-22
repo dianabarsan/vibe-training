@@ -6,8 +6,6 @@ import (
 	"slices"
 	"time"
 
-	garminconnect "github.com/dianabarsan/garmin-training/garmin-connect"
-
 	"github.com/dianabarsan/vibe-training/internal/activities"
 )
 
@@ -69,7 +67,7 @@ func (run *run) fetchFiles(ctx context.Context, list []activities.Activity, chan
 		if !needs {
 			continue
 		}
-		err := run.fetchFile(ctx, activity.ID)
+		err := run.fetchFile(ctx, activity.ID, false)
 		if endsRun(err) {
 			return err
 		}
@@ -82,11 +80,12 @@ func (run *run) fetchFiles(ctx context.Context, list []activities.Activity, chan
 
 // fetchFile downloads, stores and parses activity id's file and stores its
 // splits. It returns the recorded error, or nil (also for a file that can't
-// be read, which is recorded as parse_failed).
-func (run *run) fetchFile(ctx context.Context, id int64) error {
+// be read, which is recorded as parse_failed). replace is set for a manual
+// refresh: a rejected download then replaces a stored file too.
+func (run *run) fetchFile(ctx context.Context, id int64, replace bool) error {
 	zipped, err := activities.FetchFile(ctx, run.garmin, id)
 	if err != nil {
-		return run.rejected(ctx, id, err)
+		return run.rejected(ctx, id, err, replace)
 	}
 	if err := activities.StoreFile(ctx, run.database, id, zipped, run.now()); err != nil {
 		return run.failed(ctx, typeActivities, id, errStore{err})
@@ -102,25 +101,29 @@ func (run *run) fetchFile(ctx context.Context, id int64) error {
 	return nil
 }
 
-// rejected handles a failed download of activity id. A throttle or a stop
-// is only recorded, so the run is downloaded again later. Any other failure
-// is Garmin rejecting the file (owner, 2026-12-22): the run gets a row with
-// a NULL file and no splits, so it isn't downloaded again until it changes,
-// and the error is recorded without failing the type. A rejected key or a
-// denied access still ends the run.
-func (run *run) rejected(ctx context.Context, id int64, err error) error {
-	if errors.Is(err, garminconnect.ErrRateLimited) || ctx.Err() != nil {
+// rejected handles a failed download of activity id. A throttle, a
+// rejected key, a denied access or a stop is only recorded (the first three
+// end the run), so the run is downloaded again later. Any other failure is
+// Garmin rejecting the file (owner, 2026-12-22): the run gets no splits and a
+// NULL file row, so it isn't downloaded again until it changes, and the error
+// is recorded without failing the type. A file already stored is kept unless
+// replace is set (a manual refresh takes that risk).
+func (run *run) rejected(ctx context.Context, id int64, err error, replace bool) error {
+	if _, ends := classify(err); ends != nil || ctx.Err() != nil {
 		return run.failed(ctx, typeActivities, id, err)
 	}
-	if storeErr := activities.StoreFile(ctx, run.database, id, nil, run.now()); storeErr != nil {
+	var storeErr error
+	if replace {
+		storeErr = activities.StoreFile(ctx, run.database, id, nil, run.now())
+	} else {
+		storeErr = activities.MarkRejected(ctx, run.database, id, run.now())
+	}
+	if storeErr != nil {
 		return run.failed(ctx, typeActivities, id, errStore{storeErr})
 	}
 	if storeErr := activities.ReplaceSplits(ctx, run.database, id, nil); storeErr != nil {
 		return run.failed(ctx, typeActivities, id, errStore{storeErr})
 	}
-	recorded := run.failed(ctx, typeActivities, id, err)
-	if endsRun(recorded) {
-		return recorded
-	}
+	_ = run.failed(ctx, typeActivities, id, err) // recorded only: a rejection doesn't fail the type
 	return nil
 }

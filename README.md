@@ -115,15 +115,17 @@ the run's activity file (FIT). The sync downloads each run's file once, when
 the run is new, and again when you edit the run's distance, duration or type
 in Garmin Connect. Files are kept zipped in the database (about 150 KB per
 hour of running), so they can be read again later without asking Garmin. If
-Garmin throttles a download, a later sync tries again. Any other failed
-download (including a file larger than 32 MiB) is not tried again: the run
-shows no splits and the failure is logged in the errors table. A file the app
+Garmin throttles a download, rejects the API key or denies access, a later sync
+tries again. Any other failed download (including a file larger than 32 MiB)
+is not tried again until the run changes: the run shows no splits, a file
+stored before is kept, and the failure is logged in the errors table. A file the app
 can't read is kept, the run shows no splits, and the failure is logged too.
 Only runs get a file; other activities don't.
 
 Runs stored before this version keep the splits they had and get no file. Each
 run in the list has its own Refresh button: it lists Garmin's activities for
-that run's day, downloads the run's file again and replaces what is stored. If
+that run's day, downloads the run's file again and replaces what is stored,
+even when the new download fails (the stored file is then lost). If
 Garmin no longer has the run, the app deletes it (its file stays). The button
 shows nothing more; a failure is only written to the browser console. It is
 refused while Garmin is throttling, after Garmin rejected the key or denied

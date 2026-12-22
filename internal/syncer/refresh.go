@@ -130,5 +130,5 @@ func (run *run) refresh(ctx context.Context, id int64) error {
 	if _, err := activities.Upsert(ctx, run.database, list[index]); err != nil {
 		return run.failed(ctx, typeActivities, id, errStore{err})
 	}
-	return run.fetchFile(ctx, id)
+	return run.fetchFile(ctx, id, true)
 }

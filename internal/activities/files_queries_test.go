@@ -118,3 +118,29 @@ func TestStoreFileNil(t *testing.T) {
 		t.Errorf("file IS NULL = %v, %v; want true", isNull, err)
 	}
 }
+
+func TestMarkRejected(t *testing.T) {
+	database := openStore(t)
+	ctx := t.Context()
+	if err := activities.StoreFile(ctx, database, 2, []byte("zip"), time.Now()); err != nil {
+		t.Fatalf("StoreFile: %v", err)
+	}
+
+	for _, id := range []int64{1, 2} {
+		if err := activities.MarkRejected(ctx, database, id, time.Now()); err != nil {
+			t.Fatalf("MarkRejected(%d): %v", id, err)
+		}
+	}
+
+	var file []byte
+	if err := database.SQL().QueryRowContext(ctx, `SELECT file FROM activity_files WHERE activity_id = 1`).Scan(&file); err != nil || file != nil {
+		t.Errorf("activity 1 file = %q, %v; want a NULL row", file, err)
+	}
+	if err := database.SQL().QueryRowContext(ctx, `SELECT file FROM activity_files WHERE activity_id = 2`).Scan(&file); err != nil || string(file) != "zip" {
+		t.Errorf("activity 2 file = %q, %v; want the stored file kept", file, err)
+	}
+	breakDatabase(t, database)
+	if err := activities.MarkRejected(ctx, database, 3, time.Now()); err == nil {
+		t.Error("MarkRejected succeeded on a broken database")
+	}
+}

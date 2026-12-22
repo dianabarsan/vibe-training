@@ -381,14 +381,13 @@ func TestFetchFilesGoesOnAfterRejection(t *testing.T) {
 
 func TestFetchFilesStopsOnRunEndingErrors(t *testing.T) {
 	for _, test := range []struct {
-		name     string
-		garmin   error
-		want     error
-		nullFile bool // the run gets a NULL file row (not retried)
+		name   string
+		garmin error
+		want   error
 	}{
-		{"throttle", garminconnect.ErrRateLimited, errThrottled, false},
-		{"rejected key", auth.ErrInvalidKey, errKeyRejected, true},
-		{"forbidden", garminconnect.ErrForbidden, errForbidden, true},
+		{"throttle", garminconnect.ErrRateLimited, errThrottled},
+		{"rejected key", auth.ErrInvalidKey, errKeyRejected},
+		{"forbidden", garminconnect.ErrForbidden, errForbidden},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			syncRun, fake := newTestRun(t)
@@ -408,10 +407,49 @@ func TestFetchFilesStopsOnRunEndingErrors(t *testing.T) {
 			if len(downloads) != 1 {
 				t.Fatalf("Download called %d times, want 1", len(downloads))
 			}
-			if got := fileIsNull(t, syncRun.database, downloads[0].ID); got != test.nullFile {
-				t.Errorf("NULL file row = %v, want %v", got, test.nullFile)
+			if got := storedFileCount(t, syncRun.database, downloads[0].ID); got != 0 {
+				t.Errorf("activity_files rows = %d, want none (not a rejection: downloaded again later)", got)
 			}
 		})
+	}
+}
+
+func TestFetchActivitiesRejectedRedownloadKeepsFile(t *testing.T) {
+	syncRun, fake := newTestRun(t)
+	edited := run5k(1)
+	fake.addActivity(edited)
+	if err := syncDay(t, syncRun); err != nil {
+		t.Fatalf("first fetchActivities: %v", err)
+	}
+	oldFile := storedFile(t, syncRun.database)
+	edited.DistanceM = 5200
+	fake.addActivity(edited)
+	fake.setHook(func(_ context.Context, made call) error {
+		if made.Method == "Download" {
+			return errors.New("HTTP 500")
+		}
+		return nil
+	})
+
+	if err := syncDay(t, syncRun); err != nil {
+		t.Fatalf("second fetchActivities: %v", err)
+	}
+
+	if got := storedFile(t, syncRun.database); !bytes.Equal(got, oldFile) {
+		t.Error("the stored file was replaced; want the old file kept")
+	}
+	if got := storedSplits(t, syncRun.database); len(got) != 0 {
+		t.Errorf("splits = %+v, want none", got)
+	}
+	if got := syncErrors(t, syncRun.database); len(got) != 1 || got[0].detail.ActivityID != 1 {
+		t.Errorf("errors = %+v, want one row for activity 1", got)
+	}
+	fake.setHook(nil)
+	if err := syncDay(t, syncRun); err != nil {
+		t.Fatalf("third fetchActivities: %v", err)
+	}
+	if got := len(fake.callsOf("Download")); got != 2 {
+		t.Errorf("Download called %d times, want 2 (not again after the rejection)", got)
 	}
 }
 
