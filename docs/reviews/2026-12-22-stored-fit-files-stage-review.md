@@ -278,3 +278,5 @@ Round 6 covered the old runs (splits from before this stage, no file). This case
 **What happens now.** When a download is rejected and a file is already stored, its splits are read from it again (§14). If that stored file can't be read, I treated it as no file (Claude's call in round 7): its bytes are overwritten with NULL and the run gets no splits. A stored file is always parsed before it is stored, so this only happens if the parser later gets stricter (a lower lap or record limit, a new check) or a file was stored by an earlier build of this branch. Then the only copy of that file is lost.
 
 **Question:** When a rejected re-download finds a stored file that can no longer be read, what happens to that file?
+
+**Answer (owner, 2026-12-22):** overwritten with NULL is fine. No code change.
