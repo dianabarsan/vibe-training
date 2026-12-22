@@ -33,7 +33,7 @@ The download is expensive, so a run's file is downloaded once and kept. Splits a
 7. **Deleted runs:** when a catch-up deletes a run Garmin no longer lists, its stored file stays.
 8. **No files for runs already stored** when this stage ships.
 9. **Fetch history** over a range never stored before (before 2025-12-04 today) stores those runs as new, so they get their files.
-10. **Full refresh of one run:** a new route, triggered by hand from the UI (for example for the 3 stored runs with no splits: 2026-12-16, 2026-12-18 and 2026-12-19). It calls the activity list (`/activitylist-service/activities/search/activities`) for the run's day, instead of get activity (owner, 2026-12-22), and the FIT file download. Then it parses the file and overwrites the stored activity, file and splits.
+10. **Full refresh of one run:** a new route, triggered by hand from the UI (for example for the 3 stored runs with no splits: 2026-12-16, 2026-12-18 and 2026-12-19). It calls the activity list (`/activitylist-service/activities/search/activities`) for the run's day, instead of get activity (owner, 2026-12-22), and the FIT file download. If the run isn't in the list for its day any more, the refresh deletes it, as a catch-up does (its stored file stays, decision 7), and downloads nothing (owner, 2026-12-22). Then it parses the file and overwrites the stored activity, file and splits.
 11. **Rules stay as they are** unless the owner explicitly changes them.
 
 12. **Refresh goes through the syncer** (2026-12-22). Refresh requests wait in the worker's queue in memory. They are not persisted, so a restart loses them. Several refresh requests can wait at once (the queue today holds one request).
