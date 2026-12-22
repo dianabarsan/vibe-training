@@ -5,7 +5,8 @@ For the 2026-12-16 threshold run (25411936598). `raw` is the item from `/activit
 ## In short
 
 - Get activity has most of what the tools read, under other paths (`summaryDTO.…`) and sometimes other names (`aerobicTrainingEffect` is `summaryDTO.trainingEffect`, `avgPower` is `summaryDTO.averagePower`).
-- It does **not** have: heart-rate time in zones (`hrTimeInZone_1`…`5`), power time in zones, fastest splits (1 km, 1 mile, 5 km) or `lapCount`. The tools show these from `raw` today.
+- It does **not** have: heart-rate time in zones (`hrTimeInZone_1`…`5`), power time in zones, or fastest splits (1 km, 1 mile, 5 km). (`lapCount` is there, under `metadataDTO.lapCount`.) The tools show these from `raw` today.
+- Get activity has fields `raw` lacks: in `summaryDTO`, `averageMovingSpeed`, `minHR`, `minPower`, `averageTemperature`, `totalWork`, `impactLoad`, `directWorkoutComplianceScore` and the stamina fields (`beginPotentialStamina`, `endPotentialStamina`, `minAvailableStamina`); `splitSummaries`, one summary per split type (the workout steps and run/walk/stand); and `metadataDTO` (28 fields: file format, upload and update dates, sensors, manual activity, personal record, …).
 - So get activity's JSON can't be stored in `raw` as it is: the tools read `raw` by the list's paths.
 
 ## Shape
