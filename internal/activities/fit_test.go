@@ -38,7 +38,7 @@ func TestParseLaps(t *testing.T) {
 }
 
 func TestParseLapsInvalidFields(t *testing.T) {
-	zipped := fittest.Zip(t, fittest.Lap{DistanceM: math.NaN(), TimerS: 60, AvgHR: 0xFF, AscentM: 0xFFFF})
+	zipped := fittest.Zip(t, fittest.Lap{DistanceM: math.NaN(), TimerS: math.NaN(), AvgHR: 0xFF, AscentM: 0xFFFF})
 
 	splits, err := activities.ParseLaps(zipped)
 	if err != nil {
@@ -49,8 +49,8 @@ func TestParseLapsInvalidFields(t *testing.T) {
 		t.Fatalf("got %d splits, want 1", len(splits))
 	}
 	got := splits[0]
-	if got.DistanceM != 0 || got.AvgHR != 0 || got.ElevGainM.Valid || got.DurationS != 60 {
-		t.Errorf("split = %+v, want distance 0, HR 0, no elevation, 60 s", got)
+	if got.DistanceM != 0 || got.AvgHR != 0 || got.ElevGainM.Valid || got.DurationS != 0 {
+		t.Errorf("split = %+v, want distance 0, HR 0, no elevation, 0 s", got)
 	}
 }
 
@@ -113,6 +113,7 @@ func TestParseLapsRejects(t *testing.T) {
 		{"too big", zipOf(t, map[string][]byte{"1_ACTIVITY.fit": make([]byte, activities.MaxFITBytes+1)}), "larger than"},
 		{"truncated", zipOf(t, map[string][]byte{"1_ACTIVITY.fit": fit[:len(fit)/2]}), "decode FIT"},
 		{"not an activity", zipOf(t, map[string][]byte{"1_COURSE.fit": fittest.Course(t)}), "not an activity file"},
+		{"too many laps", fittest.Zip(t, manyLaps(activities.MaxLaps+1)...), "more than 1000 laps"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			splits, err := activities.ParseLaps(test.zipped)
@@ -120,5 +121,21 @@ func TestParseLapsRejects(t *testing.T) {
 				t.Errorf("ParseLaps = %+v, %v; want an error containing %q", splits, err, test.wantErr)
 			}
 		})
+	}
+}
+
+// manyLaps returns count 1 km laps.
+func manyLaps(count int) []fittest.Lap {
+	laps := make([]fittest.Lap, count)
+	for index := range laps {
+		laps[index] = fittest.Lap{DistanceM: 1000, TimerS: 300, AvgHR: 150, AscentM: 1}
+	}
+	return laps
+}
+
+func TestParseLapsAtTheLapLimit(t *testing.T) {
+	splits, err := activities.ParseLaps(fittest.Zip(t, manyLaps(activities.MaxLaps)...))
+	if err != nil || len(splits) != activities.MaxLaps {
+		t.Errorf("ParseLaps = %d splits, %v; want %d, nil", len(splits), err, activities.MaxLaps)
 	}
 }

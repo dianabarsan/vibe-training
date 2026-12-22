@@ -5,6 +5,7 @@ package fittest
 import (
 	"archive/zip"
 	"bytes"
+	"math"
 	"testing"
 	"time"
 
@@ -21,7 +22,7 @@ var start = time.Date(2026, 12, 16, 8, 39, 49, 0, time.UTC)
 // Lap is one lap of a test FIT activity file.
 type Lap struct {
 	DistanceM float64 // TotalDistance; NaN writes the FIT invalid value
-	TimerS    float64 // TotalTimerTime
+	TimerS    float64 // TotalTimerTime; NaN writes the FIT invalid value
 	AvgHR     uint8   // 0xFF is FIT's invalid value
 	AscentM   uint16  // 0xFFFF is FIT's invalid value
 }
@@ -34,14 +35,18 @@ func Zip(t testing.TB, laps ...Lap) []byte {
 	activity.FileId.SetTimeCreated(start)
 	at := start
 	for _, lap := range laps {
+		end := at
+		if !math.IsNaN(lap.TimerS) {
+			end = at.Add(time.Duration(lap.TimerS * float64(time.Second)))
+		}
 		activity.Laps = append(activity.Laps, mesgdef.NewLap(nil).
 			SetStartTime(at).
-			SetTimestamp(at.Add(time.Duration(lap.TimerS*float64(time.Second)))).
+			SetTimestamp(end).
 			SetTotalDistanceScaled(lap.DistanceM).
 			SetTotalTimerTimeScaled(lap.TimerS).
 			SetAvgHeartRate(lap.AvgHR).
 			SetTotalAscent(lap.AscentM))
-		at = at.Add(time.Duration(lap.TimerS * float64(time.Second)))
+		at = end
 	}
 	fit := activity.ToFIT(nil)
 	return zipped(t, "1_ACTIVITY.fit", encode(t, &fit))
