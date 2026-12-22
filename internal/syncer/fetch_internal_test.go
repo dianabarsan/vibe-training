@@ -96,11 +96,11 @@ func storedFileCount(t *testing.T, database *db.DB, id int64) int {
 	return count
 }
 
-// storedFileBytes returns activity id's stored file.
-func storedFileBytes(t *testing.T, database *db.DB, id int64) []byte {
+// storedFile returns activity 1's stored file.
+func storedFile(t *testing.T, database *db.DB) []byte {
 	t.Helper()
 	var file []byte
-	if err := database.SQL().QueryRowContext(t.Context(), `SELECT file FROM activity_files WHERE activity_id = ?`, id).Scan(&file); err != nil {
+	if err := database.SQL().QueryRowContext(t.Context(), `SELECT file FROM activity_files WHERE activity_id = 1`).Scan(&file); err != nil {
 		t.Fatalf("read activity_files: %v", err)
 	}
 	return file
@@ -120,7 +120,7 @@ func TestFetchActivitiesStoresFileAndSplits(t *testing.T) {
 		fittest.Lap{DistanceM: 1000, TimerS: 300, AvgHR: 150, AscentM: 3},
 		fittest.Lap{DistanceM: 500, TimerS: 160, AvgHR: 160, AscentM: 1},
 	)
-	fake.setFile(1, laps)
+	fake.setFile(laps)
 
 	if err := syncDay(t, syncRun); err != nil {
 		t.Fatalf("fetchActivities: %v", err)
@@ -129,7 +129,7 @@ func TestFetchActivitiesStoresFileAndSplits(t *testing.T) {
 	if got := fake.callsOf("Download"); len(got) != 1 || got[0].ID != 1 {
 		t.Errorf("Download calls = %+v, want one for 1", got)
 	}
-	if got := storedFileBytes(t, syncRun.database, 1); !bytes.Equal(got, laps) {
+	if got := storedFile(t, syncRun.database); !bytes.Equal(got, laps) {
 		t.Errorf("stored file = %d bytes, want the %d downloaded", len(got), len(laps))
 	}
 	splits := storedSplits(t, syncRun.database, 1)
@@ -161,7 +161,7 @@ func TestFetchActivitiesRedownloadsChangedRun(t *testing.T) {
 		t.Fatalf("first fetchActivities: %v", err)
 	}
 	newFile := fittest.Zip(t, fittest.Lap{DistanceM: 800, TimerS: 240, AvgHR: 140, AscentM: 2})
-	fake.setFile(1, newFile)
+	fake.setFile(newFile)
 	edited.DistanceM = 5200
 	fake.addActivity(edited)
 
@@ -172,11 +172,45 @@ func TestFetchActivitiesRedownloadsChangedRun(t *testing.T) {
 	if got := len(fake.callsOf("Download")); got != 2 {
 		t.Errorf("Download called %d times, want 2", got)
 	}
-	if got := storedFileBytes(t, syncRun.database, 1); !bytes.Equal(got, newFile) {
+	if got := storedFile(t, syncRun.database); !bytes.Equal(got, newFile) {
 		t.Error("stored file was not replaced by the new download")
 	}
 	if splits := storedSplits(t, syncRun.database, 1); len(splits) != 1 || splits[0].DistanceM != 800 {
 		t.Errorf("splits = %+v, want the new file's one lap", splits)
+	}
+}
+
+func TestFetchActivitiesRetriesFailedRedownload(t *testing.T) {
+	syncRun, fake := newTestRun(t)
+	edited := run5k(1)
+	fake.addActivity(edited)
+	if err := syncDay(t, syncRun); err != nil {
+		t.Fatalf("first fetchActivities: %v", err)
+	}
+	edited.DistanceM = 5200
+	fake.addActivity(edited)
+	fake.setHook(func(_ context.Context, made call) error {
+		if made.Method == "Download" {
+			return errors.New("HTTP 500")
+		}
+		return nil
+	})
+	if err := syncDay(t, syncRun); err == nil {
+		t.Fatal("second fetchActivities succeeded, want the download error")
+	}
+	newFile := fittest.Zip(t, fittest.Lap{DistanceM: 800, TimerS: 240, AvgHR: 140, AscentM: 2})
+	fake.setFile(newFile)
+	fake.setHook(nil)
+
+	if err := syncDay(t, syncRun); err != nil {
+		t.Fatalf("third fetchActivities: %v", err)
+	}
+
+	if got := len(fake.callsOf("Download")); got != 3 {
+		t.Errorf("Download called %d times, want 3 (the failed re-download retried)", got)
+	}
+	if got := storedFile(t, syncRun.database); !bytes.Equal(got, newFile) {
+		t.Error("stored file was not replaced by the retried download")
 	}
 }
 
@@ -250,6 +284,9 @@ func TestFetchFilesGoesOnAfterFailure(t *testing.T) {
 		t.Fatal("fetchActivities succeeded, want the first download's error")
 	}
 
+	if got := syncErrors(t, syncRun.database); len(got) != 1 || got[0].code != codeFailed || got[0].detail.ActivityID != failed {
+		t.Errorf("errors = %+v, want one failed row for activity %d", got, failed)
+	}
 	other := int64(3) - failed
 	if got := storedFileCount(t, syncRun.database, other); got != 1 {
 		t.Errorf("activity %d stored files = %d, want 1", other, got)
@@ -293,13 +330,13 @@ func TestFetchFilesStopsOnRunEndingErrors(t *testing.T) {
 func TestFetchActivitiesParseFailure(t *testing.T) {
 	syncRun, fake := newTestRun(t)
 	fake.addActivity(run5k(1))
-	fake.setFile(1, []byte("not a zip"))
+	fake.setFile([]byte("not a zip"))
 
 	if err := syncDay(t, syncRun); err != nil {
 		t.Fatalf("fetchActivities = %v, want nil (a parse failure doesn't fail the type)", err)
 	}
 
-	if got := storedFileBytes(t, syncRun.database, 1); string(got) != "not a zip" {
+	if got := storedFile(t, syncRun.database); string(got) != "not a zip" {
 		t.Errorf("stored file = %q, want the broken download kept", got)
 	}
 	if got := storedSplits(t, syncRun.database, 1); len(got) != 0 {

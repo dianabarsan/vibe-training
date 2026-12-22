@@ -19,17 +19,18 @@ func FetchFile(ctx context.Context, garmin garminconnector.Garmin, id int64) ([]
 	return file.Bytes(), nil
 }
 
-// NeedsFile reports whether activity id is a stored run with neither a stored
-// file nor splits: a run whose download failed before. Runs that got splits
-// before files were stored are left alone.
+// NeedsFile reports whether activity id is a stored run whose file was never
+// read into splits since it was stored or last changed: no splits and no
+// no-splits mark (Upsert clears both on a change; ReplaceSplits sets one).
+// Such a run's download failed or was never reached. A file kept from before
+// a change doesn't count: the new download replaces it.
 func NeedsFile(ctx context.Context, database *db.DB, id int64) (bool, error) {
 	var count int
 	err := database.SQL().QueryRowContext(
 		ctx,
 		`
 		SELECT COUNT(*) FROM activities a
-		WHERE a.id = ? AND `+runningFilter+`
-			AND NOT EXISTS (SELECT 1 FROM activity_files f WHERE f.activity_id = a.id)
+		WHERE a.id = ? AND `+runningFilter+` AND NOT a.no_splits
 			AND NOT EXISTS (SELECT 1 FROM splits s WHERE s.activity_id = a.id)`,
 		id,
 	).Scan(&count)

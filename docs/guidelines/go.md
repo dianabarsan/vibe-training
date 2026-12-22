@@ -5,7 +5,7 @@ These rules apply to everything under `cmd/` and `internal/`. Reviewers check ev
 ## Layout
 
 - `cmd/vibe-training/` holds only startup: read config, wire things together, run. No logic worth testing lives there.
-- **One package per feature** under `internal/`: `activities`, `health`, `garminsync`, `chats`, `memories`, `history`, `search`. A feature owns its tables' queries, its routes and its tools. Other features read or write those tables only through it; the known exceptions are in `docs/future-issues.md`.
+- **One package per feature** under `internal/`: `activities`, `health`, `syncer`, `chats`, `memories`, `history`, `search`. A feature owns its tables' queries, its routes and its tools. Other features read or write those tables only through it; the known exceptions are in `docs/future-issues.md`.
 - **Shared pieces** are packages of their own: `config`, `auth`, `server` (routes, login check, handler helpers), `db` (open, migrate, shared query helpers), `errorlog`, `llmconnector`, `garminconnector`, `llmtools` (the tool registry), `formatters`. Packages are named after what they provide, never `util`, `common` or `helpers`.
 - Files that change together live together. A file has one clear job. Split it when it no longer fits on a screen or two.
 - No package-level mutable state. Dependencies (config, clock, database, HTTP clients) are passed in through constructors. The one exception is the tool registry: each feature adds its tool builder in `init`, before `main` runs.

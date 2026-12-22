@@ -12,7 +12,7 @@ import (
 // fetchActivities fetches the activities from from to to (both included) and
 // stores them; deleteMissing also deletes stored ones Garmin no longer lists
 // (catch-up and fetch history). Then each run that is new or changed, or
-// whose download failed before, gets its file (fetchFiles).
+// whose file was never read into splits, gets its file (fetchFiles).
 func (run *run) fetchActivities(ctx context.Context, from, to time.Time, deleteMissing bool) error {
 	list, err := activities.FetchActivities(ctx, run.garmin, run.location, from, to)
 	if err != nil {

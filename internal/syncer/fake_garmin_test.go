@@ -42,14 +42,14 @@ type fakeGarmin struct {
 	mutex      sync.Mutex
 	activities map[int64]fakeActivity
 	healthDays map[string][]string // health type → days that have data
-	files      map[int64][]byte    // Download's answer per id; a 1 km lap by default
+	file       []byte              // Download's answer; nil means a 1 km lap
 	calls      []call
 	// hook runs first on every call; a non-nil error is returned as Garmin's.
 	hook func(ctx context.Context, made call) error
 }
 
 func newFakeGarmin(t *testing.T) *fakeGarmin {
-	return &fakeGarmin{t: t, activities: map[int64]fakeActivity{}, healthDays: map[string][]string{}, files: map[int64][]byte{}}
+	return &fakeGarmin{t: t, activities: map[int64]fakeActivity{}, healthDays: map[string][]string{}}
 }
 
 func (fake *fakeGarmin) addActivity(activity fakeActivity) {
@@ -136,20 +136,20 @@ func (fake *fakeGarmin) DownloadActivity(ctx context.Context, id int64, w io.Wri
 		return err
 	}
 	fake.mutex.Lock()
-	file, ok := fake.files[id]
+	file := fake.file
 	fake.mutex.Unlock()
-	if !ok {
+	if file == nil {
 		file = fittest.Zip(fake.t, oneKilometre)
 	}
 	_, err := w.Write(file)
 	return err
 }
 
-// setFile makes Download answer id with file.
-func (fake *fakeGarmin) setFile(id int64, file []byte) {
+// setFile makes every Download answer with file.
+func (fake *fakeGarmin) setFile(file []byte) {
 	fake.mutex.Lock()
 	defer fake.mutex.Unlock()
-	fake.files[id] = file
+	fake.file = file
 }
 
 // oneKilometre is the lap of the fake's default file.
