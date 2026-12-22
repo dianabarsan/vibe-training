@@ -160,7 +160,29 @@ test("refreshActivity rejects on a refusal", async () => {
     }),
   );
 
-  await expect(refreshActivity(42)).rejects.toThrow("unexpected status 409");
+  await expect(refreshActivity(42)).rejects.toThrow("throttled");
+});
+
+test("refreshActivity: a Garmin refusal with 401 is not a lost session", async () => {
+  fetchMock.mockResolvedValue(
+    new Response(
+      JSON.stringify({ error: "Garmin key rejected", code: "key_rejected" }),
+      { status: 401 },
+    ),
+  );
+
+  const error: unknown = await refreshActivity(42).catch((e: unknown) => e);
+
+  expect(error).not.toBeInstanceOf(UnauthorizedError);
+  expect(error).toHaveProperty("message", "Garmin key rejected");
+});
+
+test("refreshActivity: a 401 without a code is a lost session", async () => {
+  fetchMock.mockResolvedValue(
+    new Response(JSON.stringify({ error: "not logged in" }), { status: 401 }),
+  );
+
+  await expect(refreshActivity(42)).rejects.toBeInstanceOf(UnauthorizedError);
 });
 
 test("getStatus accepts the permissions_error state", async () => {

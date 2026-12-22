@@ -120,11 +120,24 @@ export async function stopSync(): Promise<void> {
   if (!response.ok) throw unexpectedStatus(path, response);
 }
 
-/** Asks the server to fully refresh run id (202). Throws on any other status. */
+/**
+ * Asks the server to fully refresh run id (202). A refusal with a code (also
+ * a 401 for the Garmin key) throws a plain Error with the server's text, so
+ * it isn't taken for a lost session; any other status throws as usual.
+ */
 export async function refreshActivity(id: number): Promise<void> {
   const path = `/api/data/activities/${id}/refresh`;
   const response = await fetch(path, { method: "POST", credentials });
-  if (!response.ok) throw unexpectedStatus(path, response);
+  if (response.ok) return;
+  const body: unknown = await response.json().catch(() => null);
+  if (
+    isRecord(body) &&
+    typeof body.error === "string" &&
+    typeof body.code === "string"
+  ) {
+    throw new Error(body.error);
+  }
+  throw unexpectedStatus(path, response);
 }
 
 const fetchHistoryCodes = [
