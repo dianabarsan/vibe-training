@@ -155,6 +155,31 @@ func TestRefreshRejectedDownloadReplacesFile(t *testing.T) {
 	})
 }
 
+func TestRefreshOfANonRunRemovesFileAndSplits(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		harness := newHarness(t, localTime(t, "2026-12-18", "08:00"))
+		run := run5k(1)
+		harness.fake.addActivity(run)
+		harness.startIdle() // today's sync stores run 1's file and splits
+		run.TypeKey = "walking"
+		harness.fake.addActivity(run)
+
+		if err := harness.refreshActivity(); err != nil {
+			t.Fatalf("RefreshActivity: %v", err)
+		}
+
+		if got := downloadedIDs(harness.fake); len(got) != 0 {
+			t.Errorf("downloads after the sync = %v, want none", got)
+		}
+		if got := storedFileCount(t, harness.database, 1); got != 0 {
+			t.Errorf("activity_files rows = %d, want none", got)
+		}
+		if got := storedSplits(t, harness.database); len(got) != 0 {
+			t.Errorf("splits = %+v, want none", got)
+		}
+	})
+}
+
 func TestRefreshUnreadableFileReplacesFile(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		harness := newHarness(t, localTime(t, "2026-12-18", "08:00"))

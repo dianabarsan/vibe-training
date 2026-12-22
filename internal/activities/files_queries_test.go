@@ -144,3 +144,32 @@ func TestMarkRejected(t *testing.T) {
 		t.Error("MarkRejected succeeded on a broken database")
 	}
 }
+
+func TestRemoveFile(t *testing.T) {
+	database := openStore(t)
+	ctx := t.Context()
+	mustUpsert(t, database, run(1, "2026-12-16"))
+	if err := activities.ReplaceSplits(ctx, database, 1, []activities.Split{{Index: 1, DistanceM: 1000, DurationS: 300}}); err != nil {
+		t.Fatalf("ReplaceSplits: %v", err)
+	}
+	if err := activities.StoreFile(ctx, database, 1, []byte("zip"), time.Now()); err != nil {
+		t.Fatalf("StoreFile: %v", err)
+	}
+
+	if err := activities.RemoveFile(ctx, database, 1); err != nil {
+		t.Fatalf("RemoveFile: %v", err)
+	}
+
+	if _, _, count := storedFile(t, database, 1); count != 0 {
+		t.Errorf("activity_files rows = %d, want 0", count)
+	}
+	var splitRows int
+	var noSplits bool
+	query := `SELECT (SELECT COUNT(*) FROM splits WHERE activity_id = 1), no_splits FROM activities WHERE id = 1`
+	if err := database.SQL().QueryRowContext(ctx, query).Scan(&splitRows, &noSplits); err != nil || splitRows != 0 || noSplits {
+		t.Errorf("splits rows, no_splits = %d, %v, %v; want 0, false", splitRows, noSplits, err)
+	}
+	if err := activities.RemoveFile(ctx, database, 2); err == nil {
+		t.Error("RemoveFile of an unknown activity succeeded")
+	}
+}

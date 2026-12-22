@@ -102,7 +102,8 @@ func (worker *Worker) refreshRun(ctx, runCtx context.Context, id int64) (string,
 
 // refresh lists run id's day again and stores the run as Garmin has it now,
 // then downloads, stores and reads its file. A run Garmin no longer lists is
-// deleted (its file stays) and nothing is downloaded. A run deleted while it
+// deleted (its file stays) and nothing is downloaded. One that is no longer a
+// run loses its file and splits (owner, 2026-12-22). A run deleted while it
 // waited is skipped.
 func (run *run) refresh(ctx context.Context, id int64) error {
 	stored, err := activities.GetByID(ctx, run.database, id)
@@ -129,6 +130,12 @@ func (run *run) refresh(ctx context.Context, id int64) error {
 	}
 	if _, err := activities.Upsert(ctx, run.database, list[index]); err != nil {
 		return run.failed(ctx, typeActivities, id, errStore{err})
+	}
+	if !activities.IsRun(list[index].TypeKey) {
+		if err := activities.RemoveFile(ctx, run.database, id); err != nil {
+			return run.failed(ctx, typeActivities, id, errStore{err})
+		}
+		return nil
 	}
 	return run.fetchFile(ctx, id, true)
 }

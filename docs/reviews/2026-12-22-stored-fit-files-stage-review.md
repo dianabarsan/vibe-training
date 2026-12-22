@@ -201,3 +201,5 @@ The per-task review of 1627bf8 found nothing at 80% confidence or more. Below th
 **What happens now.** A refresh stores the activity as Garmin has it now, then always downloads its file and stores its splits. If you changed the run to another type in Garmin (say walking) and then click Refresh, the walk gets a stored file and splits. The design says files and splits are for runs only; the sync already skips non-runs.
 
 **Question:** When a refresh finds the activity is no longer a run, what happens: to the download, and to the file and splits already stored for it?
+
+**Answer (owner, 2026-12-22):** remove the file and the splits (and nothing is downloaded).

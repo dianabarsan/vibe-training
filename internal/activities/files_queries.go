@@ -2,6 +2,7 @@ package activities
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"time"
 
@@ -39,6 +40,22 @@ func MarkRejected(ctx context.Context, database *db.DB, activityID int64, at tim
 	)
 	if err != nil {
 		return fmt.Errorf("mark file of activity %d rejected: %w", activityID, err)
+	}
+	return nil
+}
+
+// RemoveFile deletes activityID's stored file and splits, and clears its
+// no-splits mark: the activity is no longer a run.
+func RemoveFile(ctx context.Context, database *db.DB, activityID int64) error {
+	err := database.InTx(ctx, func(tx *sql.Tx) error {
+		if err := setNoSplits(ctx, tx, activityID, false); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `DELETE FROM activity_files WHERE activity_id = ?`, activityID)
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("remove file of activity %d: %w", activityID, err)
 	}
 	return nil
 }
