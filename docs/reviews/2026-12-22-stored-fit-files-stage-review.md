@@ -14,6 +14,10 @@ The three below need your answer. I made no change for them.
 
 **Question:** What should happen to a run whose file download fails the same way every time?
 
+**Answer (owner, 2026-12-22):** `activity_files.file` becomes nullable. When Garmin rejects the download, the sync stores a row with `file = NULL`; the error is logged, so it can be investigated.
+
+Still open: which download failures count as "Garmin rejects" (a NULL row, no retry), and which are still retried by the next sync?
+
 ## 2. The Data page doesn't show a refresh's result
 
 **What happens now.** The activity list and an open run's splits reload only when the status's `lastSyncAt` changes. After the last review, a run refresh no longer counts as a sync, so `lastSyncAt` doesn't move when a refresh finishes. The Refresh button only asks for the status again, right after the server accepts the refresh, and the refresh is still running at that moment.

@@ -113,6 +113,8 @@ Today's rule (syncer design, owner 2026-12-18): "a stored run with no splits yet
 
 **Answer:** yes, syncer preserves the behavior and downloads missing files. 
 
+**Later (owner, 2026-12-22, stage review):** `activity_files.file` is nullable. When Garmin rejects the download, the sync stores a row with `file = NULL` and logs the error, so the run isn't downloaded again and can be investigated. Which failures count as a rejection is still open.
+
 ### 4. A file that can't be parsed
 
 The ZIP downloads, but the FIT file inside it is broken or isn't an activity. Is the file still stored? Is the run marked as having no splits, and is an error row written?
