@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/dianabarsan/vibe-training/internal/server"
@@ -16,10 +17,11 @@ const maxSyncBodyBytes = 1 << 10
 // Routes returns the sync's routes: its status, sync, stop and fetch history.
 func (feature *Feature) Routes() map[string]http.HandlerFunc {
 	return map[string]http.HandlerFunc{
-		"GET /api/data/sync-status":    feature.syncStatus,
-		"POST /api/data/sync":          feature.sync,
-		"POST /api/data/sync/stop":     feature.stopSync,
-		"POST /api/data/fetch-history": feature.fetchHistory,
+		"GET /api/data/sync-status":              feature.syncStatus,
+		"POST /api/data/sync":                    feature.sync,
+		"POST /api/data/sync/stop":               feature.stopSync,
+		"POST /api/data/fetch-history":           feature.fetchHistory,
+		"POST /api/data/activities/{id}/refresh": feature.refreshActivity,
 	}
 }
 
@@ -122,6 +124,41 @@ func (feature *Feature) fetchHistory(writer http.ResponseWriter, request *http.R
 		}
 	}
 	server.InternalError(writer, "start fetch history", err)
+}
+
+// refreshRefusals maps RefreshActivity's errors to their status and code.
+var refreshRefusals = []struct {
+	err    error
+	status int
+	code   string
+}{
+	{errHistoryThrottled, http.StatusConflict, "throttled"},
+	{errHistoryKeyRejected, http.StatusUnauthorized, "key_rejected"},
+	{errHistoryForbidden, http.StatusForbidden, "permissions_error"},
+	{errNotConnected, http.StatusUnauthorized, "not_connected"},
+}
+
+func (feature *Feature) refreshActivity(writer http.ResponseWriter, request *http.Request) {
+	id, err := strconv.ParseInt(request.PathValue("id"), 10, 64)
+	if err == nil {
+		err = feature.worker.RefreshActivity(id)
+	}
+	if err == nil {
+		writer.WriteHeader(http.StatusAccepted)
+		return
+	}
+	var numError *strconv.NumError
+	if errors.As(err, &numError) || errors.Is(err, errNotARun) {
+		server.WriteErrorCode(writer, http.StatusBadRequest, "bad_activity_id", "bad activity id")
+		return
+	}
+	for _, refusal := range refreshRefusals {
+		if errors.Is(err, refusal.err) {
+			server.WriteErrorCode(writer, refusal.status, refusal.code, refusal.err.Error())
+			return
+		}
+	}
+	server.InternalError(writer, "refresh activity", err)
 }
 
 func timePtr(moment time.Time) *time.Time {

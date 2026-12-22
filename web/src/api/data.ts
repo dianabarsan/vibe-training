@@ -120,6 +120,13 @@ export async function stopSync(): Promise<void> {
   if (!response.ok) throw unexpectedStatus(path, response);
 }
 
+/** Asks the server to fully refresh run id (202). Throws on any other status. */
+export async function refreshActivity(id: number): Promise<void> {
+  const path = `/api/data/activities/${id}/refresh`;
+  const response = await fetch(path, { method: "POST", credentials });
+  if (!response.ok) throw unexpectedStatus(path, response);
+}
+
 const fetchHistoryCodes = [
   "history_running",
   "nothing_to_resume",

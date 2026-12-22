@@ -12,6 +12,7 @@ import {
   sync,
   getSplits,
   getStatus,
+  refreshActivity,
   type Activity,
   type Split,
   type Status,
@@ -27,6 +28,7 @@ vi.mock("../../api/data", async (importOriginal) => ({
   sync: vi.fn(),
   stopSync: vi.fn(),
   fetchHistory: vi.fn(),
+  refreshActivity: vi.fn(),
 }));
 
 afterEach(() => {
@@ -193,6 +195,53 @@ test("shows loading and an alert for the splits", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Couldn't load the splits",
   );
+});
+
+test("only a run row has its own refresh button", async () => {
+  givenData({}, [run, strength]);
+  renderPage();
+
+  const runRow = (await screen.findByText(/Morning run/)).closest("li")!;
+  const strengthRow = screen.getByText(/Leg day/).closest("li")!;
+
+  expect(
+    within(runRow).getByRole("button", {
+      name: "Refresh the run of 2026-12-03",
+    }),
+  ).toHaveTextContent("Refresh");
+  expect(within(strengthRow).queryByRole("button")).not.toBeInTheDocument();
+});
+
+test("a run's refresh button asks to refresh that run", async () => {
+  givenData({}, [run]);
+  vi.mocked(refreshActivity).mockResolvedValue();
+  renderPage();
+
+  await userEvent.click(
+    await screen.findByRole("button", {
+      name: "Refresh the run of 2026-12-03",
+    }),
+  );
+
+  expect(refreshActivity).toHaveBeenCalledExactlyOnceWith(7);
+  await vi.waitFor(() => expect(getStatus).toHaveBeenCalledTimes(2));
+});
+
+test("a failed run refresh is logged and shows nothing", async () => {
+  givenData({}, [run]);
+  const failure = new Error("throttled");
+  vi.mocked(refreshActivity).mockRejectedValue(failure);
+  const logError = vi.spyOn(console, "error").mockImplementation(() => {});
+  renderPage();
+
+  await userEvent.click(
+    await screen.findByRole("button", {
+      name: "Refresh the run of 2026-12-03",
+    }),
+  );
+
+  await vi.waitFor(() => expect(logError).toHaveBeenCalledWith(failure));
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 
 test("Refresh asks for a sync with the refresh trigger", async () => {

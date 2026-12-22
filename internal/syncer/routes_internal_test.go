@@ -55,7 +55,13 @@ func answer(t *testing.T, recorder *httptest.ResponseRecorder) map[string]any {
 
 func TestRoutes(t *testing.T) {
 	got := slices.Sorted(maps.Keys(newRouteFixture(t).feature.Routes()))
-	want := []string{"GET /api/data/sync-status", "POST /api/data/fetch-history", "POST /api/data/sync", "POST /api/data/sync/stop"}
+	want := []string{
+		"GET /api/data/sync-status",
+		"POST /api/data/activities/{id}/refresh",
+		"POST /api/data/fetch-history",
+		"POST /api/data/sync",
+		"POST /api/data/sync/stop",
+	}
 	if !slices.Equal(got, want) {
 		t.Errorf("routes = %v, want %v", got, want)
 	}
@@ -212,5 +218,64 @@ func TestStartWithoutGarminIsNotConnected(t *testing.T) {
 
 	if state != StateNotConnected {
 		t.Errorf("state = %q, want %q", state, StateNotConnected)
+	}
+}
+
+// refresh posts a refresh of the run at path's {id} through a mux, so the
+// handler sees the path value.
+func (fixture routeFixture) refresh(id string) *httptest.ResponseRecorder {
+	fixture.t.Helper()
+	const route = "POST /api/data/activities/{id}/refresh"
+	mux := http.NewServeMux()
+	mux.HandleFunc(route, fixture.feature.Routes()[route])
+	recorder := httptest.NewRecorder()
+	mux.ServeHTTP(recorder, httptest.NewRequestWithContext(fixture.t.Context(), http.MethodPost, "/api/data/activities/"+id+"/refresh", http.NoBody))
+	return recorder
+}
+
+func TestRefreshRoute(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		id     string
+		state  string // the worker's state before the request
+		status int
+		code   string // "" for 202
+	}{
+		{name: "stored run", id: "42", state: StateIdle, status: http.StatusAccepted},
+		{name: "not a number", id: "abc", state: StateIdle, status: http.StatusBadRequest, code: "bad_activity_id"},
+		{name: "not a run", id: "43", state: StateIdle, status: http.StatusBadRequest, code: "bad_activity_id"},
+		{name: "unknown", id: "99", state: StateIdle, status: http.StatusBadRequest, code: "bad_activity_id"},
+		{name: "throttled", id: "42", state: StateThrottled, status: http.StatusConflict, code: "throttled"},
+		{name: "key rejected", id: "42", state: StateKeyRejected, status: http.StatusUnauthorized, code: "key_rejected"},
+		{name: "forbidden", id: "42", state: StatePermissionsError, status: http.StatusForbidden, code: "permissions_error"},
+		{name: "not connected", id: "42", state: StateNotConnected, status: http.StatusUnauthorized, code: "not_connected"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fixture := newRouteFixture(t)
+			storeActivity(t, fixture.worker.database, fakeActivity{ID: 42, TypeKey: "running", Day: "2026-12-10", DistanceM: 5000, DurationS: 1500})
+			storeActivity(t, fixture.worker.database, fakeActivity{ID: 43, TypeKey: "strength_training", Day: "2026-12-11", DurationS: 1800})
+			fixture.worker.state, fixture.worker.retryAt = test.state, fixture.worker.now().Add(time.Minute)
+
+			recorder := fixture.refresh(test.id)
+
+			if recorder.Code != test.status {
+				t.Fatalf("status = %d, want %d (body %s)", recorder.Code, test.status, recorder.Body)
+			}
+			if test.code == "" {
+				if recorder.Body.Len() != 0 || !slices.Equal(fixture.worker.refreshes, []int64{42}) {
+					t.Errorf("body %q, refreshes %v; want no body and [42] waiting", recorder.Body, fixture.worker.refreshes)
+				}
+				return
+			}
+			if body := answer(t, recorder); body["code"] != test.code || body["error"] == "" {
+				t.Errorf("body = %v, want code %s and an error", body, test.code)
+			}
+			if test.code == "bad_activity_id" && answer(t, recorder)["error"] != "bad activity id" {
+				t.Errorf("error = %v, want %q", answer(t, recorder)["error"], "bad activity id")
+			}
+			if len(fixture.worker.refreshes) != 0 {
+				t.Errorf("refreshes = %v, want none", fixture.worker.refreshes)
+			}
+		})
 	}
 }

@@ -5,6 +5,7 @@ import {
   getActivities,
   getSplits,
   getStatus,
+  refreshActivity,
   stopSync,
   sync,
   type Status,
@@ -139,6 +140,27 @@ test("stopSync rejects on an HTTP error", async () => {
   fetchMock.mockResolvedValue(new Response("", { status: 500 }));
 
   await expect(stopSync()).rejects.toThrow("unexpected status 500");
+});
+
+test("refreshActivity posts the run's refresh", async () => {
+  fetchMock.mockResolvedValue(new Response(null, { status: 202 }));
+
+  await refreshActivity(42);
+
+  expect(fetchMock).toHaveBeenCalledWith("/api/data/activities/42/refresh", {
+    method: "POST",
+    credentials: "same-origin",
+  });
+});
+
+test("refreshActivity rejects on a refusal", async () => {
+  fetchMock.mockResolvedValue(
+    new Response(JSON.stringify({ error: "throttled", code: "throttled" }), {
+      status: 409,
+    }),
+  );
+
+  await expect(refreshActivity(42)).rejects.toThrow("unexpected status 409");
 });
 
 test("getStatus accepts the permissions_error state", async () => {

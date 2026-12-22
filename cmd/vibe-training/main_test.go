@@ -48,6 +48,7 @@ func TestStartFeaturesServesEveryRoute(t *testing.T) {
 		"GET /api/memory/me/versions",
 		"POST /api/chats",
 		"POST /api/chats/{id}/messages",
+		"POST /api/data/activities/{id}/refresh",
 		"POST /api/data/fetch-history",
 		"POST /api/data/sync",
 		"POST /api/data/sync/stop",

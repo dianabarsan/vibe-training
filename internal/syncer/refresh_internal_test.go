@@ -18,24 +18,29 @@ import (
 	"github.com/dianabarsan/vibe-training/internal/db"
 )
 
+// storeActivity stores activity as a sync would, with no file or splits.
+func storeActivity(t *testing.T, database *db.DB, activity fakeActivity) {
+	t.Helper()
+	fake := newFakeGarmin(t)
+	fake.addActivity(activity)
+	day := mustDay(t, activity.Day)
+	list, err := activities.FetchActivities(t.Context(), fake, testZone(), day, day)
+	if err != nil || len(list) != 1 {
+		t.Fatalf("FetchActivities = %d, %v", len(list), err)
+	}
+	if _, err := activities.Upsert(t.Context(), database, list[0]); err != nil {
+		t.Fatalf("Upsert: %v", err)
+	}
+}
+
 // storeOldRun stores a 5 km run with one split and no file on day, as runs
 // synced before files were kept are, and forgets the calls it made.
 func (harness *harness) storeOldRun(id int64, day string) {
 	harness.t.Helper()
-	ctx := harness.t.Context()
-	harness.fake.addActivity(fakeActivity{ID: id, TypeKey: "running", Day: day, DistanceM: 5000, DurationS: 1500})
-	list, err := activities.FetchActivities(ctx, harness.fake, testZone(), mustDay(harness.t, day), mustDay(harness.t, day))
-	if err != nil {
-		harness.t.Fatalf("FetchActivities: %v", err)
-	}
-	index := slices.IndexFunc(list, func(activity activities.Activity) bool { return activity.ID == id })
-	if index < 0 {
-		harness.t.Fatalf("activity %d not listed", id)
-	}
-	if _, err := activities.Upsert(ctx, harness.database, list[index]); err != nil {
-		harness.t.Fatalf("Upsert: %v", err)
-	}
-	if err := activities.ReplaceSplits(ctx, harness.database, id, []activities.Split{{Index: 1, DistanceM: 5000, DurationS: 1500}}); err != nil {
+	activity := fakeActivity{ID: id, TypeKey: "running", Day: day, DistanceM: 5000, DurationS: 1500}
+	harness.fake.addActivity(activity)
+	storeActivity(harness.t, harness.database, activity)
+	if err := activities.ReplaceSplits(harness.t.Context(), harness.database, id, []activities.Split{{Index: 1, DistanceM: 5000, DurationS: 1500}}); err != nil {
 		harness.t.Fatalf("ReplaceSplits: %v", err)
 	}
 	harness.fake.resetCalls()
@@ -202,15 +207,7 @@ func TestRefreshRefusals(t *testing.T) {
 			name: "strength",
 			id:   3,
 			setUp: func(harness *harness) {
-				strength := fakeActivity{ID: 3, TypeKey: "strength_training", Day: "2026-12-12", DurationS: 1800}
-				harness.fake.addActivity(strength)
-				list, err := activities.FetchActivities(harness.t.Context(), harness.fake, testZone(), mustDay(harness.t, "2026-12-12"), mustDay(harness.t, "2026-12-12"))
-				if err != nil || len(list) != 1 {
-					harness.t.Fatalf("FetchActivities = %d, %v", len(list), err)
-				}
-				if _, err := activities.Upsert(harness.t.Context(), harness.database, list[0]); err != nil {
-					harness.t.Fatalf("Upsert: %v", err)
-				}
+				storeActivity(harness.t, harness.database, fakeActivity{ID: 3, TypeKey: "strength_training", Day: "2026-12-12", DurationS: 1800})
 			},
 			want: errNotARun,
 		},

@@ -1,6 +1,8 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import type { Activity } from "../../api/data";
+import { refreshActivity, type Activity } from "../../api/data";
 import { formatDistance, formatDuration } from "./format";
+import { statusKey } from "./queryKeys";
 import { SplitsTable } from "./SplitsTable";
 
 type ActivityRowProps = {
@@ -14,9 +16,19 @@ function isRun(activity: Activity): boolean {
   return activity.type.includes("running");
 }
 
-/** One activity; a run expands to show its computed splits. */
+/**
+ * One activity; a run expands to show its computed splits and can be
+ * refreshed from Garmin. A failed refresh shows nothing (only the console).
+ */
 export function ActivityRow({ activity, lastSyncAt }: ActivityRowProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const queryClient = useQueryClient();
+  const refresh = useMutation({
+    mutationFn: () => refreshActivity(activity.id),
+    // Show the refresh running without waiting for the next poll.
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: statusKey }),
+    onError: (error) => console.error(error),
+  });
   const summary = [
     activity.day,
     activity.name,
@@ -37,6 +49,14 @@ export function ActivityRow({ activity, lastSyncAt }: ActivityRowProps) {
         onClick={() => setIsOpen(!isOpen)}
       >
         {summary}
+      </button>
+      <button
+        type="button"
+        aria-label={`Refresh the run of ${activity.day}`}
+        disabled={refresh.isPending}
+        onClick={() => refresh.mutate()}
+      >
+        Refresh
       </button>
       {isOpen && (
         <SplitsTable activityId={activity.id} lastSyncAt={lastSyncAt} />
